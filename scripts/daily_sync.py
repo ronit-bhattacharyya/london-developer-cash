@@ -16,10 +16,8 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
-import hashlib
 import json
 import os
-import shutil
 import sqlite3
 import subprocess
 import sys

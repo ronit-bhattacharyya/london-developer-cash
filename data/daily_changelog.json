@@ -1,5 +1,17 @@
 [
   {
+    "run_at_utc": "2026-12-31T22:35:05.847677+00:00",
+    "parsed_source": "parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 0,
+      "new_pot_ids": [],
+      "removed_pots_count": 0,
+      "compliance_transitions": []
+    }
+  },
+  {
     "run_at_utc": "2026-12-31T22:27:22.641263+00:00",
     "parsed_source": "parsed",
     "gates_passed": true,

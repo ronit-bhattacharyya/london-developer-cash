@@ -353,7 +353,7 @@ def build_index(
     n_docs = max(len(raw_pots), 1)
     idf = {t: math.log((n_docs + 1.0) / (df + 1.0)) + 1.0 for t, df in df_counts.items()}
 
-    for p, toks in zip(raw_pots, pot_tokens):
+    for p, toks in zip(raw_pots, pot_tokens, strict=True):
         tf = Counter(toks)
         vec = {t: (cnt / max(len(toks), 1)) * idf.get(t, 1.0) for t, cnt in tf.items()}
         norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
