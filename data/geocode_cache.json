@@ -1,0 +1,381 @@
+{
+  "nom:E09000001:60 chiswell street london ec1y 4ag, city of london, london, uk": null,
+  "nom:E09000001:barbican and golden lane, city of london, london, uk": {
+    "admin_district": "City of London",
+    "display_name": "Golden Lane, Barbican Estate, Barbican, City of London, Greater London, England, EC1Y 0QT, United Kingdom",
+    "lat": 51.521675,
+    "lon": -0.094422,
+    "postcode": "EC1Y 0AD",
+    "source": "nominatim+postcodes.io",
+    "ward": "Cripplegate"
+  },
+  "nom:E09000001:beech street, city of london, london, uk": {
+    "admin_district": "City of London",
+    "display_name": "Beech Street, West Smithfield, Barbican, City of London, Greater London, England, EC1A 4JP, United Kingdom",
+    "lat": 51.520103,
+    "lon": -0.097193,
+    "postcode": "EC1A 4JP",
+    "source": "nominatim+postcodes.io",
+    "ward": "Aldersgate"
+  },
+  "nom:E09000001:city-wide table 5 pooled summary, city of london, london, uk": null,
+  "nom:E09000001:finsbury circus liverpool street to moorgate, city of london, london, uk": null,
+  "nom:E09000001:fleet street area, city of london, london, uk": null,
+  "nom:E09000001:holborn gate heron house 319-332 high holborn wc1 wc2, city of london, london, uk": null,
+  "nom:E09000001:lombard street, city of london, london, uk": {
+    "admin_district": "City of London",
+    "display_name": "Lombard Street, Leadenhall Market, Bank, City of London, Greater London, England, EC3V 9AD, United Kingdom",
+    "lat": 51.512466,
+    "lon": -0.086754,
+    "postcode": "EC3V 9LJ",
+    "source": "nominatim+postcodes.io",
+    "ward": "Langbourn"
+  },
+  "nom:E09000001:museum of london rotunda highways, city of london, london, uk": null,
+  "nom:E09000001:st paul's gyratory greyfriars square, city of london, london, uk": null,
+  "nom:E09000001:west smithfield and charterhouse street, city of london, london, uk": null,
+  "nom:E09000002:gascoigne road barking, barking and dagenham, london, uk": {
+    "admin_district": "Barking and Dagenham",
+    "display_name": "Gascoigne Road, Gascoigne Estate, Thames View, London Borough of Barking and Dagenham, Greater London, England, IG11 7LQ, United Kingdom",
+    "lat": 51.532725,
+    "lon": 0.079856,
+    "postcode": "IG11 7LF",
+    "source": "nominatim+postcodes.io",
+    "ward": "Gascoigne"
+  },
+  "nom:E09000002:old dagenham park, barking and dagenham, london, uk": {
+    "display_name": "Old Dagenham Park, Dagenham, London Borough of Barking and Dagenham, Greater London, England, United Kingdom",
+    "reason": "district_mismatch:None",
+    "rejected": true
+  },
+  "nom:E09000004:erith thames path, bexley, london, uk": null,
+  "nom:E09000004:townley road, bexley, london, uk": {
+    "admin_district": "Bexley",
+    "display_name": "Townley Road, Bridgen, Bexley, London Borough of Bexley, Greater London, England, DA6 7HB, United Kingdom",
+    "lat": 51.45173,
+    "lon": 0.141152,
+    "postcode": "DA6 7HB",
+    "source": "nominatim+postcodes.io",
+    "ward": "Bexleyheath"
+  },
+  "nom:E09000005:church end and roundwood, brent, london, uk": null,
+  "nom:E09000005:grand union canal bridge alperton, brent, london, uk": null,
+  "nom:E09000005:willesden lane cavendish road the avenue junction nw6, brent, london, uk": null,
+  "nom:E09000006:bromley high street, bromley, london, uk": {
+    "display_name": "Bromley High Street, Bromley-by-Bow, Bow, London Borough of Tower Hamlets, Greater London, England, E3 3BP, United Kingdom",
+    "reason": "district_mismatch:Tower Hamlets",
+    "rejected": true
+  },
+  "nom:E09000006:church house gardens pond bromley, bromley, london, uk": null,
+  "nom:E09000006:kelsey park beckenham, bromley, london, uk": {
+    "display_name": "Kelsey Park, Beckenham, London Borough of Bromley, Greater London, England, United Kingdom",
+    "reason": "district_mismatch:None",
+    "rejected": true
+  },
+  "nom:E09000008:305 lloyd park coombe road walking and, croydon, london, uk": null,
+  "nom:E09000008:363 cil - pampisford road purley - road safety issues, croydon, london, uk": null,
+  "nom:E09000008:367 cil - portland road clifford road, croydon, london, uk": null,
+  "nom:E09000008:380 cil lmp - road safety education, croydon, london, uk": null,
+  "nom:E09000008:404 cil highways capital, croydon, london, uk": null,
+  "nom:E09000011:former connaught morris walk and maryon road & grove estates, greenwich, london, uk": null,
+  "nom:E09000011:gmv phases 3 4 and 5 peartree way, greenwich, london, uk": null,
+  "nom:E09000011:greenwich peninsula, greenwich, london, uk": {
+    "display_name": "Greenwich Peninsula, Royal Borough of Greenwich, Greater London, England, SE10 0ET, United Kingdom",
+    "reason": "district_mismatch:None",
+    "rejected": true
+  },
+  "nom:E09000011:land located at nathan way pettman crescent and hadden road plumstead, greenwich, london, uk": null,
+  "nom:E09000011:love lane woolwich central phases 3 and 4, greenwich, london, uk": null,
+  "nom:E09000012:hoxton shoreditch, hackney, london, uk": {
+    "admin_district": "Hackney",
+    "display_name": "Janets Uk, 86-90, Paul Street, Shoreditch, London Borough of Hackney, Greater London, England, EC2A 4NE, United Kingdom",
+    "lat": 51.525601,
+    "lon": -0.083665,
+    "postcode": "EC2A 4NE",
+    "source": "nominatim+postcodes.io",
+    "ward": "Hoxton East & Shoreditch"
+  },
+  "nom:E09000012:post-dec-2024 ex-lldc transferred area, hackney, london, uk": null,
+  "nom:E09000013:king street public realm, hammersmith and fulham, london, uk": null,
+  "nom:E09000016:at hornchurch station, havering, london, uk": null,
+  "nom:E09000016:beam parkway a1306, havering, london, uk": null,
+  "nom:E09000016:north street - romford ring road, havering, london, uk": null,
+  "nom:E09000016:north street, havering, london, uk": {
+    "admin_district": "Havering",
+    "display_name": "North Street, Hornchurch, London Borough of Havering, Greater London, England, RM11 1SS, United Kingdom",
+    "lat": 51.565096,
+    "lon": 0.220137,
+    "postcode": "RM11 1TB",
+    "source": "nominatim+postcodes.io",
+    "ward": "St Andrew's"
+  },
+  "nom:E09000016:rainham gateway, havering, london, uk": null,
+  "nom:E09000016:sunrise avenue, havering, london, uk": {
+    "admin_district": "Havering",
+    "display_name": "Sunrise Avenue, Elm Park, London Borough of Havering, Greater London, England, RM12 4GF, United Kingdom",
+    "lat": 51.556395,
+    "lon": 0.20646,
+    "postcode": "RM12 4GF",
+    "source": "nominatim+postcodes.io",
+    "ward": "St Andrew's"
+  },
+  "nom:E09000018:a4 ealing road junction, hounslow, london, uk": null,
+  "nom:E09000020:bassett road, kensington and chelsea, london, uk": {
+    "admin_district": "Kensington and Chelsea",
+    "display_name": "Bassett Road, Silchester Estate, North Kensington, Royal Borough of Kensington and Chelsea, Greater London, England, W10 6LB, United Kingdom",
+    "lat": 51.518769,
+    "lon": -0.214701,
+    "postcode": "W10 6LB",
+    "source": "nominatim+postcodes.io",
+    "ward": "St. Helen's"
+  },
+  "nom:E09000020:edith grove edith terrace and fernshaw road, kensington and chelsea, london, uk": null,
+  "nom:E09000020:oxford gardens, kensington and chelsea, london, uk": {
+    "admin_district": "Kensington and Chelsea",
+    "display_name": "Oxford Gardens, Silchester Estate, North Kensington, Royal Borough of Kensington and Chelsea, Greater London, England, W10 5UL, United Kingdom",
+    "lat": 51.518118,
+    "lon": -0.214331,
+    "postcode": "W10 5UW",
+    "source": "nominatim+postcodes.io",
+    "ward": "St. Helen's"
+  },
+  "nom:E09000021:canbury park road, kingston upon thames, london, uk": {
+    "admin_district": "Kingston upon Thames",
+    "display_name": "Canbury Park Road, Norbiton, Royal Borough of Kingston upon Thames, Greater London, England, KT2 6JX, United Kingdom",
+    "lat": 51.413112,
+    "lon": -0.299796,
+    "postcode": "KT2 6JX",
+    "source": "nominatim+postcodes.io",
+    "ward": "Kingston Gate"
+  },
+  "nom:E09000021:ewell road, kingston upon thames, london, uk": {
+    "admin_district": "Kingston upon Thames",
+    "display_name": "Ewell Road, Oakhill, Surbiton, Royal Borough of Kingston upon Thames, Greater London, England, KT6 7AA, United Kingdom",
+    "lat": 51.385191,
+    "lon": -0.295296,
+    "postcode": "KT6 7AA",
+    "source": "nominatim+postcodes.io",
+    "ward": "Surbiton Hill"
+  },
+  "nom:E09000021:kingston town centre highways renegeration, kingston upon thames, london, uk": null,
+  "nom:E09000021:nw 5 cambridge road gocycle, kingston upon thames, london, uk": null,
+  "nom:E09000021:seething wells highway, kingston upon thames, london, uk": null,
+  "nom:E09000026:ekota academy active at goodmayes, redbridge, london, uk": null,
+  "nom:E09000028:elephant & castle, southwark, london, uk": {
+    "admin_district": "Southwark",
+    "display_name": "Elephant & Castle, Elephant and Castle, London Borough of Southwark, Greater London, England, SE1 6BN, United Kingdom",
+    "lat": 51.494888,
+    "lon": -0.100573,
+    "postcode": "SE1 6FX",
+    "source": "nominatim+postcodes.io",
+    "ward": "North Walworth"
+  },
+  "nom:E09000028:great suffolk street area, southwark, london, uk": null,
+  "nom:E09000028:mandela way off old kent road, southwark, london, uk": null,
+  "nom:E09000028:old kent road bakerloop corridor, southwark, london, uk": null,
+  "nom:E09000028:rockingham street and arch street, southwark, london, uk": null,
+  "nom:E09000028:wells way camberwell, southwark, london, uk": {
+    "admin_district": "Southwark",
+    "display_name": "Wells Way, Aylesbury Estate, Walworth, London Borough of Southwark, Greater London, England, SE5 0PX, United Kingdom",
+    "lat": 51.483211,
+    "lon": -0.085935,
+    "postcode": "SE5 0PX",
+    "source": "nominatim+postcodes.io",
+    "ward": "Faraday"
+  },
+  "nom:E09000031:forest rd, waltham forest, london, uk": {
+    "admin_district": "Waltham Forest",
+    "display_name": "Forest Road, Upper Walthamstow, Hale End, London Borough of Waltham Forest, Greater London, England, E17 3UD, United Kingdom",
+    "lat": 51.589961,
+    "lon": -0.012784,
+    "postcode": "E17 3UD",
+    "source": "nominatim+postcodes.io",
+    "ward": "Hoe Street"
+  },
+  "nom:E09000031:greening markhouse corner, waltham forest, london, uk": null,
+  "nom:E09000031:leyton underground station, waltham forest, london, uk": null,
+  "nom:E09000031:marsh lane footpath, waltham forest, london, uk": null,
+  "nom:E09000032:balham, wandsworth, london, uk": {
+    "admin_district": "Wandsworth",
+    "display_name": "Balham, Falcon Mews, Balham, London Borough of Wandsworth, Greater London, England, SW12 9SJ, United Kingdom",
+    "lat": 51.442828,
+    "lon": -0.151443,
+    "postcode": "SW12 9SJ",
+    "source": "nominatim+postcodes.io",
+    "ward": "South Balham"
+  },
+  "nom:E09000032:burntwood lane, wandsworth, london, uk": {
+    "admin_district": "Wandsworth",
+    "display_name": "Burntwood Lane, Summerstown, London Borough of Wandsworth, Greater London, England, SW17 7DP, United Kingdom",
+    "lat": 51.4422,
+    "lon": -0.170583,
+    "postcode": "SW18 3JP",
+    "source": "nominatim+postcodes.io",
+    "ward": "Wandsworth Common"
+  },
+  "nom:E09000032:garratt lane henry prince estate, wandsworth, london, uk": null,
+  "nom:E09000032:railway stations borough-wide, wandsworth, london, uk": null,
+  "nom:E09000032:tooting triangle tooting, wandsworth, london, uk": {
+    "display_name": "Tooting Triangle Natural Play Space, Culverden Road, Balham, London Borough of Wandsworth, Greater London, England, SW12 9LP, United Kingdom",
+    "reason": "district_mismatch:None",
+    "rejected": true
+  },
+  "nom:E09000032:totterdown street tooting, wandsworth, london, uk": {
+    "admin_district": "Wandsworth",
+    "display_name": "Totterdown Street, Upper Tooting, Furzedown, London Borough of Wandsworth, Greater London, England, SW17 0SN, United Kingdom",
+    "lat": 51.429527,
+    "lon": -0.165851,
+    "postcode": "SW17 0SN",
+    "source": "nominatim+postcodes.io",
+    "ward": "Tooting Broadway"
+  },
+  "nom:E09000032:wandsworth bridge north battersea ncil, wandsworth, london, uk": null,
+  "nom:E09000032:wandsworth bridge, wandsworth, london, uk": {
+    "display_name": "Wandsworth Bridge, Wandsworth Bridge Road, Wandsworth, London Borough of Wandsworth, Greater London, England, SW18 1AY, United Kingdom",
+    "reason": "district_mismatch:None",
+    "rejected": true
+  },
+  "nom:E09000032:wandsworth town centre, wandsworth, london, uk": null,
+  "nom:MDC-OPDC:harlesden canalside grand union canal, london, uk": null,
+  "nom:MDC-OPDC:north acton gyratory, london, uk": null,
+  "nom:MDC-OPDC:north acton playing field and acton cemetery, london, uk": null,
+  "nom:MDC-OPDC:north acton square and victoria road, london, uk": null,
+  "nom:MDC-OPDC:north acton station square, london, uk": null,
+  "nom:MDC-OPDC:north acton, london, uk": {
+    "admin_district": "Ealing",
+    "display_name": "North Acton, Victoria Road, Park Royal, London Borough of Ealing, Greater London, England, W3 6UP, United Kingdom",
+    "lat": 51.523577,
+    "lon": -0.259782,
+    "postcode": "W3 6UP",
+    "source": "nominatim+postcodes.io",
+    "ward": "North Acton"
+  },
+  "nom:MDC-OPDC:park royal industrial area, london, uk": null,
+  "nom:MDC-OPDC:park royal road triangle north acton, london, uk": null,
+  "nom:MDC-OPDC:park royal underpass and masons green lane, london, uk": null,
+  "nom:MDC-OPDC:victoria road and old oak lane north acton, london, uk": null,
+  "nom:MDC-OPDC:victoria road old oak mile, london, uk": null,
+  "nom:MDC-OPDC:wesley estate park royal industrial cpz, london, uk": null,
+  "pc:E107PB": {
+    "admin_district": "Waltham Forest",
+    "lat": 51.566212,
+    "lon": -0.031653,
+    "postcode": "E10 7PB",
+    "source": "postcodes.io",
+    "ward": "Lea Bridge"
+  },
+  "pc:EC1Y4AG": null,
+  "pc:W42RR": {
+    "admin_district": "Hounslow",
+    "lat": 51.483716,
+    "lon": -0.255674,
+    "postcode": "W4 2RR",
+    "source": "postcodes.io",
+    "ward": "Chiswick Homefields"
+  },
+  "rev:51.3852,-0.2953": {
+    "admin_district": "Kingston upon Thames",
+    "postcode": "KT6 7AA",
+    "ward": "Surbiton Hill"
+  },
+  "rev:51.4020,-0.0223": null,
+  "rev:51.4131,-0.2998": {
+    "admin_district": "Kingston upon Thames",
+    "postcode": "KT2 6JX",
+    "ward": "Kingston Gate"
+  },
+  "rev:51.4295,-0.1659": {
+    "admin_district": "Wandsworth",
+    "postcode": "SW17 0SN",
+    "ward": "Tooting Broadway"
+  },
+  "rev:51.4405,-0.1426": null,
+  "rev:51.4422,-0.1706": {
+    "admin_district": "Wandsworth",
+    "postcode": "SW18 3JP",
+    "ward": "Wandsworth Common"
+  },
+  "rev:51.4428,-0.1514": {
+    "admin_district": "Wandsworth",
+    "postcode": "SW12 9SJ",
+    "ward": "South Balham"
+  },
+  "rev:51.4517,0.1412": {
+    "admin_district": "Bexley",
+    "postcode": "DA6 7HB",
+    "ward": "Bexleyheath"
+  },
+  "rev:51.4649,-0.1877": null,
+  "rev:51.4832,-0.0859": {
+    "admin_district": "Southwark",
+    "postcode": "SE5 0PX",
+    "ward": "Faraday"
+  },
+  "rev:51.4949,-0.1006": {
+    "admin_district": "Southwark",
+    "postcode": "SE1 6FX",
+    "ward": "North Walworth"
+  },
+  "rev:51.4980,0.0039": null,
+  "rev:51.5125,-0.0868": {
+    "admin_district": "City of London",
+    "postcode": "EC3V 9LJ",
+    "ward": "Langbourn"
+  },
+  "rev:51.5181,-0.2143": {
+    "admin_district": "Kensington and Chelsea",
+    "postcode": "W10 5UW",
+    "ward": "St. Helen's"
+  },
+  "rev:51.5188,-0.2147": {
+    "admin_district": "Kensington and Chelsea",
+    "postcode": "W10 6LB",
+    "ward": "St. Helen's"
+  },
+  "rev:51.5201,-0.0972": {
+    "admin_district": "City of London",
+    "postcode": "EC1A 4JP",
+    "ward": "Aldersgate"
+  },
+  "rev:51.5217,-0.0944": {
+    "admin_district": "City of London",
+    "postcode": "EC1Y 0AD",
+    "ward": "Cripplegate"
+  },
+  "rev:51.5236,-0.2598": {
+    "admin_district": "Ealing",
+    "postcode": "W3 6UP",
+    "ward": "North Acton"
+  },
+  "rev:51.5256,-0.0837": {
+    "admin_district": "Hackney",
+    "postcode": "EC2A 4NE",
+    "ward": "Hoxton East & Shoreditch"
+  },
+  "rev:51.5281,-0.0177": {
+    "admin_district": "Tower Hamlets",
+    "postcode": "E3 3BP",
+    "ward": "Bromley North"
+  },
+  "rev:51.5327,0.0799": {
+    "admin_district": "Barking and Dagenham",
+    "postcode": "IG11 7LF",
+    "ward": "Gascoigne"
+  },
+  "rev:51.5362,0.1577": null,
+  "rev:51.5564,0.2065": {
+    "admin_district": "Havering",
+    "postcode": "RM12 4GF",
+    "ward": "St Andrew's"
+  },
+  "rev:51.5651,0.2201": {
+    "admin_district": "Havering",
+    "postcode": "RM11 1TB",
+    "ward": "St Andrew's"
+  },
+  "rev:51.5900,-0.0128": {
+    "admin_district": "Waltham Forest",
+    "postcode": "E17 3UD",
+    "ward": "Hoe Street"
+  }
+}

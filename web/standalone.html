@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
   <title>LCC Borough Developer Cash Search &amp; Daily Tracker</title>
   <style>
     :root {
@@ -166,6 +168,10 @@
     .changelog-item:last-child { border-bottom: none; }
     .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
     .status-note { margin-top: 14px; font-size: 12px; color: var(--subtle); }
+    #mapCanvas { width: 100%; height: 540px; border-radius: 12px; border: 1px solid var(--border); background: #e2e8f0; }
+    .map-legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: middle; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(15,23,42,0.2); }
+    .maplibregl-popup-content { max-width: 320px; font-size: 12px; line-height: 1.45; border-radius: 10px; padding: 12px 14px; }
   </style>
 </head>
 <body>
@@ -183,6 +189,7 @@
 
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
+      <button class="tab-btn" data-tab="map" role="tab">Map View</button>
       <button class="tab-btn" data-tab="scorecard" role="tab">35-LPA Scorecard</button>
       <button class="tab-btn" data-tab="changelog" role="tab">Daily Changelog</button>
     </nav>
@@ -241,7 +248,35 @@
       <div id="resultsContainer"></div>
     </section>
 
-    <!-- Tab 2: 35-LPA Scorecard -->
+    <!-- Tab 2: Map View -->
+    <section id="tab-map" class="panel">
+      <div class="card">
+        <div class="filters" style="margin-top:0; margin-bottom:12px;">
+          <label for="mapBoroughFilter" style="margin:0;">Borough filter:</label>
+          <select id="mapBoroughFilter">
+            <option value="">All geocoded LPAs</option>
+          </select>
+          <label for="mapStreamFilter" style="margin:0;">Stream:</label>
+          <select id="mapStreamFilter">
+            <option value="">All Streams</option>
+            <option value="S106">S106</option>
+            <option value="Borough_CIL">Borough CIL</option>
+            <option value="Neighbourhood_CIL">Neighbourhood CIL</option>
+          </select>
+          <span class="borough-totals" id="mapSummary">Loading map data&hellip;</span>
+        </div>
+        <div id="mapCanvas"></div>
+        <div class="map-legend">
+          <span><span class="dot" style="background:#1d4ed8;"></span>S106</span>
+          <span><span class="dot" style="background:#059669;"></span>Borough CIL</span>
+          <span><span class="dot" style="background:#7c3aed;"></span>Neighbourhood CIL</span>
+          <span><span class="dot" style="background:#dc2626; width:13px; height:13px; border-radius:3px;"></span>LCC Top 10 Danger Hotspots (2021–2025)</span>
+          <span style="margin-left:auto; color:var(--subtle);">Circle size scaled by GBP amount &bull; Click any marker for citation</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: 35-LPA Scorecard -->
     <section id="tab-scorecard" class="panel">
       <div class="card">
         <div class="filters" style="margin-top:0; margin-bottom:14px;">
@@ -285,7 +320,7 @@
   </div>
 
   <script>
-    const state = { boroughs: [], health: null, changelog: [] };
+    const state = { boroughs: [], health: null, changelog: [], mapData: null, map: null, mapInitialized: false };
 
     const esc = (v) => String(v ?? "")
       .replace(/&/g, "&amp;")
@@ -366,6 +401,7 @@
       if (state.boroughs.some((b) => b.lpa_name === prev)) sel.value = prev;
       updateBoroughTotals();
       renderScorecard();
+      populateMapBoroughFilter();
     }
 
     async function fetchChangelog() {
@@ -580,15 +616,216 @@
       });
     }
 
+    function populateMapBoroughFilter() {
+      const sel = document.getElementById("mapBoroughFilter");
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">All geocoded LPAs</option>' + state.boroughs
+        .filter((b) => b.indexed_transport_pots > 0)
+        .map((b) => `<option value="${esc(b.lpa_code)}">${esc(b.lpa_name)}</option>`)
+        .join("");
+      if (prev) sel.value = prev;
+    }
+
+    async function fetchMapData() {
+      const r = await fetch("/api/map");
+      if (!r.ok) return;
+      state.mapData = await r.json();
+      const c = state.mapData.counts || {};
+      document.getElementById("mapSummary").textContent =
+        `${c.geocoded_pots || 0} geocoded pots • ${c.hotspots || 0} LCC Danger Hotspots`;
+    }
+
+    function streamColor(stream) {
+      if (stream === "Borough_CIL") return "#059669";
+      if (stream === "Neighbourhood_CIL") return "#7c3aed";
+      return "#1d4ed8";
+    }
+
+    function ensureMapInitialized() {
+      if (state.mapInitialized) {
+        if (state.map) setTimeout(() => state.map.resize(), 80);
+        return;
+      }
+      const canvas = document.getElementById("mapCanvas");
+      if (!window.maplibregl) {
+        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and 35-LPA Scorecard tabs instead.</div>';
+        return;
+      }
+      state.mapInitialized = true;
+      const map = new maplibregl.Map({
+        container: "mapCanvas",
+        style: {
+          version: 8,
+          sources: {
+            carto: {
+              type: "raster",
+              tiles: ["https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png"],
+              tileSize: 256,
+              attribution: "&copy; OpenStreetMap contributors &copy; CARTO"
+            }
+          },
+          layers: [{ id: "carto-layer", type: "raster", source: "carto" }]
+        },
+        center: [-0.10, 51.505],
+        zoom: 10.3
+      });
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      state.map = map;
+
+      map.on("load", () => {
+        map.addSource("pots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({
+          id: "pots-circles",
+          type: "circle",
+          source: "pots",
+          paint: {
+            "circle-color": ["match", ["get", "funding_stream"],
+              "Borough_CIL", "#059669",
+              "Neighbourhood_CIL", "#7c3aed",
+              "#1d4ed8"
+            ],
+            "circle-opacity": 0.85,
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": "#ffffff",
+            "circle-radius": [
+              "interpolate", ["linear"], ["get", "amount_gbp"],
+              10000, 5,
+              100000, 8,
+              500000, 11,
+              2000000, 15,
+              10000000, 20
+            ]
+          }
+        });
+
+        map.addSource("hotspots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        map.addLayer({
+          id: "hotspots-markers",
+          type: "circle",
+          source: "hotspots",
+          paint: {
+            "circle-color": "#dc2626",
+            "circle-radius": 9,
+            "circle-opacity": 0.92,
+            "circle-stroke-width": 2.5,
+            "circle-stroke-color": "#ffffff"
+          }
+        });
+
+        map.on("click", "pots-circles", (e) => {
+          const f = e.features && e.features[0];
+          if (!f) return;
+          const p = f.properties;
+          const hs = p.nearest_hotspot_name && Number(p.nearest_hotspot_dist_m) <= 500
+            ? `<div style="margin-top:6px;padding:4px 7px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;color:#991b1b;"><strong>Hotspot:</strong> ${esc(p.nearest_hotspot_name)} (${Math.round(Number(p.nearest_hotspot_dist_m))}m)</div>`
+            : "";
+          const html = `
+            <div>
+              <div style="font-size:11px;font-weight:700;color:#475569;">${esc(p.lpa_name)} &bull; ${esc(String(p.funding_stream).replace(/_/g, " "))} &bull; ${esc(String(p.status).replace(/_/g, " "))}</div>
+              <div style="font-size:16px;font-weight:800;color:#1e40af;margin:3px 0;">${gbp(p.amount_gbp)}</div>
+              <div style="font-weight:600;margin-bottom:3px;">${esc(p.title)}</div>
+              <div style="color:#475569;margin-bottom:6px;">${esc(p.description)}</div>
+              ${hs}
+              <div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+                <strong>Citation:</strong> p.${esc(p.page_number)} — &ldquo;${esc(p.verbatim_row_label)}&rdquo;
+                ${p.source_url ? `<br/><a href="${esc(p.source_url)}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;font-weight:600;">Open Official Council Source &rarr;</a>` : ""}
+              </div>
+            </div>`;
+          new maplibregl.Popup().setLngLat(e.lngLat).setHTML(html).addTo(map);
+        });
+
+        map.on("click", "hotspots-markers", (e) => {
+          const f = e.features && e.features[0];
+          if (!f) return;
+          const h = f.properties;
+          const html = `
+            <div>
+              <div style="font-size:11px;font-weight:700;color:#991b1b;">LCC DANGER HOTSPOT #${esc(h.rank)} (${esc(h.period)})</div>
+              <div style="font-weight:700;margin:3px 0;">${esc(h.name)}</div>
+              <div style="color:#475569;">${esc(h.borough)}</div>
+              <div style="margin-top:6px;font-size:11px;">Fatal: <strong>${esc(h.fatal)}</strong> &bull; Serious: <strong>${esc(h.serious)}</strong> &bull; Slight: <strong>${esc(h.slight)}</strong></div>
+            </div>`;
+          new maplibregl.Popup().setLngLat(e.lngLat).setHTML(html).addTo(map);
+        });
+
+        map.on("mouseenter", "pots-circles", () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "pots-circles", () => { map.getCanvas().style.cursor = ""; });
+        map.on("mouseenter", "hotspots-markers", () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "hotspots-markers", () => { map.getCanvas().style.cursor = ""; });
+
+        renderMapLayers(true);
+      });
+    }
+
+    function renderMapLayers(fitBounds = false) {
+      if (!state.map || !state.mapData || !state.map.getSource("pots")) return;
+      const bFilter = document.getElementById("mapBoroughFilter").value;
+      const sFilter = document.getElementById("mapStreamFilter").value;
+
+      const filteredPots = (state.mapData.pots || []).filter((p) => {
+        if (bFilter && p.lpa_code !== bFilter) return false;
+        if (sFilter && p.funding_stream !== sFilter) return false;
+        return true;
+      });
+      const filteredHs = (state.mapData.hotspots || []).filter((h) => !bFilter || h.lpa_code === bFilter);
+
+      state.map.getSource("pots").setData({
+        type: "FeatureCollection",
+        features: filteredPots.map((p) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+          properties: {
+            pot_id: p.pot_id,
+            lpa_name: p.lpa_name,
+            funding_stream: p.funding_stream,
+            status: p.status,
+            amount_gbp: p.amount_gbp,
+            title: p.site_address || p.ward || p.citation.verbatim_row_label || p.pot_id,
+            description: p.description,
+            nearest_hotspot_name: p.nearest_hotspot_name || "",
+            nearest_hotspot_dist_m: p.nearest_hotspot_dist_m ?? 999999,
+            page_number: p.citation.page_number,
+            verbatim_row_label: p.citation.verbatim_row_label,
+            source_url: p.citation.source_url,
+          }
+        }))
+      });
+
+      state.map.getSource("hotspots").setData({
+        type: "FeatureCollection",
+        features: filteredHs.map((h) => ({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [h.lon, h.lat] },
+          properties: h
+        }))
+      });
+
+      document.getElementById("mapSummary").textContent =
+        `${filteredPots.length} geocoded pots • ${filteredHs.length} LCC Danger Hotspots`;
+
+      if (fitBounds && (filteredPots.length || filteredHs.length)) {
+        const bounds = new maplibregl.LngLatBounds();
+        filteredPots.forEach((p) => bounds.extend([p.lon, p.lat]));
+        filteredHs.forEach((h) => bounds.extend([h.lon, h.lat]));
+        if (bFilter) {
+          state.map.fitBounds(bounds, { padding: 70, maxZoom: 14 });
+        }
+      }
+    }
+
     function switchTab(name) {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
       document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+      if (name === "map") ensureMapInitialized();
     }
 
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     document.getElementById("searchForm").addEventListener("submit", runSearch);
     document.getElementById("boroughSelect").addEventListener("change", updateBoroughTotals);
     document.getElementById("scoreFilter").addEventListener("change", renderScorecard);
+    document.getElementById("mapBoroughFilter").addEventListener("change", () => renderMapLayers(true));
+    document.getElementById("mapStreamFilter").addEventListener("change", () => renderMapLayers(false));
     document.querySelectorAll("#quickChips .chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         document.getElementById("boroughSelect").value = chip.dataset.borough || "";
@@ -603,7 +840,7 @@
 
     (async () => {
       try {
-        await Promise.all([fetchHealth(), fetchBoroughs(), fetchChangelog()]);
+        await Promise.all([fetchHealth(), fetchBoroughs(), fetchChangelog(), fetchMapData()]);
         await runSearch();
       } catch (err) {
         document.getElementById("healthBox").innerHTML = `<span style="color:var(--red-text)">API error: ${esc(err.message)}</span>`;

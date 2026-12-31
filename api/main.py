@@ -33,7 +33,7 @@ STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
 ] or ["*"]
-CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes"}
+CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map"}
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<rect width="64" height="64" rx="14" fill="#1d4ed8"/>'
@@ -225,6 +225,65 @@ Yours faithfully,
             "lpa_name": name,
             "compliance_status": lpa["compliance_status"],
             "foi_draft": draft.strip(),
+        }
+    finally:
+        eng.close()
+
+
+@app.get("/api/map")
+def map_data():
+    eng = _get_engine()
+    try:
+        pot_rows = eng.conn.execute(
+            """
+            SELECT pot_id, lpa_code, lpa_name, funding_stream, category, status,
+                   amount_gbp, site_address, ward, postcode, lat, lon,
+                   nearest_hotspot_id, nearest_hotspot_name, nearest_hotspot_dist_m,
+                   description, source_url, page_number, table_ref, verbatim_row_label
+            FROM pots
+            WHERE lat IS NOT NULL AND lon IS NOT NULL
+            ORDER BY amount_gbp DESC
+            """
+        ).fetchall()
+        pots = [
+            {
+                "pot_id": r["pot_id"],
+                "lpa_code": r["lpa_code"],
+                "lpa_name": r["lpa_name"],
+                "funding_stream": r["funding_stream"],
+                "category": r["category"],
+                "status": r["status"],
+                "amount_gbp": r["amount_gbp"],
+                "site_address": r["site_address"],
+                "ward": r["ward"],
+                "postcode": r["postcode"],
+                "lat": r["lat"],
+                "lon": r["lon"],
+                "nearest_hotspot_id": r["nearest_hotspot_id"],
+                "nearest_hotspot_name": r["nearest_hotspot_name"],
+                "nearest_hotspot_dist_m": r["nearest_hotspot_dist_m"],
+                "description": r["description"],
+                "citation": {
+                    "source_url": r["source_url"],
+                    "page_number": r["page_number"],
+                    "table_ref": r["table_ref"],
+                    "verbatim_row_label": r["verbatim_row_label"],
+                },
+            }
+            for r in pot_rows
+        ]
+        hs_rows = eng.conn.execute(
+            """
+            SELECT id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period
+            FROM hotspots
+            ORDER BY rank
+            """
+        ).fetchall()
+        hotspots = [dict(r) for r in hs_rows]
+        return {
+            "counts": {"geocoded_pots": len(pots), "hotspots": len(hotspots)},
+            "pots": pots,
+            "hotspots": hotspots,
         }
     finally:
         eng.close()
