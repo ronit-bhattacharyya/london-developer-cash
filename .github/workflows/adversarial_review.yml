@@ -1,0 +1,184 @@
+name: "Adversarial PR Review Agent (Comment-Only)"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to review"
+        required: true
+        type: number
+
+jobs:
+  # Job 1: Runs untrusted PR code inside GitHub's ephemeral sandbox with ZERO secrets.
+  sandbox-verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Resolve PR metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PR: ${{ inputs.pr_number }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "pr_number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+            echo "base_sha=${{ github.event.pull_request.base.sha }}" >> "$GITHUB_OUTPUT"
+            echo "head_sha=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            gh api "repos/${{ github.repository }}/pulls/${INPUT_PR}" > /tmp/pr.json
+            python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          pr = json.load(open("/tmp/pr.json"))
+          print(f"pr_number={pr['number']}")
+          print(f"base_sha={pr['base']['sha']}")
+          print(f"head_sha={pr['head']['sha']}")
+          PY
+          fi
+
+      - name: Checkout untrusted PR head in isolated sandbox
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.meta.outputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install verification tools
+        run: pip install -r requirements.txt ruff mypy pytest httpx
+
+      - name: Run sandbox checks and build review context artifact
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.meta.outputs.pr_number }}
+          BASE_SHA: ${{ steps.meta.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.meta.outputs.head_sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+
+          def run_check(name, cmd):
+              proc = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+              out = (proc.stdout + "\n" + proc.stderr).strip()[-3000:]
+              return {"name": name, "exit_code": proc.returncode, "output_tail": out}
+
+          checks = [
+              run_check("extract_and_validate", "python scripts/extract_and_validate.py --parsed-dir parsed --schema config/ifs_schema.json"),
+              run_check("eval_retrieval_gates", "python eval/eval_retrieval.py --db data/lcc_search.db --golden eval/golden_queries.json --enforce-gates"),
+              run_check("ruff", "ruff check api scripts eval tests review_agent"),
+              run_check("mypy", "mypy api scripts eval review_agent"),
+              run_check("pytest", "pytest -v"),
+          ]
+
+          base = os.environ["BASE_SHA"]
+          head = os.environ["HEAD_SHA"]
+          files_proc = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], capture_output=True, text=True)
+          changed_files = [l.strip() for l in files_proc.stdout.splitlines() if l.strip()]
+          diff_proc = subprocess.run(["git", "diff", f"{base}...{head}"], capture_output=True, text=True)
+          diff_text = diff_proc.stdout[:150000]
+
+          event_path = os.environ.get("GITHUB_EVENT_PATH")
+          pr_title = ""
+          pr_body = ""
+          if event_path and Path(event_path).exists():
+              ev = json.loads(Path(event_path).read_text(encoding="utf-8"))
+              pr = ev.get("pull_request") or {}
+              pr_title = pr.get("title") or ""
+              pr_body = pr.get("body") or ""
+
+          payload = {
+              "repo": os.environ["REPO"],
+              "pr_number": int(os.environ["PR_NUMBER"]),
+              "pr_title": pr_title,
+              "pr_body": pr_body,
+              "base_sha": base,
+              "head_sha": head,
+              "changed_files": changed_files,
+              "diff": diff_text,
+              "sandbox_checks": checks,
+          }
+          Path("/tmp/review_context.json").write_text(json.dumps(payload), encoding="utf-8")
+          print("Wrote /tmp/review_context.json:", len(changed_files), "files,", len(diff_text), "diff chars")
+          PY
+
+      - name: Upload sandbox context artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-sandbox-context
+          path: /tmp/review_context.json
+          retention-days: 3
+
+  # Job 2: Executes NO untrusted PR code. Calls Cloud Run agent via HMAC & posts COMMENT-only review.
+  adversarial-review:
+    needs: sandbox-verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Download sandbox context artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: pr-sandbox-context
+          path: /tmp/context
+
+      - name: Call Cloud Run adversarial reviewer and post COMMENT review
+        env:
+          REVIEW_AGENT_URL: ${{ secrets.REVIEW_AGENT_URL }}
+          REVIEW_HMAC_SECRET: ${{ secrets.REVIEW_HMAC_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$REVIEW_AGENT_URL" ] || [ -z "$REVIEW_HMAC_SECRET" ]; then
+            echo "REVIEW_AGENT_URL or REVIEW_HMAC_SECRET not configured; skipping remote review."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, urllib.request
+          from pathlib import Path
+
+          url = os.environ["REVIEW_AGENT_URL"].rstrip("/") + "/review"
+          secret = os.environ["REVIEW_HMAC_SECRET"].encode("utf-8")
+          raw = Path("/tmp/context/review_context.json").read_bytes()
+          sig = "sha256=" + hmac.new(secret, raw, hashlib.sha256).hexdigest()
+
+          req = urllib.request.Request(
+              url,
+              data=raw,
+              headers={"Content-Type": "application/json", "X-Review-Signature": sig},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=130) as resp:
+              result = json.loads(resp.read().decode("utf-8"))
+
+          pr_num = result["pr_number"]
+          header = (
+              f"### Adversarial Review (`{result['model']}`, reasoning=`{result['reasoning_effort']}`, "
+              f"comment-only)\n"
+              f"_Commit `{result['head_sha'][:7]}` | Untrusted code isolated in GitHub sandbox_\n\n"
+          )
+          review_body = {
+              "commit_id": result["head_sha"],
+              "body": header + result["markdown"],
+              "event": "COMMENT",
+          }
+          gh_req = urllib.request.Request(
+              f"https://api.github.com/repos/{os.environ['REPO']}/pulls/{pr_num}/reviews",
+              data=json.dumps(review_body).encode("utf-8"),
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "Content-Type": "application/json",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(gh_req, timeout=30) as gh_resp:
+              print("Posted COMMENT-only review:", gh_resp.status)
+          PY
