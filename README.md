@@ -1,33 +1,85 @@
-# LCC London Developer Cash Tracker & Borough Search Engine (Antigravity Package)
+# London Developer Cash Tracker & Borough Search Engine
 
-A daily-updated, audit-grade search engine and tracker built for local **London Cycling Campaign (LCC)** borough groups to uncover unspent **Borough CIL**, **Neighbourhood CIL (NCIL)**, and **Section 106** transport contributions across all **35 London LPAs** (2025/26), geospatially matched to **2026 LCC Danger Hotspots**.
+An audit-grade, citation-backed search engine and daily tracker built for local **London Cycling Campaign (LCC)** borough groups to uncover unspent **Borough CIL**, **Neighbourhood CIL (NCIL)**, and **Section 106** transport contributions across all **35 London Local Planning Authorities (LPAs)** (2025/26), joined to **2026 LCC Danger Hotspots**.
 
-## Quickstart (3 Commands, Offline Smoke Test)
+## Live 2025/26 Coverage Snapshot
+
+| Metric | Value |
+| --- | --- |
+| **London LPAs audited** | **35 / 35** (`0` unparseable) |
+| **Published 2025/26 IFS** | **18** (`151` indexed transport pots; `2` quarantined pending human review: `E09000008` Croydon, `MDC-OPDC`) |
+| **Missing 2025/26 IFS** | **16** (zero fabricated figures; clean abstention + FOIA/EIR drafts in `data/foi_drafts/`) |
+| **Legacy transition** | **1** (`MDC-LLDC`, planning powers returned Dec 2024) |
+| **Mayoral CIL stripped** | **100%** (`0` MCIL rows in search index) |
+| **Blocking CI gates** | **7 / 7 passing** (`eval/eval_retrieval.py --enforce-gates`) |
+
+Every monetary figure in `parsed/{lpa_code}.json` and every search result carries a verified `source_url`, `page_number`, and `verbatim_row_label`. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
+
+## Quickstart (Local — No Node.js Required)
 
 ```bash
 pip install -r requirements.txt
 
 # 1. Run Stage 2 validation -> hybrid index build -> blocking --enforce-gates CI check
-python scripts/daily_sync.py --parsed-dir sample_data/parsed
+python scripts/daily_sync.py --parsed-dir parsed
 
-# 2. Query any borough from CLI
-python scripts/retrieval_engine.py query --db data/lcc_search.db --borough Southwark --q "unspent cycling S106 near Old Kent Road expiring before 2028"
-
-# 3. Launch the FastAPI search & tracker backend
-uvicorn api.main:app --reload --port 8000
+# 2. Launch the FastAPI backend + standalone interactive web UI
+python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Then start the Next.js UI in `/web`:
+Open:
+- **Web App UI:** http://127.0.0.1:8000/ (Borough Search, 35-LPA Scorecard, Daily Changelog)
+- **Swagger API Docs:** http://127.0.0.1:8000/docs
+
+For offline smoke tests against seed fixtures:
 ```bash
-cd web && npm install && npm run dev
+python scripts/daily_sync.py --parsed-dir sample_data/parsed
 ```
 
-## Opening in Google Antigravity
+*(An optional Next.js scaffold is also present in `web/src/app/page.tsx` if you prefer hosting the frontend separately on Vercel.)*
 
-Open this folder as your Antigravity workspace. Antigravity automatically discovers:
-- `AGENTS.md` (always-on swarm contract with Stage 2 `retrieval_engine.py` + `eval_retrieval.py --enforce-gates` wiring)
-- `.agents/rules/audit-guardrails.md` (always-on citation & Mayoral CIL rules)
-- `.agents/skills/ifs-harvest`, `ifs-extract-and-index`, and `borough-search-api` (slash-invocable skills)
+## Deploying Public Beta (Single Container)
 
-### First Antigravity Prompt
-> Read `AGENTS.md`. Run the offline Stage 2 smoke test (`scripts/daily_sync.py --parsed-dir sample_data/parsed`) to verify `--enforce-gates` passes, then invoke `/ifs-harvest` on the 4 live pre-seeded 2025/26 LPAs (`E09000001`, `E09000006`, `E09000011`, `MDC-OPDC`) before scaling to all 35 London LPAs.
+The runtime image uses `requirements-api.txt` only (Python stdlib powers the hybrid SQLite FTS5 + TF-IDF/RRF retrieval engine) and respects `${PORT:-8000}`.
+
+### Docker
+```bash
+docker build -t london-developer-cash .
+docker run --rm -p 8000:8000 london-developer-cash
+```
+
+### Render (Blueprint)
+Connect this repository in Render and it auto-detects [`render.yaml`](render.yaml) (`runtime: docker`, `healthCheckPath: /api/health`, `plan: free`, `autoDeploy: true`).
+
+### Google Cloud Run
+```bash
+gcloud run deploy london-developer-cash \
+  --source . \
+  --region europe-west2 \
+  --allow-unauthenticated
+```
+
+### Environment Variables
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LCC_DB_PATH` | `data/lcc_search.db` | Path to the promoted SQLite hybrid search index |
+| `LCC_CORS_ORIGINS` | `*` | Comma-separated allowed CORS origins (read-only methods `GET`, `POST`, `OPTIONS`) |
+| `PORT` | `8000` | HTTP port bound by `uvicorn` inside the container |
+
+## Repository Structure
+
+```text
+api/main.py                    FastAPI backend + standalone UI + security headers + favicon
+web/standalone.html            Zero-dependency interactive tracker UI (served at /)
+scripts/daily_sync.py          Incremental remote HEAD checks + atomic DB swap
+scripts/extract_and_validate.py Schema + Reg 121A arithmetic reconciliation gate
+scripts/retrieval_engine.py    Hybrid SQLite FTS5 (BM25) + cosine + RRF search engine
+eval/eval_retrieval.py         Blocking 7-gate retrieval CI evaluator (--enforce-gates)
+eval/golden_queries.json       Live 20-case golden evaluation suite
+config/london_lpas.csv         35-LPA manifest (all 18 live 2025/26 URLs seeded)
+parsed/*.json                  Validated 2025/26 IFS extractions (35 LPAs)
+raw/manifest.json              SHA-256 provenance for downloaded council documents
+data/lcc_search.db             Promoted hybrid SQLite search index
+data/foi_drafts/               16 ready-to-send FOIA 2000 / EIR 2004 request drafts
+.github/workflows/daily_refresh.yml  Daily 06:00 UTC CI-gated refresh workflow
+```

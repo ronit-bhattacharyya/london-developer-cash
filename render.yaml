@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: london-developer-cash
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: LCC_DB_PATH
+        value: /app/data/lcc_search.db
+      - key: LCC_CORS_ORIGINS
+        value: "*"
