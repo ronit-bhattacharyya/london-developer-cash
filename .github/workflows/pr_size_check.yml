@@ -1,0 +1,106 @@
+name: "PR Size Guard (<= 300 lines)"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-size-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce 300-line PR size limit (unless pr-size-approved label is set)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MAX_LINES: "300"
+          OVERRIDE_LABEL: "pr-size-approved"
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+          from pathlib import Path
+
+          repo = os.environ["REPO"]
+          pr_num = os.environ["PR_NUMBER"]
+          token = os.environ["GH_TOKEN"]
+          max_lines = int(os.environ["MAX_LINES"])
+          override_label = os.environ["OVERRIDE_LABEL"].lower()
+
+          def gh_get(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "pr-size-check",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
+          additions = int(pr.get("additions") or 0)
+          deletions = int(pr.get("deletions") or 0)
+          total_lines = additions + deletions
+          labels = [str(lbl.get("name", "")) for lbl in pr.get("labels") or []]
+          approved = any(lbl.lower() == override_label for lbl in labels)
+
+          files = []
+          page = 1
+          while True:
+              batch = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}/files?per_page=100&page={page}")
+              if not batch:
+                  break
+              files.extend(batch)
+              if len(batch) < 100:
+                  break
+              page += 1
+          files.sort(key=lambda f: int(f.get("changes") or 0), reverse=True)
+
+          summary_lines = [
+              "### PR Size Check",
+              "",
+              f"- **Changed lines:** `{total_lines}` (`+{additions}` / `-{deletions}`)",
+              f"- **Limit:** `{max_lines}` lines",
+              f"- **Override label (`{os.environ['OVERRIDE_LABEL']}`):** `{'applied' if approved else 'not applied'}`",
+              "",
+          ]
+          if files:
+              summary_lines += ["| File | Additions | Deletions | Changes |", "| --- | ---: | ---: | ---: |"]
+              for f in files[:15]:
+                  summary_lines.append(
+                      f"| `{f['filename']}` | +{f.get('additions', 0)} | -{f.get('deletions', 0)} | {f.get('changes', 0)} |"
+                  )
+              summary_lines.append("")
+
+          if total_lines <= max_lines:
+              status_msg = f"PASS: PR changes {total_lines} lines (<= {max_lines} limit)."
+              summary_lines.append(f"**Result:** {status_msg}")
+              exit_code = 0
+          elif approved:
+              status_msg = (
+                  f"PASS (override): PR changes {total_lines} lines (> {max_lines}), "
+                  f"allowed by `{os.environ['OVERRIDE_LABEL']}` label."
+              )
+              summary_lines.append(f"**Result:** {status_msg}")
+              exit_code = 0
+          else:
+              status_msg = (
+                  f"PR changes {total_lines} lines (limit: {max_lines}). "
+                  f"Split this PR into smaller focused PRs or apply the '{os.environ['OVERRIDE_LABEL']}' label to override."
+              )
+              summary_lines.append(f"**Result:** FAIL — {status_msg}")
+              print(f"::error::{status_msg}")
+              exit_code = 1
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with Path(summary_path).open("a", encoding="utf-8") as sf:
+                  sf.write("\n".join(summary_lines) + "\n")
+          print(status_msg)
+          sys.exit(exit_code)
+          PY
