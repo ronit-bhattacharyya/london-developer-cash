@@ -1,0 +1,87 @@
+{
+  "version": "1.0",
+  "description": "Blocking CI golden evaluation suite for LCC Borough Developer Cash Search Engine.",
+  "cases": [
+    {
+      "id": "Q01_southwark_old_kent_rd_clawback",
+      "query": "unspent cycling S106 near Old Kent Road expiring before 2028",
+      "borough": "Southwark",
+      "expected_lpa_code": "E09000028",
+      "expected_pot_ids": [
+        "E09000028-POT-001"
+      ]
+    },
+    {
+      "id": "Q02_southwark_ncil_hangars",
+      "query": "Neighbourhood CIL pots for cycle hangars and School Streets",
+      "borough": "Southwark",
+      "funding_stream": "Neighbourhood_CIL",
+      "expected_lpa_code": "E09000028",
+      "expected_pot_ids": [
+        "E09000028-POT-003"
+      ]
+    },
+    {
+      "id": "Q03_wandsworth_tooting_hotspot",
+      "query": "Upper Tooting Road dangerous junction funding A24 segregated bike lane",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-001",
+        "E09000032-POT-002"
+      ]
+    },
+    {
+      "id": "Q04_wandsworth_clawback_urgent",
+      "query": "expiring S106 Healthy Streets near Tooting clawback 2027",
+      "borough": "Wandsworth",
+      "max_clawback_months": 12,
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-002"
+      ]
+    },
+    {
+      "id": "Q05_city_new_bridge_hotspot",
+      "query": "Apothecary Street New Bridge Street junction safety CIL",
+      "borough": "City of London",
+      "expected_lpa_code": "E09000001",
+      "expected_pot_ids": [
+        "E09000001-POT-001"
+      ]
+    },
+    {
+      "id": "Q06_hackney_cyclops_shoreditch",
+      "query": "Curtain Road Great Eastern Street CYCLOPS junction S106",
+      "borough": "Hackney",
+      "expected_lpa_code": "E09000012",
+      "expected_pot_ids": [
+        "E09000012-POT-001"
+      ]
+    },
+    {
+      "id": "Q07_hackney_canal_towpath",
+      "query": "Regent's Canal towpath widening step-free access Hackney",
+      "borough": "Hackney",
+      "expected_lpa_code": "E09000012",
+      "expected_pot_ids": [
+        "E09000012-POT-002"
+      ]
+    },
+    {
+      "id": "Q08_enfield_missing_abstention",
+      "query": "unspent cycling S106 and CIL in Enfield",
+      "borough": "Enfield",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q09_inferred_borough_from_text",
+      "query": "Show me Wandsworth Local Fund NCIL for cycle hangars",
+      "borough": null,
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-003"
+      ]
+    }
+  ]
+}

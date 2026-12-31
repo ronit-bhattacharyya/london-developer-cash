@@ -1,0 +1,687 @@
+{
+  "lpa_code": "E09000001",
+  "lpa_name": "City of London",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:15:27Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+      "file_type": "pdf",
+      "sha256": "ffecbd62a302acc13ec3a689aa7b411dc3af739f43cd58f154073a7bab274d31",
+      "local_path": "raw/E09000001/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 8074800.22,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(a). The total value of CIL set out in all demand notices issued in the reported year"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 10928557.66,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(b). The total amount of CIL receipts for the reported year"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(c). The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year but which have not been allocated in the reported year"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 6060438.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(d). The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year and which have been allocated in the reported year"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 10077715.47,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(e). The total amount of CIL expenditure for the reported year"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 49042677.86,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(f). The total amount of CIL receipts, whenever collected, which were allocated but not spent during the reported year"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 342254.91,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1(g)(iii) administrative expenses pursuant to regulation 61 (3.4%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 8844933.66,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 12,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1.(l)(ii) other than those to which regs 59E and 59F applied"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 19097646.25,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 12,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1.(l)(iii) CIL receipts from previous years retained at the end of the reported year other than those to which regs 59E and 59F applied"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 1639283.65,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 12,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1.(l)(iv) CIL receipts for the reported year to which regs 59E and 59F applied retained at the end of the reported year"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 8493163.41,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 12,
+        "table_ref": "Table 1 \u2013 CIL Report, 2025-26",
+        "verbatim_row_label": "1.(l)(v) CIL receipts from previous years to which regs 59E and 59F applied retained at the end of the reported year"
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": 38075026.97,
+    "ncil_open_bidding_window": "CIL Neighbourhood Fund (15% receipts; see p.8)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 74259728.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 23,
+        "table_ref": "Table 4 \u2013 S106 Report, 2025-26",
+        "verbatim_row_label": "3(a). the total amount of money to be provided under any planning obligations which were entered into during the reported year"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 13267620.21,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 23,
+        "table_ref": "Table 4 \u2013 S106 Report, 2025-26",
+        "verbatim_row_label": "3(b). the total amount of money under any planning obligations which was received during the reported year"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 4133963.38,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 23,
+        "table_ref": "Table 4 \u2013 S106 Report, 2025-26",
+        "verbatim_row_label": "3(c). the total amount of money under any planning obligations which were received before the reported year which has not been allocated by the authority"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 54507483.19,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 23,
+        "table_ref": "Table 4 \u2013 S106 Report, 2025-26",
+        "verbatim_row_label": "3(e). the total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 30495567.7,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 24,
+        "table_ref": "Table 4 \u2013 S106 Report, 2025-26",
+        "verbatim_row_label": "3(f). the total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend)"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 54507483.19,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 25,
+        "table_ref": "Table 4 \u2013 S106 Report, 2025-26",
+        "verbatim_row_label": "3(i). Monies retained at 31/05/2026 [printed date typo for 31/03/2026]: \u00a354,507,483.19"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 8516923.12,
+      "planning_ref": null,
+      "site_address": "Fleet Street Area",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "General CIL balance for Transforming Fleet Street (\u00a39,000,000.00 allocated, \u00a3483,076.88 spent, \u00a38,516,923.12 remaining).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 15,
+        "table_ref": "Table 3 \u2013 Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "verbatim_row_label": "Transforming Fleet Street"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 1215994.69,
+      "planning_ref": null,
+      "site_address": "West Smithfield and Charterhouse Street",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "General CIL balance for West Smithfield and Charterhouse Street Highway strengthening (\u00a33,500,000.00 allocated, \u00a32,284,005.31 spent, \u00a31,215,994.69 remaining).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 15,
+        "table_ref": "Table 3 \u2013 Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "verbatim_row_label": "West Smithfield and Charterhouse Street Highway strengthening"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 500000.0,
+      "planning_ref": null,
+      "site_address": "Lombard Street",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "General CIL balance for Lombard Street Improvements (\u00a3500,000.00 allocated, \u00a30.00 spent).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 15,
+        "table_ref": "Table 3 \u2013 Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "verbatim_row_label": "Lombard Street Improvements"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 253655.87,
+      "planning_ref": null,
+      "site_address": "Museum of London / Rotunda Highways",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "General CIL balance for MOL Highways Strengthening works (\u00a34,660,000.00 allocated, \u00a34,406,344.13 spent, \u00a3253,655.87 remaining).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 15,
+        "table_ref": "Table 3 \u2013 Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "verbatim_row_label": "MOL Highways Strengthening works"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 194521.2,
+      "planning_ref": null,
+      "site_address": "Beech Street",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "General CIL balance for Beech Street Transport & Public Realm Improvements (\u00a32,023,000.00 allocated, \u00a31,828,478.80 spent, \u00a3194,521.20 remaining).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 15,
+        "table_ref": "Table 3 \u2013 Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "verbatim_row_label": "Beech Street Transport & Public Realm Improvements"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 128279.25,
+      "planning_ref": null,
+      "site_address": "Barbican and Golden Lane",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "General CIL balance for Barbican and Golden Lane Healthy Streets Plan (\u00a3250,000.00 allocated, \u00a3121,720.75 spent, \u00a3128,279.25 remaining).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 15,
+        "table_ref": "Table 3 \u2013 Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "verbatim_row_label": "Barbican and Golden Lane Healthy Streets Plan"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 21695693.33,
+      "planning_ref": null,
+      "site_address": "City-wide (Table 5 pooled summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Pooled unspent S106 allocations for Local Community Environment and Transport Improvements (total allocated \u00a394,402,716.79; unspent \u00a321,695,693.33; Table 5 prints date typo '31/05/2026').",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 25,
+        "table_ref": "Table 5 \u2013 Details of S106 contributions allocated but not spent as at 31 March 2026",
+        "verbatim_row_label": "Local Community Environment and Transport Improvements"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "secured_not_received",
+      "amount_gbp": 220000.0,
+      "planning_ref": "23/01423/FULEIA",
+      "site_address": "1 Undershaft, London, EC3A 8EE",
+      "postcode": "EC3A 8EE",
+      "ward": "Lime Street",
+      "lat": 51.51403,
+      "lon": -0.08235,
+      "clawback_expiry_date": null,
+      "description": "Cycle Hire Contribution secured in S106 agreement signed 23 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 33,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "23/01423/FULEIA \u2014 Cycle Hire Contribution \u00a3220,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "secured_not_received",
+      "amount_gbp": 1000000.0,
+      "planning_ref": "23/01423/FULEIA",
+      "site_address": "1 Undershaft, London, EC3A 8EE",
+      "postcode": "EC3A 8EE",
+      "ward": "Lime Street",
+      "lat": 51.51403,
+      "lon": -0.08235,
+      "clawback_expiry_date": null,
+      "description": "A10 Improvement Works Contribution secured in S106 agreement signed 23 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 33,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "23/01423/FULEIA \u2014 A10 Improvement Works Contribution \u00a31,000,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "secured_not_received",
+      "amount_gbp": 1200000.0,
+      "planning_ref": "25/00223/FULEIA",
+      "site_address": "63 St Mary Axe, London, EC3A 8AA",
+      "postcode": "EC3A 8AA",
+      "ward": "Lime Street",
+      "lat": 51.51525,
+      "lon": -0.08036,
+      "clawback_expiry_date": null,
+      "description": "A10 Improvement Works Contribution secured in S106 agreement signed 19 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 38,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "25/00223/FULEIA \u2014 A10 Improvement Works Contribution \u00a31,200,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "secured_not_received",
+      "amount_gbp": 90000.0,
+      "planning_ref": "25/00223/FULEIA",
+      "site_address": "63 St Mary Axe, London, EC3A 8AA",
+      "postcode": "EC3A 8AA",
+      "ward": "Lime Street",
+      "lat": 51.51525,
+      "lon": -0.08036,
+      "clawback_expiry_date": null,
+      "description": "Cycle Hire Contribution secured in S106 agreement signed 19 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 38,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "25/00223/FULEIA \u2014 Cycle Hire Contribution \u00a390,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "secured_not_received",
+      "amount_gbp": 32000.0,
+      "planning_ref": "25/00223/FULEIA",
+      "site_address": "63 St Mary Axe, London, EC3A 8AA",
+      "postcode": "EC3A 8AA",
+      "ward": "Lime Street",
+      "lat": 51.51525,
+      "lon": -0.08036,
+      "clawback_expiry_date": null,
+      "description": "Cycling Parking Contribution secured in S106 agreement signed 19 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 38,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "25/00223/FULEIA \u2014 Cycling Parking Contribution \u00a332,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "secured_not_received",
+      "amount_gbp": 100000.0,
+      "planning_ref": "24/00825/FULEIA",
+      "site_address": "XL House, 70 Gracechurch Street, London, EC3V 0HR",
+      "postcode": "EC3V 0HR",
+      "ward": "Langbourn",
+      "lat": 51.51207,
+      "lon": -0.08479,
+      "clawback_expiry_date": null,
+      "description": "Cycling Parking Contribution secured in S106 agreement signed 23 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 35,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/00825/FULEIA \u2014 Cycling Parking Contribution \u00a3100,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "secured_not_received",
+      "amount_gbp": 900000.0,
+      "planning_ref": "24/00836/FULEIA",
+      "site_address": "99 Bishopsgate, London, EC2M 3XD",
+      "postcode": "EC2M 3XD",
+      "ward": "Cornhill",
+      "lat": 51.51594,
+      "lon": -0.08245,
+      "clawback_expiry_date": null,
+      "description": "A10 Improvement Works Contribution secured in S106 agreement signed 27 October 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 35,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/00836/FULEIA \u2014 A10 Improvement Works Contribution \u00a3900,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "secured_not_received",
+      "amount_gbp": 100000.0,
+      "planning_ref": "24/00836/FULEIA",
+      "site_address": "99 Bishopsgate, London, EC2M 3XD",
+      "postcode": "EC2M 3XD",
+      "ward": "Cornhill",
+      "lat": 51.51594,
+      "lon": -0.08245,
+      "clawback_expiry_date": null,
+      "description": "Cycle Hire Contribution secured in S106 agreement signed 27 October 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 35,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/00836/FULEIA \u2014 Cycle Hire Contribution \u00a3100,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "secured_not_received",
+      "amount_gbp": 120000.0,
+      "planning_ref": "24/01262/FULMAJ",
+      "site_address": "Holborn Gate / Heron House, 319-332 High Holborn, WC1/WC2",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Cycle Hire Contribution secured in S106 agreement signed 23 December 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 37,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/01262/FULMAJ \u2014 Cycle Hire Contribution \u00a3120,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "secured_not_received",
+      "amount_gbp": 300000.0,
+      "planning_ref": "25/00041/FULMAJ",
+      "site_address": "20 Old Broad Street, London, EC2N 1DP",
+      "postcode": "EC2N 1DP",
+      "ward": "Cornhill",
+      "lat": 51.51497,
+      "lon": -0.08411,
+      "clawback_expiry_date": null,
+      "description": "Pedestrian Priority Programme Contribution secured in S106 agreement signed 19 February 2026.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 37,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "25/00041/FULMAJ \u2014 Pedestrian Priority Programme Contribution \u00a3300,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "secured_not_received",
+      "amount_gbp": 24000.0,
+      "planning_ref": "24/01156/FULMAJ",
+      "site_address": "60 Chiswell Street, London, EC1Y 4AG",
+      "postcode": "EC1Y 4AG",
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Cycling Parking Contribution secured in S106 agreement signed 16 May 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/01156/FULMAJ \u2014 Cycling Parking Contribution \u00a324,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "secured_not_received",
+      "amount_gbp": 14000.0,
+      "planning_ref": "24/00504/FULL",
+      "site_address": "54 King William Street, London, EC4R 9AD",
+      "postcode": "EC4R 9AD",
+      "ward": "Candlewick",
+      "lat": 51.51071,
+      "lon": -0.08612,
+      "clawback_expiry_date": null,
+      "description": "Cycling Parking Contribution secured in S106 agreement signed 1 April 2025.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 34,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/00504/FULL \u2014 Cycling Parking Contribution \u00a314,000"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "secured_not_received",
+      "amount_gbp": 1200.0,
+      "planning_ref": "24/01015/FULMAJ",
+      "site_address": "Land at Fleet House, 8-12 New Bridge Street and part of Bride Lane, London, EC4V 6AL",
+      "postcode": "EC4V 6AL",
+      "ward": "Castle Baynard",
+      "lat": 51.5135,
+      "lon": -0.10453,
+      "clawback_expiry_date": null,
+      "description": "Cycling Parking Contribution secured adjacent to Apothecary Street / New Bridge Street LCC Danger Hotspot #9 (signed 22 December 2025).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Appendix \u2013 Details of S106 contributions secured in 2025-26, 3(a)",
+        "verbatim_row_label": "24/01015/FULMAJ \u2014 Cycling Parking Contribution \u00a31,200"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "spent_in_year",
+      "amount_gbp": 2528893.97,
+      "planning_ref": null,
+      "site_address": "St Paul's Gyratory / Greyfriars Square",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Phase 1 transformation of St Paul's gyratory system \u2014 widened pavements, improved crossings, walking, wheeling and cycling public realm (Table 2 & Case Study p.6).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 2 \u2013 Details of CIL Expenditure in 2025-26, 1(g)(i)",
+        "verbatim_row_label": "L5-St Paul's Gyratory Transformation"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 334844.6,
+      "planning_ref": null,
+      "site_address": "Finsbury Circus (Liverpool Street to Moorgate)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Step-free route, new crossing and widened pavement entrances between Liverpool Street Station and Moorgate station (completed Sept 2025; Case Study p.21).",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 26,
+        "table_ref": "Table 6 \u2013 Details of S106 spend in 2025-26, 3(h)(i)",
+        "verbatim_row_label": "L5-Finsbury Circus Access Improvements"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 27879.77,
+      "planning_ref": "22/00748/FULMAJ",
+      "site_address": "100 New Bridge Street, London",
+      "postcode": null,
+      "ward": "Castle Baynard",
+      "lat": 51.5134,
+      "lon": -0.1043,
+      "clawback_expiry_date": null,
+      "description": "S106 Cycle Hire transfer expenditure near Apothecary Street / New Bridge Street LCC Danger Hotspot #9.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 27,
+        "table_ref": "Table 6 \u2013 Details of S106 spend in 2025-26, 3(h)(i)",
+        "verbatim_row_label": "Cycle Hire Contribution - 100 New Bridge Street - Planning Ref:22/00748/FULMAJ"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "CIL_1F_FORWARD_COMMITMENTS_EXCEED_1L_CASH_BY_10967650_89: Para 1(f) allocated-unspent (\u00a349,042,677.86) includes forward commitments exceeding actual year-end cash retained sum(Table 1 1(l)(ii..v)) = \u00a338,075,026.97",
+      "CIL_TABLE3_BALANCE_VS_1F_DRIFT_60000_00: Table 3 Totals Balance (p.18) \u00a349,102,677.86 vs 1(f) \u00a349,042,677.86",
+      "CIL_1L_NUMBERING_SHIFT_P12: Table 1 prints 5 sub-items 1(l)(i..v) with 1(l)(i)=\u00a310,928,557.66 (equal to 1(b)); ii..v mapped into schema 1l_i..iv",
+      "MAYORAL_CIL_NOT_REPORTED_AS_GBP: City 2025/26 IFS omits MCIL receipts figure (Policy CS4 p.4 mentions Crossrail generically)",
+      "S106_TABLE4_TABLE5_DATE_TYPO_P25: Printed '31/05/2026' instead of '31/03/2026'",
+      "S106_TABLE6_EXCLUSION_NOTE: Two spent Moorgate urban integration rows containing the word 'Crossrail' (\u00a312,796.34 + \u00a34,762.67, pp.27-28) omitted from transport_and_active_travel_pots to avoid MCIL keyword false positives"
+    ]
+  }
+}

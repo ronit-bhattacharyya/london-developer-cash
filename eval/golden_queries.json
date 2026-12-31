@@ -1,0 +1,190 @@
+{
+  "version": "2.0-live-2025-26",
+  "description": "Blocking CI golden evaluation suite over verified live 2025/26 London LPA Infrastructure Funding Statements. (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
+  "cases": [
+    {
+      "id": "L01_southwark_mandela_way_cycle",
+      "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+      "borough": "Southwark",
+      "expected_lpa_code": "E09000028",
+      "expected_pot_ids": [
+        "E09000028-POT-001"
+      ]
+    },
+    {
+      "id": "L02_southwark_ncil_tranche4",
+      "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+      "borough": "Southwark",
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000028",
+      "expected_pot_ids": [
+        "E09000028-POT-009"
+      ]
+    },
+    {
+      "id": "L03_wandsworth_bridge_cycleways",
+      "query": "Wandsworth Bridge Cycleways funding",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-001",
+        "E09000032-POT-002"
+      ]
+    },
+    {
+      "id": "L04_wandsworth_tooting_hotspot_area",
+      "query": "Totterdown Street pedestrianisation Tooting Triangle",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-005",
+        "E09000032-POT-006"
+      ]
+    },
+    {
+      "id": "L05_wandsworth_inferred_bike_hangars",
+      "query": "Show me Wandsworth WESS Bike Hangars CIL funding",
+      "borough": null,
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-003"
+      ]
+    },
+    {
+      "id": "L06_city_new_bridge_hotspot_proximity",
+      "query": "New Bridge Street Fleet House cycling parking near hotspot",
+      "borough": "City of London",
+      "max_hotspot_dist_m": 150,
+      "expected_lpa_code": "E09000001",
+      "expected_pot_ids": [
+        "E09000001-POT-020"
+      ]
+    },
+    {
+      "id": "L07_brent_grand_union_canal_bridge",
+      "query": "Grand Union Canal Bridge Alperton SCIL",
+      "borough": "Brent",
+      "expected_lpa_code": "E09000005",
+      "expected_pot_ids": [
+        "E09000005-POT-001"
+      ]
+    },
+    {
+      "id": "L08_bromley_cycle_pedestrian_s106",
+      "query": "unallocated Cycle and Pedestrian Infrastructure S106",
+      "borough": "Bromley",
+      "funding_stream": "S106",
+      "expected_lpa_code": "E09000006",
+      "expected_pot_ids": [
+        "E09000006-POT-001"
+      ]
+    },
+    {
+      "id": "L09_hackney_cycle_and_lldc_s106",
+      "query": "Hackney S106 Cycle Contributions and LLDC allocated monies",
+      "borough": "Hackney",
+      "funding_stream": "S106",
+      "expected_lpa_code": "E09000012",
+      "expected_pot_ids": [
+        "E09000012-POT-001",
+        "E09000012-POT-006"
+      ]
+    },
+    {
+      "id": "L10_ealing_missing_abstention",
+      "query": "unspent cycling S106 and CIL in Ealing",
+      "borough": "Ealing",
+      "expect_abstain": true
+    },
+    {
+      "id": "L11_tower_hamlets_missing_abstention",
+      "query": "unspent cycling S106 in Tower Hamlets",
+      "borough": "Tower Hamlets",
+      "expect_abstain": true
+    },
+    {
+      "id": "L12_havering_rainham_active_travel",
+      "query": "Rainham Gateway Active Travel Project S106",
+      "borough": "Havering",
+      "funding_stream": "S106",
+      "expected_lpa_code": "E09000016",
+      "expected_pot_ids": [
+        "E09000016-POT-001"
+      ]
+    },
+    {
+      "id": "L13_hounslow_priority_cycle_lanes",
+      "query": "Priority Cycle Lanes allocated unspent Borough CIL",
+      "borough": "Hounslow",
+      "funding_stream": "Borough_CIL",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000018",
+      "expected_pot_ids": [
+        "E09000018-POT-001"
+      ]
+    },
+    {
+      "id": "L14_rbkc_ncil_cycle_hangars",
+      "query": "Bicycle Hangers Edith Grove Neighbourhood CIL",
+      "borough": "Kensington and Chelsea",
+      "funding_stream": "Neighbourhood_CIL",
+      "expected_lpa_code": "E09000020",
+      "expected_pot_ids": [
+        "E09000020-POT-008"
+      ]
+    },
+    {
+      "id": "L15_kingston_canbury_contraflow",
+      "query": "Canbury Park Road Contraflow Cycle Path S106",
+      "borough": "Kingston upon Thames",
+      "funding_stream": "S106",
+      "expected_lpa_code": "E09000021",
+      "expected_pot_ids": [
+        "E09000021-POT-001"
+      ]
+    },
+    {
+      "id": "L16_waltham_forest_leyton_blackhorse",
+      "query": "Leyton-Blackhorse walking and cycling S106",
+      "borough": "Waltham Forest",
+      "funding_stream": "S106",
+      "expected_lpa_code": "E09000031",
+      "expected_pot_ids": [
+        "E09000031-POT-008"
+      ]
+    },
+    {
+      "id": "L17_greenwich_liveable_neighbourhood_cycling",
+      "query": "Greenwich Town Centre Liveable Neighbourhood cycling paths training S106",
+      "borough": "Greenwich",
+      "funding_stream": "S106",
+      "expected_lpa_code": "E09000011",
+      "expected_pot_ids": [
+        "E09000011-POT-010"
+      ]
+    },
+    {
+      "id": "L18_greenwich_gngf_ncil",
+      "query": "Greenwich Neighbourhood Growth Fund GNGF Neighbourhood CIL",
+      "borough": "Greenwich",
+      "funding_stream": "Neighbourhood_CIL",
+      "expected_lpa_code": "E09000011",
+      "expected_pot_ids": [
+        "E09000011-POT-002"
+      ]
+    },
+    {
+      "id": "L19_camden_missing_abstention",
+      "query": "unspent cycling S106 and CIL in Camden",
+      "borough": "Camden",
+      "expect_abstain": true
+    },
+    {
+      "id": "L20_enfield_missing_abstention",
+      "query": "unspent cycling S106 and CIL in Enfield",
+      "borough": "Enfield",
+      "expect_abstain": true
+    }
+  ]
+}

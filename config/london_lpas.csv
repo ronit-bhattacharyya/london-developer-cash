@@ -1,0 +1,36 @@
+lpa_code,lpa_name,authority_type,status,primary_domain,seed_ifs_2025_26_url,harvester_notes
+E09000001,City of London,city_corporation,active,cityoflondon.gov.uk,https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf,2025/26 IFS verified live
+E09000002,Barking and Dagenham,london_borough,active,lbbd.gov.uk,,"Search site:lbbd.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000003,Barnet,london_borough,active,barnet.gov.uk,,Also check data.gov.uk Barnet IFS dataset
+E09000004,Bexley,london_borough,active,bexley.gov.uk,,"Search site:bexley.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000005,Brent,london_borough,active,brent.gov.uk,,High-priority: £178m unspent CIL reported in HBF 2026
+E09000006,Bromley,london_borough,active,bromley.gov.uk,https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26,2025/26 IFS verified live (DOCX)
+E09000007,Camden,london_borough,active,camden.gov.uk,,Check opendata.camden.gov.uk for S106 CSVs alongside IFS
+E09000008,Croydon,london_borough,active,croydon.gov.uk,,"Search site:croydon.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000009,Ealing,london_borough,active,ealing.gov.uk,,Note: OPDC overlaps Park Royal/North Acton; avoid double-counting
+E09000010,Enfield,london_borough,active,enfield.gov.uk,,"Search site:enfield.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000011,Greenwich,london_borough,active,royalgreenwich.gov.uk,https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf,2025/26 IFS erratum verified live
+E09000012,Hackney,london_borough,active,hackney.gov.uk,,Includes post-Dec-2024 LLDC transferred area
+E09000013,Hammersmith and Fulham,london_borough,active,lbhf.gov.uk,,Note: OPDC overlaps Old Oak Common; avoid double-counting
+E09000014,Haringey,london_borough,active,haringey.gov.uk,,"Search site:haringey.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000015,Harrow,london_borough,active,harrow.gov.uk,,"Search site:harrow.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000016,Havering,london_borough,active,havering.gov.uk,,"Search site:havering.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000017,Hillingdon,london_borough,active,hillingdon.gov.uk,,"Search site:hillingdon.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000018,Hounslow,london_borough,active,hounslow.gov.uk,,"Search site:hounslow.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000019,Islington,london_borough,active,islington.gov.uk,,"Search site:islington.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000020,Kensington and Chelsea,london_borough,active,rbkc.gov.uk,,High-priority: major retained S106 balance
+E09000021,Kingston upon Thames,london_borough,active,kingston.gov.uk,,"Search site:kingston.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000022,Lambeth,london_borough,active,lambeth.gov.uk,,"Search site:lambeth.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000023,Lewisham,london_borough,active,lewisham.gov.uk,,"Search site:lewisham.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000024,Merton,london_borough,active,merton.gov.uk,,"Search site:merton.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000025,Newham,london_borough,active,newham.gov.uk,,Includes post-Dec-2024 LLDC transferred area
+E09000026,Redbridge,london_borough,active,redbridge.gov.uk,,"Search site:redbridge.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000027,Richmond upon Thames,london_borough,active,richmond.gov.uk,,"Search site:richmond.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000028,Southwark,london_borough,active,southwark.gov.uk,,High-priority: Old Kent Road Danger Hotspots
+E09000029,Sutton,london_borough,active,sutton.gov.uk,,"Search site:sutton.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+E09000030,Tower Hamlets,london_borough,active,towerhamlets.gov.uk,,High-priority: £261m combined S106+CIL; includes ex-LLDC area
+E09000031,Waltham Forest,london_borough,active,walthamforest.gov.uk,,Includes post-Dec-2024 LLDC transferred area
+E09000032,Wandsworth,london_borough,active,wandsworth.gov.uk,,High-priority: £259m combined S106+CIL + Tooting Danger Hotspot
+E09000033,Westminster,london_borough,active,westminster.gov.uk,,"Search site:westminster.gov.uk ""Infrastructure Funding Statement"" ""2025"""
+MDC-OPDC,Old Oak and Park Royal Development Corporation,mdc,active,oldoakandparkroyal.co.uk,https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf,2025/26 IFS verified live; spans Brent/Ealing/H&F
+MDC-LLDC,London Legacy Development Corporation,mdc,legacy_transition,queenelizabetholympicpark.co.uk,,Planning powers returned to Hackney/Newham/Tower Hamlets/Waltham Forest Dec 2024; check residual balances only to avoid double-counting

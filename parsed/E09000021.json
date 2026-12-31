@@ -1,0 +1,342 @@
+{
+  "lpa_code": "E09000021",
+  "lpa_name": "Kingston upon Thames",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+      "file_type": "pdf",
+      "sha256": "900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf",
+      "local_path": "raw/E09000021/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 7479494.45,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 3,
+        "table_ref": "CIL Report a)",
+        "verbatim_row_label": "a) total value of demand notices issued"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 2405046.38,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 3,
+        "table_ref": "CIL Report b)",
+        "verbatim_row_label": "b) total amount of CIL collected within the reported period"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 3,
+        "table_ref": "CIL Report c)",
+        "verbatim_row_label": "Cash \u2014 Unallocated: \u00a30.00"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 22741578.59,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 3,
+        "table_ref": "CIL Report d)",
+        "verbatim_row_label": "d) prior receipts allocated in the reported period"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 6338883.91,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 3,
+        "table_ref": "CIL Report e)",
+        "verbatim_row_label": "Total Value \u2014 Expenditure: \u00a36,338,883.91"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 705235.1,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report f)",
+        "verbatim_row_label": "NCIL Remaining \u00a3169,650.21 + Other CIL Cash Remaining \u00a3535,584.89"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 152226.95,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 10,
+        "table_ref": "CIL Report g)(iii)",
+        "verbatim_row_label": "amount of CIL spent on administration expenses (6.33%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 1932042.81,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 14,
+        "table_ref": "CIL Report m)(i)",
+        "verbatim_row_label": "m) i) CIL collected, not assigned for NCIL/Admin, for the reported year unspent"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 6481863.2,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 15,
+        "table_ref": "CIL Report m)(ii)",
+        "verbatim_row_label": "ii) CIL collected, not assigned for NCIL/Admin, prior to reported year unspent"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 352751.25,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 15,
+        "table_ref": "CIL Report m)(iii)",
+        "verbatim_row_label": "Regulation 59F \u2014 Retained (reported year)"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 990138.13,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 15,
+        "table_ref": "CIL Report m)(iv)",
+        "verbatim_row_label": "Regulation 59F \u2014 Retained (prior years)"
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": 9756795.39,
+    "ncil_open_bidding_window": "Kingston Neighbourhood CIL (4 neighbourhoods; \u00a31.34m retained, p.15-16)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 483554.32,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 20,
+        "table_ref": "S106 Report a)",
+        "verbatim_row_label": "a) total amount of money to be provided under any planning obligations"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 1296351.36,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 20,
+        "table_ref": "S106 Report b)",
+        "verbatim_row_label": "b) total amount of money received during the reported year"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 4788823.03,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 20,
+        "table_ref": "S106 Report c)",
+        "verbatim_row_label": "c) received prior to the reported year not allocated"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 2355598.12,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 28,
+        "table_ref": "S106 Report e)",
+        "verbatim_row_label": "Of this amount \u00a32,355,598.12 was not spent"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 536818.94,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 28,
+        "table_ref": "S106 Report f)",
+        "verbatim_row_label": "f) spent during the reported year"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 10565146.42,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 31,
+        "table_ref": "S106 Report i)",
+        "verbatim_row_label": "i) total amount of money retained at the end of the reported year is \u00a310,565,146.42"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 41000.0,
+      "planning_ref": null,
+      "site_address": "Canbury Park Road",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 allocated 19 Dec 2025 (unspent) for Canbury Park Road Contraflow Cycle Path.",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 28,
+        "table_ref": "S106 Report g)",
+        "verbatim_row_label": "Canbury Park Road - Contraflow Cycle Path"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 32113.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 allocated unspent for Kingston Town Centre Highways Regeneration (Part 1).",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 28,
+        "table_ref": "S106 Report g)",
+        "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 20000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 allocated 16 July 2025 (unspent) for Seething Wells Highway Works.",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 28,
+        "table_ref": "S106 Report g)",
+        "verbatim_row_label": "Seething Wells: Highway Works (s106)"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 555232.99,
+      "planning_ref": null,
+      "site_address": "Ewell Road",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "CIL expenditure in 2025/26 completing NW6 Ewell Road Cycle Highway Route.",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 6,
+        "table_ref": "CIL Report g)(i)",
+        "verbatim_row_label": "NW6 Ewell Road Cycle Route"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 53075.52,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 drawdown in 2025/26 for NW 5 Cambridge Road GoCycle.",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 29,
+        "table_ref": "S106 Report h)(i)",
+        "verbatim_row_label": "NW 5 Cambridge Road Gocycle (S106)"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 40000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Surbiton NCIL spend on Fishponds Pathway Project.",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 6,
+        "table_ref": "CIL Report g)(i)",
+        "verbatim_row_label": "Fishponds Pathway Project (NCIL)"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes \u00a379,777.98 admin fee collected for other charging authorities"
+    ]
+  }
+}

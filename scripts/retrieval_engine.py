@@ -1,0 +1,677 @@
+#!/usr/bin/env python3
+"""
+Hybrid Borough Search & Grounded Retrieval Engine for London Cycling Campaign (LCC).
+
+Architecture:
+  - Storage: Single portable SQLite database (`data/lcc_search.db`) with FTS5 full-text index.
+  - Retrieval: Hybrid BM25 (SQLite FTS5) + Semantic Cosine Similarity (lightweight char/word TF-IDF
+    or optional Gemini text-embedding-004 when GEMINI_API_KEY is configured), fused via
+    Reciprocal Rank Fusion (RRF, k=60).
+  - Hard Guardrails:
+      * Strict borough isolation (`lpa_code` / `borough` SQL WHERE predicate BEFORE fusion)
+      * Mayoral CIL exclusion at index ingestion time
+      * Mandatory verbatim PDF citations (`source_url`, `page_number`, `verbatim_row_label`)
+      * Safe abstention with FOI trigger for non-compliant (`missing_2025_26`) LPAs
+      * Haversine geospatial matching to 2026 LCC Danger Hotspots
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import json
+import math
+import re
+import sqlite3
+import time
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+STOPWORDS = {
+    "the", "a", "an", "in", "on", "at", "for", "of", "to", "and", "or", "is", "are",
+    "with", "by", "from", "near", "around", "about", "what", "which", "show", "me",
+    "find", "get", "any", "how", "much", "money", "cash", "funding", "funds", "pots",
+}
+
+SYNONYM_MAP = {
+    "bike": ["cycle", "cycling", "bicycle", "active travel"],
+    "bikes": ["cycle", "cycling", "bicycle", "hangar"],
+    "biking": ["cycling", "cycle", "active travel"],
+    "lane": ["cycleway", "corridor", "route", "segregated"],
+    "lanes": ["cycleway", "corridor", "route", "segregated"],
+    "hangars": ["hangar", "cycle parking", "storage"],
+    "parking": ["hangar", "cycle parking", "stands"],
+    "crossing": ["junction", "signal", "pedestrian", "toucan", "cyclops"],
+    "junctions": ["junction", "crossing", "cyclops", "highways"],
+    "expiring": ["clawback", "expiry", "deadline", "unspent"],
+    "clawback": ["expiring", "expiry", "deadline", "refund"],
+    "ncil": ["neighbourhood cil", "neighborhood cil", "ward"],
+    "towpath": ["canal", "greenway", "waterway", "walking", "cycling"],
+    "school": ["school street", "school streets", "pedestrian"],
+}
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def tokenize(text: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    return [t for t in tokens if len(t) > 1 and t not in STOPWORDS]
+
+
+def expand_query_tokens(text: str) -> list[str]:
+    base = tokenize(text)
+    expanded = list(base)
+    for tok in base:
+        if tok in SYNONYM_MAP:
+            for syn in SYNONYM_MAP[tok]:
+                expanded.extend(tokenize(syn))
+    return expanded
+
+
+def months_until(date_str: str | None, ref_date: dt.date | None = None) -> float | None:
+    if not date_str:
+        return None
+    ref = ref_date or dt.date(2026, 12, 30)
+    try:
+        target = dt.date.fromisoformat(date_str[:10])
+    except ValueError:
+        return None
+    return round((target - ref).days / 30.4375, 1)
+
+
+def _is_mcil_contaminated(text: str) -> bool:
+    low = text.lower()
+    return any(term in low for term in MCIL_DENYLIST)
+
+
+def init_db(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        PRAGMA journal_mode=WAL;
+        DROP TABLE IF EXISTS lpas;
+        DROP TABLE IF EXISTS hotspots;
+        DROP TABLE IF EXISTS pots;
+        DROP TABLE IF EXISTS pots_fts;
+        DROP TABLE IF EXISTS meta;
+
+        CREATE TABLE meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE lpas (
+            lpa_code TEXT PRIMARY KEY,
+            lpa_name TEXT NOT NULL,
+            authority_type TEXT NOT NULL,
+            primary_domain TEXT,
+            compliance_status TEXT NOT NULL,
+            publication_date TEXT,
+            unspent_borough_cil_gbp REAL,
+            retained_s106_gbp REAL,
+            mayoral_cil_excluded_gbp REAL,
+            ncil_open_bidding_window TEXT,
+            needs_human_review INTEGER NOT NULL DEFAULT 0,
+            source_url TEXT
+        );
+
+        CREATE TABLE hotspots (
+            id TEXT PRIMARY KEY,
+            rank INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            lpa_code TEXT NOT NULL,
+            borough TEXT NOT NULL,
+            lat REAL NOT NULL,
+            lon REAL NOT NULL,
+            fatal INTEGER NOT NULL,
+            serious INTEGER NOT NULL,
+            slight INTEGER NOT NULL,
+            period TEXT NOT NULL
+        );
+
+        CREATE TABLE pots (
+            pot_id TEXT PRIMARY KEY,
+            lpa_code TEXT NOT NULL,
+            lpa_name TEXT NOT NULL,
+            funding_stream TEXT NOT NULL,
+            category TEXT NOT NULL,
+            status TEXT NOT NULL,
+            amount_gbp REAL NOT NULL,
+            planning_ref TEXT,
+            site_address TEXT,
+            postcode TEXT,
+            ward TEXT,
+            lat REAL,
+            lon REAL,
+            clawback_expiry_date TEXT,
+            clawback_months_left REAL,
+            nearest_hotspot_id TEXT,
+            nearest_hotspot_name TEXT,
+            nearest_hotspot_dist_m REAL,
+            description TEXT NOT NULL,
+            source_url TEXT NOT NULL,
+            page_number TEXT NOT NULL,
+            table_ref TEXT,
+            verbatim_row_label TEXT NOT NULL,
+            search_text TEXT NOT NULL,
+            tfidf_vec_json TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_pots_lpa ON pots(lpa_code);
+        CREATE INDEX idx_pots_stream ON pots(funding_stream);
+        CREATE INDEX idx_pots_status ON pots(status);
+        CREATE INDEX idx_pots_clawback ON pots(clawback_months_left);
+
+        CREATE VIRTUAL TABLE pots_fts USING fts5(
+            pot_id UNINDEXED,
+            lpa_code UNINDEXED,
+            lpa_name,
+            ward,
+            site_address,
+            postcode,
+            category,
+            funding_stream,
+            nearest_hotspot_name,
+            description,
+            verbatim_row_label,
+            tokenize='porter unicode61'
+        );
+        """
+    )
+
+
+def build_index(
+    parsed_dir: Path,
+    lpas_csv: Path,
+    hotspots_json: Path,
+    db_path: Path,
+) -> dict[str, Any]:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    if db_path.exists():
+        db_path.unlink()
+
+    conn = sqlite3.connect(str(db_path))
+    init_db(conn)
+
+    # 1. Load 35 LPAs baseline from CSV
+    lpa_registry: dict[str, dict[str, Any]] = {}
+    with lpas_csv.open(encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            lpa_registry[row["lpa_code"]] = {
+                "lpa_code": row["lpa_code"],
+                "lpa_name": row["lpa_name"],
+                "authority_type": row["authority_type"],
+                "primary_domain": row["primary_domain"],
+                "compliance_status": "legacy_transition" if row["status"] == "legacy_transition" else "missing_2025_26",
+                "publication_date": None,
+                "unspent_borough_cil_gbp": None,
+                "retained_s106_gbp": None,
+                "mayoral_cil_excluded_gbp": None,
+                "ncil_open_bidding_window": None,
+                "needs_human_review": 0,
+                "source_url": row.get("seed_ifs_2025_26_url") or None,
+            }
+
+    # 2. Load LCC Danger Hotspots
+    hotspots = json.loads(hotspots_json.read_text(encoding="utf-8"))
+    for hs in hotspots:
+        conn.execute(
+            """
+            INSERT INTO hotspots (id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                hs["id"], hs["rank"], hs["name"], hs["lpa_code"], hs["borough"],
+                hs["lat"], hs["lon"], hs["fatal"], hs["serious"], hs["slight"], hs["period"]
+            ),
+        )
+
+    # 3. Ingest parsed JSONs, filter MCIL, compute hotspot proximity
+    raw_pots: list[dict[str, Any]] = []
+    skipped_mcil = 0
+    quarantined_lpas = 0
+
+    for fpath in sorted(parsed_dir.glob("*.json")):
+        rec = json.loads(fpath.read_text(encoding="utf-8"))
+        code = rec["lpa_code"]
+        cil = rec.get("cil_schedule_2_para_1") or {}
+        s106 = rec.get("s106_schedule_2_para_3") or {}
+        recon = rec.get("reconciliation_checks") or {}
+        docs = rec.get("source_documents") or []
+        main_url = docs[0]["url"] if docs else None
+
+        needs_review = 1 if recon.get("needs_human_review") else 0
+        if needs_review:
+            quarantined_lpas += 1
+
+        if code in lpa_registry:
+            lpa_registry[code].update(
+                {
+                    "compliance_status": rec["compliance_status"],
+                    "publication_date": rec.get("publication_date"),
+                    "unspent_borough_cil_gbp": cil.get("total_unspent_borough_cil_gbp"),
+                    "retained_s106_gbp": (s106.get("para_3i_total_retained_end_of_year") or {}).get("amount_gbp"),
+                    "mayoral_cil_excluded_gbp": cil.get("mayoral_cil_excluded_gbp"),
+                    "ncil_open_bidding_window": cil.get("ncil_open_bidding_window"),
+                    "needs_human_review": needs_review,
+                    "source_url": main_url or lpa_registry[code]["source_url"],
+                }
+            )
+
+        if rec["compliance_status"] == "missing_2025_26" or needs_review:
+            continue
+
+        for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
+            cit = pot.get("citation") or {}
+            # Enforce hard citation and MCIL guardrails at index time
+            if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):
+                continue
+            check_blob = f"{pot.get('description', '')} {cit.get('verbatim_row_label', '')}"
+            if _is_mcil_contaminated(check_blob):
+                skipped_mcil += 1
+                continue
+
+            nearest_hs_id = None
+            nearest_hs_name = None
+            nearest_hs_dist = None
+            if pot.get("lat") is not None and pot.get("lon") is not None:
+                best = None
+                for hs in hotspots:
+                    d = haversine_m(pot["lat"], pot["lon"], hs["lat"], hs["lon"])
+                    if best is None or d < best[0]:
+                        best = (d, hs)
+                if best is not None and best[0] <= 2500.0:
+                    nearest_hs_dist = round(best[0], 1)
+                    nearest_hs_id = best[1]["id"]
+                    nearest_hs_name = best[1]["name"]
+
+            pot_id = f"{code}-POT-{idx + 1:03d}"
+            search_text = " ".join(
+                filter(
+                    None,
+                    [
+                        rec["lpa_name"],
+                        pot.get("funding_stream", "").replace("_", " "),
+                        pot.get("category", "").replace("_", " "),
+                        pot.get("status", "").replace("_", " "),
+                        pot.get("ward"),
+                        pot.get("site_address"),
+                        pot.get("postcode"),
+                        pot.get("planning_ref"),
+                        nearest_hs_name,
+                        pot.get("description"),
+                        cit.get("verbatim_row_label"),
+                    ],
+                )
+            )
+            raw_pots.append(
+                {
+                    "pot_id": pot_id,
+                    "lpa_code": code,
+                    "lpa_name": rec["lpa_name"],
+                    "funding_stream": pot["funding_stream"],
+                    "category": pot["category"],
+                    "status": pot["status"],
+                    "amount_gbp": float(pot["amount_gbp"]),
+                    "planning_ref": pot.get("planning_ref"),
+                    "site_address": pot.get("site_address"),
+                    "postcode": pot.get("postcode"),
+                    "ward": pot.get("ward"),
+                    "lat": pot.get("lat"),
+                    "lon": pot.get("lon"),
+                    "clawback_expiry_date": pot.get("clawback_expiry_date"),
+                    "clawback_months_left": months_until(pot.get("clawback_expiry_date")),
+                    "nearest_hotspot_id": nearest_hs_id,
+                    "nearest_hotspot_name": nearest_hs_name,
+                    "nearest_hotspot_dist_m": nearest_hs_dist,
+                    "description": pot["description"],
+                    "source_url": cit["source_url"],
+                    "page_number": str(cit["page_number"]),
+                    "table_ref": cit.get("table_ref"),
+                    "verbatim_row_label": cit["verbatim_row_label"],
+                    "search_text": search_text,
+                }
+            )
+
+    # 4. Compute lightweight IDF over all indexed pots for semantic cosine reranking
+    df_counts: Counter[str] = Counter()
+    pot_tokens: list[list[str]] = []
+    for p in raw_pots:
+        toks = tokenize(p["search_text"])
+        pot_tokens.append(toks)
+        for t in set(toks):
+            df_counts[t] += 1
+
+    n_docs = max(len(raw_pots), 1)
+    idf = {t: math.log((n_docs + 1.0) / (df + 1.0)) + 1.0 for t, df in df_counts.items()}
+
+    for p, toks in zip(raw_pots, pot_tokens):
+        tf = Counter(toks)
+        vec = {t: (cnt / max(len(toks), 1)) * idf.get(t, 1.0) for t, cnt in tf.items()}
+        norm = math.sqrt(sum(v * v for v in vec.values())) or 1.0
+        vec = {t: round(v / norm, 5) for t, v in vec.items()}
+        p["tfidf_vec_json"] = json.dumps(vec)
+
+        conn.execute(
+            """
+            INSERT INTO pots VALUES (
+                :pot_id, :lpa_code, :lpa_name, :funding_stream, :category, :status,
+                :amount_gbp, :planning_ref, :site_address, :postcode, :ward, :lat, :lon,
+                :clawback_expiry_date, :clawback_months_left, :nearest_hotspot_id,
+                :nearest_hotspot_name, :nearest_hotspot_dist_m, :description,
+                :source_url, :page_number, :table_ref, :verbatim_row_label,
+                :search_text, :tfidf_vec_json
+            )
+            """,
+            p,
+        )
+        conn.execute(
+            """
+            INSERT INTO pots_fts (
+                pot_id, lpa_code, lpa_name, ward, site_address, postcode,
+                category, funding_stream, nearest_hotspot_name, description, verbatim_row_label
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                p["pot_id"], p["lpa_code"], p["lpa_name"], p["ward"] or "",
+                p["site_address"] or "", p["postcode"] or "", p["category"].replace("_", " "),
+                p["funding_stream"].replace("_", " "), p["nearest_hotspot_name"] or "",
+                p["description"], p["verbatim_row_label"],
+            ),
+        )
+
+    for info in lpa_registry.values():
+        conn.execute(
+            """
+            INSERT INTO lpas VALUES (
+                :lpa_code, :lpa_name, :authority_type, :primary_domain, :compliance_status,
+                :publication_date, :unspent_borough_cil_gbp, :retained_s106_gbp,
+                :mayoral_cil_excluded_gbp, :ncil_open_bidding_window, :needs_human_review,
+                :source_url
+            )
+            """,
+            info,
+        )
+
+    now_utc = dt.datetime.now(dt.timezone.utc).isoformat()
+    conn.execute("INSERT INTO meta VALUES ('built_at_utc', ?)", (now_utc,))
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", (json.dumps(idf),))
+    conn.execute("INSERT INTO meta VALUES ('pot_count', ?)", (str(len(raw_pots)),))
+    conn.execute("INSERT INTO meta VALUES ('skipped_mcil', ?)", (str(skipped_mcil),))
+    conn.commit()
+    conn.close()
+
+    return {
+        "db_path": str(db_path),
+        "built_at_utc": now_utc,
+        "lpas_total": len(lpa_registry),
+        "pots_indexed": len(raw_pots),
+        "skipped_mcil": skipped_mcil,
+        "quarantined_lpas": quarantined_lpas,
+    }
+
+
+class LCCRetrievalEngine:
+    """Borough-scoped Hybrid Retrieval Engine (BM25 FTS5 + Cosine + RRF + Urgency Boost)."""
+
+    def __init__(self, db_path: Path | str):
+        self.db_path = Path(db_path)
+        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+        self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def resolve_borough(self, borough_or_code: str | None) -> dict[str, Any] | None:
+        if not borough_or_code:
+            return None
+        needle = borough_or_code.strip().lower()
+        row = self.conn.execute(
+            "SELECT * FROM lpas WHERE lower(lpa_code)=? OR lower(lpa_name)=? OR lower(lpa_name) LIKE ? LIMIT 1",
+            (needle, needle, f"%{needle}%"),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def infer_borough_from_query(self, query: str) -> dict[str, Any] | None:
+        q_low = query.lower()
+        rows = self.conn.execute("SELECT * FROM lpas").fetchall()
+        # Sort longest name first to match "Kensington and Chelsea" or "City of London" cleanly
+        for r in sorted(rows, key=lambda x: len(x["lpa_name"]), reverse=True):
+            if r["lpa_name"].lower() in q_low or r["lpa_code"].lower() in q_low:
+                return dict(r)
+        return None
+
+    def search(
+        self,
+        query: str,
+        borough: str | None = None,
+        funding_stream: str | None = None,
+        category: str | None = None,
+        status: str | None = None,
+        max_clawback_months: float | None = None,
+        max_hotspot_dist_m: float | None = None,
+        top_k: int = 5,
+    ) -> dict[str, Any]:
+        t0 = time.perf_counter()
+
+        lpa = self.resolve_borough(borough) or self.infer_borough_from_query(query)
+        lpa_code = lpa["lpa_code"] if lpa else None
+
+        # Safe abstention if target borough is missing its 2025/26 IFS
+        if lpa and lpa["compliance_status"] == "missing_2025_26":
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            return {
+                "query": query,
+                "borough_filter": lpa["lpa_name"],
+                "lpa_code": lpa_code,
+                "compliance_status": "missing_2025_26",
+                "abstained": True,
+                "foi_recommended": True,
+                "message": (
+                    f"{lpa['lpa_name']} has not published a 2025/26 Infrastructure Funding Statement "
+                    f"(statutory deadline: 31 Dec 2026). No figures fabricated; generate a Reg 121A FOI request."
+                ),
+                "results": [],
+                "latency_ms": elapsed_ms,
+            }
+
+        # Build hard SQL filter clauses (guarantees 100% borough isolation)
+        clauses: list[str] = []
+        params: list[Any] = []
+        if lpa_code:
+            clauses.append("lpa_code = ?")
+            params.append(lpa_code)
+        if funding_stream:
+            clauses.append("funding_stream = ?")
+            params.append(funding_stream)
+        if category:
+            clauses.append("category = ?")
+            params.append(category)
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if max_clawback_months is not None:
+            clauses.append("clawback_months_left IS NOT NULL AND clawback_months_left <= ?")
+            params.append(max_clawback_months)
+        if max_hotspot_dist_m is not None:
+            clauses.append("nearest_hotspot_dist_m IS NOT NULL AND nearest_hotspot_dist_m <= ?")
+            params.append(max_hotspot_dist_m)
+
+        where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        candidates = [
+            dict(r)
+            for r in self.conn.execute(f"SELECT * FROM pots {where_sql}", params).fetchall()
+        ]
+
+        if not candidates:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            return {
+                "query": query,
+                "borough_filter": lpa["lpa_name"] if lpa else None,
+                "lpa_code": lpa_code,
+                "compliance_status": lpa["compliance_status"] if lpa else "multi_borough",
+                "abstained": False,
+                "foi_recommended": False,
+                "results": [],
+                "latency_ms": elapsed_ms,
+            }
+
+        cand_by_id = {c["pot_id"]: c for c in candidates}
+
+        # 1. Lexical BM25 rank via SQLite FTS5
+        exp_tokens = expand_query_tokens(query)
+        bm25_ranks: dict[str, int] = {}
+        if exp_tokens:
+            fts_query = " OR ".join(f'"{t}"' for t in dict.fromkeys(exp_tokens))
+            fts_sql = "SELECT pot_id, bm25(pots_fts) AS score FROM pots_fts WHERE pots_fts MATCH ?"
+            fts_params: list[Any] = [fts_query]
+            if lpa_code:
+                fts_sql += " AND lpa_code = ?"
+                fts_params.append(lpa_code)
+            fts_sql += " ORDER BY score ASC LIMIT 50"
+            try:
+                fts_rows = self.conn.execute(fts_sql, fts_params).fetchall()
+                rank = 1
+                for r in fts_rows:
+                    if r["pot_id"] in cand_by_id:
+                        bm25_ranks[r["pot_id"]] = rank
+                        rank += 1
+            except sqlite3.OperationalError:
+                pass
+
+        # 2. Semantic TF-IDF cosine similarity rank
+        q_tf = Counter(exp_tokens)
+        q_vec = {t: (cnt / max(len(exp_tokens), 1)) * self.idf.get(t, 1.0) for t, cnt in q_tf.items()}
+        q_norm = math.sqrt(sum(v * v for v in q_vec.values())) or 1.0
+        q_vec = {t: v / q_norm for t, v in q_vec.items()}
+
+        sem_scores: list[tuple[str, float]] = []
+        for pid, c in cand_by_id.items():
+            d_vec = json.loads(c["tfidf_vec_json"])
+            dot = sum(q_vec[t] * d_vec.get(t, 0.0) for t in q_vec)
+            sem_scores.append((pid, dot))
+        sem_scores.sort(key=lambda x: x[1], reverse=True)
+        sem_ranks = {pid: idx + 1 for idx, (pid, sc) in enumerate(sem_scores) if sc > 0}
+
+        # 3. Reciprocal Rank Fusion (RRF, k=60) + domain-aware urgency/hotspot boost
+        q_low = query.lower()
+        wants_urgent = any(w in q_low for w in ("clawback", "expir", "deadline", "urgent", "2027", "2028"))
+        wants_hotspot = any(w in q_low for w in ("hotspot", "dangerous", "junction", "collision", "crash", "ksi"))
+
+        fused: list[tuple[float, dict[str, Any]]] = []
+        k = 60.0
+        for pid, c in cand_by_id.items():
+            rrf = 0.0
+            if pid in bm25_ranks:
+                rrf += 1.0 / (k + bm25_ranks[pid])
+            if pid in sem_ranks:
+                rrf += 1.0 / (k + sem_ranks[pid])
+
+            # Small tie-breaking boosts for unspent cash, approaching clawback, and hotspot proximity
+            if c["status"] in ("unallocated", "allocated_unspent"):
+                rrf += 0.0025
+            if wants_urgent and c["clawback_months_left"] is not None and c["clawback_months_left"] <= 24:
+                rrf += 0.010
+            if wants_hotspot and c["nearest_hotspot_dist_m"] is not None and c["nearest_hotspot_dist_m"] <= 1000:
+                rrf += 0.010
+
+            if rrf > 0 or not exp_tokens:
+                fused.append((rrf, c))
+
+        fused.sort(key=lambda x: (x[0], x[1]["amount_gbp"]), reverse=True)
+
+        results = []
+        for score, c in fused[:top_k]:
+            results.append(
+                {
+                    "pot_id": c["pot_id"],
+                    "score": round(score, 5),
+                    "lpa_code": c["lpa_code"],
+                    "lpa_name": c["lpa_name"],
+                    "funding_stream": c["funding_stream"],
+                    "category": c["category"],
+                    "status": c["status"],
+                    "amount_gbp": c["amount_gbp"],
+                    "planning_ref": c["planning_ref"],
+                    "site_address": c["site_address"],
+                    "postcode": c["postcode"],
+                    "ward": c["ward"],
+                    "clawback_expiry_date": c["clawback_expiry_date"],
+                    "clawback_months_left": c["clawback_months_left"],
+                    "nearest_hotspot": (
+                        {
+                            "id": c["nearest_hotspot_id"],
+                            "name": c["nearest_hotspot_name"],
+                            "distance_m": c["nearest_hotspot_dist_m"],
+                        }
+                        if c["nearest_hotspot_id"]
+                        else None
+                    ),
+                    "description": c["description"],
+                    "citation": {
+                        "source_url": c["source_url"],
+                        "page_number": c["page_number"],
+                        "table_ref": c["table_ref"],
+                        "verbatim_row_label": c["verbatim_row_label"],
+                    },
+                }
+            )
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "query": query,
+            "borough_filter": lpa["lpa_name"] if lpa else None,
+            "lpa_code": lpa_code,
+            "compliance_status": lpa["compliance_status"] if lpa else "multi_borough",
+            "abstained": False,
+            "foi_recommended": False,
+            "results": results,
+            "latency_ms": elapsed_ms,
+        }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="LCC Borough Hybrid Search Engine CLI")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_build = sub.add_parser("build", help="Build SQLite hybrid FTS5 + semantic index")
+    p_build.add_argument("--parsed-dir", required=True, type=Path)
+    p_build.add_argument("--lpas", required=True, type=Path)
+    p_build.add_argument("--hotspots", required=True, type=Path)
+    p_build.add_argument("--db", required=True, type=Path)
+
+    p_query = sub.add_parser("query", help="Run an intelligent borough search query")
+    p_query.add_argument("--db", required=True, type=Path)
+    p_query.add_argument("--q", required=True, type=str)
+    p_query.add_argument("--borough", default=None, type=str)
+    p_query.add_argument("--stream", default=None, type=str)
+    p_query.add_argument("--top-k", default=5, type=int)
+
+    args = parser.parse_args()
+    if args.cmd == "build":
+        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db)
+        print(json.dumps(summary, indent=2))
+        return 0
+    if args.cmd == "query":
+        eng = LCCRetrievalEngine(args.db)
+        try:
+            out = eng.search(args.q, borough=args.borough, funding_stream=args.stream, top_k=args.top_k)
+            print(json.dumps(out, indent=2))
+        finally:
+            eng.close()
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

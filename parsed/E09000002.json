@@ -1,0 +1,383 @@
+{
+  "lpa_code": "E09000002",
+  "lpa_name": "Barking and Dagenham",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+      "file_type": "pdf",
+      "sha256": "b8fc0b1959558dc784fce53992254da4f85a3c7b05fa1738332b0f2c719bb9a0",
+      "local_path": "raw/E09000002/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 150743.4,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL receipts 2025/26",
+        "verbatim_row_label": "Total value of CIL set out in all demand notices"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 1040978.03,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL receipts 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts collected excluding Mayoral CIL"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 120822.45,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL receipts 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts collected before 2025/26 but not allocated"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 6560639.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL receipts 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts collected before 2025/26 which have been allocated in 2025/26"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 1413489.04,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL Expenditure 2025/26",
+        "verbatim_row_label": "The total amount of CIL expenditure (excluding administrative expenses)"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 7386294.71,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL receipts 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts, whenever collected, which were allocated but not spent"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 81274.14,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL Expenditure 2025/26",
+        "verbatim_row_label": "administrative expenses pursuant to regulation 61 (4.6%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 832782.42,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL Retained 2025/26",
+        "verbatim_row_label": "The total amount of CIL receipts received in 2025/26 retained at the end of the year"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 7507018.15,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL Retained 2025/26",
+        "verbatim_row_label": "CIL receipts from previous years retained at the end of 2025/26"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL Retained 2025/26",
+        "verbatim_row_label": "CIL receipts recovered from a parish council in 2025/26 \u2014 None"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 23,
+        "table_ref": "Section 5.1 CIL Retained 2025/26",
+        "verbatim_row_label": "CIL receipts recovered from a parish council in previous years \u2014 None"
+      }
+    },
+    "mayoral_cil_excluded_gbp": 730630.68,
+    "total_unspent_borough_cil_gbp": 8339800.57,
+    "ncil_open_bidding_window": "B&D Giving / Neighbourhood Fund (every 6 months; p.21, p.34)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 2921938.89,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 29,
+        "table_ref": "Section 6.1 S106 receipts 2025/26",
+        "verbatim_row_label": "The total amount of money secured through S106 planning obligations during 2025/2026"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 1937651.97,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 29,
+        "table_ref": "Section 6.1 S106 receipts 2025/26",
+        "verbatim_row_label": "The total amount of money under any planning obligations which was received during 2025/2026"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 6787.03,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 29,
+        "table_ref": "Section 6.1 S106 receipts 2025/26",
+        "verbatim_row_label": "The total amount of S106 receipts collected before 2025/2026 which has not been allocated by the authority"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 5528068.59,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 30,
+        "table_ref": "Section 6.2 Allocation and Expenditure 2025/26",
+        "verbatim_row_label": "The total amount of S106 receipts money which was allocated but not spent during 2025/26"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 1197798.46,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 30,
+        "table_ref": "Section 6.2 Allocation and Expenditure 2025/26",
+        "verbatim_row_label": "The total amount of money (received under any planning obligations) which was spent"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 6979654.8,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 30,
+        "table_ref": "Section 6.2 Allocation and Expenditure 2025/26",
+        "verbatim_row_label": "The total amount of money (received under any planning obligations) ... retained at the end of the reported year"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "bus_public_transport",
+      "status": "allocated_unspent",
+      "amount_gbp": 703608.25,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Public transport.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 31,
+        "table_ref": "Section 6.2 Item 7",
+        "verbatim_row_label": "Public transport"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 592180.01,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Highways.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 31,
+        "table_ref": "Section 6.2 Item 7",
+        "verbatim_row_label": "Highways"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 167853.66,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for TfL Highways.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 31,
+        "table_ref": "Section 6.2 Item 7",
+        "verbatim_row_label": "TfL Highways"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 126800.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Travel Plans.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 31,
+        "table_ref": "Section 6.2 Item 7",
+        "verbatim_row_label": "Travel Plans"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 209696.79,
+      "planning_ref": null,
+      "site_address": "Gascoigne Road, Barking",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Remaining Strategic CIL allocation for Gascoigne Road.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 25,
+        "table_ref": "Section 5.2 Strategic CIL allocation and spend",
+        "verbatim_row_label": "Gascoigne Road"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 79000.0,
+      "planning_ref": null,
+      "site_address": "Old Dagenham Park",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Remaining Strategic CIL allocation for Old Dagenham Park BMX track.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 25,
+        "table_ref": "Section 5.2 Strategic CIL allocation and spend",
+        "verbatim_row_label": "Old Dagenham Park BMX track"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 50000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Remaining Strategic CIL allocation for Park Bridges Backlog Repairs.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 25,
+        "table_ref": "Section 5.2 Strategic CIL allocation and spend",
+        "verbatim_row_label": "Park Bridges Backlog Repairs"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 47337.58,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Car clubs.",
+      "citation": {
+        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+        "page_number": 31,
+        "table_ref": "Section 6.2 Item 7",
+        "verbatim_row_label": "Car clubs"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "COMBINED_AMR_AND_IFS_PDF_2025_26",
+      "MCIL_DERIVED_EXACT: \u00a31,771,608.71 (incl MCIL) - \u00a31,040,978.03 (excl MCIL) = \u00a3730,630.68 (p.23)"
+    ]
+  }
+}

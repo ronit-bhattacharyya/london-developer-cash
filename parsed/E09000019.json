@@ -1,0 +1,192 @@
+{
+  "lpa_code": "E09000019",
+  "lpa_name": "Islington",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "compliance_status": "missing_2025_26",
+  "publication_date": null,
+  "source_documents": [],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
+    "ncil_open_bidding_window": null
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": null
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": null,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "MISSING_2025_26_IFS_ENQUEUE_FOI",
+      "CHECKED_ISLINGTON_HUB_LATEST_IS_2024_25"
+    ]
+  }
+}

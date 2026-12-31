@@ -1,0 +1,260 @@
+[
+  {
+    "run_at_utc": "2026-12-30T18:24:02.713448+00:00",
+    "parsed_source": "parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 0,
+      "new_pot_ids": [],
+      "removed_pots_count": 0,
+      "compliance_transitions": [
+        {
+          "lpa_code": "E09000007",
+          "from": "unparseable",
+          "to": "missing_2025_26"
+        },
+        {
+          "lpa_code": "E09000010",
+          "from": "unparseable",
+          "to": "missing_2025_26"
+        }
+      ]
+    }
+  },
+  {
+    "run_at_utc": "2026-12-30T18:11:45.346951+00:00",
+    "parsed_source": "parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 12,
+      "new_pot_ids": [
+        "E09000011-POT-001",
+        "E09000011-POT-002",
+        "E09000011-POT-003",
+        "E09000011-POT-004",
+        "E09000011-POT-005",
+        "E09000011-POT-006",
+        "E09000011-POT-007",
+        "E09000011-POT-008",
+        "E09000011-POT-009",
+        "E09000011-POT-010",
+        "E09000011-POT-011",
+        "E09000011-POT-012"
+      ],
+      "removed_pots_count": 0,
+      "compliance_transitions": [
+        {
+          "lpa_code": "E09000011",
+          "from": "unparseable",
+          "to": "published_on_time"
+        }
+      ]
+    }
+  },
+  {
+    "run_at_utc": "2026-12-30T17:21:24.828549+00:00",
+    "parsed_source": "parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 66,
+      "new_pot_ids": [
+        "E09000002-POT-001",
+        "E09000002-POT-002",
+        "E09000002-POT-003",
+        "E09000002-POT-004",
+        "E09000002-POT-005",
+        "E09000002-POT-006",
+        "E09000002-POT-007",
+        "E09000002-POT-008",
+        "E09000004-POT-001",
+        "E09000004-POT-002",
+        "E09000004-POT-003",
+        "E09000004-POT-004",
+        "E09000004-POT-005",
+        "E09000004-POT-006",
+        "E09000013-POT-001",
+        "E09000013-POT-002",
+        "E09000013-POT-003",
+        "E09000013-POT-004",
+        "E09000016-POT-001",
+        "E09000016-POT-002",
+        "E09000016-POT-003",
+        "E09000016-POT-004",
+        "E09000016-POT-005",
+        "E09000016-POT-006",
+        "E09000016-POT-007"
+      ],
+      "removed_pots_count": 0,
+      "compliance_transitions": [
+        {
+          "lpa_code": "E09000002",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000004",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000007",
+          "from": "missing_2025_26",
+          "to": "unparseable"
+        },
+        {
+          "lpa_code": "E09000008",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000013",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000016",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000018",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000020",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000021",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000026",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000031",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        }
+      ]
+    }
+  },
+  {
+    "run_at_utc": "2026-12-30T15:28:54.396298+00:00",
+    "parsed_source": "parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 64,
+      "new_pot_ids": [
+        "E09000001-POT-002",
+        "E09000001-POT-003",
+        "E09000001-POT-004",
+        "E09000001-POT-005",
+        "E09000001-POT-006",
+        "E09000001-POT-007",
+        "E09000001-POT-008",
+        "E09000001-POT-009",
+        "E09000001-POT-010",
+        "E09000001-POT-011",
+        "E09000001-POT-012",
+        "E09000001-POT-013",
+        "E09000001-POT-014",
+        "E09000001-POT-015",
+        "E09000001-POT-016",
+        "E09000001-POT-017",
+        "E09000001-POT-018",
+        "E09000001-POT-019",
+        "E09000001-POT-020",
+        "E09000001-POT-021",
+        "E09000001-POT-022",
+        "E09000001-POT-023",
+        "E09000005-POT-001",
+        "E09000005-POT-002",
+        "E09000005-POT-003"
+      ],
+      "removed_pots_count": 0,
+      "compliance_transitions": [
+        {
+          "lpa_code": "E09000005",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000006",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        },
+        {
+          "lpa_code": "E09000010",
+          "from": "missing_2025_26",
+          "to": "unparseable"
+        },
+        {
+          "lpa_code": "E09000011",
+          "from": "missing_2025_26",
+          "to": "unparseable"
+        },
+        {
+          "lpa_code": "MDC-OPDC",
+          "from": "missing_2025_26",
+          "to": "published_on_time"
+        }
+      ]
+    }
+  },
+  {
+    "run_at_utc": "2026-12-30T15:13:04.604937+00:00",
+    "parsed_source": "sample_data\\parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 0,
+      "new_pot_ids": [],
+      "removed_pots_count": 0,
+      "compliance_transitions": []
+    }
+  },
+  {
+    "run_at_utc": "2026-12-30T14:46:57.285914+00:00",
+    "parsed_source": "sample_data\\parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 0,
+      "new_pot_ids": [],
+      "removed_pots_count": 0,
+      "compliance_transitions": []
+    }
+  },
+  {
+    "run_at_utc": "2026-12-30T04:09:52.164670+00:00",
+    "parsed_source": "sample_data/parsed",
+    "gates_passed": true,
+    "remote_events": [],
+    "diff": {
+      "new_pots_count": 9,
+      "new_pot_ids": [
+        "E09000001-POT-001",
+        "E09000012-POT-001",
+        "E09000012-POT-002",
+        "E09000028-POT-001",
+        "E09000028-POT-002",
+        "E09000028-POT-003",
+        "E09000032-POT-001",
+        "E09000032-POT-002",
+        "E09000032-POT-003"
+      ],
+      "removed_pots_count": 0,
+      "compliance_transitions": []
+    }
+  }
+]

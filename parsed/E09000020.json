@@ -1,0 +1,442 @@
+{
+  "lpa_code": "E09000020",
+  "lpa_name": "Kensington and Chelsea",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+      "file_type": "pdf",
+      "sha256": "95ea3c563945a0d6610b9aa61f309008704a9e2064376ba9d18ae7c3bf495430",
+      "local_path": "raw/E09000020/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 2711225.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report (a)",
+        "verbatim_row_label": "a) The total value of RBKC CIL demand notices issued"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 1630869.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report (b) / Table 3",
+        "verbatim_row_label": "b) total amount of RBKC CIL collected (including surcharges \u00a318,402)"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 17160618.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report (c) / Table 4",
+        "verbatim_row_label": "total amount of BCIL that remains formally unallocated is \u00a317,160,618"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 7419797.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report (d)",
+        "verbatim_row_label": "BCIL collected prior ... allocated in the reported period"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 2350534.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report (e) / Table 5",
+        "verbatim_row_label": "e) total RBKC CIL expenditure recorded"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 6980965.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 4,
+        "table_ref": "CIL Report (f) / Table 6",
+        "verbatim_row_label": "Of this \u00a36,980,965 was not spent during the reporting period"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 80623.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 5,
+        "table_ref": "CIL Report (g)(iii)",
+        "verbatim_row_label": "amount of CIL spent on administration expenses (5%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 1283867.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 6,
+        "table_ref": "CIL Report (l)(i)",
+        "verbatim_row_label": "retained at the end of the reported period is \u00a31,283,867"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 31465674.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 6,
+        "table_ref": "CIL Report (l)(ii)",
+        "verbatim_row_label": "retained at the end of the reported period is \u00a331,465,674"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 247977.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 6,
+        "table_ref": "Table 10 (Reg 59F)",
+        "verbatim_row_label": "Regulation 59F (NCIL) \u2014 Retained \u00a3247,977"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 5808059.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 6,
+        "table_ref": "Table 11 (Reg 59F)",
+        "verbatim_row_label": "Regulation 59F \u2014 Retained \u00a35,808,059"
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": 38805577.0,
+    "ncil_open_bidding_window": "RBKC NCIL rounds (Rounds 1\u20135; \u00a36.06m retained, Tables 10\u201311 p.19)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 5803367.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 7,
+        "table_ref": "S106 Report (a)",
+        "verbatim_row_label": "a) total amount of money to be provided under any planning obligations"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 6421014.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 7,
+        "table_ref": "S106 Report (b)",
+        "verbatim_row_label": "b) total amount of money received during the reported year"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 22720833.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 7,
+        "table_ref": "S106 Report (c)",
+        "verbatim_row_label": "c) received before the reported year not allocated"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 3209665.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 7,
+        "table_ref": "S106 Report (e)",
+        "verbatim_row_label": "Of this amount \u00a33,209,665 was not spent during the reported year"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 1168975.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 7,
+        "table_ref": "S106 Report (f)",
+        "verbatim_row_label": "f) spent during the reported year"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 42348821.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 8,
+        "table_ref": "S106 Report (i)",
+        "verbatim_row_label": "i) total amount of money retained at the end of the reported year is \u00a342,348,821"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 4963010.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance for Highways & transport (total balance \u00a37,310,684; \u00a32,347,674 allocated).",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 28,
+        "table_ref": "Table 15 Summary of s106 balances",
+        "verbatim_row_label": "Highways & transport \u2014 Unallocated"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 2347674.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 balance for Highways & transport.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 28,
+        "table_ref": "Table 15 Summary of s106 balances",
+        "verbatim_row_label": "Highways & transport \u2014 Allocated"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "unallocated",
+      "amount_gbp": 315727.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance for Public realm/env imps (total \u00a3696,880).",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 29,
+        "table_ref": "Table 15 Summary of s106 balances",
+        "verbatim_row_label": "Public realm/env imps \u2014 Unallocated"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 381153.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 balance for Public realm/env imps.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 29,
+        "table_ref": "Table 15 Summary of s106 balances",
+        "verbatim_row_label": "Public realm/env imps \u2014 Allocated"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 39513.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL QG23 Highways and Trees south of junction with Kynance Mews (\u00a340,000 allocated, \u00a3487 spent).",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 15,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "QG23 Highways and Transport: Funding to provide the Highways and Trees departments"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 26000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL SH17 Speed Humps on Oxford Gardens.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 16,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "SH17 Highways and Transport: Speed Humps on Oxford Gardens"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 24566.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL SH16 Bassett Road Traffic calming Measures (\u00a325,000 allocated, \u00a3434 spent).",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 16,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "SH16 Highways and Transport: Bassett Road"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 10200.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL ST22 4 Bicycle Hangars for Edith Grove, Edith Terrace and Fernshaw Road.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 16,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "ST22 Highways and Transport: 4 Bicycle Hangers for Edith Grove, Edith Terrace and Fernshaw Road"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 5100.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL NTD21 Cycle Hangar.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 15,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "NTD21 Highways and Transport: Cycle Hangar"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 5100.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL RC23 (MW) Cycle Hangar.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 15,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "RC23 (MW) Highways and Transport: Cycle Hangar"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 5100.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "NCIL ST37 (MW) Cycle Hangar.",
+      "citation": {
+        "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+        "page_number": 16,
+        "table_ref": "Table 9: NCIL allocated/spent",
+        "verbatim_row_label": "ST37 (MW) Highways and Transport: Cycle Hangar"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.5 notes \u00a312,965 admin fee collected for MCIL only"
+    ]
+  }
+}

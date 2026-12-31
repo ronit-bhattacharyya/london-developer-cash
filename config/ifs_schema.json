@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lcc-ifs-swarm.local/schemas/ifs_2025_26.schema.json",
+  "title": "London LPA Infrastructure Funding Statement (2025/26) Extraction Schema",
+  "description": "Audit-grade extraction schema mapped to CIL Regulations 2010 (as amended 2019), Regulation 121A, Schedule 2.",
+  "type": "object",
+  "required": [
+    "lpa_code",
+    "lpa_name",
+    "reporting_year",
+    "compliance_status",
+    "source_documents",
+    "cil_schedule_2_para_1",
+    "s106_schedule_2_para_3",
+    "transport_and_active_travel_pots",
+    "reconciliation_checks"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "audited_money": {
+      "type": "object",
+      "required": [
+        "amount_gbp",
+        "reporting_basis",
+        "citation"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "amount_gbp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "reporting_basis": {
+          "type": "string",
+          "enum": [
+            "in_year",
+            "cumulative",
+            "unknown",
+            "not_reported"
+          ]
+        },
+        "excludes_mayoral_cil": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "citation": {
+          "$ref": "#/$defs/citation"
+        }
+      }
+    },
+    "citation": {
+      "type": "object",
+      "required": [
+        "source_url",
+        "page_number",
+        "verbatim_row_label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source_url": {
+          "type": "string"
+        },
+        "page_number": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        },
+        "table_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verbatim_row_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "properties": {
+    "lpa_code": {
+      "type": "string"
+    },
+    "lpa_name": {
+      "type": "string"
+    },
+    "reporting_year": {
+      "type": "string",
+      "const": "2025/26"
+    },
+    "extracted_at_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "compliance_status": {
+      "type": "string",
+      "enum": [
+        "published_on_time",
+        "published_late",
+        "missing_2025_26",
+        "legacy_transition",
+        "unparseable"
+      ]
+    },
+    "publication_date": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "url",
+          "file_type",
+          "sha256",
+          "local_path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "file_type": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "docx",
+              "xlsx",
+              "csv",
+              "html"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "local_path": {
+            "type": "string"
+          },
+          "doc_role": {
+            "type": "string",
+            "enum": [
+              "main_ifs",
+              "s106_appendix",
+              "cil_appendix",
+              "mhclg_csv"
+            ]
+          }
+        }
+      }
+    },
+    "cil_schedule_2_para_1": {
+      "type": "object",
+      "description": "Borough/Local CIL ONLY. Mayoral CIL (MCIL1/MCIL2) MUST be stripped out and recorded separately.",
+      "required": [
+        "para_1a_demand_notices_issued",
+        "para_1b_receipts_in_year",
+        "para_1c_prior_receipts_unallocated",
+        "para_1e_expenditure_in_year",
+        "para_1f_allocated_not_spent",
+        "para_1l_i_retained_in_year_strategic",
+        "para_1l_ii_retained_prior_strategic",
+        "para_1l_iii_retained_in_year_ncil",
+        "para_1l_iv_retained_prior_ncil"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "para_1a_demand_notices_issued": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1b_receipts_in_year": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1c_prior_receipts_unallocated": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1d_prior_receipts_allocated_in_year": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1e_expenditure_in_year": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1f_allocated_not_spent": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1g_iii_admin_expenses": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1l_i_retained_in_year_strategic": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1l_ii_retained_prior_strategic": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1l_iii_retained_in_year_ncil": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_1l_iv_retained_prior_ncil": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "mayoral_cil_excluded_gbp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "total_unspent_borough_cil_gbp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ncil_open_bidding_window": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "s106_schedule_2_para_3": {
+      "type": "object",
+      "required": [
+        "para_3a_secured_in_year",
+        "para_3b_received_in_year",
+        "para_3c_prior_received_unallocated",
+        "para_3e_allocated_not_spent",
+        "para_3f_spent_in_year",
+        "para_3i_total_retained_end_of_year"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "para_3a_secured_in_year": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_3b_received_in_year": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_3c_prior_received_unallocated": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_3e_allocated_not_spent": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_3f_spent_in_year": {
+          "$ref": "#/$defs/audited_money"
+        },
+        "para_3i_total_retained_end_of_year": {
+          "$ref": "#/$defs/audited_money"
+        }
+      }
+    },
+    "transport_and_active_travel_pots": {
+      "type": "array",
+      "description": "Line-item transport, highways, cycling, walking, Healthy Streets, public realm, or ward NCIL pots.",
+      "items": {
+        "type": "object",
+        "required": [
+          "funding_stream",
+          "category",
+          "status",
+          "amount_gbp",
+          "description",
+          "citation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "funding_stream": {
+            "type": "string",
+            "enum": [
+              "S106",
+              "Borough_CIL",
+              "Neighbourhood_CIL",
+              "S278"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "cycling_active_travel",
+              "healthy_streets_public_realm",
+              "highways_junctions",
+              "bus_public_transport",
+              "cycle_parking_hangars",
+              "ward_ncil_general"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unallocated",
+              "allocated_unspent",
+              "secured_not_received",
+              "spent_in_year"
+            ]
+          },
+          "amount_gbp": {
+            "type": "number"
+          },
+          "planning_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "site_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ward": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lon": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "clawback_expiry_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "citation": {
+            "$ref": "#/$defs/citation"
+          }
+        }
+      }
+    },
+    "reconciliation_checks": {
+      "type": "object",
+      "required": [
+        "arithmetic_passed",
+        "needs_human_review",
+        "flags"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cil_retained_sum_diff_gbp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "s106_retained_sum_diff_gbp": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "arithmetic_passed": {
+          "type": "boolean"
+        },
+        "needs_human_review": {
+          "type": "boolean"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

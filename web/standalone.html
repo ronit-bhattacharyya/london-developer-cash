@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LCC Borough Developer Cash Search &amp; Daily Tracker</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --brand: #1d4ed8;
+      --brand-hover: #1e40af;
+      --brand-soft: #eff6ff;
+      --emerald-bg: #d1fae5;
+      --emerald-text: #065f46;
+      --amber-bg: #fffbeb;
+      --amber-border: #fcd34d;
+      --amber-text: #78350f;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+      --red-text: #991b1b;
+      --indigo-bg: #e0e7ff;
+      --indigo-text: #3730a3;
+      --slate-bg: #f1f5f9;
+      --slate-text: #334155;
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 28px 20px 56px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+      gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px;
+    }
+    .badge-top {
+      display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; background: var(--emerald-bg); color: var(--emerald-text);
+      padding: 4px 10px; border-radius: 999px;
+    }
+    h1 { margin: 8px 0 4px; font-size: 28px; letter-spacing: -0.02em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+    .health-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 14px; font-size: 12px; color: var(--muted); box-shadow: var(--shadow);
+      min-width: 260px;
+    }
+    .health-box strong { color: var(--text); }
+    .health-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600;
+      padding: 3px 8px; border-radius: 999px; background: var(--slate-bg); color: var(--slate-text);
+    }
+    .pill.green { background: var(--emerald-bg); color: var(--emerald-text); }
+    .pill.amber { background: #fef3c7; color: #92400e; }
+    .pill.indigo { background: var(--indigo-bg); color: var(--indigo-text); }
+    .pill.red { background: #fee2e2; color: var(--red-text); }
+    .tabs {
+      display: flex; gap: 8px; margin-top: 20px; border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 16px;
+      font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .tab-btn.active { color: var(--brand); border-bottom-color: var(--brand); }
+    .panel { display: none; margin-top: 20px; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; box-shadow: var(--shadow);
+    }
+    .grid { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+    select, input[type="text"] {
+      width: 100%; border: 1px solid #cbd5e1; border-radius: 9px; padding: 9px 12px;
+      font-size: 14px; background: #fff; color: var(--text);
+    }
+    select:focus, input[type="text"]:focus { outline: 2px solid #93c5fd; border-color: var(--brand); }
+    .query-row { display: flex; gap: 8px; }
+    .btn {
+      background: var(--brand); color: #fff; border: none; border-radius: 9px; padding: 9px 18px;
+      font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { background: var(--brand-hover); }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
+    .btn-outline {
+      background: #fff; color: var(--text); border: 1px solid #cbd5e1;
+    }
+    .btn-outline:hover { background: var(--slate-bg); }
+    .btn-amber { background: #b45309; color: #fff; }
+    .btn-amber:hover { background: #92400e; }
+    .filters {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; font-size: 12px;
+    }
+    .filters select { width: auto; font-size: 12px; padding: 6px 10px; }
+    .borough-totals { margin-left: auto; color: var(--muted); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .chip {
+      background: var(--slate-bg); border: 1px solid var(--border); border-radius: 999px;
+      padding: 4px 10px; font-size: 12px; color: var(--slate-text); cursor: pointer;
+    }
+    .chip:hover { background: var(--brand-soft); border-color: #bfdbfe; color: var(--brand); }
+    .banner {
+      margin-top: 18px; border-radius: var(--radius); padding: 16px 18px;
+    }
+    .banner.amber { background: var(--amber-bg); border: 1px solid var(--amber-border); color: var(--amber-text); }
+    .banner.blue {
+      background: var(--brand-soft); border: 1px solid #bfdbfe; color: #1e3a8a;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .banner h2 { margin: 0 0 4px; font-size: 15px; }
+    .banner p { margin: 0; font-size: 13px; }
+    pre.foi {
+      margin-top: 12px; background: #fff; border: 1px solid var(--amber-border); border-radius: 10px;
+      padding: 14px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
+      white-space: pre-wrap; color: var(--text);
+    }
+    .results-meta {
+      margin: 18px 0 10px; font-size: 13px; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .result-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px 20px; margin-bottom: 12px; box-shadow: var(--shadow);
+    }
+    .result-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+    .result-title { margin: 8px 0 4px; font-size: 17px; }
+    .result-desc { margin: 0; font-size: 14px; color: var(--slate-text); }
+    .amount-box { text-align: right; min-width: 130px; }
+    .amount { font-size: 23px; font-weight: 800; color: var(--brand-hover); }
+    .ref { font-size: 11px; color: var(--subtle); }
+    .hotspot {
+      margin-top: 12px; font-size: 12px; background: var(--red-bg); border: 1px solid var(--red-border);
+      color: var(--red-text); padding: 8px 12px; border-radius: 9px;
+    }
+    .citation {
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid #f1f5f9;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+      font-size: 12px; color: var(--subtle);
+    }
+    .citation a { color: var(--brand); font-weight: 600; text-decoration: none; white-space: nowrap; }
+    .citation a:hover { text-decoration: underline; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--subtle); background: #f8fafc; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr:hover td { background: #f8fafc; }
+    .table-wrap { overflow-x: auto; }
+    .empty { text-align: center; padding: 36px 16px; color: var(--subtle); font-size: 14px; }
+    .changelog-item {
+      border-bottom: 1px solid var(--border); padding: 12px 0; font-size: 13px;
+    }
+    .changelog-item:last-child { border-bottom: none; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .status-note { margin-top: 14px; font-size: 12px; color: var(--subtle); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <span class="badge-top">Daily Updated Tracker &bull; CIL Reg 121A (2025/26)</span>
+        <h1>LCC Borough Developer Cash Search</h1>
+        <p class="subtitle">Audit-grade, citation-backed S106, Borough CIL &amp; NCIL search joined to 2026 LCC Danger Hotspots.</p>
+      </div>
+      <div class="health-box" id="healthBox">
+        <div>Loading index status&hellip;</div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
+      <button class="tab-btn" data-tab="scorecard" role="tab">35-LPA Scorecard</button>
+      <button class="tab-btn" data-tab="changelog" role="tab">Daily Changelog</button>
+    </nav>
+
+    <!-- Tab 1: Borough Search -->
+    <section id="tab-search" class="panel active">
+      <form id="searchForm" class="card">
+        <div class="grid">
+          <div>
+            <label for="boroughSelect">Borough / LPA</label>
+            <select id="boroughSelect">
+              <option value="">All 35 London LPAs</option>
+            </select>
+          </div>
+          <div>
+            <label for="queryInput">Intelligent Borough Query</label>
+            <div class="query-row">
+              <input id="queryInput" type="text" value="Mandela Way cycle infrastructure Old Kent Road S106"
+                placeholder="e.g. unspent cycling S106 near Old Kent Road, or ward NCIL..." />
+              <button id="searchBtn" class="btn" type="submit">Search</button>
+            </div>
+          </div>
+        </div>
+        <div class="filters">
+          <select id="streamFilter" aria-label="Funding stream">
+            <option value="">All Funding Streams</option>
+            <option value="S106">Section 106 (S106)</option>
+            <option value="Borough_CIL">Strategic Borough CIL</option>
+            <option value="Neighbourhood_CIL">Neighbourhood CIL (NCIL)</option>
+            <option value="S278">Section 278 (S278)</option>
+          </select>
+          <select id="statusFilter" aria-label="Status">
+            <option value="">All Statuses</option>
+            <option value="unallocated">Unallocated</option>
+            <option value="allocated_unspent">Allocated unspent</option>
+            <option value="secured_not_received">Secured not received</option>
+            <option value="spent_in_year">Spent in year</option>
+          </select>
+          <select id="clawbackFilter" aria-label="Clawback window">
+            <option value="">Any Clawback Window</option>
+            <option value="12">Expiring within 12 months</option>
+            <option value="24">Expiring within 24 months</option>
+          </select>
+          <div class="borough-totals" id="boroughTotals"></div>
+        </div>
+        <div class="chips" id="quickChips">
+          <button type="button" class="chip" data-borough="Southwark" data-query="Mandela Way cycle infrastructure Old Kent Road S106">Southwark cycling</button>
+          <button type="button" class="chip" data-borough="Wandsworth" data-query="Wandsworth Bridge Cycleways funding">Wandsworth Bridge Cycleways</button>
+          <button type="button" class="chip" data-borough="Greenwich" data-query="Greenwich Neighbourhood Growth Fund GNGF Neighbourhood CIL" data-stream="Neighbourhood_CIL">Greenwich GNGF</button>
+          <button type="button" class="chip" data-borough="Havering" data-query="Rainham Gateway Active Travel Project S106">Havering Rainham</button>
+          <button type="button" class="chip" data-borough="Ealing" data-query="unspent cycling S106 and CIL in Ealing">Ealing missing IFS</button>
+        </div>
+      </form>
+
+      <div id="searchFeedback"></div>
+      <div id="resultsContainer"></div>
+    </section>
+
+    <!-- Tab 2: 35-LPA Scorecard -->
+    <section id="tab-scorecard" class="panel">
+      <div class="card">
+        <div class="filters" style="margin-top:0; margin-bottom:14px;">
+          <label for="scoreFilter" style="margin:0;">Filter status:</label>
+          <select id="scoreFilter">
+            <option value="">All 35 LPAs</option>
+            <option value="published_on_time">Published 2025/26</option>
+            <option value="missing_2025_26">Missing 2025/26 (FOI)</option>
+            <option value="legacy_transition">Legacy transition</option>
+            <option value="quarantined">Quarantined only</option>
+          </select>
+          <span class="borough-totals" id="scoreSummary"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>LPA Name</th>
+                <th>Status</th>
+                <th class="num">Unspent Borough CIL</th>
+                <th class="num">Retained S106</th>
+                <th class="num">Indexed Pots</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="scorecardBody"></tbody>
+          </table>
+        </div>
+        <div id="scorecardFoiArea"></div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Daily Changelog -->
+    <section id="tab-changelog" class="panel">
+      <div class="card">
+        <h2 style="margin-top:0; font-size:18px;">CI-Gated Sync Changelog</h2>
+        <div id="changelogBody" class="status-note">Loading changelog&hellip;</div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const state = { boroughs: [], health: null, changelog: [] };
+
+    const esc = (v) => String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+    const gbp = (v) => (v == null || Number.isNaN(Number(v)))
+      ? "—"
+      : "£" + Math.round(Number(v)).toLocaleString("en-GB");
+
+    const fmtDate = (iso) => {
+      if (!iso) return "—";
+      try { return new Date(iso).toLocaleString("en-GB"); } catch { return esc(iso); }
+    };
+
+    const statusBadge = (b) => {
+      if (b.needs_human_review) return '<span class="pill red">Quarantined</span>';
+      if (b.compliance_status === "published_on_time") return '<span class="pill green">Published</span>';
+      if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">IFS Missing</span>';
+      if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
+      return `<span class="pill">${esc(b.compliance_status)}</span>`;
+    };
+
+    async function copyText(text, btn) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1800);
+      } catch {
+        alert("Copy failed — select text manually.");
+      }
+    }
+
+    function updateBoroughTotals() {
+      const sel = document.getElementById("boroughSelect").value;
+      const el = document.getElementById("boroughTotals");
+      const b = state.boroughs.find((x) => x.lpa_name === sel);
+      if (!b) {
+        el.textContent = "Searching across all non-quarantined LPAs";
+        return;
+      }
+      el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>`;
+    }
+
+    async function fetchHealth() {
+      const r = await fetch("/api/health");
+      if (!r.ok) throw new Error("Health endpoint failed");
+      const h = await r.json();
+      state.health = h;
+      const cb = h.lpa_compliance_breakdown || {};
+      document.getElementById("healthBox").innerHTML = `
+        <div><strong>Last CI-Gated Sync:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
+        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (MCIL stripped: ${esc(h.skipped_mcil)})</div>
+        <div class="health-stats">
+          <span class="pill green">${esc(cb.published_on_time || 0)} published</span>
+          <span class="pill amber">${esc(cb.missing_2025_26 || 0)} missing / FOI</span>
+          <span class="pill">${esc(cb.legacy_transition || 0)} legacy</span>
+        </div>
+      `;
+    }
+
+    async function fetchBoroughs() {
+      const r = await fetch("/api/boroughs");
+      if (!r.ok) throw new Error("Boroughs endpoint failed");
+      const d = await r.json();
+      state.boroughs = d.boroughs || [];
+      const sel = document.getElementById("boroughSelect");
+      const prev = sel.value || "Southwark";
+      sel.innerHTML = '<option value="">All 35 London LPAs</option>' + state.boroughs.map((b) => {
+        const suffix = b.compliance_status === "missing_2025_26"
+          ? " (IFS Missing)"
+          : (b.needs_human_review ? " (Quarantined)" : (b.compliance_status === "legacy_transition" ? " (Legacy)" : ""));
+        return `<option value="${esc(b.lpa_name)}">${esc(b.lpa_name)}${suffix}</option>`;
+      }).join("");
+      if (state.boroughs.some((b) => b.lpa_name === prev)) sel.value = prev;
+      updateBoroughTotals();
+      renderScorecard();
+    }
+
+    async function fetchChangelog() {
+      const r = await fetch("/api/changes");
+      if (!r.ok) return;
+      const d = await r.json();
+      const runs = d.runs || [];
+      state.changelog = runs;
+      const box = document.getElementById("changelogBody");
+      if (!runs.length) {
+        box.textContent = "No sync runs recorded yet.";
+        return;
+      }
+      box.className = "";
+      box.innerHTML = runs.slice().reverse().map((run) => {
+        const ts = run.promoted_at_utc || run.timestamp_utc || run.built_at_utc || run.run_at_utc || "";
+        const metrics = run.eval_metrics || run.metrics || {};
+        const metricSummary = Object.keys(metrics).length
+          ? Object.entries(metrics).map(([k, v]) => `${esc(k)}: <strong>${esc(v)}</strong>`).join(" &bull; ")
+          : "";
+        return `
+          <div class="changelog-item">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px;">
+              <strong>${esc(fmtDate(ts))}</strong>
+              <span class="pill green">${esc(run.pots_indexed ?? run.pot_count ?? "—")} pots indexed</span>
+            </div>
+            ${run.parsed_dir ? `<div class="mono" style="color:var(--subtle); margin-top:4px;">source: ${esc(run.parsed_dir)}</div>` : ""}
+            ${metricSummary ? `<div style="margin-top:4px; font-size:12px; color:var(--muted);">${metricSummary}</div>` : ""}
+            ${(!metricSummary && !run.parsed_dir) ? `<pre class="foi" style="margin-top:6px;">${esc(JSON.stringify(run, null, 2))}</pre>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function loadFoiInto(code, targetEl) {
+      targetEl.innerHTML = '<div class="status-note">Generating FOIA 2000 / EIR 2004 / CIL Reg 121A request&hellip;</div>';
+      const r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
+      if (!r.ok) {
+        targetEl.innerHTML = '<div class="status-note">Unable to load FOI draft.</div>';
+        return;
+      }
+      const d = await r.json();
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+          <strong style="font-size:12px;">FOI Draft — ${esc(d.lpa_name)} (${esc(d.lpa_code)})</strong>
+          <button type="button" class="btn btn-sm btn-outline" id="copyFoiBtn">Copy FOI Draft</button>
+        </div>
+        <pre class="foi">${esc(d.foi_draft)}</pre>
+      `;
+      targetEl.innerHTML = "";
+      targetEl.appendChild(wrap);
+      wrap.querySelector("#copyFoiBtn").addEventListener("click", (e) => copyText(d.foi_draft, e.target));
+    }
+
+    async function runSearch(e) {
+      if (e) e.preventDefault();
+      const btn = document.getElementById("searchBtn");
+      const query = document.getElementById("queryInput").value.trim();
+      if (!query) return;
+      const borough = document.getElementById("boroughSelect").value || null;
+      const funding_stream = document.getElementById("streamFilter").value || null;
+      const status = document.getElementById("statusFilter").value || null;
+      const claw = document.getElementById("clawbackFilter").value;
+      const max_clawback_months = claw ? Number(claw) : null;
+
+      btn.disabled = true;
+      btn.textContent = "Searching...";
+      document.getElementById("searchFeedback").innerHTML = "";
+      document.getElementById("resultsContainer").innerHTML = "";
+
+      try {
+        const res = await fetch("/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, borough, funding_stream, status, max_clawback_months, top_k: 10 }),
+        });
+        const data = await res.json();
+        renderSearchResults(data);
+      } catch (err) {
+        document.getElementById("searchFeedback").innerHTML =
+          `<div class="banner amber"><h2>Search error</h2><p>${esc(err.message)}</p></div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Search";
+      }
+    }
+
+    function renderSearchResults(data) {
+      const fb = document.getElementById("searchFeedback");
+      const box = document.getElementById("resultsContainer");
+
+      if (data.abstained) {
+        fb.innerHTML = `
+          <div class="banner amber">
+            <h2>Statutory 2025/26 IFS Missing — Zero Figures Fabricated</h2>
+            <p>${esc(data.message || "This authority has not published a verified 2025/26 Infrastructure Funding Statement.")}</p>
+            <button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">
+              Generate FOIA 2000 / CIL Reg 121A Request
+            </button>
+            <div id="abstainFoiArea"></div>
+          </div>
+        `;
+        const b = fb.querySelector("#abstainFoiBtn");
+        if (b && data.lpa_code) {
+          b.addEventListener("click", () => loadFoiInto(data.lpa_code, fb.querySelector("#abstainFoiArea")));
+        }
+        box.innerHTML = '<div class="empty">Abstained safely — no unverified funding figures returned.</div>';
+        return;
+      }
+
+      if (data.councillor_question_draft) {
+        const banner = document.createElement("div");
+        banner.className = "banner blue";
+        banner.innerHTML = `
+          <p style="flex:1; min-width:240px;"><strong>Ready-to-send Councillor Question:</strong> ${esc(data.councillor_question_draft)}</p>
+          <button type="button" class="btn btn-sm" id="copyCqBtn">Copy Draft</button>
+        `;
+        fb.appendChild(banner);
+        banner.querySelector("#copyCqBtn").addEventListener("click", (e) => copyText(data.councillor_question_draft, e.target));
+      }
+
+      const hits = data.results || [];
+      if (!hits.length) {
+        box.innerHTML = '<div class="empty">No matching funding pots found. Try clearing a filter or broadening your query.</div>';
+        return;
+      }
+
+      const meta = `<div class="results-meta"><span>Showing <strong>${hits.length}</strong> citation-backed pot${hits.length === 1 ? "" : "s"}</span><span>Query latency: ${esc(data.latency_ms ?? "—")} ms</span></div>`;
+      const cards = hits.map((hit) => {
+        const cit = hit.citation || {};
+        const title = hit.site_address || hit.ward || cit.verbatim_row_label || hit.pot_id;
+        const tablePart = cit.table_ref ? ` &bull; ${esc(cit.table_ref)}` : "";
+        const sourceUrl = cit.source_url || "";
+        return `
+          <article class="result-card">
+            <div class="result-top">
+              <div style="flex:1; min-width:240px;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                  <span class="pill">${esc(hit.lpa_name)}</span>
+                  <span class="pill indigo">${esc((hit.funding_stream || "").replace(/_/g, " "))}</span>
+                  <span class="pill green">${esc((hit.status || "").replace(/_/g, " "))}</span>
+                  ${hit.clawback_expiry_date ? `<span class="pill red">Clawback: ${esc(hit.clawback_expiry_date)} (${esc(hit.clawback_months_left)}m left)</span>` : ""}
+                </div>
+                <h3 class="result-title">${esc(title)}</h3>
+                <p class="result-desc">${esc(hit.description)}</p>
+              </div>
+              <div class="amount-box">
+                <div class="amount">${gbp(hit.amount_gbp)}</div>
+                <div class="ref">${esc(hit.pot_id)}</div>
+                ${hit.planning_ref ? `<div class="ref">Ref: ${esc(hit.planning_ref)}</div>` : ""}
+              </div>
+            </div>
+            ${hit.nearest_hotspot ? `
+              <div class="hotspot">
+                <strong>LCC Danger Hotspot Match:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away)
+              </div>` : ""}
+            <div class="citation">
+              <span><strong>Audit Citation:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
+              ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Open Official Council Source &rarr;</a>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+      box.innerHTML = meta + cards;
+    }
+
+    function renderScorecard() {
+      const f = document.getElementById("scoreFilter").value;
+      const rows = state.boroughs.filter((b) => {
+        if (!f) return true;
+        if (f === "quarantined") return !!b.needs_human_review;
+        return b.compliance_status === f;
+      });
+      document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;
+      const tbody = document.getElementById("scorecardBody");
+      tbody.innerHTML = rows.map((b) => `
+        <tr>
+          <td class="mono">${esc(b.lpa_code)}</td>
+          <td><strong>${esc(b.lpa_name)}</strong></td>
+          <td>${statusBadge(b)}</td>
+          <td class="num">${gbp(b.unspent_borough_cil_gbp)}</td>
+          <td class="num">${gbp(b.retained_s106_gbp)}</td>
+          <td class="num">${esc(b.indexed_transport_pots)}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
+            <button type="button" class="btn btn-sm btn-outline act-foi" data-code="${esc(b.lpa_code)}" style="margin-left:4px;">FOI</button>
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll(".act-search").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const name = btn.dataset.name;
+          switchTab("search");
+          document.getElementById("boroughSelect").value = name;
+          document.getElementById("queryInput").value = `unspent cycling S106 and CIL in ${name}`;
+          document.getElementById("streamFilter").value = "";
+          document.getElementById("statusFilter").value = "";
+          document.getElementById("clawbackFilter").value = "";
+          updateBoroughTotals();
+          runSearch();
+        });
+      });
+
+      tbody.querySelectorAll(".act-foi").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const area = document.getElementById("scorecardFoiArea");
+          loadFoiInto(btn.dataset.code, area);
+          area.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.getElementById("searchForm").addEventListener("submit", runSearch);
+    document.getElementById("boroughSelect").addEventListener("change", updateBoroughTotals);
+    document.getElementById("scoreFilter").addEventListener("change", renderScorecard);
+    document.querySelectorAll("#quickChips .chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.getElementById("boroughSelect").value = chip.dataset.borough || "";
+        document.getElementById("queryInput").value = chip.dataset.query || "";
+        document.getElementById("streamFilter").value = chip.dataset.stream || "";
+        document.getElementById("statusFilter").value = "";
+        document.getElementById("clawbackFilter").value = "";
+        updateBoroughTotals();
+        runSearch();
+      });
+    });
+
+    (async () => {
+      try {
+        await Promise.all([fetchHealth(), fetchBoroughs(), fetchChangelog()]);
+        await runSearch();
+      } catch (err) {
+        document.getElementById("healthBox").innerHTML = `<span style="color:var(--red-text)">API error: ${esc(err.message)}</span>`;
+      }
+    })();
+  </script>
+</body>
+</html>

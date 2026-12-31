@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+
+# Large downloaded council source binaries (SHA-256 provenance kept in raw/manifest.json)
+raw/*/*.pdf
+raw/*/*.docx
+raw/*/*.xlsx
+raw/*/*.csv
+raw/*/*.html
+
+# Staging / ephemeral artifacts
+data/*.staging.db
+data/staging_eval_report.json
+*.log
+
+# Environment & OS
+.env
+.env.*
+.DS_Store
+Thumbs.db

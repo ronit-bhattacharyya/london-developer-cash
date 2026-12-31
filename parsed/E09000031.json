@@ -1,0 +1,444 @@
+{
+  "lpa_code": "E09000031",
+  "lpa_name": "Waltham Forest",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+      "file_type": "pdf",
+      "sha256": "288fa91af4f85e1cf5d7c96ddb3dd1dc8b46a3737aaef57f256bdd40a49fe7ab",
+      "local_path": "raw/E09000031/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "See Appendix 1 / not in Table 1",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 1321524.33,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 7,
+        "table_ref": "Executive Summary / Table 1",
+        "verbatim_row_label": "CIL receipts collected \u2014 \u00a31,321,524.33"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately stated in Table 1",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 1120000.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 7,
+        "table_ref": "Executive Summary (p.7)",
+        "verbatim_row_label": "CIL allocated during 2025/26 \u2014 \u00a31,120,000.00"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 4262129.18,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 13,
+        "table_ref": "Table 2: CIL expenditure by project type",
+        "verbatim_row_label": "Total \u2014 \u00a34,262,129.18"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 12947455.83,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 37,
+        "table_ref": "Appendix 2: CIL allocated but not spent at 31 March 2026",
+        "verbatim_row_label": "Total \u2014 \u00a312,947,455.83"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 66076.22,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 8,
+        "table_ref": "Section 2.2 (p.8)",
+        "verbatim_row_label": "Five per cent of the CIL receipts collected in 2025/26 equates to \u00a366,076.22"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately split by in-year vs prior",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately split by in-year vs prior",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately split by in-year vs prior",
+        "verbatim_row_label": null
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately split by in-year vs prior",
+        "verbatim_row_label": null
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": 12947455.83,
+    "ncil_open_bidding_window": "Waltham Forest NCIL (15% of receipts; p.9)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 3899704.1,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 62,
+        "table_ref": "Appendix 6.1 S106 annual summary",
+        "verbatim_row_label": "Grand Total \u2014 \u00a33,899,704.10"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 6023463.86,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 19,
+        "table_ref": "Table 3: S106 receipts by covenant type in 2025/26",
+        "verbatim_row_label": "Total \u2014 \u00a36,023,463.86"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately stated in Section 3.3",
+        "verbatim_row_label": null
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 13895680.69,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 43,
+        "table_ref": "Appendix 4: S106 allocated but not spent at 31 March 2026",
+        "verbatim_row_label": "Total \u2014 \u00a313,895,680.69"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 2547993.48,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 44,
+        "table_ref": "Appendix 5: S106 expenditure in 2025/26",
+        "verbatim_row_label": "Total \u2014 \u00a32,547,993.48"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 13895680.69,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 20,
+        "table_ref": "Section 3.3 Allocation of S106",
+        "verbatim_row_label": "At 31 March 2026, \u00a313,895,680.69 of S106 funding was allocated but not spent"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "bus_public_transport",
+      "status": "allocated_unspent",
+      "amount_gbp": 9000000.0,
+      "planning_ref": null,
+      "site_address": "Leyton Underground Station",
+      "postcode": null,
+      "ward": "Leyton",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated unspent for Leyton Underground Station (step-free access & new ticket hall).",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 30,
+        "table_ref": "Appendix 2: CIL allocated unspent",
+        "verbatim_row_label": "Leyton Underground Station"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 313834.77,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated unspent for Residential Bike Hangar Programme across the borough.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 30,
+        "table_ref": "Appendix 2: CIL allocated unspent",
+        "verbatim_row_label": "Bike Hangars"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 125292.66,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated unspent for Marsh Lane Footpath Works.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 30,
+        "table_ref": "Appendix 2: CIL allocated unspent",
+        "verbatim_row_label": "Marsh Lane Footpath Works"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 81138.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": "Lea Bridge",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated unspent for Greening Markhouse Corner in Lea Bridge.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 10,
+        "table_ref": "Section 2.3 (p.10)",
+        "verbatim_row_label": "Greening Markhouse Corner"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 33419.63,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated unspent for Forest Road Cycle Route protected cycling & walking infrastructure.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 33,
+        "table_ref": "Appendix 2: CIL allocated unspent",
+        "verbatim_row_label": "Forest Rd Cycle Route"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 1789709.33,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 Highways funding for Forest Road (E17), Lea Bridge Road (E10) and Chingford Road.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 41,
+        "table_ref": "Appendix 4: S106 allocated unspent",
+        "verbatim_row_label": "Highways"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 750756.02,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 Sustainable Transport funding for walking, cycling and Mini-Holland network (E17) & Lea Bridge corridor.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 41,
+        "table_ref": "Appendix 4: S106 allocated unspent",
+        "verbatim_row_label": "Sustainable Transport"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 152766.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Leyton-Blackhorse walking and cycling corridor (Healthy Streets).",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 21,
+        "table_ref": "Section 3.3 S106 Allocations (p.21)",
+        "verbatim_row_label": "Leyton-Blackhorse walking and cycling"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "secured_not_received",
+      "amount_gbp": 280500.0,
+      "planning_ref": "232678",
+      "site_address": "78 Perth Road, Leyton",
+      "postcode": "E10 7PB",
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Secured Sustainable Transport Contribution from Lea Bridge Gas Works, 78 Perth Road, E10 7PB (signed 27 May 2025).",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 60,
+        "table_ref": "Appendix 6: New S106 agreements",
+        "verbatim_row_label": "Lea Bridge Gas Works \u2014 Sustainable Transport Contribution \u00a3280,500.00"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "secured_not_received",
+      "amount_gbp": 20000.0,
+      "planning_ref": "232678",
+      "site_address": "78 Perth Road, Leyton",
+      "postcode": "E10 7PB",
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Secured Cycling Contribution from Lea Bridge Gas Works, 78 Perth Road, E10 7PB.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 60,
+        "table_ref": "Appendix 6: New S106 agreements",
+        "verbatim_row_label": "Lea Bridge Gas Works \u2014 Cycling Contribution \u00a320,000.00"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "spent_in_year",
+      "amount_gbp": 441429.15,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL expenditure in 2025/26 on residential Bike Hangars borough-wide.",
+      "citation": {
+        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+        "page_number": 38,
+        "table_ref": "Appendix 3: CIL expenditure",
+        "verbatim_row_label": "Bike Hangers (SCIL)"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "LLDC_POST_DEC_2024_TRANSFER_AREA_NOTE: Planning powers returned 1 Dec 2024",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED_IN_SUMMARY",
+      "CIL_1L_IN_YEAR_VS_PRIOR_SPLIT_NOT_PUBLISHED"
+    ]
+  }
+}

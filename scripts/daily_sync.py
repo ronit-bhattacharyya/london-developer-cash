@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""
+Daily Incremental Tracker Refresh for London Developer Cash Search Engine.
+
+Workflow:
+  1. Checks HTTP ETag / Last-Modified / SHA-256 for seeded IFS URLs in config/london_lpas.csv
+     (when --check-remote is enabled) and logs newly published or updated IFS statements.
+  2. Runs Stage 2 validation (scripts/extract_and_validate.py).
+  3. Rebuilds staging hybrid index (scripts/retrieval_engine.py build -> data/lcc_search.staging.db).
+  4. Runs blocking CI quality gates (eval/eval_retrieval.py --enforce-gates).
+  5. ONLY if gates exit 0, atomically swaps staging DB -> data/lcc_search.db and appends
+     diffs (new pots, compliance transitions, expiring clawbacks) to data/daily_changelog.json.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict]:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    changes = []
+    with lpas_csv.open(encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            url = (row.get("seed_ifs_2025_26_url") or "").strip()
+            if not url:
+                continue
+            code = row["lpa_code"]
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"})
+            try:
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    etag = resp.headers.get("ETag")
+                    last_mod = resp.headers.get("Last-Modified")
+                    prev = manifest.get(code, {})
+                    if prev.get("etag") != etag or prev.get("last_modified") != last_mod:
+                        changes.append(
+                            {
+                                "lpa_code": code,
+                                "lpa_name": row["lpa_name"],
+                                "url": url,
+                                "event": "document_updated" if prev else "document_discovered",
+                                "etag": etag,
+                                "last_modified": last_mod,
+                            }
+                        )
+                        manifest[code] = {
+                            "url": url,
+                            "etag": etag,
+                            "last_modified": last_mod,
+                            "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                        }
+            except Exception as exc:
+                changes.append({"lpa_code": code, "lpa_name": row["lpa_name"], "url": url, "event": "head_check_error", "error": str(exc)})
+
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return changes
+
+
+def snapshot_db_summary(db_path: Path) -> dict:
+    if not db_path.exists():
+        return {"pots": {}, "compliance": {}}
+    conn = sqlite3.connect(str(db_path))
+    pots = {r[0]: {"lpa_code": r[1], "amount_gbp": r[2], "status": r[3]} for r in conn.execute("SELECT pot_id, lpa_code, amount_gbp, status FROM pots")}
+    comp = {r[0]: r[1] for r in conn.execute("SELECT lpa_code, compliance_status FROM lpas")}
+    conn.close()
+    return {"pots": pots, "compliance": comp}
+
+
+def compute_diff(old_snap: dict, new_snap: dict) -> dict:
+    new_pots = sorted(set(new_snap["pots"]) - set(old_snap["pots"]))
+    removed_pots = sorted(set(old_snap["pots"]) - set(new_snap["pots"]))
+    status_changes = [
+        {"lpa_code": code, "from": old_snap["compliance"].get(code), "to": status}
+        for code, status in new_snap["compliance"].items()
+        if old_snap["compliance"].get(code) and old_snap["compliance"].get(code) != status
+    ]
+    return {
+        "new_pots_count": len(new_pots),
+        "new_pot_ids": new_pots[:25],
+        "removed_pots_count": len(removed_pots),
+        "compliance_transitions": status_changes,
+    }
+
+
+def run_step(cmd: list[str], label: str) -> None:
+    print(f"\n>>> [{label}] {' '.join(cmd)}")
+    proc = subprocess.run(cmd, cwd=str(REPO_ROOT))
+    if proc.returncode != 0:
+        raise RuntimeError(f"Step '{label}' failed with exit code {proc.returncode}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
+    parser.add_argument("--parsed-dir", default="parsed", type=str)
+    parser.add_argument("--golden", default=None, type=str, help="Golden queries JSON (auto-selects fixtures suite for sample_data/parsed)")
+    parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
+    args = parser.parse_args()
+
+    parsed_dir = REPO_ROOT / args.parsed_dir
+    if not any(parsed_dir.glob("*.json")):
+        print(f"No live JSONs in {parsed_dir}; falling back to sample_data/parsed for smoke sync.")
+        parsed_dir = REPO_ROOT / "sample_data" / "parsed"
+
+    if args.golden:
+        golden_path = args.golden
+    elif parsed_dir.resolve() == (REPO_ROOT / "sample_data" / "parsed").resolve():
+        golden_path = "eval/golden_queries_fixtures.json"
+    else:
+        golden_path = "eval/golden_queries.json"
+
+    staging_db = REPO_ROOT / "data" / "lcc_search.staging.db"
+    prod_db = REPO_ROOT / "data" / "lcc_search.db"
+    changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
+
+    remote_events = []
+    if args.check_remote:
+        remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "raw" / "manifest.json")
+
+    old_snap = snapshot_db_summary(prod_db)
+
+    # Stage 2.2: Validate schema & Reg 121A arithmetic
+    run_step(
+        [sys.executable, "scripts/extract_and_validate.py", "--parsed-dir", str(parsed_dir), "--schema", "config/ifs_schema.json"],
+        "Stage 2.2 Schema & Reconciliation",
+    )
+
+    # Stage 2.3: Build staging hybrid index
+    run_step(
+        [
+            sys.executable,
+            "scripts/retrieval_engine.py",
+            "build",
+            "--parsed-dir", str(parsed_dir),
+            "--lpas", "config/london_lpas.csv",
+            "--hotspots", "config/lcc_danger_hotspots_2026.json",
+            "--db", str(staging_db),
+        ],
+        "Stage 2.3 Build Staging Hybrid Index",
+    )
+
+    # Stage 2.4: Enforce blocking CI retrieval gates
+    run_step(
+        [
+            sys.executable,
+            "eval/eval_retrieval.py",
+            "--db", str(staging_db),
+            "--golden", golden_path,
+            "--enforce-gates",
+            "--report-out", "data/last_eval_report.json",
+        ],
+        "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+    )
+
+    # Stage 2.5: Atomic promotion ONLY after --enforce-gates passes
+    new_snap = snapshot_db_summary(staging_db)
+    diff = compute_diff(old_snap, new_snap)
+    os.replace(staging_db, prod_db)
+
+    history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+    history.insert(
+        0,
+        {
+            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+            "gates_passed": True,
+            "remote_events": remote_events,
+            "diff": diff,
+        },
+    )
+    changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+    print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

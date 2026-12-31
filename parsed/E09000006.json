@@ -1,0 +1,486 @@
+{
+  "lpa_code": "E09000006",
+  "lpa_name": "Bromley",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:15:27Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+      "file_type": "docx",
+      "sha256": "b62f6c9caa854abd6c4a1be36f8794588a2db27cd1c1ff62840eaca921dca3fa",
+      "local_path": "raw/E09000006/Infrastructure_Funding_Statement_2025_to_2026.docx",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 1864028.18,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.6",
+        "table_ref": "Chapter 3, Para 1(a)",
+        "verbatim_row_label": "The total value of demand notices issued in the reported period is \u00a31,864,028.18"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 1232453.2,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.6",
+        "table_ref": "Chapter 3, Para 1(b)",
+        "verbatim_row_label": "The total amount of CIL collected within the reported period totals \u00a31,232,453.20"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.6",
+        "table_ref": "Chapter 3, Table 7",
+        "verbatim_row_label": "Cash \u2014 Unallocated: \u00a30.00 (Received prior: \u00a32,456,093.80)"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 2456093.8,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.6",
+        "table_ref": "Chapter 3, Para 1(d)",
+        "verbatim_row_label": "The total amount of CIL collected prior to the reported period allocated in the reported period in relation to cash received is \u00a32,456,093.80"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 1473603.9,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.6",
+        "table_ref": "Chapter 3, Table 8",
+        "verbatim_row_label": "Total Value \u2014 Expenditure: \u00a31,473,603.90"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.6",
+        "table_ref": "Chapter 3, Table 9",
+        "verbatim_row_label": "Other CIL Cash \u2014 Remaining: \u00a30.00 (note printed typo '\u00a3935.598.96' spent)"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 61622.66,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.7",
+        "table_ref": "Chapter 3, Para 1(g)(iii)",
+        "verbatim_row_label": "The amount of CIL spent on administration expenses during the reported year was \u00a361,622.66 (5%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 58402.07,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.8",
+        "table_ref": "Chapter 3, Para 1(l)(i)",
+        "verbatim_row_label": "not assigned for Neighbourhood CIL or CIL Administration, for the reported year and that had not been spent is \u00a358,402.07"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.8",
+        "table_ref": "Chapter 3, Para 1(l)(ii)",
+        "verbatim_row_label": "from 15 June 2021 to end of reported year is \u00a358,402.07 [cumulative; derived prior-only = \u00a358,402.07 - \u00a358,402.07 = \u00a30.00]"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 55892.99,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.8",
+        "table_ref": "Chapter 3, Table 23",
+        "verbatim_row_label": "Regulation 59F \u2014 Retained (reported year): \u00a355,892.99"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 12968.31,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.8",
+        "table_ref": "Chapter 3, Table 24",
+        "verbatim_row_label": "Regulation 59F \u2014 Retained (15 June 2021 to end): \u00a368,861.30 [cumulative; derived prior-only = \u00a368,861.30 - \u00a355,892.99 = \u00a312,968.31]"
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": 127263.37,
+    "ncil_open_bidding_window": null
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 583640.25,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Section 106 Matters",
+        "verbatim_row_label": "total amount of money to be provided under any planning obligations which were entered during the reported year is \u00a3583,640.25"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 1554946.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Section 106 Matters",
+        "verbatim_row_label": "total amount of money received from planning obligations during the reported year was \u00a31,554,946.00"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 3907877.75,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Section 106 Matters",
+        "verbatim_row_label": "total amount of money received prior to the reported year that has not been allocated is \u00a33,907,877.75"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 489497.78,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Table 28",
+        "verbatim_row_label": "Of this amount \u00a3489,497.78 was not spent during the reported year (in-year allocations; Table 6 total allocated = \u00a3841,730.04)"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 7732470.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Section 106 Matters",
+        "verbatim_row_label": "total amount of money from planning obligations spent during the reported year was \u00a37,732,470 (includes \u00a3330,422.53 transferred to TfL)"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 4507137.95,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Section 106 Matters",
+        "verbatim_row_label": "The total amount of money retained at the end of the reported year is \u00a34,507,137.95"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "unallocated",
+      "amount_gbp": 91764.71,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Cycle and Pedestrian Infrastructure (Balance \u00a391,764.71; Allocated \u00a30; Available \u00a391,764.71).",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Cycle and Pedestrian Infrastructure"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "unallocated",
+      "amount_gbp": 247142.54,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Available unallocated S106 balance for Public Realm (Total Balance \u00a3271,442.54; Allocated \u00a324,300.00; Available \u00a3247,142.54).",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Public Realm"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 24300.0,
+      "planning_ref": null,
+      "site_address": "Church House Gardens pond, Bromley",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 Public Realm contribution for Church House Gardens pond (allocated 9 December 2025).",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Table 28 (unspent allocations)",
+        "verbatim_row_label": "Church House Gardens pond"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "bus_public_transport",
+      "status": "unallocated",
+      "amount_gbp": 117535.21,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Public Transport (Balance \u00a3117,535.21; Allocated \u00a30; Available \u00a3117,535.21).",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Public Transport"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 84699.04,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Highways.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Highways"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 51470.59,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Highways Works.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Highways Works"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 53030.71,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Parking Contribution CPZ.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Parking Contribution CPZ"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 51134.85,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Traffic Management.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Traffic Management"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "unallocated",
+      "amount_gbp": 24000.0,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Travel Plan.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Travel Plan"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "unallocated",
+      "amount_gbp": 23661.86,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Unallocated S106 balance earmarked for Car Club.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.5",
+        "table_ref": "Chapter 2, Table 6 (s106 monies retained at end of 2025/26)",
+        "verbatim_row_label": "Car Club"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "ward_ncil_general",
+      "status": "spent_in_year",
+      "amount_gbp": 476382.28,
+      "planning_ref": null,
+      "site_address": "Kelsey Park, Beckenham",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "First Bromley Neighbourhood CIL (Reg 59F) allocation/spend \u2014 Kelsey Park replacement footbridge repair/replacement at Public Park.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.8",
+        "table_ref": "Chapter 3, Table 20 (Reg 59F spend)",
+        "verbatim_row_label": "Kelsey Park replacement bridge"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 569894.03,
+      "planning_ref": null,
+      "site_address": "Bromley High Street",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 for Bromley High Street Improvements.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Table 29 (S106 spend)",
+        "verbatim_row_label": "Bromley High Street Improvements"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "spent_in_year",
+      "amount_gbp": 20000.0,
+      "planning_ref": null,
+      "site_address": "Borough-wide",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 for Traffic mgmt.",
+      "citation": {
+        "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+        "page_number": "est. p.10",
+        "table_ref": "Chapter 3, Table 29 (S106 spend)",
+        "verbatim_row_label": "Traffic mgmt"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "DOCX_ESTIMATED_PAGINATION: page_number strings reflect OOXML rendered/explicit page breaks",
+      "BROMLEY_1L_II_IV_CUMULATIVE_WORDING: Para 1(l)(ii) (\u00a358,402.07) and Table 24 Reg 59F (\u00a368,861.30) are printed cumulative from 15 June 2021; prior-only derived (\u00a30.00 and \u00a312,968.31) to prevent double-counting \u00a3114,295.06",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: Excluded on p.3; p.7 reports \u00a353,041.64 admin CIL collected on behalf of other charging authorities (NOT the MCIL total)",
+      "DOCX_TYPO_TABLE_9: Prints '\u00a3935.598.96' (period instead of comma)",
+      "S106_3F_ROUNDING_0_18: 3(f) \u00a37,732,470 vs Table 29 (\u00a37,402,047.65) + TfL transfer (\u00a3330,422.53) = \u00a37,732,470.18"
+    ]
+  }
+}

@@ -1,0 +1,465 @@
+{
+  "lpa_code": "E09000011",
+  "lpa_name": "Greenwich",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T18:10:00Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+      "file_type": "pdf",
+      "sha256": "ac5767c91b0773b6ee0b80499ba73fe4c01230790fb6cdfa01e0e7f6d72b8e7f",
+      "local_path": "raw/E09000011/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 6002656.96,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(a) the total value of CIL set out in all demand notices issued in the reported year;"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 5097085.72,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(b) the total amount of CIL receipts for the reported year;"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(c) the total amount of CIL receipts ... before the reported year but which have not been allocated;"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 12542672.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(d) the total amount of CIL receipts ... before the reported year and which have been allocated in the reported year;"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 1774917.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(e) the total amount of CIL expenditure for the reported year;"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 14846364.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(f) the total amount of CIL receipts, whenever collected, which were allocated but not spent during the reported year;"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 254854.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(g)(iii) the amount of CIL spent on administrative expenses pursuant to regulation 61 ... £254,854 (5%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 4078609.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(l)(i) CIL receipts for the reported year retained at the end of the reported year other than those to which regulation 59E or 59F applied"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 10767755.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(l)(ii) CIL receipts from previous years retained at the end of the reported year other than those to which regulation 59E or 59F applied"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 763622.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(l)(iii) CIL receipts for the reported year to which regulation 59E or 59F applied retained at the end of the reported year"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 876994.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (doc pp.42-43)",
+        "verbatim_row_label": "(l)(iv) CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year"
+      }
+    },
+    "mayoral_cil_excluded_gbp": 1922765.0,
+    "total_unspent_borough_cil_gbp": 16486980.0,
+    "ncil_open_bidding_window": "Greenwich Neighbourhood Growth Fund (GNGF): next funding round proposed at £1.5m (plans being agreed; £1.64m NCIL retained, PDF pp.5-6 / doc pp.9-10)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 11677282.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 23,
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
+        "verbatim_row_label": "(a) the total amount of money to be provided under any planning obligations which were entered into during the reported year;"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 13339752.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 23,
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
+        "verbatim_row_label": "(b) the total amount of money under any planning obligations which was received during the reported year;"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 11289467.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 23,
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
+        "verbatim_row_label": "(c) the total amount of money under any planning obligations which was received before the reported year which has not been allocated by the authority;"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 768192.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 23,
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
+        "verbatim_row_label": "(e) the total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure;"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 4559919.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 23,
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
+        "verbatim_row_label": "(f) the total amount of money (received under any planning obligations) which was spent by the authority"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 23,
+        "table_ref": "Appendix 6, Section 106 (i) (doc p.45)",
+        "verbatim_row_label": "(i) total retained at end of year — printed 'None' (author appears to have answered commuted sums only; total S106 retained omitted)"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 4683468.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic Borough CIL allocated but unspent for Highways (includes £3,990,947 multi-year highway resurfacing commitment to 31 March 2028).",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (h) (doc p.42)",
+        "verbatim_row_label": "Highways: £4,683,468"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "ward_ncil_general",
+      "status": "unallocated",
+      "amount_gbp": 1640616.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Greenwich Neighbourhood Growth Fund (GNGF) retained Neighbourhood CIL (£1.5m proposed for next community bidding round).",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 22,
+        "table_ref": "Appendix 6, CIL Schedule 2 (l)(iii)-(iv) (doc p.43)",
+        "verbatim_row_label": "(l)(iii) £763,622 + (l)(iv) £876,994 retained Neighbourhood CIL (GNGF)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 1241990.0,
+      "planning_ref": null,
+      "site_address": "Greenwich Peninsula",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Transport contribution received in FY2025/26 from Greenwich Peninsula.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 19,
+        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
+        "verbatim_row_label": "Transport — Greenwich Peninsula"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 1149528.0,
+      "planning_ref": null,
+      "site_address": "Former Connaught, Morris Walk and Maryon Road & Grove Estates",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Transport contribution received in FY2025/26 from Former Connaught, Morris Walk and Maryon Road & Grove Estates.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 19,
+        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
+        "verbatim_row_label": "Transport — Former Connaught, Morris Walk and Maryon Road & Grove Estates"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 1085000.0,
+      "planning_ref": null,
+      "site_address": "Land located at Nathan Way, Pettman Crescent and Hadden Road, Plumstead",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Transport contribution received in FY2025/26 from Land located at Nathan Way, Pettman Crescent and Hadden Road, Plumstead.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 19,
+        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
+        "verbatim_row_label": "Transport — Land located at Nathan Way, Pettman Crescent and Hadden Road, Plumstead"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 385452.0,
+      "planning_ref": null,
+      "site_address": "GMV Phases 3,4 and 5 Peartree Way",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Transport contribution received in FY2025/26 from GMV Phases 3,4 and 5 Peartree Way.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 19,
+        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
+        "verbatim_row_label": "Transport — GMV Phases 3,4 and 5 Peartree Way"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "unallocated",
+      "amount_gbp": 266837.0,
+      "planning_ref": null,
+      "site_address": "Love Lane Woolwich Central Phases 3 and 4",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Transport contribution received in FY2025/26 from Love Lane Woolwich Central Phases 3 and 4.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 19,
+        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
+        "verbatim_row_label": "Transport — Love Lane Woolwich Central Phases 3 and 4"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "unallocated",
+      "amount_gbp": 197850.0,
+      "planning_ref": null,
+      "site_address": "Former Connaught, Morris Walk and Maryon Road & Grove Estates",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Public Realm contribution received in FY2025/26 from Former Connaught, Morris Walk and Maryon Road & Grove Estates.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 19,
+        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
+        "verbatim_row_label": "Public Realm — Former Connaught, Morris Walk and Maryon Road & Grove Estates"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "spent_in_year",
+      "amount_gbp": 1695936.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Borough CIL spent in FY2025/26 on Highways resurfacing Year 3.",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 6,
+        "table_ref": "Table 7: CIL expenditure to date (doc p.10)",
+        "verbatim_row_label": "Highways resurfacing Year 3 (25/26)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 108023.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 spent in FY2025/26 across Greenwich Town Centre Liveable Neighbourhood (£15,164 Wood Wharf), Cycle Training (£92,095 across 14 sites), and Blackwall Lane Crossing Improvements (£466).",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 11,
+        "table_ref": "Section 3.3 Transportation (doc p.21)",
+        "verbatim_row_label": "Cycling improvements to cycling facilities, including Cycle paths, Training and the Greenwich Town Centre Liveable Neighbourhood scheme (£108,023)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "spent_in_year",
+      "amount_gbp": 225402.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 spent in FY2025/26 across 18 CPZ/Traffic Order sites (Appendix 5 p.21).",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 11,
+        "table_ref": "Section 3.3 Transportation (doc p.21)",
+        "verbatim_row_label": "Traffic Orders 2025/26 (£225,402) – The design and delivery of Traffic Orders across the borough including CPZ and junction redesign"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 57191.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 spent in FY2025/26 on Heritage Action Zone (£52,537 + £2,194) and Burney Street Landscaping (£2,460) (Appendix 5 p.20).",
+      "citation": {
+        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+        "page_number": 8,
+        "table_ref": "Table 10: S106 Expenditure by category (doc p.14)",
+        "verbatim_row_label": "Public Realm £57,191"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": null,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i) (PDF p.23 / doc p.45) prints 'None' (commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
+      "GREENWICH_NCIL_500_TYPO: PDF p.5 prose prints prior NCIL carried forward £876,494 (total £1,640,116) vs Appendix 6 1(l)(iv) £876,994 (total £1,640,616); Appendix 6 1(j)(i) prints £773,622 vs Table 6 & 1(l)(iii) £763,622",
+      "GREENWICH_HEADLINE_YEAR_TYPO: PDF p.2 prints heading 'Key headlines (2024/25)' above verified 2025/26 figures",
+      "MCIL_STRIPPED_1922765_00: FY2025/26 MCIL £1,922,765 (MCIL1 £183,795 + MCIL2 £1,738,970, Table 8 PDF p.6 / doc p.11)"
+    ]
+  }
+}

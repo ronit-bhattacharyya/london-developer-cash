@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""
+FastAPI Backend for the LCC London Developer Cash Search Engine & Daily Tracker.
+
+Endpoints:
+  GET  /api/health                  -> Index freshness, last daily sync, LPA compliance counts
+  GET  /api/boroughs                -> All 35 London LPAs with unspent CIL/S106 & hotspots
+  POST /api/search                  -> Borough-scoped hybrid search with verbatim PDF citations
+  GET  /api/boroughs/{code}/foi     -> Auto-drafted FOIA 2000 / EIR 2004 / CIL Reg 121A request
+  GET  /api/changes                 -> Daily tracker changelog of new pots & compliance shifts
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from retrieval_engine import LCCRetrievalEngine  # noqa: E402
+
+DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
+CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
+STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
+
+app = FastAPI(
+    title="LCC London Developer Cash Search & Daily Tracker API",
+    version="1.0.0",
+    description="Audit-grade, citation-backed borough search engine over UK 2025/26 Infrastructure Funding Statements.",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _get_engine() -> LCCRetrievalEngine:
+    if not DB_PATH.exists():
+        raise HTTPException(
+            status_code=503,
+            detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
+        )
+    return LCCRetrievalEngine(DB_PATH)
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, description="Natural language query for a borough or across London")
+    borough: Optional[str] = Field(None, description="Borough name or GSS code (e.g. 'Southwark' or 'E09000028')")
+    funding_stream: Optional[str] = Field(None, description="S106 | Borough_CIL | Neighbourhood_CIL | S278")
+    category: Optional[str] = None
+    status: Optional[str] = Field(None, description="unallocated | allocated_unspent | secured_not_received | spent_in_year")
+    max_clawback_months: Optional[float] = Field(None, ge=0)
+    max_hotspot_dist_m: Optional[float] = Field(None, ge=0)
+    top_k: int = Field(8, ge=1, le=25)
+
+
+@app.get("/", include_in_schema=False)
+def serve_ui():
+    if not STANDALONE_UI_PATH.exists():
+        raise HTTPException(status_code=404, detail="Standalone UI file not found.")
+    return FileResponse(STANDALONE_UI_PATH, media_type="text/html")
+
+
+@app.get("/api/health")
+def health():
+    eng = _get_engine()
+    try:
+        meta = dict(eng.conn.execute("SELECT key, value FROM meta WHERE key != 'idf_json'").fetchall())
+        counts = dict(
+            eng.conn.execute("SELECT compliance_status, COUNT(*) FROM lpas GROUP BY compliance_status").fetchall()
+        )
+        return {
+            "status": "ok",
+            "db_path": str(DB_PATH),
+            "built_at_utc": meta.get("built_at_utc"),
+            "pots_indexed": int(meta.get("pot_count", 0)),
+            "skipped_mcil": int(meta.get("skipped_mcil", 0)),
+            "lpa_compliance_breakdown": counts,
+        }
+    finally:
+        eng.close()
+
+
+@app.get("/api/boroughs")
+def list_boroughs():
+    eng = _get_engine()
+    try:
+        lpas = [dict(r) for r in eng.conn.execute("SELECT * FROM lpas ORDER BY lpa_name").fetchall()]
+        hotspots_by_lpa: dict[str, list[dict]] = {}
+        for r in eng.conn.execute("SELECT * FROM hotspots ORDER BY rank").fetchall():
+            d = dict(r)
+            hotspots_by_lpa.setdefault(d["lpa_code"], []).append(d)
+
+        pot_stats = {
+            r["lpa_code"]: {"pot_count": r["cnt"], "unspent_transport_gbp": r["total_amt"]}
+            for r in eng.conn.execute(
+                """
+                SELECT lpa_code, COUNT(*) AS cnt,
+                       COALESCE(SUM(CASE WHEN status IN ('unallocated', 'allocated_unspent') THEN amount_gbp ELSE 0 END), 0) AS total_amt
+                FROM pots
+                GROUP BY lpa_code
+                """
+            ).fetchall()
+        }
+
+        for b in lpas:
+            st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": 0.0})
+            b["indexed_transport_pots"] = st["pot_count"]
+            b["indexed_unspent_transport_gbp"] = st["unspent_transport_gbp"]
+            b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
+        return {"count": len(lpas), "boroughs": lpas}
+    finally:
+        eng.close()
+
+
+@app.post("/api/search")
+def search_pots(req: SearchRequest):
+    eng = _get_engine()
+    try:
+        out = eng.search(
+            query=req.query,
+            borough=req.borough,
+            funding_stream=req.funding_stream,
+            category=req.category,
+            status=req.status,
+            max_clawback_months=req.max_clawback_months,
+            max_hotspot_dist_m=req.max_hotspot_dist_m,
+            top_k=req.top_k,
+        )
+        # Attach a ready-to-paste councillor question snippet for the top hit
+        if out["results"]:
+            top = out["results"][0]
+            hs_note = (
+                f" — located {int(top['nearest_hotspot']['distance_m'])}m from LCC Danger Hotspot '{top['nearest_hotspot']['name']}'"
+                if top.get("nearest_hotspot")
+                else ""
+            )
+            claw_note = (
+                f" (clawback deadline: {top['clawback_expiry_date']})"
+                if top.get("clawback_expiry_date")
+                else ""
+            )
+            out["councillor_question_draft"] = (
+                f"According to {top['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
+                f"(p.{top['citation']['page_number']}, '{top['citation']['verbatim_row_label']}'), "
+                f"£{top['amount_gbp']:,.0f} in {top['funding_stream'].replace('_', ' ')} funding is currently "
+                f"{top['status'].replace('_', ' ')} at {top['site_address'] or top['ward'] or top['citation']['verbatim_row_label']}{hs_note}{claw_note}. "
+                f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
+                f"to LTN 1/20-compliant cycle safety improvements?"
+            )
+        return out
+    finally:
+        eng.close()
+
+
+@app.get("/api/boroughs/{lpa_code}/foi")
+def generate_foi(lpa_code: str):
+    eng = _get_engine()
+    try:
+        lpa = eng.resolve_borough(lpa_code)
+        if not lpa:
+            raise HTTPException(status_code=404, detail=f"Unknown LPA code: {lpa_code}")
+        name = lpa["lpa_name"]
+        draft = f"""Subject: Freedom of Information / EIR Request — 2025/26 Infrastructure Funding Statement & Unspent S106/CIL Transport Contributions ({name})
+
+Dear Freedom of Information Officer ({name}),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, and with reference to the Council's statutory duty under Regulation 121A of the Community Infrastructure Levy Regulations 2010 (as amended) to publish an Infrastructure Funding Statement for 2025/26 by 31 December 2026, please provide the following information in machine-readable format (CSV or XLSX):
+
+1. A copy of (or direct public URL to) {name}'s published 2025/26 Infrastructure Funding Statement (Schedule 2 Paragraph 1 Borough CIL summary and Paragraph 3 Section 106 summary, excluding Mayoral CIL).
+2. A line-item schedule of all unallocated and allocated-but-unspent Section 106 contributions held as of 31 March 2026 earmarked for transport, highways, cycling, walking, Healthy Streets, or public realm, including: planning reference, site address/postcode, amount held (£), and contractual clawback/expiry date.
+3. Current unspent Neighbourhood CIL (NCIL) balances by ward and the dates of the next public community bidding window.
+
+Yours faithfully,
+[Local LCC Borough Group Coordinator — {name}]
+"""
+        return {
+            "lpa_code": lpa["lpa_code"],
+            "lpa_name": name,
+            "compliance_status": lpa["compliance_status"],
+            "foi_draft": draft.strip(),
+        }
+    finally:
+        eng.close()
+
+
+@app.get("/api/changes")
+def daily_changes():
+    if not CHANGELOG_PATH.exists():
+        return {"runs": []}
+    return {"runs": json.loads(CHANGELOG_PATH.read_text(encoding="utf-8"))}

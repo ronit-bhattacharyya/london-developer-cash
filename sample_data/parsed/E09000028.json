@@ -1,0 +1,260 @@
+{
+  "lpa_code": "E09000028",
+  "lpa_name": "Southwark",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T03:00:00Z",
+  "compliance_status": "published_on_time",
+  "publication_date": "2026-12-18",
+  "source_documents": [
+    {
+      "url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+      "file_type": "pdf",
+      "sha256": "seedfixture0001southwark202526",
+      "local_path": "raw/E09000028/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 18400000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(a) Total value of CIL demand notices"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 14200000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(b) Total CIL receipts in 2025/26"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 28100000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 9,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(c) Unallocated prior Borough CIL receipts"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 11900000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 10,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(e) Total Borough CIL expenditure"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 23400000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(f) Allocated Borough CIL not yet spent"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 9500000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(i) Strategic CIL retained from 2025/26"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 32600000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(ii) Strategic CIL retained from prior years"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 2100000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(iii) Neighbourhood CIL retained from 2025/26"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 7300000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(iv) Neighbourhood CIL retained from prior years"
+      }
+    },
+    "mayoral_cil_excluded_gbp": 6400000,
+    "total_unspent_borough_cil_gbp": 51500000,
+    "ncil_open_bidding_window": "Open Jan\u2013Mar 2027 (Southwark Neighbourhoods Fund)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 22500000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 21,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(a) Total S106 secured in 2025/26"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 16800000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 21,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(b) Total S106 received in 2025/26"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 19400000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 22,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(c) Prior S106 received unallocated"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 36200000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 23,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(e) S106 allocated but unspent"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 12100000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 24,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(f) Total S106 expenditure in 2025/26"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 55600000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 25,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(i) Total S106 retained at 31 March 2026"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "unallocated",
+      "amount_gbp": 1450000,
+      "planning_ref": "21/AP/3812",
+      "site_address": "Malt Street & Old Kent Road Regeneration Site",
+      "postcode": "SE1 5BA",
+      "ward": "Old Kent Road",
+      "lat": 51.4894,
+      "lon": -0.0741,
+      "clawback_expiry_date": "2027-09-30",
+      "description": "Unallocated S106 strategic cycling corridor and junction safety contribution along Old Kent Road near Dunton Road and St James's Road.",
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 31,
+        "table_ref": "Appendix B - S106 Transport Unallocated",
+        "verbatim_row_label": "21/AP/3812 Malt St \u2014 Strategic Cycling & Junction Safety (Old Kent Rd)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 820000,
+      "planning_ref": "20/AP/1940",
+      "site_address": "Borough Triangle, Borough High Street",
+      "postcode": "SE1 1LB",
+      "ward": "Borough & Bankside",
+      "lat": 51.5048,
+      "lon": -0.0902,
+      "clawback_expiry_date": "2028-06-30",
+      "description": "Allocated but unspent S106 pedestrian and protected cycle junction improvements around Borough High Street and London Bridge approaches.",
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 33,
+        "table_ref": "Appendix B - S106 Transport Allocated",
+        "verbatim_row_label": "20/AP/1940 Borough Triangle \u2014 Highways & Junction Safety"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "unallocated",
+      "amount_gbp": 310000,
+      "planning_ref": null,
+      "site_address": "Old Kent Road & Peckham Ward NCIL Pot",
+      "postcode": "SE15 1TR",
+      "ward": "Old Kent Road",
+      "lat": 51.4845,
+      "lon": -0.0668,
+      "clawback_expiry_date": null,
+      "description": "Unallocated Neighbourhood CIL ward balance eligible for residential cycle hangars, School Streets, and safe side-road crossings.",
+      "citation": {
+        "source_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 16,
+        "table_ref": "Table 4 - Ward NCIL Balances",
+        "verbatim_row_label": "Old Kent Road Ward \u2014 Unallocated NCIL Balance"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "SEED_FIXTURE_FOR_CI_SMOKE_TEST"
+    ]
+  }
+}

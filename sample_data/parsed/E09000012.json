@@ -1,0 +1,240 @@
+{
+  "lpa_code": "E09000012",
+  "lpa_name": "Hackney",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T03:00:00Z",
+  "compliance_status": "published_on_time",
+  "publication_date": "2026-12-20",
+  "source_documents": [
+    {
+      "url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+      "file_type": "pdf",
+      "sha256": "seedfixture0004hackney202526",
+      "local_path": "raw/E09000012/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 11200000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 7,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(a) CIL demand notices"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 9400000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 7,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(b) CIL receipts"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 14500000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(c) Unallocated prior CIL"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 6800000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 9,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(e) CIL expenditure"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 13200000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 10,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(f) CIL allocated unspent"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 6500000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(i) Strategic CIL in-year retained"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 17000000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(ii) Strategic CIL prior retained"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 1200000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(iii) NCIL in-year retained"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 3000000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 11,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "1(l)(iv) NCIL prior retained"
+      }
+    },
+    "mayoral_cil_excluded_gbp": 4100000,
+    "total_unspent_borough_cil_gbp": 27700000,
+    "ncil_open_bidding_window": "Hackney NCIL Community Round \u2014 Feb 2027"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 15000000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 18,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(a) S106 secured"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 10300000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 18,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(b) S106 received"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 11900000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 19,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(c) S106 unallocated"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 18600000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 19,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(e) S106 allocated unspent"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 8200000,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 20,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(f) S106 spent"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 30500000,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 20,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": "3(i) S106 retained"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "unallocated",
+      "amount_gbp": 980000,
+      "planning_ref": "2022/1890",
+      "site_address": "Great Eastern Street & Curtain Road, Shoreditch",
+      "postcode": "EC2A 3EP",
+      "ward": "Hoxton East & Shoreditch",
+      "lat": 51.5247,
+      "lon": -0.0803,
+      "clawback_expiry_date": "2027-11-30",
+      "description": "Unallocated S106 Shoreditch CYCLOPS junction protection and segregated cycle lane contribution at Curtain Road and Great Eastern Street.",
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 24,
+        "table_ref": "Appendix 2 - S106 Transport Balances",
+        "verbatim_row_label": "2022/1890 Shoreditch Triangle \u2014 Cycling & Junction Safety"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 540000,
+      "planning_ref": "2021/3304",
+      "site_address": "Regent's Canal Towpath, Haggerston Bridge",
+      "postcode": "E8 4AA",
+      "ward": "Haggerston",
+      "lat": 51.5359,
+      "lon": -0.0756,
+      "clawback_expiry_date": "2028-03-31",
+      "description": "Canal & River Trust joint towpath widening, step-free ramp access, and lighting upgrades along Regent's Canal.",
+      "citation": {
+        "source_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 26,
+        "table_ref": "Appendix 2 - S106 Public Realm",
+        "verbatim_row_label": "2021/3304 Haggerston \u2014 Regent's Canal Towpath & Access"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "SEED_FIXTURE_FOR_CI_SMOKE_TEST"
+    ]
+  }
+}

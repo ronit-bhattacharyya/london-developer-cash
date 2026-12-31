@@ -1,0 +1,452 @@
+{
+  "lpa_code": "E09000032",
+  "lpa_name": "Wandsworth",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:28:39Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+      "file_type": "pdf",
+      "sha256": "10b46a5443e75806b1904ead41c69cca0d1022b5e11f3c21ec62d61326f04fd9",
+      "local_path": "raw/E09000032/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 7884195.23,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 2,
+        "table_ref": "Table 4: Demand Notices Issued 2025/26",
+        "verbatim_row_label": "Total Demand Notices/Invoices issued in 2025/26"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 7052621.38,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 2,
+        "table_ref": "Table 1: Income vs Expenditure",
+        "verbatim_row_label": "CIL Income \u2014 In 2025/26"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 2,
+        "table_ref": "Table 2: Allocations of CIL to end of 2025/26",
+        "verbatim_row_label": "Total Unallocated \u2014 received up to end March 2025"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 26019100.46,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 2,
+        "table_ref": "Table 1: Income vs Expenditure",
+        "verbatim_row_label": "CIL Expenditure \u2014 In 2025/26"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 51506835.61,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 5,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "Total \u2014 Allocated and unspent in 2025/26"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 352631.07,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 2,
+        "table_ref": "Table 3: Expenditure in 2025/26",
+        "verbatim_row_label": "Administrative Expenses (5.0%)"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 5664991.03,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 3,
+        "table_ref": "Table 5: Cumulative Strategic CIL and Expenditure to end of 2025/26",
+        "verbatim_row_label": "2025/26 \u2014 Retained from reported year"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 79443674.16,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 3,
+        "table_ref": "Table 5: Cumulative Strategic CIL and Expenditure to end of 2025/26",
+        "verbatim_row_label": "2025/26 \u2014 Retained from previous years"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 1034999.29,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 7,
+        "table_ref": "Table 12: Neighbourhood CIL retained at end 2025/26",
+        "verbatim_row_label": "Total \u2014 Of which received in 2025/26"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 11502899.34,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 7,
+        "table_ref": "Table 12: Neighbourhood CIL retained at end 2025/26",
+        "verbatim_row_label": "Total \u2014 Of Which received prior to 2025/26"
+      }
+    },
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": 97646563.79,
+    "ncil_open_bidding_window": "Wandsworth Local Fund (NCIL retained: \u00a312,537,898.63; unallocated \u00a3281,608.83, Table 2 p.2)"
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 2570960.43,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 15: S106 Financial Contributions",
+        "verbatim_row_label": "Total secured through S106 agreements signed in year"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 40688768.95,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 14: S106 Income vs Expenditure",
+        "verbatim_row_label": "S106 Income \u2014 End of 2025/26"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 15: S106 Financial Contributions",
+        "verbatim_row_label": "S106 contributions unallocated from previous years"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 147193613.07,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 15: S106 Financial Contributions",
+        "verbatim_row_label": "Total allocated contributions unspent at end of year"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 35037468.65,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 14: S106 Income vs Expenditure",
+        "verbatim_row_label": "S106 Expenditure \u2014 End of 2025/26"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 147193613.07,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 14: S106 Income vs Expenditure",
+        "verbatim_row_label": "S106 Outstanding Balance \u2014 End of 2025/26"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 908000.0,
+      "planning_ref": null,
+      "site_address": "Wandsworth Bridge",
+      "postcode": null,
+      "ward": "Wandsworth / North Battersea",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated in 2025/26 and unspent for Wandsworth Bridge Cycleways.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 5,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "Wandsworth Bridge Cycleways"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 500000.0,
+      "planning_ref": null,
+      "site_address": "Wandsworth Bridge (North Battersea NCIL)",
+      "postcode": null,
+      "ward": "North Battersea",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Neighbourhood CIL (North Battersea Local Fund) allocated in 2025/26 to Wandsworth Bridge Cycleways.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 8,
+        "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
+        "verbatim_row_label": "North Battersea \u2014 Wandsworth Bridge Cycleways"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 457696.93,
+      "planning_ref": null,
+      "site_address": "Borough-wide",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated in 2025/26 and unspent for WESS Bike Hangars (Wandsworth Environment & Sustainability Strategy).",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 5,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "WESS Bike Hangars"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 333000.0,
+      "planning_ref": null,
+      "site_address": "Borough-wide",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated in 2025/26 and unspent for WESS School Streets.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 5,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "WESS School Streets"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 43000.0,
+      "planning_ref": null,
+      "site_address": "Totterdown Street, Tooting",
+      "postcode": null,
+      "ward": "Tooting",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated in 2025/26 and unspent for Totterdown Street pedestrianisation near Upper Tooting Road (LCC Danger Hotspot #1 area).",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 5,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "Totterdown Street pedestrianisation"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 150000.0,
+      "planning_ref": null,
+      "site_address": "Tooting Triangle, Tooting",
+      "postcode": null,
+      "ward": "Tooting",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Tooting Neighbourhood CIL allocated in 2025/26 to enable better use of space by improving access to Tooting Triangle.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 8,
+        "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
+        "verbatim_row_label": "Tooting \u2014 Enable better use of space by improving access to Tooting Triangle"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 370000.0,
+      "planning_ref": null,
+      "site_address": "Balham",
+      "postcode": null,
+      "ward": "South Battersea & Balham",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "South Battersea & Balham Neighbourhood CIL allocated in 2025/26 for Balham Safer Streets.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 8,
+        "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
+        "verbatim_row_label": "South Battersea & Balham \u2014 Balham Safer Streets"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 40000.0,
+      "planning_ref": null,
+      "site_address": "Garratt Lane (Henry Prince Estate)",
+      "postcode": null,
+      "ward": "Wandsworth",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Wandsworth Neighbourhood CIL allocated in 2025/26 for a new push button crossing on the Henry Prince Estate on Garratt Lane.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 8,
+        "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
+        "verbatim_row_label": "New push button crossing on the Henry Prince Estate on Garratt Lane"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 23437000.0,
+      "planning_ref": null,
+      "site_address": "Wandsworth Town Centre",
+      "postcode": null,
+      "ward": "Wandsworth",
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Strategic CIL allocated in 2025/26 and unspent for Wandsworth Town Centre Transformation Scheme.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 5,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "Wandsworth Town Centre Transformation Scheme"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 26695130.16,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 17 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Pooled S106 allocations summary for Highways and Transport related schemes at end of 2025/26.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 10,
+        "table_ref": "Table 17: Allocations Summary",
+        "verbatim_row_label": "Highways and Transport related"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 1071905.64,
+      "planning_ref": null,
+      "site_address": "Burntwood Lane",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 for Burntwood Lane Walking and Cycling Corridor.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 16 : Expenditure in 2025/26, summary of projects",
+        "verbatim_row_label": "Burntwood Lane Walking and Cycling Corridor"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "spent_in_year",
+      "amount_gbp": 311593.89,
+      "planning_ref": null,
+      "site_address": "Railway stations borough-wide",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 for Cycle Parking at Railway Stations.",
+      "citation": {
+        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+        "page_number": 9,
+        "table_ref": "Table 16 : Expenditure in 2025/26, summary of projects",
+        "verbatim_row_label": "Cycle Parking at Railway Stations"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.03,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "MAYORAL_CIL_NOT_REPORTED_IN_APPENDIX_1",
+      "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) \u00a397,646,563.82 vs Table 1 balance \u00a397,646,563.79"
+    ]
+  }
+}

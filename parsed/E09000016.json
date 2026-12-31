@@ -1,0 +1,383 @@
+{
+  "lpa_code": "E09000016",
+  "lpa_name": "Havering",
+  "reporting_year": "2025/26",
+  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "compliance_status": "published_on_time",
+  "publication_date": null,
+  "source_documents": [
+    {
+      "url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+      "file_type": "pdf",
+      "sha256": "696ebe89ee82c62424046542723388a121fe16b7e22035564848dded93bd6cde",
+      "local_path": "raw/E09000016/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
+  "cil_schedule_2_para_1": {
+    "para_1a_demand_notices_issued": {
+      "amount_gbp": 904518.56,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (a)",
+        "verbatim_row_label": "(a) total value of CIL set out in all demand notices"
+      }
+    },
+    "para_1b_receipts_in_year": {
+      "amount_gbp": 1693136.08,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (b)",
+        "verbatim_row_label": "(b) total amount of CIL receipts for the reported year"
+      }
+    },
+    "para_1c_prior_receipts_unallocated": {
+      "amount_gbp": 3474591.1,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (c)",
+        "verbatim_row_label": "(c) prior receipts which have not been allocated"
+      }
+    },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 2711506.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (d)",
+        "verbatim_row_label": "(d) prior receipts allocated in the reported year"
+      }
+    },
+    "para_1e_expenditure_in_year": {
+      "amount_gbp": 748501.18,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (e)",
+        "verbatim_row_label": "(e) total amount of CIL expenditure for the reported year"
+      }
+    },
+    "para_1f_allocated_not_spent": {
+      "amount_gbp": 4461106.51,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (f)",
+        "verbatim_row_label": "(f) allocated but not spent during the reported year"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 84656.8,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 20,
+        "table_ref": "Schedule 2 CIL (g)(iii)",
+        "verbatim_row_label": "(iii) administrative expenses pursuant to regulation 61"
+      }
+    },
+    "para_1l_i_retained_in_year_strategic": {
+      "amount_gbp": 606007.68,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (l)(i)",
+        "verbatim_row_label": "(i) CIL receipts for the reported year retained"
+      }
+    },
+    "para_1l_ii_retained_prior_strategic": {
+      "amount_gbp": 6818702.46,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (l)(ii)",
+        "verbatim_row_label": "£7,424,710.14 cumulative printed as 'previous years' (p.21); derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)"
+      }
+    },
+    "para_1l_iii_retained_in_year_ncil": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (l)(iii)",
+        "verbatim_row_label": "(iii) Reg 59E/59F in-year retained \u2014 \u00a30.00"
+      }
+    },
+    "para_1l_iv_retained_prior_ncil": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (l)(iv)",
+        "verbatim_row_label": "(iv) Reg 59E/59F prior retained \u2014 \u00a30.00"
+      }
+    },
+    "mayoral_cil_excluded_gbp": 430208.98,
+    "total_unspent_borough_cil_gbp": 7424710.14,
+    "ncil_open_bidding_window": null
+  },
+  "s106_schedule_2_para_3": {
+    "para_3a_secured_in_year": {
+      "amount_gbp": 277193.24,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 17,
+        "table_ref": "Schedule 2 S106 (a)",
+        "verbatim_row_label": "(a) total amount of money to be provided under any planning obligations"
+      }
+    },
+    "para_3b_received_in_year": {
+      "amount_gbp": 2488316.5,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 17,
+        "table_ref": "Schedule 2 S106 (b)",
+        "verbatim_row_label": "(b) total amount of money received during the reported year"
+      }
+    },
+    "para_3c_prior_received_unallocated": {
+      "amount_gbp": 912275.08,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 17,
+        "table_ref": "Schedule 2 S106 (c)",
+        "verbatim_row_label": "(c) received before the reported year not allocated"
+      }
+    },
+    "para_3e_allocated_not_spent": {
+      "amount_gbp": 10276687.12,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 17,
+        "table_ref": "Schedule 2 S106 (e)",
+        "verbatim_row_label": "(e) allocated but not spent during the reported year"
+      }
+    },
+    "para_3f_spent_in_year": {
+      "amount_gbp": 2285677.14,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 17,
+        "table_ref": "Schedule 2 S106 (f)",
+        "verbatim_row_label": "(f) spent by the authority"
+      }
+    },
+    "para_3i_total_retained_end_of_year": {
+      "amount_gbp": 13677278.69,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": null,
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 19,
+        "table_ref": "Schedule 2 S106 (i)",
+        "verbatim_row_label": "(i) retained at the end of the reported year"
+      }
+    }
+  },
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 1143790.84,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Rainham Gateway Active Travel Project.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 18,
+        "table_ref": "Schedule 2 S106 (g)",
+        "verbatim_row_label": "Rainham Gateway Active Travel Project"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 1000000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent Strategic CIL for Beam Parkway A1306 Linear Park / active travel.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (h)",
+        "verbatim_row_label": "Beam Parkway A1306 Linear Park"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "amount_gbp": 929834.11,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent Strategic CIL for North Street - Liveable Neighbourhoods Romford Ring Road (Phase 1).",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (h)",
+        "verbatim_row_label": "North Street - Liveable Neighbourhoods Romford Ring Road (Phase 1)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 50000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Bikeability Training.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 17,
+        "table_ref": "Schedule 2 S106 (g)",
+        "verbatim_row_label": "Bikeability Training"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 20751.9,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for Cycle Parking Improvements at Hornchurch Station.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 18,
+        "table_ref": "Schedule 2 S106 (g)",
+        "verbatim_row_label": "Cycle Parking Improvements at Hornchurch Station"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 15480.15,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent S106 funding for North Street Cycle Parking.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 18,
+        "table_ref": "Schedule 2 S106 (g)",
+        "verbatim_row_label": "North Street Cycle Parking"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "amount_gbp": 10901.61,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent Strategic CIL for Primary School Cycle & Scooter Parking.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (h)",
+        "verbatim_row_label": "Primary School Cycle & Scooter Parking"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "amount_gbp": 49792.65,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Allocated unspent Strategic CIL for Sunrise Avenue Traffic Calming.",
+      "citation": {
+        "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+        "page_number": 21,
+        "table_ref": "Schedule 2 CIL (h)",
+        "verbatim_row_label": "Sunrise Avenue Traffic Calming"
+      }
+    }
+  ],
+  "reconciliation_checks": {
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
+    "flags": [
+      "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints \u00a37,424,710.14 cumulative as 'previous years'; derived prior-only = \u00a37,424,710.14 - \u00a3606,007.68 = \u00a36,818,702.46 (matches p.6 24/25 HCIL Retained \u00a36,818,702)",
+      "MCIL_STRIPPED_430208_98: p.22 (\u00a317,208.35 4% admin fee)"
+    ]
+  }
+}
