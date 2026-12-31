@@ -1,12 +1,20 @@
 name: "PR Size Guard (<= 300 lines)"
 
+# Uses pull_request_target so GitHub ALWAYS executes the trusted workflow definition
+# from the base branch (main), preventing a PR from weakening or deleting the check
+# meant to constrain it. Safe because this workflow performs NO actions/checkout,
+# executes NO PR code, and holds strictly read-only permissions.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
   pull-requests: read
+
+concurrency:
+  group: pr-size-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   pr-size-check:
@@ -17,6 +25,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_ACTION: ${{ github.event.action }}
           MAX_LINES: "300"
           OVERRIDE_LABEL: "pr-size-approved"
         run: |
@@ -26,9 +36,12 @@ jobs:
 
           repo = os.environ["REPO"]
           pr_num = os.environ["PR_NUMBER"]
+          event_head_sha = os.environ["EVENT_HEAD_SHA"].strip()
+          event_action = os.environ.get("EVENT_ACTION", "unknown")
           token = os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
-          override_label = os.environ["OVERRIDE_LABEL"].lower()
+          override_label_raw = os.environ["OVERRIDE_LABEL"]
+          override_label = override_label_raw.lower()
 
           def gh_get(url):
               req = urllib.request.Request(
@@ -42,11 +55,37 @@ jobs:
               with urllib.request.urlopen(req, timeout=30) as resp:
                   return json.loads(resp.read().decode("utf-8"))
 
+          def is_nonneg_int(val):
+              return isinstance(val, int) and not isinstance(val, bool) and val >= 0
+
+          def sanitize_cell(text):
+              return str(text).replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace("`", "'")
+
           pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
-          additions = int(pr.get("additions") or 0)
-          deletions = int(pr.get("deletions") or 0)
+
+          # Bind check result strictly to the exact event head SHA (fail closed on mismatch).
+          api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
+          if not event_head_sha or not api_head_sha or api_head_sha != event_head_sha:
+              msg = (
+                  f"Head SHA mismatch (event={event_head_sha or 'missing'}, "
+                  f"api={api_head_sha or 'missing'}); failing closed so a newer push is re-evaluated."
+              )
+              print(f"::error::{msg}")
+              sys.exit(1)
+
+          # Fail closed if additions or deletions are missing, null, bool, or negative.
+          additions = pr.get("additions")
+          deletions = pr.get("deletions")
+          if not is_nonneg_int(additions) or not is_nonneg_int(deletions):
+              msg = (
+                  f"Invalid or missing PR line counts (additions={additions!r}, "
+                  f"deletions={deletions!r}); failing closed."
+              )
+              print(f"::error::{msg}")
+              sys.exit(1)
+
           total_lines = additions + deletions
-          labels = [str(lbl.get("name", "")) for lbl in pr.get("labels") or []]
+          labels = [str(lbl.get("name", "")) for lbl in pr.get("labels") or [] if isinstance(lbl, dict)]
           approved = any(lbl.lower() == override_label for lbl in labels)
 
           files = []
@@ -61,37 +100,53 @@ jobs:
               page += 1
           files.sort(key=lambda f: int(f.get("changes") or 0), reverse=True)
 
+          display_limit = 15
+          shown = files[:display_limit]
+          table_caption = (
+              f"Showing all {len(files)} changed file(s)"
+              if len(files) <= display_limit
+              else f"Top {display_limit} of {len(files)} changed files"
+          )
+
           summary_lines = [
               "### PR Size Check",
               "",
+              f"- **Event:** `{sanitize_cell(event_action)}` | **Evaluated SHA:** `{api_head_sha[:12]}`",
               f"- **Changed lines:** `{total_lines}` (`+{additions}` / `-{deletions}`)",
               f"- **Limit:** `{max_lines}` lines",
-              f"- **Override label (`{os.environ['OVERRIDE_LABEL']}`):** `{'applied' if approved else 'not applied'}`",
+              f"- **Override label (`{sanitize_cell(override_label_raw)}` — PR-level override while applied):** `{'applied' if approved else 'not applied'}`",
               "",
           ]
-          if files:
-              summary_lines += ["| File | Additions | Deletions | Changes |", "| --- | ---: | ---: | ---: |"]
-              for f in files[:15]:
-                  summary_lines.append(
-                      f"| `{f['filename']}` | +{f.get('additions', 0)} | -{f.get('deletions', 0)} | {f.get('changes', 0)} |"
-                  )
+          if shown:
+              summary_lines += [
+                  f"**{table_caption}:**",
+                  "",
+                  "| File | Additions | Deletions | Changes |",
+                  "| --- | ---: | ---: | ---: |",
+              ]
+              for f in shown:
+                  fname = sanitize_cell(f.get("filename", ""))
+                  f_add = f.get("additions", 0)
+                  f_del = f.get("deletions", 0)
+                  f_chg = f.get("changes", 0)
+                  summary_lines.append(f"| `{fname}` | +{f_add} | -{f_del} | {f_chg} |")
               summary_lines.append("")
 
           if total_lines <= max_lines:
-              status_msg = f"PASS: PR changes {total_lines} lines (<= {max_lines} limit)."
+              status_msg = f"PASS: PR changes {total_lines} lines (<= {max_lines} limit) on {api_head_sha[:7]}."
               summary_lines.append(f"**Result:** {status_msg}")
               exit_code = 0
           elif approved:
               status_msg = (
-                  f"PASS (override): PR changes {total_lines} lines (> {max_lines}), "
-                  f"allowed by `{os.environ['OVERRIDE_LABEL']}` label."
+                  f"PASS (PR-level override): PR changes {total_lines} lines (> {max_lines}) on {api_head_sha[:7]}, "
+                  f"allowed while `{override_label_raw}` label remains applied."
               )
               summary_lines.append(f"**Result:** {status_msg}")
               exit_code = 0
           else:
               status_msg = (
-                  f"PR changes {total_lines} lines (limit: {max_lines}). "
-                  f"Split this PR into smaller focused PRs or apply the '{os.environ['OVERRIDE_LABEL']}' label to override."
+                  f"PR changes {total_lines} lines (limit: {max_lines}) on {api_head_sha[:7]}. "
+                  f"Split this PR into smaller focused PRs or apply the '{override_label_raw}' label to override."
               )
               summary_lines.append(f"**Result:** FAIL — {status_msg}")
               print(f"::error::{status_msg}")
