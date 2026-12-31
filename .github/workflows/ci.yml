@@ -1,0 +1,76 @@
+name: "CI: Lint, Typecheck, API Tests & Docker Build"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-typecheck-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and QA tools
+        run: pip install -r requirements.txt ruff mypy pytest httpx
+
+      - name: Lint with Ruff
+        run: ruff check api scripts eval tests
+
+      - name: Typecheck with Mypy
+        run: mypy api scripts eval
+
+      - name: Run API contract tests (pytest)
+        run: pytest -v
+
+      - name: Run offline fixture retrieval regression gate
+        run: |
+          python scripts/retrieval_engine.py build \
+            --parsed-dir sample_data/parsed \
+            --lpas config/london_lpas.csv \
+            --hotspots config/lcc_danger_hotspots_2026.json \
+            --db /tmp/lcc_fixtures.db
+          python eval/eval_retrieval.py \
+            --db /tmp/lcc_fixtures.db \
+            --golden eval/golden_queries_fixtures.json \
+            --enforce-gates
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: docker build -t london-developer-cash:ci .
+
+      - name: Smoke-test container endpoints
+        run: |
+          docker run -d --name lcc-ci -p 8000:8000 london-developer-cash:ci
+          trap 'docker logs lcc-ci; docker rm -f lcc-ci' EXIT
+          python3 - <<'PY'
+          import json, time, urllib.request
+          for attempt in range(15):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=3) as r:
+                      health = json.loads(r.read().decode())
+                      assert r.status == 200 and health["pots_indexed"] > 0, health
+                  with urllib.request.urlopen("http://127.0.0.1:8000/api/map", timeout=3) as r:
+                      m = json.loads(r.read().decode())
+                      assert r.status == 200 and m["counts"]["hotspots"] == 10, m["counts"]
+                  print("DOCKER_SMOKE_OK:", health["pots_indexed"], m["counts"])
+                  break
+              except Exception as exc:
+                  if attempt == 14:
+                      raise
+                  time.sleep(1)
+          PY
