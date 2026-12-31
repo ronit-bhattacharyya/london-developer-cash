@@ -34,7 +34,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 7,
         "table_ref": "Executive Summary / Table 1",
-        "verbatim_row_label": "CIL receipts collected \u2014 \u00a31,321,524.33"
+        "verbatim_row_label": "CIL receipts collected — £1,321,524.33"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -56,7 +56,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 7,
         "table_ref": "Executive Summary (p.7)",
-        "verbatim_row_label": "CIL allocated during 2025/26 \u2014 \u00a31,120,000.00"
+        "verbatim_row_label": "CIL allocated during 2025/26 — £1,120,000.00"
       }
     },
     "para_1e_expenditure_in_year": {
@@ -67,7 +67,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 13,
         "table_ref": "Table 2: CIL expenditure by project type",
-        "verbatim_row_label": "Total \u2014 \u00a34,262,129.18"
+        "verbatim_row_label": "Total — £4,262,129.18"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -78,7 +78,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 37,
         "table_ref": "Appendix 2: CIL allocated but not spent at 31 March 2026",
-        "verbatim_row_label": "Total \u2014 \u00a312,947,455.83"
+        "verbatim_row_label": "Total — £12,947,455.83"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -89,7 +89,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 8,
         "table_ref": "Section 2.2 (p.8)",
-        "verbatim_row_label": "Five per cent of the CIL receipts collected in 2025/26 equates to \u00a366,076.22"
+        "verbatim_row_label": "Five per cent of the CIL receipts collected in 2025/26 equates to £66,076.22"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -149,7 +149,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 62,
         "table_ref": "Appendix 6.1 S106 annual summary",
-        "verbatim_row_label": "Grand Total \u2014 \u00a33,899,704.10"
+        "verbatim_row_label": "Grand Total — £3,899,704.10"
       }
     },
     "para_3b_received_in_year": {
@@ -160,7 +160,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 19,
         "table_ref": "Table 3: S106 receipts by covenant type in 2025/26",
-        "verbatim_row_label": "Total \u2014 \u00a36,023,463.86"
+        "verbatim_row_label": "Total — £6,023,463.86"
       }
     },
     "para_3c_prior_received_unallocated": {
@@ -182,7 +182,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 43,
         "table_ref": "Appendix 4: S106 allocated but not spent at 31 March 2026",
-        "verbatim_row_label": "Total \u2014 \u00a313,895,680.69"
+        "verbatim_row_label": "Total — £13,895,680.69"
       }
     },
     "para_3f_spent_in_year": {
@@ -193,7 +193,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 44,
         "table_ref": "Appendix 5: S106 expenditure in 2025/26",
-        "verbatim_row_label": "Total \u2014 \u00a32,547,993.48"
+        "verbatim_row_label": "Total — £2,547,993.48"
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -204,7 +204,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 20,
         "table_ref": "Section 3.3 Allocation of S106",
-        "verbatim_row_label": "At 31 March 2026, \u00a313,895,680.69 of S106 funding was allocated but not spent"
+        "verbatim_row_label": "At 31 March 2026, £13,895,680.69 of S106 funding was allocated but not spent"
       }
     }
   },
@@ -297,9 +297,9 @@
       "planning_ref": null,
       "site_address": null,
       "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
+      "ward": "Hoe Street",
+      "lat": 51.589961,
+      "lon": -0.012784,
       "clawback_expiry_date": null,
       "description": "Strategic CIL allocated unspent for Forest Road Cycle Route protected cycling & walking infrastructure.",
       "citation": {
@@ -377,16 +377,16 @@
       "planning_ref": "232678",
       "site_address": "78 Perth Road, Leyton",
       "postcode": "E10 7PB",
-      "ward": null,
-      "lat": null,
-      "lon": null,
+      "ward": "Lea Bridge",
+      "lat": 51.566212,
+      "lon": -0.031653,
       "clawback_expiry_date": null,
       "description": "Secured Sustainable Transport Contribution from Lea Bridge Gas Works, 78 Perth Road, E10 7PB (signed 27 May 2025).",
       "citation": {
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 60,
         "table_ref": "Appendix 6: New S106 agreements",
-        "verbatim_row_label": "Lea Bridge Gas Works \u2014 Sustainable Transport Contribution \u00a3280,500.00"
+        "verbatim_row_label": "Lea Bridge Gas Works — Sustainable Transport Contribution £280,500.00"
       }
     },
     {
@@ -397,16 +397,16 @@
       "planning_ref": "232678",
       "site_address": "78 Perth Road, Leyton",
       "postcode": "E10 7PB",
-      "ward": null,
-      "lat": null,
-      "lon": null,
+      "ward": "Lea Bridge",
+      "lat": 51.566212,
+      "lon": -0.031653,
       "clawback_expiry_date": null,
       "description": "Secured Cycling Contribution from Lea Bridge Gas Works, 78 Perth Road, E10 7PB.",
       "citation": {
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 60,
         "table_ref": "Appendix 6: New S106 agreements",
-        "verbatim_row_label": "Lea Bridge Gas Works \u2014 Cycling Contribution \u00a320,000.00"
+        "verbatim_row_label": "Lea Bridge Gas Works — Cycling Contribution £20,000.00"
       }
     },
     {
