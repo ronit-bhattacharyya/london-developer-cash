@@ -79,7 +79,7 @@ def validate_record(data: dict[str, Any], schema: dict[str, Any] | None = None) 
     ]
     reported_total = cil.get("total_unspent_borough_cil_gbp")
     if all(p is not None for p in parts) and reported_total is not None:
-        calc_total = sum(parts)
+        calc_total = sum(float(p) for p in parts if p is not None)
         diff = abs(calc_total - reported_total)
         if diff > 1000.0:
             errors.append(
