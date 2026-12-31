@@ -23,7 +23,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 10,
         "table_ref": "Section 2.2 (p.10)",
-        "verbatim_row_label": "The total value from Demand Notices in the reported year ... is \u00a37,296,830.87"
+        "verbatim_row_label": "The total value from Demand Notices in the reported year ... is £7,296,830.87"
       }
     },
     "para_1b_receipts_in_year": {
@@ -34,7 +34,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 10,
         "table_ref": "Table 1: Breakdown of CIL collection and retention",
-        "verbatim_row_label": "Hackney CIL Collected \u2014 2025/26"
+        "verbatim_row_label": "Hackney CIL Collected — 2025/26"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -56,7 +56,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 11,
         "table_ref": "Table 2: Hackney CIL Collection Breakdown Financial Year",
-        "verbatim_row_label": "NCIL \u00a31,488,764.63 + Strategic CIL \u00a31,343,676.41 + Admin \u00a3248,374.15"
+        "verbatim_row_label": "NCIL £1,488,764.63 + Strategic CIL £1,343,676.41 + Admin £248,374.15"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -67,7 +67,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 11,
         "table_ref": "Table 2: Hackney CIL Collection Breakdown Financial Year",
-        "verbatim_row_label": "In-year unspent allocations: NCIL (\u00a32,462,902.13-\u00a31,488,764.63) + SCIL (\u00a34,039,625.25-\u00a31,343,676.41)"
+        "verbatim_row_label": "In-year unspent allocations: NCIL (£2,462,902.13-£1,488,764.63) + SCIL (£4,039,625.25-£1,343,676.41)"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -78,7 +78,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 11,
         "table_ref": "Table 2: Hackney CIL Collection Breakdown Financial Year",
-        "verbatim_row_label": "Admin \u2014 Spent: \u00a3248,374.15"
+        "verbatim_row_label": "Admin — Spent: £248,374.15"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -127,7 +127,7 @@
     },
     "mayoral_cil_excluded_gbp": 6513613.39,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Hackney Community Fund (Round 2 allocated \u00a3662,902 across 15 projects, Table 4 p.13)"
+    "ncil_open_bidding_window": "Hackney Community Fund (Round 2 allocated £662,902 across 15 projects, Table 4 p.13)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -171,7 +171,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 25,
         "table_ref": "Section 3.3 Allocation of S106",
-        "verbatim_row_label": "Of this amount \u00a32.99m was not spent during the reported year"
+        "verbatim_row_label": "Of this amount £2.99m was not spent during the reported year"
       }
     },
     "para_3f_spent_in_year": {
@@ -182,7 +182,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 27,
         "table_ref": "Table 7: Breakdown of S106 expenditure by infrastructure type",
-        "verbatim_row_label": "Total \u00a34,262,023.56"
+        "verbatim_row_label": "Total £4,262,023.56"
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -193,7 +193,7 @@
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 27,
         "table_ref": "Section 3.4 Expenditure on S106",
-        "verbatim_row_label": "The total amount of money retained at the end of the reported year was \u00a328.49m"
+        "verbatim_row_label": "The total amount of money retained at the end of the reported year was £28.49m"
       }
     }
   },
@@ -250,7 +250,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 Public Realm Contribution (\u00a3356,982.88 allocated, \u00a3349,366.39 remaining unspent).",
+      "description": "S106 Public Realm Contribution (£356,982.88 allocated, £349,366.39 remaining unspent).",
       "citation": {
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 26,
@@ -310,7 +310,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[LLDC TRANSITION: post-Dec-2024 transferred to Hackney \u2014 exclude from MDC-LLDC residual totals] LLDC S106 allocated monies remaining unspent.",
+      "description": "[LLDC TRANSITION: post-Dec-2024 transferred to Hackney — exclude from MDC-LLDC residual totals] LLDC S106 allocated monies remaining unspent.",
       "citation": {
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 26,
@@ -327,8 +327,8 @@
       "site_address": "Hoxton / Shoreditch",
       "postcode": null,
       "ward": "Hoxton",
-      "lat": null,
-      "lon": null,
+      "lat": 51.525601,
+      "lon": -0.083665,
       "clawback_expiry_date": null,
       "description": "Strategic CIL allocated in 2025/26 for Hoxton Civic Partnership Programme: Connecting Hoxton.",
       "citation": {
@@ -366,8 +366,8 @@
     "needs_human_review": false,
     "flags": [
       "LLDC_POST_DEC_2024_INCLUDED: From 1 Dec 2024 Hackney collects CIL inside ex-LLDC area ('MDC Area', p.8); LLDC receipts included in Hackney CIL figures",
-      "MCIL_STRIPPED_6513613_39: Table 1 (p.10) & p.11 (4% admin fee \u00a3260,544.58)",
-      "CIL_SCIL_1L_NOT_PUBLISHED: Table 1 omits SCIL 1(l)(i..ii) retained figures; only NCIL prior retained \u00a36,054,901.55 is printed",
+      "MCIL_STRIPPED_6513613_39: Table 1 (p.10) & p.11 (4% admin fee £260,544.58)",
+      "CIL_SCIL_1L_NOT_PUBLISHED: Table 1 omits SCIL 1(l)(i..ii) retained figures; only NCIL prior retained £6,054,901.55 is printed",
       "APPENDICES_GOOGLE_DOC_LINKED: Line-item S106 project details are linked separately via Hackney's Google Doc appendix"
     ]
   }

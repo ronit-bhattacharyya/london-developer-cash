@@ -122,7 +122,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
         "table_ref": "Schedule 2 CIL (l)(iii)",
-        "verbatim_row_label": "(iii) Reg 59E/59F in-year retained \u2014 \u00a30.00"
+        "verbatim_row_label": "(iii) Reg 59E/59F in-year retained — £0.00"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -133,7 +133,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
         "table_ref": "Schedule 2 CIL (l)(iv)",
-        "verbatim_row_label": "(iv) Reg 59E/59F prior retained \u2014 \u00a30.00"
+        "verbatim_row_label": "(iv) Reg 59E/59F prior retained — £0.00"
       }
     },
     "mayoral_cil_excluded_gbp": 430208.98,
@@ -317,9 +317,9 @@
       "planning_ref": null,
       "site_address": null,
       "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
+      "ward": "St Andrew's",
+      "lat": 51.565096,
+      "lon": 0.220137,
       "clawback_expiry_date": null,
       "description": "Allocated unspent S106 funding for North Street Cycle Parking.",
       "citation": {
@@ -357,9 +357,9 @@
       "planning_ref": null,
       "site_address": null,
       "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
+      "ward": "St Andrew's",
+      "lat": 51.556395,
+      "lon": 0.20646,
       "clawback_expiry_date": null,
       "description": "Allocated unspent Strategic CIL for Sunrise Avenue Traffic Calming.",
       "citation": {
@@ -376,8 +376,8 @@
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints \u00a37,424,710.14 cumulative as 'previous years'; derived prior-only = \u00a37,424,710.14 - \u00a3606,007.68 = \u00a36,818,702.46 (matches p.6 24/25 HCIL Retained \u00a36,818,702)",
-      "MCIL_STRIPPED_430208_98: p.22 (\u00a317,208.35 4% admin fee)"
+      "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints £7,424,710.14 cumulative as 'previous years'; derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)",
+      "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)"
     ]
   }
 }
