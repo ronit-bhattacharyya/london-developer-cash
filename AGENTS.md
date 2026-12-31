@@ -7,6 +7,13 @@ Local LCC coordinators must be able to search their borough in natural language 
 
 ---
 
+## Engineering Principle: Verify First, Don't Assume
+1. **Check live sources, never stale priors or memory:** Never assume external facts from training data or recollection — including council IFS URLs, reporting periods, AI model IDs/capabilities/pricing, API flags, CLI syntax, package versions, or cloud quotas. Always verify against authoritative live sources (`raw/{lpa_code}/*`, `gcloud help <leaf>`, live API/HTTP responses, or live web search) *before* proposing or implementing.
+2. **Compute and inspect — never eyeball:** Never hand-sum GBP figures or assume a config, deploy, or IAM change took effect. Compute aggregates programmatically from `parsed/*.json` / `data/lcc_search.db`, inspect raw PDF pages verbatim, and probe live endpoints (e.g., confirming `HTTP 403` after locking down a service or checking rendered tiles in the browser).
+3. **Fail closed on uncertainty:** When a primary source is missing, ambiguous, or contradicts itself, record `null` / `"not_reported"`, flag `needs_human_review: true`, and surface the discrepancy rather than filling gaps with assumptions.
+
+---
+
 ## Hard Audit Rules (Non-Negotiable)
 1. **Zero unverified numbers:** Every GBP figure in `/parsed/{lpa_code}.json` and every search result returned by `scripts/retrieval_engine.py` MUST include `source_url`, `page_number`, and `verbatim_row_label`. Never estimate or interpolate missing figures—record `null` and `reporting_basis: "not_reported"`.
 2. **Strip Mayoral CIL (MCIL1/MCIL2):** Mayoral CIL is collected for TfL/Elizabeth Line and is NOT spendable by boroughs. Record it only in `mayoral_cil_excluded_gbp` and exclude it from all searchable spendable pots.
