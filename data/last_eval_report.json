@@ -7,7 +7,7 @@
     "abstention_accuracy": 1.0,
     "recall_at_5": 1.0,
     "mrr": 0.9531,
-    "p95_latency_ms": 0.75
+    "p95_latency_ms": 1.0
   },
   "gates": {
     "borough_isolation_precision": {
@@ -41,7 +41,7 @@
       "passed": true
     },
     "p95_latency_ms": {
-      "value": 0.75,
+      "value": 1.0,
       "rule": "<= 150.0",
       "passed": true
     }

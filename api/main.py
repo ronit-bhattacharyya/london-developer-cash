@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -30,6 +30,20 @@ from retrieval_engine import LCCRetrievalEngine  # noqa: E402
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
+CORS_ORIGINS = [
+    o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
+] or ["*"]
+CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes"}
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<rect width="64" height="64" rx="14" fill="#1d4ed8"/>'
+    '<circle cx="20" cy="40" r="10" fill="none" stroke="#fff" stroke-width="4"/>'
+    '<circle cx="44" cy="40" r="10" fill="none" stroke="#fff" stroke-width="4"/>'
+    '<path d="M20 40l10-16h12l2 16M30 24l6 16" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<circle cx="48" cy="18" r="10" fill="#10b981"/>'
+    '<text x="48" y="22.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="bold" fill="#fff">&#163;</text>'
+    '</svg>'
+)
 
 app = FastAPI(
     title="LCC London Developer Cash Search & Daily Tracker API",
@@ -39,10 +53,22 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_and_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if request.method == "GET" and request.url.path in CACHEABLE_GET_PATHS:
+        response.headers.setdefault("Cache-Control", "public, max-age=60")
+    return response
 
 
 def _get_engine() -> LCCRetrievalEngine:
@@ -70,6 +96,15 @@ def serve_ui():
     if not STANDALONE_UI_PATH.exists():
         raise HTTPException(status_code=404, detail="Standalone UI file not found.")
     return FileResponse(STANDALONE_UI_PATH, media_type="text/html")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(
+        content=FAVICON_SVG,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.get("/api/health")
