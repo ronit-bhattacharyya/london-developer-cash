@@ -39,7 +39,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
           EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          set -eu
+          set -euo pipefail
           root=$(mktemp -d)
           trap 'sudo umount "$root" 2>/dev/null || true; rmdir "$root"' EXIT
           sudo mount -t tmpfs -o "size=768m,uid=$(id -u),gid=$(id -g),mode=0700,nodev,nosuid,noexec" tmpfs "$root"
@@ -143,7 +143,7 @@ jobs:
           HEAD: ${{ needs.measure.outputs.head }}
           TOTAL: ${{ needs.measure.outputs.total }}
         run: |
-          set -eu
+          set -euo pipefail
           [[ "$PR_NUMBER" =~ ^[0-9]+$ && "$TOTAL" =~ ^[0-9]+$ ]]
           [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ && "$BASE" =~ ^[a-f0-9]{40}$ && "$HEAD" =~ ^[a-f0-9]{40}$ ]]
           gh api "repos/$REPO/pulls/$PR_NUMBER" | jq -e --arg base "$BASE" --arg head "$HEAD" --arg candidate "$CANDIDATE" '
@@ -166,7 +166,7 @@ jobs:
           TOTAL: ${{ needs.measure.outputs.total }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          set -eu
+          set -euo pipefail
           state=failure
           if (( TOTAL <= 300 )); then state=success; fi
           gh api --method POST "repos/$REPO/statuses/$CANDIDATE" \
