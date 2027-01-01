@@ -517,8 +517,12 @@ def test_each_refresh_builds_to_a_distinct_staging_path(tmp_path, monkeypatch) -
         if label.startswith("Stage 2.3"):
             path = Path(cmd[cmd.index("--db") + 1])
             paths.append(path)
-            with sqlite3.connect(path) as conn:
+            conn = sqlite3.connect(path)
+            try:
                 conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+                conn.commit()
+            finally:
+                conn.close()
         elif label.startswith("Stage 2.4"):
             raise RuntimeError("gate failed")
     monkeypatch.setattr(sync, "run_step", fake_step)
@@ -526,6 +530,7 @@ def test_each_refresh_builds_to_a_distinct_staging_path(tmp_path, monkeypatch) -
     assert sync.main_recording_failures() == 1
     assert len(paths) == 2 and paths[0] != paths[1]
     assert all(path.name.endswith(".staging.db") for path in paths)
+    assert all(not path.exists() for path in paths)
 
 
 def test_failed_promotion_records_one_outcome_and_retires_journal(tmp_path, monkeypatch) -> None:
@@ -543,3 +548,48 @@ def test_failed_promotion_records_one_outcome_and_retires_journal(tmp_path, monk
     history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
     assert len(history) == 1 and history[0]["sync_run_id"] == marker and history[0]["outcome"] == "failed"
     assert not pending.exists()
+
+
+@pytest.mark.parametrize("field,new_value", [("source_url", "https://example.test/other.pdf"),
+                                             ("planning_ref", "OTHER"), ("verbatim_row_label", "Other row")])
+def test_changed_source_scope_never_claims_comparable_amount(field, new_value) -> None:
+    old = record("A", "unallocated", 100)
+    new = dict(old, amount_gbp=200)
+    new[field] = new_value
+    diff = sync.compute_diff(snapshot({"001": old}), snapshot({"001": new}))
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+    assert not any(event.get("amount_comparison") == "comparable" for event in diff["events"])
+    assert not any("amount_gbp" in event.get("changed_fields", []) for event in diff["events"])
+
+
+def test_added_record_with_unknown_scope_hides_amount_and_marks_incomplete() -> None:
+    old = record("A", "unallocated", 100)
+    added = record("B", "not_reported", 200)
+    diff = sync.compute_diff(snapshot({"001": old}), snapshot({"001": old, "002": added}))
+    assert CODE in diff["identity_comparison_incomplete_lpas"] and not diff["record_counts_complete"]
+    added_event = next(event for event in diff["events"] if event["kind"] == "record_added")
+    assert added_event["record"]["amount_gbp"] is None
+
+
+def test_unknown_status_backfill_is_not_a_status_transition() -> None:
+    old = record("A", "unallocated", 100)
+    new = dict(old)
+    old["status"] = None
+    diff = sync.compute_diff(snapshot({"001": old}), snapshot({"001": new}))
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+    assert not any("status" in event.get("changed_fields", []) for event in diff["events"])
+
+
+def test_orphan_pots_make_record_counts_incomplete() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = snapshot({"001": record("A", "unallocated", 100)})
+    new["pots"]["orphan"] = dict(record("B", "unallocated", 100), lpa_code="UNKNOWN")
+    diff = sync.compute_diff(old, new)
+    assert "UNKNOWN" in diff["identity_comparison_incomplete_lpas"] and not diff["record_counts_complete"]
+
+
+def test_invalid_changelog_rows_fail_preflight(tmp_path) -> None:
+    path = tmp_path / "history.json"
+    path.write_text(json.dumps([{"outcome": []}]), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid sync run"):
+        sync._read_changelog_history(path)
