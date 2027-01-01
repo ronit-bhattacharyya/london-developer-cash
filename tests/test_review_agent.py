@@ -402,6 +402,8 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
         if "/check-runs?" in url:
             runs = [{"name": n, "id": i + 1, "status": "completed", "conclusion": check_conclusion} for i, n in enumerate(review_app.REQUIRED_CHECKS)]
             return _FakeHTTPResp(jsonlib.dumps({"check_runs": runs}).encode("utf-8"))
+        if "/contents/raw/manifest.json?ref=main" in url:
+            return _FakeHTTPResp(jsonlib.dumps({"encoding": "base64", "content": ""}).encode("utf-8"))
         if "/reviews" in url:
             posted_reviews.append(jsonlib.loads((req.data or b"{}").decode("utf-8")))
             return _FakeHTTPResp(b"{}")
@@ -433,3 +435,184 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
         with pytest.raises(SystemExit):
             exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
         assert posted_reviews == []
+
+
+def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import zipfile
+
+    from review_agent import raw_reader
+
+    raw_reader._DOC_CACHE.clear()
+    raw_root = tmp_path / "raw"
+    html_dir = raw_root / "E09000004"
+    docx_dir = raw_root / "E09000006"
+    html_dir.mkdir(parents=True)
+    docx_dir.mkdir(parents=True)
+
+    html_file = html_dir / "ifs_2025_26.html"
+    html_file.write_text(
+        "<html><body><main><h2>Table 8 Expenditure</h2>"
+        "<table><tr><th>Item</th><th>Amount</th></tr>"
+        "<tr><td>Traffic Sensors (Vivacity Labs)</td><td>£24,994</td></tr></table>"
+        "</main></body></html>",
+        encoding="utf-8",
+    )
+    docx_file = docx_dir / "ifs_2025_26.docx"
+    wns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    doc_xml = (
+        f'<w:document xmlns:w="{wns}"><w:body>'
+        "<w:p><w:r><w:t>Page one intro</w:t></w:r></w:p>"
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Kelsey Park</w:t></w:r>"
+        '<w:r><w:lastRenderedPageBreak/></w:r></w:p></w:tc></w:tr>'
+        "<w:tr><w:tc><w:p><w:r><w:t>£476,382.28 NCIL</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+        "</w:body></w:document>"
+    )
+    with zipfile.ZipFile(docx_file, "w") as zf:
+        zf.writestr("word/document.xml", doc_xml)
+
+    manifest = {
+        "E09000004": {
+            "lpa_name": "Bexley",
+            "status": "downloaded",
+            "file_type": "html",
+            "local_path": "raw/E09000004/ifs_2025_26.html",
+            "sha256": hashlib.sha256(html_file.read_bytes()).hexdigest(),
+            "last_modified": "Fri, 18 Dec 2026 10:00:00 GMT",
+            "fetched_at_utc": "2026-12-30T15:00:00+00:00",
+            "final_url": "https://www.bexley.gov.uk/ifs",
+        },
+        "E09000006": {
+            "lpa_name": "Bromley",
+            "status": "downloaded",
+            "file_type": "docx",
+            "local_path": "raw/E09000006/ifs_2025_26.docx",
+            "sha256": hashlib.sha256(docx_file.read_bytes()).hexdigest(),
+            "last_modified": "Fri, 18 Dec 2026 10:00:00 GMT",
+            "fetched_at_utc": "2026-12-30T15:00:00+00:00",
+            "final_url": "https://www.bromley.gov.uk/ifs.docx",
+        },
+        "E09000099": {
+            "lpa_name": "Traversal",
+            "status": "downloaded",
+            "file_type": "html",
+            "local_path": "raw/E09000099/../../secret.txt",
+            "sha256": "0" * 64,
+        },
+    }
+    monkeypatch.setenv("RAW_DIR", str(raw_root))
+
+    status = raw_reader.get_corpus_status(raw_manifest=manifest)
+    assert status == {"raw_corpus_available": True, "raw_lpas_available": 2}
+
+    # HTML search + read
+    search_res = raw_reader.search_raw_text_tool("E09000004", "Vivacity", raw_manifest=manifest)
+    assert search_res["ok"] is True and search_res["matches"][0]["page"] == 1
+    read_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)
+    assert read_res["ok"] is True and "£24,994" in read_res["content"]
+
+    # DOCX pagination counts <w:lastRenderedPageBreak/> inside <w:tbl>
+    p2 = raw_reader.read_raw_page_tool("E09000006", 2, raw_manifest=manifest)
+    assert p2["ok"] is True and p2["total_pages"] == 2 and "£476,382.28" in p2["content"]
+
+    # Path traversal and invalid LPA rejected
+    assert raw_reader.read_raw_page_tool("E09000099", 1, raw_manifest=manifest)["ok"] is False
+    assert raw_reader.read_raw_page_tool("../etc", 1, raw_manifest=manifest)["ok"] is False
+
+    # SHA-256 mismatch fails closed
+    bad_manifest = {"E09000004": {**manifest["E09000004"], "sha256": "f" * 64}}
+    bad_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=bad_manifest)
+    assert bad_res["ok"] is False and "SHA-256 verification FAILED" in bad_res["error"]
+
+    # UTC date injection + upfront cited extracts
+    diff_text = _git_modified(
+        "parsed/E09000006.json",
+        '"page_number": 2',
+        '"page_number": 2, "amount_gbp": 476382.28',
+    )
+    req = review_app.ReviewRequest(
+        **{**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000006.json"], "diff": diff_text, "raw_manifest": manifest}
+    )
+    prompt, _ = review_app._build_user_prompt(req, 120000)
+    assert "Review UTC Date:" in prompt
+    assert "Trusted Primary Source Extracts" in prompt
+    assert "£476,382.28" in prompt
+
+
+def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from review_agent import raw_reader
+
+    raw_reader._DOC_CACHE.clear()
+    raw_root = tmp_path / "raw"
+    (raw_root / "E09000004").mkdir(parents=True)
+    html_file = raw_root / "E09000004" / "ifs_2025_26.html"
+    html_file.write_text("<main><h2>Table 10</h2><p>Traffic Sensors 39,700</p></main>", encoding="utf-8")
+    manifest = {
+        "E09000004": {
+            "lpa_name": "Bexley",
+            "status": "downloaded",
+            "file_type": "html",
+            "local_path": "raw/E09000004/ifs_2025_26.html",
+            "sha256": hashlib.sha256(html_file.read_bytes()).hexdigest(),
+        }
+    }
+    monkeypatch.setenv("RAW_DIR", str(raw_root))
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+
+    seen_requests: list[dict[str, Any]] = []
+    responses = [
+        {
+            "status": "completed",
+            "incomplete_details": None,
+            "error": None,
+            "output": [
+                {
+                    "type": "function_call",
+                    "status": "completed",
+                    "call_id": "call_1",
+                    "name": "search_raw_text",
+                    "arguments": jsonlib.dumps({"lpa_code": "E09000004", "query": "39,700", "max_matches": 3}),
+                }
+            ],
+            "usage": {"input_tokens": 50, "output_tokens": 10},
+        },
+        _responses_envelope(CLEAN_ANALYSIS),
+    ]
+
+    class _LoopClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _LoopClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
+            seen_requests.append(json)
+            return httpx.Response(200, json=responses[len(seen_requests) - 1])
+
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _LoopClient)
+    payload = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["parsed/E09000004.json"],
+        "diff": _git_modified("parsed/E09000004.json"),
+        "raw_manifest": manifest,
+    }
+    raw = jsonlib.dumps(payload).encode("utf-8")
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["raw_tool_calls"] == 1
+    assert data["blocking"] is False
+    assert len(seen_requests) == 2
+    assert seen_requests[0]["tools"] == raw_reader.RAW_TOOLS
+    tool_outputs = [item for item in seen_requests[1]["input"] if item.get("type") == "function_call_output"]
+    assert len(tool_outputs) == 1 and "39,700" in tool_outputs[0]["output"]
+
+    # Budget exhaustion fails closed with HTTP 502
+    seen_requests.clear()
+    monkeypatch.setenv("MAX_TOOL_ROUNDS", "0")
+    resp_budget = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    assert resp_budget.status_code == 502

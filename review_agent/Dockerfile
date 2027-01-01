@@ -11,7 +11,7 @@ RUN useradd --create-home --shell /usr/sbin/nologin appuser
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY app.py raw_reader.py ./
 
 RUN chown -R appuser:appuser /app
 USER appuser
