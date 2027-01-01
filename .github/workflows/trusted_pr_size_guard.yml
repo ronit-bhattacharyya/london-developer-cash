@@ -86,11 +86,16 @@ jobs:
               if os.environ.get("EVENT_HEAD") and head != os.environ["EVENT_HEAD"]:
                   raise SystemExit("PR head changed after this event.")
               if candidate and re.fullmatch(r"[0-9a-f]{40}", candidate):
-                  git("fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
-                      f"+refs/pull/{pr_number}/merge:refs/guard/candidate")
-                  actual = git("rev-list", "--parents", "-n", "1", "refs/guard/candidate").decode().split()
-                  if actual == [candidate, base, head]:
-                      break
+                  try:
+                      git("fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
+                          f"+refs/pull/{pr_number}/merge:refs/guard/candidate")
+                  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                      if attempt == 2:
+                          raise SystemExit("Could not fetch the merge candidate after three attempts.") from exc
+                  else:
+                      actual = git("rev-list", "--parents", "-n", "1", "refs/guard/candidate").decode().split()
+                      if actual == [candidate, base, head]:
+                          break
               if attempt < 2:
                   time.sleep(5)
           else:
