@@ -31,7 +31,7 @@ jobs:
           OVERRIDE_LABEL: "pr-size-approved"
         run: |
           python3 - <<'PY'
-          import datetime, json, os, sys, urllib.request
+          import json, os, sys, urllib.request
           from pathlib import Path
 
           repo = os.environ["REPO"]
@@ -60,7 +60,7 @@ jobs:
               return isinstance(val, int) and not isinstance(val, bool) and val >= 0
 
           def sanitize_cell(text):
-              return str(text).replace("\\r", " ").replace("\\n", " ").replace("|", "\\\\|").replace("`", "'")
+              return str(text).replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace("`", "'")
 
           def fail(msg):
               print(f"::error::{msg}")
