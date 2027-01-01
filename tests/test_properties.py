@@ -20,18 +20,13 @@ from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 from scripts.extract_and_validate import _amount_appears_on_page, validate_record
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-GBP_POS = st.floats(0.01, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2))
-GBP_NN = st.floats(0.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2))
-LATS = st.floats(geocoder.LONDON_LAT_MIN, geocoder.LONDON_LAT_MAX, allow_nan=False, allow_infinity=False)
-LONS = st.floats(geocoder.LONDON_LON_MIN, geocoder.LONDON_LON_MAX, allow_nan=False, allow_infinity=False)
-URL = "https://example.gov.uk/ifs-2025-26.pdf"
-PINNED_MCIL = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+REPO_ROOT, URL, PINNED_MCIL = Path(__file__).resolve().parent.parent, "https://example.gov.uk/ifs-2025-26.pdf", ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+GBP_POS, GBP_NN = st.floats(0.01, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)), st.floats(0.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2))
+LATS, LONS = st.floats(geocoder.LONDON_LAT_MIN, geocoder.LONDON_LAT_MAX, allow_nan=False, allow_infinity=False), st.floats(geocoder.LONDON_LON_MIN, geocoder.LONDON_LON_MAX, allow_nan=False, allow_infinity=False)
 
 
 def _m(amt: float | None, basis: str = "in_year", lbl: str = "Row", excl: bool | None = True) -> dict[str, Any]:
-    cit = {"source_url": URL if amt is not None else "", "page_number": 1 if amt is not None else None, "table_ref": "T1", "verbatim_row_label": lbl if amt is not None else None}
-    return {"amount_gbp": amt, "reporting_basis": basis if amt is not None else "not_reported", "excludes_mayoral_cil": excl if amt is not None else None, "citation": cit}
+    return {"amount_gbp": amt, "reporting_basis": basis if amt is not None else "not_reported", "excludes_mayoral_cil": excl if amt is not None else None, "citation": {"source_url": URL if amt is not None else "", "page_number": 1 if amt is not None else None, "table_ref": "T1", "verbatim_row_label": lbl if amt is not None else None}}
 
 
 def _rec() -> dict[str, Any]:
@@ -80,21 +75,17 @@ def test_prop_cil_1l_sum_reconciliation_boundary(p1: float, p2: float, p3: float
 @settings(max_examples=60, deadline=None)
 @given(p1b=GBP_NN, excess=st.floats(2.0, 5e5, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)))
 def test_prop_reg61_5pct_admin_cap_always_enforced(p1b: float, excess: float) -> None:
-    rec = _rec()
-    cil, p1g = rec["cil_schedule_2_para_1"], round(0.0505 * p1b + 1.0 + excess, 2)
-    cil["para_1b_receipts_in_year"]["amount_gbp"], cil["para_1g_iii_admin_expenses"]["amount_gbp"], cil["para_1e_expenditure_in_year"]["amount_gbp"] = p1b, p1g, p1g + 1000.0
-    ok, errs, _ = validate_record(rec, audit_strict=True)
-    assert not ok and any("exceeds Reg 61 5% cap" in e for e in errs)
+    rec, p1g = _rec(), round(0.0505 * p1b + 1.0 + excess, 2)
+    rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["amount_gbp"], rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["amount_gbp"], rec["cil_schedule_2_para_1"]["para_1e_expenditure_in_year"]["amount_gbp"] = p1b, p1g, p1g + 1000.0
+    assert not validate_record(rec, audit_strict=True)[0] and any("exceeds Reg 61 5% cap" in e for e in validate_record(rec, audit_strict=True)[1])
 
 
 @settings(max_examples=60, deadline=None)
 @given(p1b=GBP_POS, mcil=st.floats(1000.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)))
 def test_prop_blended_mcil_4pct_admin_coincidence_always_caught(p1b: float, mcil: float) -> None:
-    rec = _rec()
-    cil, p1g, rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["excludes_mayoral_cil"] = rec["cil_schedule_2_para_1"], round(0.05 * p1b + 0.04 * mcil, 2), True
-    cil["para_1b_receipts_in_year"]["amount_gbp"], cil["mayoral_cil_excluded_gbp"], cil["para_1e_expenditure_in_year"]["amount_gbp"], cil["para_1g_iii_admin_expenses"]["amount_gbp"] = p1b, mcil, p1g + 1000.0, p1g
-    ok, errs, _ = validate_record(rec, audit_strict=True)
-    assert not ok and any("5% BCIL + 4% MCIL" in e for e in errs)
+    rec, p1g = _rec(), round(0.05 * p1b + 0.04 * mcil, 2)
+    rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["amount_gbp"], rec["cil_schedule_2_para_1"]["mayoral_cil_excluded_gbp"], rec["cil_schedule_2_para_1"]["para_1e_expenditure_in_year"]["amount_gbp"], rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["amount_gbp"], rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["excludes_mayoral_cil"] = p1b, mcil, p1g + 1000.0, p1g, True
+    assert not validate_record(rec, audit_strict=True)[0] and any("5% BCIL + 4% MCIL" in e for e in validate_record(rec, audit_strict=True)[1])
 
 
 @settings(max_examples=50, deadline=None)
@@ -111,12 +102,9 @@ def test_prop_in_year_retained_cannot_exceed_receipts(p1b: float, p1l_i: float, 
 @settings(max_examples=60, deadline=None)
 @given(kw=st.sampled_from(PINNED_MCIL), upper=st.booleans(), in_desc=st.booleans())
 def test_prop_mcil_keyword_contamination_always_rejected(kw: str, upper: bool, in_desc: bool) -> None:
-    rec = _rec()
-    txt, pot = f"prefix {kw.upper() if upper else kw.title()} suffix", rec["transport_and_active_travel_pots"][0]
-    target_d, target_k = (pot, "description") if in_desc else (pot["citation"], "verbatim_row_label")
-    target_d[target_k] = txt
-    ok, errs, _ = validate_record(rec, audit_strict=False)
-    assert not ok and any("Mayoral CIL contamination" in e for e in errs)
+    rec, txt = _rec(), f"prefix {kw.upper() if upper else kw.title()} suffix"
+    (rec["transport_and_active_travel_pots"][0] if in_desc else rec["transport_and_active_travel_pots"][0]["citation"])["description" if in_desc else "verbatim_row_label"] = txt
+    assert not validate_record(rec, audit_strict=False)[0] and any("Mayoral CIL contamination" in e for e in validate_record(rec, audit_strict=False)[1])
 
 
 @settings(max_examples=30, deadline=None)
@@ -125,23 +113,20 @@ def test_prop_mcil_included_in_borough_total_rejected(mcil_amt: float, field: st
     rec = _rec()
     cil = rec["cil_schedule_2_para_1"]
     cil[field]["amount_gbp"], cil[field]["excludes_mayoral_cil"] = round(cil[field]["amount_gbp"] + mcil_amt, 2), False
-    cil["para_1b_receipts_in_year"]["amount_gbp"] = max(cil["para_1b_receipts_in_year"]["amount_gbp"], cil["para_1l_i_retained_in_year_strategic"]["amount_gbp"] + 200_000.0)
-    cil["total_unspent_borough_cil_gbp"] = round(sum(cil[k]["amount_gbp"] for k in ("para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil")), 2)
-    ok, errs, _ = validate_record(rec, audit_strict=True)
-    assert not ok and any("excludes_mayoral_cil=false" in e for e in errs)
+    cil["para_1b_receipts_in_year"]["amount_gbp"], cil["total_unspent_borough_cil_gbp"] = max(cil["para_1b_receipts_in_year"]["amount_gbp"], cil["para_1l_i_retained_in_year_strategic"]["amount_gbp"] + 200_000.0), round(sum(cil[k]["amount_gbp"] for k in ("para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil")), 2)
+    assert not validate_record(rec, audit_strict=True)[0] and any("excludes_mayoral_cil=false" in e for e in validate_record(rec, audit_strict=True)[1])
 
 
 @settings(max_examples=40, deadline=None)
 @given(note=st.text(alphabet=st.characters(whitelist_categories=["L", "Nd", "Zs"], blacklist_characters="[]"), min_size=1, max_size=30))
 def test_prop_editorial_brackets_in_label_always_flagged(note: str) -> None:
     rec = _rec()
-    rec["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["verbatim_row_label"], ok = f"Demand [{note}]", False
-    ok, errs, _ = validate_record(rec, audit_strict=True)
-    assert not ok and any("[H1.2]" in e and "editorial commentary" in e for e in errs)
+    rec["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["verbatim_row_label"] = f"Demand [{note}]"
+    assert not validate_record(rec, audit_strict=True)[0] and any("[H1.2]" in e and "editorial commentary" in e for e in validate_record(rec, audit_strict=True)[1])
 
 
 @settings(max_examples=30, deadline=None)
-@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.total_str", "cil.bad_sec", "cil.bad_basis", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
+@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.total_str", "cil.bad_sec", "cil.bad_basis", "cil.unknown_citation", "cil.extra_row_key", "cil.bad_window", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
 def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: float) -> None:
     clean = _missing_rec()
     assert validate_record(clean, audit_strict=True)[0] is True
@@ -150,6 +135,8 @@ def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: fl
         bad["transport_and_active_travel_pots"] = [_rec()["transport_and_active_travel_pots"][0]]
     elif target == "cil.bad_sec":
         bad["cil_schedule_2_para_1"] = ["malformed"]
+    elif target in ("cil.unknown_citation", "cil.extra_row_key", "cil.bad_window"):
+        {"cil.unknown_citation": bad["cil_schedule_2_para_1"], "cil.bad_window": bad["cil_schedule_2_para_1"], "cil.extra_row_key": bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]}[target][{"cil.unknown_citation": "extra_citation", "cil.bad_window": "ncil_open_bidding_window", "cil.extra_row_key": "hidden_amount"}[target]] = amount if target == "cil.extra_row_key" else {"amount_gbp": amount}
     else:
         sec_key, fld = target.split(".")
         sec = "cil_schedule_2_para_1" if sec_key == "cil" else "s106_schedule_2_para_3"
@@ -157,24 +144,11 @@ def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: fl
     assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA" in e for e in validate_record(bad, audit_strict=True)[1])
 
 
-@pytest.mark.parametrize("value", [123.45, "123.45", [123.45], {"reporting_basis": "not_reported"}])
-def test_missing_2025_26_rejects_non_object_or_malformed_money_rows(value: object) -> None:
+@pytest.mark.parametrize("value", [123.45, "123.45", [123.45], {"reporting_basis": "not_reported"}, {"amount_gbp": 0.0, "reporting_basis": "not_reported"}, {"amount_gbp": 123.45, "reporting_basis": "not_reported"}])
+def test_missing_2025_26_rejects_malformed_money_rows(value: object) -> None:
     bad = _missing_rec()
     bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = value
-    ok, errors, _ = validate_record(bad, audit_strict=True)
-    assert not ok
-    assert any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in error for error in errors)
-
-
-@pytest.mark.parametrize("amount", [0.0, 123.45])
-def test_missing_2025_26_rejects_amount_even_with_not_reported_basis(amount: float) -> None:
-    bad = _missing_rec()
-    row = bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]
-    row["amount_gbp"] = amount
-    row["reporting_basis"] = "not_reported"
-    ok, errors, _ = validate_record(bad, audit_strict=True)
-    assert not ok
-    assert any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in error for error in errors)
+    assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in e for e in validate_record(bad, audit_strict=True)[1])
 
 
 @settings(max_examples=60, deadline=None)
@@ -191,18 +165,15 @@ def test_prop_amount_appears_on_page_matches_and_rejects_absent(amount: float, f
 @settings(max_examples=30, deadline=None)
 @given(stream=st.sampled_from(["S106", "Borough_CIL", "Neighbourhood_CIL", "S278"]), cat=st.sampled_from(["cycling_active_travel", "healthy_streets_public_realm", "highways_junctions", "cycle_parking_hangars", "ward_ncil_general"]), status=st.sampled_from(["unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"]), amount=GBP_POS)
 def test_prop_duplicate_pot_always_detected(stream: str, cat: str, status: str, amount: float) -> None:
-    rec = _rec()
-    pot = {"funding_stream": stream, "category": cat, "status": status, "source_table_type": "remaining_balance", "amount_gbp": amount, "description": "Camden Rd lane", "citation": {"source_url": URL, "page_number": 2, "table_ref": "T4", "verbatim_row_label": "Camden Rd Lane"}}
+    rec, pot = _rec(), {"funding_stream": stream, "category": cat, "status": status, "source_table_type": "remaining_balance", "amount_gbp": amount, "description": "Camden Rd lane", "citation": {"source_url": URL, "page_number": 2, "table_ref": "T4", "verbatim_row_label": "Camden Rd Lane"}}
     rec["transport_and_active_travel_pots"] = [pot, copy.deepcopy(pot)]
-    ok, errs, _ = validate_record(rec, audit_strict=True)
-    assert not ok and any("duplicates an earlier pot" in e for e in errs)
+    assert not validate_record(rec, audit_strict=True)[0] and any("duplicates an earlier pot" in e for e in validate_record(rec, audit_strict=True)[1])
 
 
 @settings(max_examples=80, deadline=None)
 @given(lat1=LATS, lon1=LONS, lat2=LATS, lon2=LONS, lat3=LATS, lon3=LONS)
 def test_prop_haversine_metric_and_engine_parity(lat1: float, lon1: float, lat2: float, lon2: float, lat3: float, lon3: float) -> None:
-    d12, d21 = geocoder._haversine_m(lat1, lon1, lat2, lon2), geocoder._haversine_m(lat2, lon2, lat1, lon1)
-    d23, d13 = geocoder._haversine_m(lat2, lon2, lat3, lon3), geocoder._haversine_m(lat1, lon1, lat3, lon3)
+    d12, d21, d23, d13 = geocoder._haversine_m(lat1, lon1, lat2, lon2), geocoder._haversine_m(lat2, lon2, lat1, lon1), geocoder._haversine_m(lat2, lon2, lat3, lon3), geocoder._haversine_m(lat1, lon1, lat3, lon3)
     assert geocoder._haversine_m(lat1, lon1, lat1, lon1) == pytest.approx(0.0, abs=1e-9) and d12 >= 0.0
     assert d12 == pytest.approx(d21, abs=1e-6) and d13 <= d12 + d23 + 1e-6 and d12 == pytest.approx(retrieval_engine.haversine_m(lat1, lon1, lat2, lon2), abs=1e-6)
 
@@ -210,8 +181,7 @@ def test_prop_haversine_metric_and_engine_parity(lat1: float, lon1: float, lat2:
 @settings(max_examples=40, deadline=None)
 @given(prefix=st.sampled_from(["", "London Borough of ", "Royal Borough of "]), suffix=st.sampled_from(["", " Council"]), core=st.sampled_from(["Greenwich", "Kensington & Chelsea", "Hammersmith & Fulham"]), upper=st.booleans())
 def test_prop_norm_district_invariance(prefix: str, suffix: str, core: str, upper: bool) -> None:
-    v = f"  {prefix}{core}{suffix}  "
-    assert geocoder._norm_district(v.upper() if upper else v) == geocoder._norm_district(core)
+    assert geocoder._norm_district((f"  {prefix}{core}{suffix}  ").upper() if upper else f"  {prefix}{core}{suffix}  ") == geocoder._norm_district(core)
 
 
 @settings(max_examples=40, deadline=None)
@@ -223,8 +193,7 @@ def test_prop_opdc_district_allowlist(d: str) -> None:
 @settings(max_examples=50, deadline=None)
 @given(cls=st.sampled_from(["shop", "amenity", "office", "craft", "tourism", "club"]), typ=st.text(alphabet=st.characters(whitelist_categories=["Ll"]), min_size=1, max_size=12), q=st.text(min_size=1, max_size=20))
 def test_prop_denied_osm_classes_always_rejected(cls: str, typ: str, q: str) -> None:
-    allowed, reason = geocoder._is_allowed_nominatim_hit({"class": cls, "type": typ}, q)
-    assert not allowed and reason.startswith(f"rejected_osm_poi:{cls}:")
+    assert not geocoder._is_allowed_nominatim_hit({"class": cls, "type": typ}, q)[0] and geocoder._is_allowed_nominatim_hit({"class": cls, "type": typ}, q)[1].startswith(f"rejected_osm_poi:{cls}:")
 
 
 @settings(max_examples=40, deadline=None)
@@ -301,7 +270,5 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
 @settings(max_examples=40, deadline=None)
 @given(old_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40), new_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40))
 def test_prop_compute_diff_conservation(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
-    old_s: dict[str, dict[str, Any]] = {"pots": {k: {} for k in old_ids}, "compliance": {}}
-    new_s: dict[str, dict[str, Any]] = {"pots": {k: {} for k in new_ids}, "compliance": {}}
-    d = daily_sync.compute_diff(old_s, new_s)
+    d = daily_sync.compute_diff({"pots": {k: {} for k in old_ids}, "compliance": {}}, {"pots": {k: {} for k in new_ids}, "compliance": {}})
     assert d["new_pots_count"] == len(new_ids - old_ids) and d["removed_pots_count"] == len(old_ids - new_ids) and len(old_ids) + d["new_pots_count"] - d["removed_pots_count"] == len(new_ids) and math.isfinite(d["new_pots_count"])

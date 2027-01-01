@@ -332,7 +332,12 @@ def validate_record(
     if status == "missing_2025_26":
         if data.get("transport_and_active_travel_pots"):
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
-        for sec_name in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
+        row_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "citation"}
+        allowed = {
+            "cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1d_prior_receipts_allocated_in_year", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1g_iii_admin_expenses", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"},
+            "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"},
+        }
+        for sec_name, money_keys in allowed.items():
             sec_obj = data.get(sec_name)
             if sec_obj is None:
                 continue
@@ -340,20 +345,15 @@ def validate_record(
                 errors.append(f"missing_2025_26 LPA {sec_name} must be an object")
                 continue
             for k, v in sec_obj.items():
-                if k in ("mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp"):
-                    fabricated = v is not None
-                elif k.endswith("_citation") or k == "ncil_open_bidding_window":
-                    continue
-                elif v is None:
-                    fabricated = False
+                if sec_name == "cil_schedule_2_para_1" and k == "ncil_open_bidding_window":
+                    is_bad = v is not None and not isinstance(v, str)
+                elif sec_name == "cil_schedule_2_para_1" and k in ("mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp"):
+                    is_bad = v is not None
+                elif k not in money_keys:
+                    is_bad = True
                 else:
-                    fabricated = (
-                        not isinstance(v, dict)
-                        or "amount_gbp" not in v
-                        or v.get("amount_gbp") is not None
-                        or v.get("reporting_basis") != "not_reported"
-                    )
-                if fabricated:
+                    is_bad = v is not None and (not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported")
+                if is_bad:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
 
