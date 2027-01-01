@@ -1,0 +1,661 @@
+{
+  "db_sha256": "d29d8f75c82946d9f259a6619f34c1697788415e18b64d05def525920ee853e0",
+  "summary": {
+    "origin_main_indexed_pots": 151,
+    "new_db_indexed_pots": 36,
+    "active_lpas_count": 4,
+    "quarantined_lpas_count": 14,
+    "missing_2025_26_lpas_count": 16,
+    "legacy_transition_lpas_count": 1,
+    "quarantined_pots_in_db": 0,
+    "mcil_mentions_in_db": 0
+  },
+  "active_lpas": [
+    "E09000011",
+    "E09000021",
+    "E09000028",
+    "E09000032"
+  ],
+  "quarantined_lpas": [
+    "E09000001",
+    "E09000002",
+    "E09000004",
+    "E09000005",
+    "E09000006",
+    "E09000008",
+    "E09000012",
+    "E09000013",
+    "E09000016",
+    "E09000018",
+    "E09000020",
+    "E09000026",
+    "E09000031",
+    "MDC-OPDC"
+  ],
+  "active_pots_by_status": [
+    {
+      "status": "allocated_unspent",
+      "pots_count": 20,
+      "total_gbp": 66158456.45
+    },
+    {
+      "status": "spent_in_year",
+      "pots_count": 15,
+      "total_gbp": 6709517.89
+    },
+    {
+      "status": "unallocated",
+      "pots_count": 1,
+      "total_gbp": 1640616.0
+    }
+  ],
+  "active_pots_by_stream_and_status": [
+    {
+      "funding_stream": "Borough_CIL",
+      "status": "allocated_unspent",
+      "pots_count": 7,
+      "total_gbp": 30862164.93
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "status": "spent_in_year",
+      "pots_count": 3,
+      "total_gbp": 4609168.99
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "allocated_unspent",
+      "pots_count": 5,
+      "total_gbp": 4545116.4
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "spent_in_year",
+      "pots_count": 5,
+      "total_gbp": 258157.85
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "unallocated",
+      "pots_count": 1,
+      "total_gbp": 1640616.0
+    },
+    {
+      "funding_stream": "S106",
+      "status": "allocated_unspent",
+      "pots_count": 8,
+      "total_gbp": 30751175.12
+    },
+    {
+      "funding_stream": "S106",
+      "status": "spent_in_year",
+      "pots_count": 7,
+      "total_gbp": 1842191.05
+    }
+  ],
+  "per_lpa_reconciliation": [
+    {
+      "lpa_code": "E09000001",
+      "lpa_name": "City of London",
+      "needs_human_review": true,
+      "parsed_pots_count": 23,
+      "origin_main_db_pots": 23,
+      "new_db_pots": 0,
+      "db_pots_delta": -23,
+      "unspent_borough_cil_gbp": 38075026.97,
+      "retained_s106_gbp": 54507483.19,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000002",
+      "lpa_name": "Barking and Dagenham",
+      "needs_human_review": true,
+      "parsed_pots_count": 8,
+      "origin_main_db_pots": 8,
+      "new_db_pots": 0,
+      "db_pots_delta": -8,
+      "unspent_borough_cil_gbp": null,
+      "retained_s106_gbp": 6979654.8,
+      "mayoral_cil_excluded_gbp": 730630.68
+    },
+    {
+      "lpa_code": "E09000004",
+      "lpa_name": "Bexley",
+      "needs_human_review": true,
+      "parsed_pots_count": 6,
+      "origin_main_db_pots": 6,
+      "new_db_pots": 0,
+      "db_pots_delta": -6,
+      "unspent_borough_cil_gbp": 2656119.0,
+      "retained_s106_gbp": 8777456.0,
+      "mayoral_cil_excluded_gbp": 930886.0
+    },
+    {
+      "lpa_code": "E09000005",
+      "lpa_name": "Brent",
+      "needs_human_review": true,
+      "parsed_pots_count": 6,
+      "origin_main_db_pots": 7,
+      "new_db_pots": 0,
+      "db_pots_delta": -7,
+      "unspent_borough_cil_gbp": 166742561.53,
+      "retained_s106_gbp": 19221315.35,
+      "mayoral_cil_excluded_gbp": 2918790.24
+    },
+    {
+      "lpa_code": "E09000006",
+      "lpa_name": "Bromley",
+      "needs_human_review": true,
+      "parsed_pots_count": 13,
+      "origin_main_db_pots": 13,
+      "new_db_pots": 0,
+      "db_pots_delta": -13,
+      "unspent_borough_cil_gbp": 127263.37,
+      "retained_s106_gbp": 4507137.95,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000008",
+      "lpa_name": "Croydon",
+      "needs_human_review": true,
+      "parsed_pots_count": 11,
+      "origin_main_db_pots": 0,
+      "new_db_pots": 0,
+      "db_pots_delta": 0,
+      "unspent_borough_cil_gbp": 6584481.13,
+      "retained_s106_gbp": 0.0,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000011",
+      "lpa_name": "Greenwich",
+      "needs_human_review": false,
+      "parsed_pots_count": 6,
+      "origin_main_db_pots": 12,
+      "new_db_pots": 6,
+      "db_pots_delta": -6,
+      "unspent_borough_cil_gbp": 16486980.0,
+      "retained_s106_gbp": null,
+      "mayoral_cil_excluded_gbp": 1922765.0
+    },
+    {
+      "lpa_code": "E09000012",
+      "lpa_name": "Hackney",
+      "needs_human_review": true,
+      "parsed_pots_count": 8,
+      "origin_main_db_pots": 8,
+      "new_db_pots": 0,
+      "db_pots_delta": -8,
+      "unspent_borough_cil_gbp": null,
+      "retained_s106_gbp": 28490000.0,
+      "mayoral_cil_excluded_gbp": 6513613.39
+    },
+    {
+      "lpa_code": "E09000013",
+      "lpa_name": "Hammersmith and Fulham",
+      "needs_human_review": true,
+      "parsed_pots_count": 3,
+      "origin_main_db_pots": 4,
+      "new_db_pots": 0,
+      "db_pots_delta": -4,
+      "unspent_borough_cil_gbp": 0.0,
+      "retained_s106_gbp": 131723859.0,
+      "mayoral_cil_excluded_gbp": 3296136.0
+    },
+    {
+      "lpa_code": "E09000016",
+      "lpa_name": "Havering",
+      "needs_human_review": true,
+      "parsed_pots_count": 8,
+      "origin_main_db_pots": 8,
+      "new_db_pots": 0,
+      "db_pots_delta": -8,
+      "unspent_borough_cil_gbp": 7424710.14,
+      "retained_s106_gbp": 13677278.69,
+      "mayoral_cil_excluded_gbp": 430208.98
+    },
+    {
+      "lpa_code": "E09000018",
+      "lpa_name": "Hounslow",
+      "needs_human_review": true,
+      "parsed_pots_count": 8,
+      "origin_main_db_pots": 9,
+      "new_db_pots": 0,
+      "db_pots_delta": -9,
+      "unspent_borough_cil_gbp": null,
+      "retained_s106_gbp": null,
+      "mayoral_cil_excluded_gbp": 1652786.0
+    },
+    {
+      "lpa_code": "E09000020",
+      "lpa_name": "Kensington and Chelsea",
+      "needs_human_review": true,
+      "parsed_pots_count": 11,
+      "origin_main_db_pots": 11,
+      "new_db_pots": 0,
+      "db_pots_delta": -11,
+      "unspent_borough_cil_gbp": 38805577.0,
+      "retained_s106_gbp": 42348821.0,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000021",
+      "lpa_name": "Kingston upon Thames",
+      "needs_human_review": false,
+      "parsed_pots_count": 7,
+      "origin_main_db_pots": 6,
+      "new_db_pots": 7,
+      "db_pots_delta": 1,
+      "unspent_borough_cil_gbp": 9756795.39,
+      "retained_s106_gbp": 10565146.42,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000026",
+      "lpa_name": "Redbridge",
+      "needs_human_review": true,
+      "parsed_pots_count": 2,
+      "origin_main_db_pots": 3,
+      "new_db_pots": 0,
+      "db_pots_delta": -3,
+      "unspent_borough_cil_gbp": 9202000.0,
+      "retained_s106_gbp": null,
+      "mayoral_cil_excluded_gbp": 1182549.77
+    },
+    {
+      "lpa_code": "E09000028",
+      "lpa_name": "Southwark",
+      "needs_human_review": false,
+      "parsed_pots_count": 9,
+      "origin_main_db_pots": 10,
+      "new_db_pots": 9,
+      "db_pots_delta": -1,
+      "unspent_borough_cil_gbp": 41184269.21,
+      "retained_s106_gbp": 78433774.58,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000031",
+      "lpa_name": "Waltham Forest",
+      "needs_human_review": true,
+      "parsed_pots_count": 10,
+      "origin_main_db_pots": 11,
+      "new_db_pots": 0,
+      "db_pots_delta": -11,
+      "unspent_borough_cil_gbp": null,
+      "retained_s106_gbp": null,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "E09000032",
+      "lpa_name": "Wandsworth",
+      "needs_human_review": false,
+      "parsed_pots_count": 14,
+      "origin_main_db_pots": 12,
+      "new_db_pots": 14,
+      "db_pots_delta": 2,
+      "unspent_borough_cil_gbp": 97646563.79,
+      "retained_s106_gbp": 147193613.07,
+      "mayoral_cil_excluded_gbp": null
+    },
+    {
+      "lpa_code": "MDC-OPDC",
+      "lpa_name": "Old Oak and Park Royal Development Corporation",
+      "needs_human_review": true,
+      "parsed_pots_count": 26,
+      "origin_main_db_pots": 0,
+      "new_db_pots": 0,
+      "db_pots_delta": 0,
+      "unspent_borough_cil_gbp": 58427.78,
+      "retained_s106_gbp": 39554293.58,
+      "mayoral_cil_excluded_gbp": 121728.97
+    }
+  ],
+  "negative_query_checks": [
+    {
+      "id": "L06_orig_city_new_bridge",
+      "borough": "City of London",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L07_orig_brent_canal",
+      "borough": "Brent",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L08_orig_bromley_s106",
+      "borough": "Bromley",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L09_orig_hackney_lldc",
+      "borough": "Hackney",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L12_orig_havering_rainham",
+      "borough": "Havering",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L13_orig_hounslow_cycle",
+      "borough": "Hounslow",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L14_orig_rbkc_hangars",
+      "borough": "Kensington and Chelsea",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L16_orig_wf_leyton",
+      "borough": "Waltham Forest",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_greenwich_peninsula_unallocated",
+      "borough": "Greenwich",
+      "hits": 0,
+      "passed": true
+    }
+  ],
+  "geocode_cache_pot_mapping": [
+    {
+      "pot_id": "E09000001-POT-003",
+      "postcode": null,
+      "lat": 51.512466,
+      "lon": -0.086754,
+      "cache_keys": [
+        "rev:51.5125,-0.0868",
+        "nom:E09000001:lombard street, city of london, london, uk"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-005",
+      "postcode": null,
+      "lat": 51.520103,
+      "lon": -0.097193,
+      "cache_keys": [
+        "rev:51.5201,-0.0972",
+        "nom:E09000001:beech street, city of london, london, uk"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-006",
+      "postcode": null,
+      "lat": 51.521675,
+      "lon": -0.094422,
+      "cache_keys": [
+        "rev:51.5217,-0.0944",
+        "nom:E09000001:barbican and golden lane, city of london, london, uk"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-008",
+      "postcode": "EC3A 8EE",
+      "lat": 51.51403,
+      "lon": -0.08235,
+      "cache_keys": [
+        "pc:EC3A8EE",
+        "rev:51.5140,-0.0824"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-009",
+      "postcode": "EC3A 8EE",
+      "lat": 51.51403,
+      "lon": -0.08235,
+      "cache_keys": [
+        "pc:EC3A8EE",
+        "rev:51.5140,-0.0824"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-010",
+      "postcode": "EC3A 8AA",
+      "lat": 51.51525,
+      "lon": -0.08036,
+      "cache_keys": [
+        "pc:EC3A8AA",
+        "rev:51.5153,-0.0804"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-011",
+      "postcode": "EC3A 8AA",
+      "lat": 51.51525,
+      "lon": -0.08036,
+      "cache_keys": [
+        "pc:EC3A8AA",
+        "rev:51.5153,-0.0804"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-012",
+      "postcode": "EC3A 8AA",
+      "lat": 51.51525,
+      "lon": -0.08036,
+      "cache_keys": [
+        "pc:EC3A8AA",
+        "rev:51.5153,-0.0804"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-013",
+      "postcode": "EC3V 0HR",
+      "lat": 51.51207,
+      "lon": -0.08479,
+      "cache_keys": [
+        "pc:EC3V0HR",
+        "rev:51.5121,-0.0848"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-014",
+      "postcode": "EC2M 3XD",
+      "lat": 51.51594,
+      "lon": -0.08245,
+      "cache_keys": [
+        "pc:EC2M3XD",
+        "rev:51.5159,-0.0824"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-015",
+      "postcode": "EC2M 3XD",
+      "lat": 51.51594,
+      "lon": -0.08245,
+      "cache_keys": [
+        "pc:EC2M3XD",
+        "rev:51.5159,-0.0824"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-017",
+      "postcode": "EC2N 1DP",
+      "lat": 51.51497,
+      "lon": -0.08411,
+      "cache_keys": [
+        "pc:EC2N1DP",
+        "rev:51.5150,-0.0841"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-019",
+      "postcode": "EC4R 9AD",
+      "lat": 51.51071,
+      "lon": -0.08612,
+      "cache_keys": [
+        "pc:EC4R9AD",
+        "rev:51.5107,-0.0861"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-020",
+      "postcode": "EC4V 6AL",
+      "lat": 51.5135,
+      "lon": -0.10453,
+      "cache_keys": [
+        "pc:EC4V6AL",
+        "rev:51.5135,-0.1045"
+      ]
+    },
+    {
+      "pot_id": "E09000001-POT-023",
+      "postcode": null,
+      "lat": 51.5134,
+      "lon": -0.1043,
+      "cache_keys": [
+        "rev:51.5134,-0.1043"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-008",
+      "postcode": "NW10 7HQ",
+      "lat": 51.52975,
+      "lon": -0.28395,
+      "cache_keys": [
+        "pc:NW107HQ",
+        "rev:51.5297,-0.2839"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-009",
+      "postcode": "W3 0TA",
+      "lat": 51.52729,
+      "lon": -0.28314,
+      "cache_keys": [
+        "pc:W30TA",
+        "rev:51.5273,-0.2831"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-010",
+      "postcode": "W3 6RT",
+      "lat": 51.52091,
+      "lon": -0.26181,
+      "cache_keys": [
+        "pc:W36RT",
+        "rev:51.5209,-0.2618"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-011",
+      "postcode": "W3 6RT",
+      "lat": 51.52091,
+      "lon": -0.26181,
+      "cache_keys": [
+        "pc:W36RT",
+        "rev:51.5209,-0.2618"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-012",
+      "postcode": "W3 6RT",
+      "lat": 51.52091,
+      "lon": -0.26181,
+      "cache_keys": [
+        "pc:W36RT",
+        "rev:51.5209,-0.2618"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-013",
+      "postcode": "W3 6RT",
+      "lat": 51.52091,
+      "lon": -0.26181,
+      "cache_keys": [
+        "pc:W36RT",
+        "rev:51.5209,-0.2618"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-014",
+      "postcode": "W3 6AR",
+      "lat": 51.52302,
+      "lon": -0.26227,
+      "cache_keys": [
+        "pc:W36AR",
+        "rev:51.5230,-0.2623"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-015",
+      "postcode": "W3 6AR",
+      "lat": 51.52302,
+      "lon": -0.26227,
+      "cache_keys": [
+        "pc:W36AR",
+        "rev:51.5230,-0.2623"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-016",
+      "postcode": "W3 6UL",
+      "lat": 51.52259,
+      "lon": -0.2591,
+      "cache_keys": [
+        "pc:W36UL",
+        "rev:51.5226,-0.2591"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-017",
+      "postcode": "W3 6UL",
+      "lat": 51.52259,
+      "lon": -0.2591,
+      "cache_keys": [
+        "pc:W36UL",
+        "rev:51.5226,-0.2591"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-018",
+      "postcode": "W3 6UL",
+      "lat": 51.52259,
+      "lon": -0.2591,
+      "cache_keys": [
+        "pc:W36UL",
+        "rev:51.5226,-0.2591"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-019",
+      "postcode": "W3 6UL",
+      "lat": 51.52259,
+      "lon": -0.2591,
+      "cache_keys": [
+        "pc:W36UL",
+        "rev:51.5226,-0.2591"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-023",
+      "postcode": null,
+      "lat": 51.523577,
+      "lon": -0.259782,
+      "cache_keys": [
+        "rev:51.5236,-0.2598",
+        "nom:MDC-OPDC:north acton, london, uk"
+      ]
+    },
+    {
+      "pot_id": "MDC-OPDC-POT-026",
+      "postcode": null,
+      "lat": 51.523577,
+      "lon": -0.259782,
+      "cache_keys": [
+        "rev:51.5236,-0.2598",
+        "nom:MDC-OPDC:north acton, london, uk"
+      ]
+    }
+  ]
+}

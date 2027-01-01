@@ -33,14 +33,14 @@
       ]
     },
     {
-      "id": "L04_wandsworth_tooting_hotspot_area",
-      "query": "Totterdown Street pedestrianisation Tooting Triangle",
+      "id": "L04_wandsworth_tooting_hotspot_proximity",
+      "query": "Totterdown Street pedestrianisation near Upper Tooting hotspot",
       "borough": "Wandsworth",
       "expected_lpa_code": "E09000032",
       "expected_pot_ids": [
-        "E09000032-POT-005",
-        "E09000032-POT-006"
-      ]
+        "E09000032-POT-005"
+      ],
+      "max_hotspot_dist_m": 400
     },
     {
       "id": "L05_wandsworth_inferred_bike_hangars",

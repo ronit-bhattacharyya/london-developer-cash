@@ -251,26 +251,6 @@
     },
     {
       "funding_stream": "Borough_CIL",
-      "category": "cycling_active_travel",
-      "status": "unallocated",
-      "amount_gbp": 500000.0,
-      "planning_ref": null,
-      "site_address": "Borough-wide (SCIL Pipeline)",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "SCIL Pipeline scheme (uncommissioned; grouped inside Table 7 'Allocated (incl. Pipeline) £150,128,435.52' alongside 'Unallocated £0') for Infrastructure Improvements supporting active travel.",
-      "citation": {
-        "source_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
-        "page_number": 19,
-        "table_ref": "Table 7: SCIL Pipeline Schemes Total",
-        "verbatim_row_label": "Infrastructure Improvements supporting active travel"
-      }
-    },
-    {
-      "funding_stream": "Borough_CIL",
       "category": "highways_junctions",
       "status": "allocated_unspent",
       "amount_gbp": 235000.0,
@@ -365,7 +345,9 @@
       "CIL_1L_SPLIT_NOT_REPORTED: Table 7 (PDF pp.18-20, printed pp.16-18) reports total SCIL (£150,128,435.52) and NCIL (£16,614,126.01) without in-year vs prior split.",
       "S106_PARA_3E_IN_YEAR_ONLY_VS_TABLE_13_CUMULATIVE: Table 12 (PDF pp.31-32, printed pp.29-30) reports £2,869,285.28 allocated in 2025/26 and not spent (£10,565,743.05 - £7,696,457.77, strictly in_year); cumulative allocated-unspent S106 in Table 13 (PDF p.32, printed p.30) is £12,528,380.84 (+£9,659,095.56).",
       "S106_ROUNDING_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05.",
-      "BRENT_POT003_PIPELINE_SET_UNALLOCATED_500000: £500,000 Willesden Lane SCIL Pipeline pot reclassified from allocated_unspent to unallocated because it is uncommissioned."
+      "BRENT_PIPELINE_EXCLUDED_FROM_POTS_500000: Removed £500,000 Willesden Lane SCIL Pipeline entry (formerly POT-003, Table 7 PDF p.18-19 'Allocated (incl. Pipeline)') from transport_and_active_travel_pots because it is uncommissioned while Table 7 prints 'Unallocated £0' — keeping pipeline commitments distinct from both confirmed allocations and available cash.",
+      "SCALAR_PROVENANCE_TOTAL_UNSPENT_BOROUGH_CIL_166742561_53: source_url=https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70 | page_number=18-20 | verbatim_row_label='Table 7 Total SCIL (£150,128,435.52) + Total NCIL (£16,614,126.01)' (schema stores scalar number|null).",
+      "SCALAR_PROVENANCE_MAYORAL_CIL_EXCLUDED_2918790_24: source_url=https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70 | page_number=11 | verbatim_row_label='Table 4 Mayoral CIL paid to Mayor/TfL (£2,802,038.63) + 4% admin (£116,751.61)' (schema stores scalar number|null)."
     ]
   }
 }
