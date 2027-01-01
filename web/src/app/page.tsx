@@ -103,17 +103,17 @@ export default function LCCBoroughSearchPage() {
       <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
           <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
-            londonifs.org.uk • Daily Updated • 2025/26
+            londonifs.org.uk • Scheduled Daily Sync • 2025/26
           </span>
           <h1 className="text-3xl font-bold mt-2">London IFS Tracker</h1>
           <p className="text-slate-600 mt-1">
-            Track the money property developers owe your London neighbourhood — verified against official council documents.
+            Track developer funding reported by London councils — cited directly to official annual documents.
           </p>
         </div>
         {health && (
           <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 shadow-sm">
             <div><strong>Last CI-Gated Sync:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
-            <div><strong>Indexed Pots:</strong> {health.pots_indexed} (Mayoral CIL stripped: {health.skipped_mcil})</div>
+            <div><strong>Indexed Transport Pots:</strong> {health.pots_indexed} (Mayoral CIL stripped: {health.skipped_mcil})</div>
           </div>
         )}
       </header>
@@ -123,17 +123,17 @@ export default function LCCBoroughSearchPage() {
         <div>
           <h2 className="text-lg font-bold text-slate-900">What this is</h2>
           <p className="text-sm text-slate-600 mt-1 max-w-4xl">
-            When property developers build in London, councils can require them to fund local improvements — from safer junctions and cycle parking to parks, walking routes, schools, and affordable housing. This free, independent tracker turns statutory annual council reports into searchable, citation-backed records so residents and local groups can spot unspent funds, track expiry deadlines, and press councils to unlock them.
+            When property developers build in London, councils can require them to fund local improvements. This free, independent tracker parses statutory annual council reports across a 35-authority target (check the borough list for published, missing, and quarantined authorities) into citation-backed records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs text-slate-600">
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Infrastructure Funding Statements (IFS)</strong>
-            Under <em>CIL Regs 2010, Reg 121A (Schedule 2)</em>, every London planning authority must publish an annual statement (by 31 December) showing developer money agreed, received, allocated, spent, and unspent.
+            Under <em>CIL Regs 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Missing 2025/26 statements are flagged rather than estimated.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, binding planning obligations fund local mitigations. Unspent money past its expiry date can face <strong>clawback</strong> back to the developer.
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, binding planning obligations fund local mitigations. Deadlines and spending restrictions depend on each agreement — unspent money past an expiry date may face <strong>clawback</strong> back to the developer.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">CIL &amp; Neighbourhood CIL</strong>
@@ -141,15 +141,15 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Mayoral CIL (Excluded)</strong>
-            MCIL1/MCIL2 goes to TfL (e.g. the Elizabeth line) and is not spendable by boroughs, so it is stripped from every spendable total and search result.
+            MCIL1/MCIL2 goes to TfL (e.g. the Elizabeth line) and is not spendable by boroughs. Our pipeline excludes MCIL entries from indexed transport pots and blocks promotion via CI checks (<code>eval/eval_retrieval.py --enforce-gates</code>).
           </div>
         </div>
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-950">
-          <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, use the{" "}
+          <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the{" "}
           <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer" className="text-blue-700 font-semibold underline">
-            Metropolitan Police reporting portal
+            Metropolitan Police website
           </a>{" "}
-          (or City of London Police / British Transport Police where relevant). In an emergency, always call <strong>999</strong>.
+          (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
         </div>
       </section>
 
@@ -319,9 +319,9 @@ export default function LCCBoroughSearchPage() {
         <span>
           Road safety incident?{" "}
           <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer" className="text-blue-700 font-medium hover:underline">
-            Report to Metropolitan Police
+            Metropolitan Police website
           </a>{" "}
-          • Emergency: <strong>999</strong>
+          • Non-emergency: <strong>101</strong> • Emergency: <strong>999</strong>
         </span>
       </footer>
     </main>

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: london-ifs-tracker
+    name: london-developer-cash
     runtime: docker
     plan: free
     autoDeploy: true
