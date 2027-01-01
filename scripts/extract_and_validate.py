@@ -332,6 +332,12 @@ def validate_record(
     if status == "missing_2025_26":
         if data.get("transport_and_active_travel_pots"):
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
+        for sec_name in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
+            for k, v in (data.get(sec_name) or {}).items():
+                if (isinstance(v, dict) and v.get("amount_gbp") is not None) or (
+                    isinstance(v, (int, float)) and not isinstance(v, bool)
+                ):
+                    errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
 
     cil = data.get("cil_schedule_2_para_1") or {}
