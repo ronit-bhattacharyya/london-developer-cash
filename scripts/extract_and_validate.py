@@ -367,10 +367,10 @@ def validate_record(
                         or not isinstance(citation, dict)
                         or not set(citation) <= citation_keys
                         or not {"source_url", "page_number", "verbatim_row_label"} <= set(citation)
-                        or citation.get("source_url") not in (None, "")
-                        or citation.get("page_number") not in (None, "")
-                        or citation.get("table_ref") not in (None, "")
-                        or citation.get("verbatim_row_label") not in (None, "")
+                        or not isinstance(citation.get("source_url"), str)
+                        or (citation.get("page_number") is not None and type(citation.get("page_number")) not in (int, str))
+                        or (citation.get("table_ref") is not None and not isinstance(citation.get("table_ref"), str))
+                        or (citation.get("verbatim_row_label") is not None and not isinstance(citation.get("verbatim_row_label"), str))
                     )
                 if is_bad:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")

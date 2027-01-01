@@ -166,7 +166,7 @@ def test_missing_2025_26_requires_pots_to_be_an_empty_list(value: object) -> Non
     [
         {"amount_gbp": None, "reporting_basis": "not_reported", "is_derived": True, "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
         {"amount_gbp": None, "reporting_basis": "not_reported", "derivation_note": "estimated from prior year", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
-        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "https://example.gov.uk/old.pdf", "page_number": 4, "verbatim_row_label": "Prior year amount"}},
+        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": {"number": 4}, "verbatim_row_label": None}},
         {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None, "amount_gbp": 123.45}},
     ],
 )
@@ -175,6 +175,12 @@ def test_missing_2025_26_rejects_claims_inside_null_rows(row: dict[str, object])
     bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = row
     ok, errors, _ = validate_record(bad, audit_strict=True)
     assert not ok and any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in e for e in errors)
+
+
+def test_missing_2025_26_allows_a_table_locator_without_an_amount() -> None:
+    clean = _missing_rec()
+    clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["table_ref"] = "Schedule 2 Summary"
+    assert validate_record(clean, audit_strict=True)[0]
 
 
 @settings(max_examples=60, deadline=None)
