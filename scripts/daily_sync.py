@@ -19,11 +19,13 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import json
 import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -122,7 +124,8 @@ def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
         wanted = (
             "pot_id", "lpa_code", "lpa_name", "reporting_year", "funding_stream", "category",
             "status", "amount_gbp", "planning_ref", "site_address", "description", "source_url",
-            "page_number", "table_ref", "verbatim_row_label", "stable_source_id", "source_identity_verified",
+            "page_number", "table_ref", "verbatim_row_label", "reporting_basis", "stable_source_id",
+            "source_identity_verified",
         )
         fields = [field for field in wanted if field in pot_columns]
         pots = {row["pot_id"]: dict(row) for row in conn.execute(f"SELECT {', '.join(fields)} FROM pots")}
@@ -134,13 +137,24 @@ def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
 
 
 def _record_evidence(record: dict[str, Any]) -> dict[str, Any]:
+    citation_complete = _has_complete_row_citation(record)
     return {
         "title": record.get("site_address") or record.get("verbatim_row_label"),
         "funding_stream": record.get("funding_stream"),
         "status": record.get("status"),
-        "amount_gbp": record.get("amount_gbp"),
+        "amount_gbp": record.get("amount_gbp") if citation_complete else None,
         "citation": {field: record.get(field) for field in ("source_url", "page_number", "table_ref", "verbatim_row_label")},
     }
+
+
+def _has_complete_row_citation(record: dict[str, Any]) -> bool:
+    return bool(
+        isinstance(record.get("source_url"), str)
+        and record["source_url"].strip()
+        and record.get("page_number") not in (None, "")
+        and isinstance(record.get("verbatim_row_label"), str)
+        and record["verbatim_row_label"].strip()
+    )
 
 
 def _record_fingerprint(record: dict[str, Any]) -> tuple[Any, ...]:
@@ -211,17 +225,32 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             events.append({**common, "kind": "review_scope_changed", "source_url": current_lpa.get("source_url"),
                            "needs_review": bool(current_lpa.get("needs_human_review"))})
         if not _is_comparable(old_lpa, current_lpa, previous, current):
-            if previous or current:
-                incomplete.append(code)
+            incomplete.append(code)
             continue
         old_ids, new_ids = _verified_ids(previous), _verified_ids(current)
         for stable_id in old_ids.keys() & new_ids.keys():
             if len(old_ids[stable_id]) != 1 or len(new_ids[stable_id]) != 1:
                 continue
             old_record, new_record = old_ids[stable_id][0], new_ids[stable_id][0]
-            changed = [field for field in ("status", "amount_gbp")
-                       if old_record.get(field) is not None and new_record.get(field) is not None
-                       and old_record[field] != new_record[field]]
+            changed = []
+            if old_record.get("status") != new_record.get("status"):
+                changed.append("status")
+            basis = old_record.get("reporting_basis")
+            same_amount_scope = bool(
+                old_record.get("funding_stream") == new_record.get("funding_stream")
+                and old_record.get("status") == new_record.get("status")
+                and basis in {"in_year", "cumulative"}
+                and basis == new_record.get("reporting_basis")
+            )
+            if (
+                same_amount_scope
+                and _has_complete_row_citation(old_record)
+                and _has_complete_row_citation(new_record)
+                and old_record.get("amount_gbp") is not None
+                and new_record.get("amount_gbp") is not None
+                and old_record["amount_gbp"] != new_record["amount_gbp"]
+            ):
+                changed.append("amount_gbp")
             if changed:
                 events.append({**common, "kind": "record_changed", "changed_fields": changed,
                                "before": _record_evidence(old_record), "after": _record_evidence(new_record)})
@@ -236,6 +265,7 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             for stable_id in sorted(old_ids.keys() - new_ids.keys()):
                 events.append({**common, "kind": "record_removed", "record": _record_evidence(old_ids[stable_id][0])})
         else:
+            incomplete.append(code)
             matched_ids = {key for key in old_ids.keys() & new_ids.keys()
                            if len(old_ids[key]) == 1 and len(new_ids[key]) == 1}
             unmatched_old = [record for record in previous if not (
@@ -245,7 +275,6 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 record.get("source_identity_verified") == 1 and record.get("stable_source_id") in matched_ids
             )]
             if Counter(map(_record_fingerprint, unmatched_old)) != Counter(map(_record_fingerprint, unmatched_new)):
-                incomplete.append(code)
                 events.append({**common, "kind": "index_details_changed", "source_url": current_lpa.get("source_url")})
 
     baseline_available = bool(old_lpas) and old_snap.get("available", True)
@@ -276,8 +305,45 @@ def append_changelog(path: Path, entry: dict[str, Any]) -> None:
     if not isinstance(history, list):
         raise ValueError("Changelog must contain a list of sync runs")
     history.insert(0, entry)
+    _atomic_write_json(path, history[:90])
+
+
+def _atomic_write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+    fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as temp_file:
+            json.dump(value, temp_file, indent=2)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        while chunk := file.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path: Path) -> None:
+    if not pending_path.exists():
+        return
+    pending = json.loads(pending_path.read_text(encoding="utf-8"))
+    if not isinstance(pending, dict) or not isinstance(pending.get("entry"), dict):
+        raise ValueError(f"Pending changelog record at {pending_path} is invalid")
+    if prod_db.exists() and _file_sha256(prod_db) == pending.get("promoted_db_sha256"):
+        run_id = pending["entry"].get("run_at_utc")
+        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+        if not isinstance(history, list):
+            raise ValueError("Changelog must contain a list of sync runs")
+        if not any(isinstance(item, dict) and item.get("run_at_utc") == run_id for item in history):
+            append_changelog(changelog_path, pending["entry"])
+    pending_path.unlink()
 
 
 def build_stage2_validation_commands(
@@ -351,11 +417,13 @@ def main() -> int:
     staging_db = REPO_ROOT / "data" / "lcc_search.staging.db"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
+    pending_changelog_path = REPO_ROOT / "data" / ".daily_changelog.pending.json"
 
     remote_events = []
     if args.check_remote:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
 
+    recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
     old_snap = snapshot_db_summary(prod_db)
 
     # Stage 2.2: Validate schema, Reg 121A arithmetic, optional raw binaries & geocode cache provenance
@@ -404,20 +472,31 @@ def main() -> int:
     # Stage 2.5: Atomic promotion ONLY after --enforce-gates passes
     new_snap = snapshot_db_summary(staging_db)
     diff = compute_diff(old_snap, new_snap)
-    os.replace(staging_db, prod_db)
-
-    append_changelog(
-        changelog_path,
-        {
-            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-            "gates_passed": True,
-            "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
-            "event_schema_version": 2,
-            "remote_events": remote_events,
-            "diff": diff,
-        },
+    entry = {
+        "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+        "gates_passed": True,
+        "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
+        "event_schema_version": 2,
+        "remote_events": remote_events,
+        "diff": diff,
+    }
+    _atomic_write_json(
+        pending_changelog_path,
+        {"promoted_db_sha256": _file_sha256(staging_db), "entry": entry},
     )
+    try:
+        os.replace(staging_db, prod_db)
+    except Exception:
+        pending_changelog_path.unlink(missing_ok=True)
+        raise
+    try:
+        append_changelog(changelog_path, entry)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Production index was promoted; changelog publication is pending recovery: {exc}"
+        ) from exc
+    pending_changelog_path.unlink(missing_ok=True)
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 
@@ -426,6 +505,7 @@ def main_recording_failures() -> int:
     try:
         return main()
     except Exception as exc:
+        promoted_with_pending_changelog = "Production index was promoted; changelog publication is pending recovery:" in str(exc)
         try:
             append_changelog(
                 REPO_ROOT / "data" / "daily_changelog.json",
@@ -433,7 +513,8 @@ def main_recording_failures() -> int:
                     "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "parsed_source": None,
                     "gates_passed": None,
-                    "outcome": "failed",
+                    "outcome": "promoted_changelog_pending_recovery" if promoted_with_pending_changelog else "failed",
+                    "production_promoted": promoted_with_pending_changelog,
                     "event_schema_version": 2,
                     "error": str(exc),
                     "remote_events": [],
