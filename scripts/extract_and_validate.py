@@ -19,6 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -212,13 +213,60 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
         if BeautifulSoup is not None:
             soup = BeautifulSoup(raw_html, "html.parser")
-            return {"all": soup.get_text(" ", strip=True)}
+            return {"all": soup.get_text(" ", strip=True), "html": raw_html}
         return {"all": re.sub(r"<[^>]+>", " ", raw_html)}
 
     if ft == "csv":
         return {"all": file_path.read_text(encoding="utf-8", errors="replace")}
 
     return {}
+
+
+def _html_section_proves_rounded_millions(
+    raw_html: str, section: str, label: str, amount: float, reporting_year: str
+) -> bool:
+    """Match a rounded £m value within one uniquely identified HTML section and row."""
+    if BeautifulSoup is None:
+        return False
+    match = re.fullmatch(r"Section\s+(\d+(?:\.\d+){2})", section.strip(), re.IGNORECASE)
+    if not match or not re.fullmatch(r"\d{4}/\d{2}", reporting_year):
+        return False
+    number = match.group(1)
+    soup = BeautifulSoup(raw_html, "html.parser")
+    paragraphs = [p for p in soup.find_all("p")
+                  if re.match(rf"^{re.escape(number)}(?=\s|$)", p.get_text(" ", strip=True))]
+    if len(paragraphs) != 1:
+        return False
+    paragraph = paragraphs[0]
+    text = " ".join(paragraph.get_text(" ", strip=True).split())
+    normalized_label = " ".join(label.split())
+    try:
+        expected = Decimal(str(amount))
+        if normalized_label.casefold() in text.casefold():
+            tokens = re.findall(r"£\s*(\d+(?:\.\d+)?)\s*m\b", text, re.IGNORECASE)
+            if len(tokens) == 1 and Decimal(tokens[0]) * 1_000_000 == expected:
+                return True
+        table = paragraph.find_next_sibling()
+        if table is None or table.name != "table":
+            return False
+        rows = table.find_all("tr")
+        if not rows:
+            return False
+        header = [c.get_text(" ", strip=True) for c in rows[0].find_all(["th", "td"], recursive=False)]
+        indexes = [i for i, cell in enumerate(header)
+                   if re.fullmatch(rf"{re.escape(reporting_year)}\s*£\s*m", cell, re.IGNORECASE)]
+        if len(indexes) != 1:
+            return False
+        matches = []
+        for row in rows[1:]:
+            cells = row.find_all(["th", "td"], recursive=False)
+            values = [c.get_text(" ", strip=True) for c in cells]
+            if values and values[0].casefold() == normalized_label.casefold() and len(values) > indexes[0]:
+                matches.append(values[indexes[0]])
+        return (len(matches) == 1 and bool(re.fullmatch(r"\d+(?:\.\d+)?", matches[0]))
+                and Decimal(matches[0]) * 1_000_000 == expected)
+    except (InvalidOperation, ValueError):
+        return False
 
 
 def _parse_cited_page_numbers(page_number: Any) -> list[int]:
@@ -695,7 +743,11 @@ def validate_record(
                 for operand in operands:
                     if not _amount_appears_on_page(operand, page_text):
                         emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
-            elif not _amount_appears_on_page(float(amt), page_text):
+            elif not _amount_appears_on_page(float(amt), page_text) and not (
+                ft == "html" and _html_section_proves_rounded_millions(
+                    page_map.get("html", ""), str(pnum), lbl, float(amt), str(data.get("reporting_year") or "")
+                )
+            ):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
                 )
