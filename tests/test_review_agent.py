@@ -22,6 +22,7 @@ SAMPLE_PAYLOAD: dict[str, Any] = {
     "head_sha": "a" * 40,
     "changed_files": ["parsed/E09000028.json"],
     "diff": "+ amount_gbp: 249900\n",
+    "diff_truncated": False,
     "sandbox_checks": [
         {"name": "lint-typecheck-test", "exit_code": 0, "output_tail": "passed"},
         {"name": "docker-build", "exit_code": 0, "output_tail": "ok"},
@@ -126,8 +127,8 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["review_event"] == "COMMENT"
-    assert data["blocking"] is False
+    assert data["review_event"] == "REQUEST_CHANGES"
+    assert data["blocking"] is True
     assert data["model"] == "gpt-6.2-sol"
     assert data["diff_truncated"] is True
     assert "CONCERNS_FOUND" in data["markdown"]
@@ -175,10 +176,10 @@ def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPat
 @pytest.mark.parametrize(
     ("output", "overrides", "max_diff", "exp_verdict", "exp_event", "exp_block", "exp_notes"),
     [
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "APPROVE", False, False),
-        ("\nVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "APPROVE", False, False),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nTrunc.", {"diff": "x" * 200}, 50, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nUpTrunc.", {"diff_truncated": True}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, False),
+        ("\nVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, False),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nTrunc.", {"diff": "x" * 200}, 50, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nUpTrunc.", {"diff_truncated": True}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nNoChecks.", {"sandbox_checks": []}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nPartial.", {"sandbox_checks": [{"name": "lint-typecheck-test", "exit_code": 0}]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nFail.", {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "stage2-validate-index-and-eval" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
@@ -191,7 +192,7 @@ def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPat
         ("Verdict: PASS_WITH_NO_BLOCKERS\nSchema.", {"changed_files": ["config/ifs_schema.json"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nTrav.", {"changed_files": ["../review_agent/app.py"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nAgent.", {"changed_files": ["review_agent/app.py"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
-        ("Verdict: CONCERNS_FOUND\n- P1.", {}, 120000, "CONCERNS_FOUND", "COMMENT", False, False),
+        ("Verdict: CONCERNS_FOUND\n- P1.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: DO_NOT_MERGE\n- P0 MCIL.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
         ("**Verdict: PASS_WITH_NO_BLOCKERS**\nBold.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
         ("`Verdict: PASS_WITH_NO_BLOCKERS`\nTick.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
@@ -199,14 +200,15 @@ def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPat
         ("Verdict: PASS_WITH_NO_BLOCKERS but P0", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
         ("Verdict: MAYBE_OK", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
         ("Intro first\nVerdict: PASS_WITH_NO_BLOCKERS", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoSha.", {"head_sha": ""}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nBadSha.", {"head_sha": "def456"}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nEmptyDiff.", {"diff": "   "}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoFiles.", {"changed_files": []}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nBlankFile.", {"changed_files": ["parsed/E09000028.json", "   "]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoSha.", {"head_sha": ""}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nBadSha.", {"head_sha": "def456"}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nEmptyDiff.", {"diff": "   "}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoFiles.", {"changed_files": []}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nBlankFile.", {"changed_files": ["parsed/E09000028.json", "   "]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\n\n### P1 (Material)\n1. Bug.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\n\n- **P0:** MCIL.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\nNo blocking findings. Zero P0/P1 issues.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "APPROVE", False, False),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\n\nNo blocking findings. Zero P0/P1 issues.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, False),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\n\nP1 - Inline blocker.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("    Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
         ("\tVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
     ],
