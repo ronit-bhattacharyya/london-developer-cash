@@ -1,0 +1,7 @@
+# Alert prototype and delivery decisions
+
+Open `web/alert-prototype.html` locally. It is a design exercise using fictional events, not a subscription service. It collects no contact information, sends no messages, stores no preferences and resets when the page is reloaded. The linked council document is an example of source access, not evidence that the fictional event happened.
+
+The proposed channel is an optional daily email digest of verified, substantive changes in selected authorities and categories. Before any live implementation, agree the email provider, consent and unsubscribe process, privacy notice, retention/deletion periods, evidence verification, and accessible delivery format. The service would need an email address and a record of explicit opt-in. No retention period or delivery provider has been approved. Pause and unsubscribe must take effect before queuing and again before delivery; an unsubscribe must cancel queued messages. A production design also needs authentication or a secure one-click opt-out and a way to remove stored preferences.
+
+Use stable event identities and deduplicate across runs and digests. Do not emit alerts for unchanged checks, failed imports, withheld figures or inferred deadlines. The prototype tests selection, deduplication, pause and stop in memory. A production implementation must persist deduplication and consent transactionally and test cancellation, retries and removal before enabling outbound delivery. Build on the substantive change feed in #181; this prototype is not that feed.
