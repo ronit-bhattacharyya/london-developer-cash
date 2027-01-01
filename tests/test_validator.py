@@ -246,6 +246,32 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
     assert not _citation_row_contains("Borough CIL retained", 1500.0, "Mayoral CIL retained £1,500.00")
     assert not _citation_row_contains("CIL retained", 1500.0, "Mayoral CIL retained\t£1,500.00")
     assert not _citation_row_contains(
+        "Total CIL receipts",
+        20.0,
+        "Total CIL receipts £100.00; administration £20.00",
+    )
+    assert not _citation_row_contains(
+        "CIL retained",
+        1500.0,
+        "Funding stream\tBorough CIL\tMayoral pass-through\n"
+        "Reporting basis\tCurrent year\tCurrent year TfL pass-through\n"
+        "Published table\tTable 1\tTable 2\n"
+        "Printed page\t6\t6\n"
+        "Data source\tCouncil\tTfL\n"
+        "CIL retained\t£100.00\t£1,500.00",
+        reporting_basis="in_year",
+    )
+    prior_receipts_allocated_in_year = (
+        "CIL receipts collected prior to 2025/26, which have been allocated in 2025/26 — "
+        "Total: £20,725,623.53"
+    )
+    assert _citation_row_contains(
+        prior_receipts_allocated_in_year,
+        20_725_623.53,
+        prior_receipts_allocated_in_year,
+        reporting_basis="in_year",
+    )
+    assert not _citation_row_contains(
         "CIL retained",
         1500.0,
         "Funding stream\tIn-year Borough CIL\tIn-year MCIL2\nCIL retained\t£100.00\t£1,500.00",
@@ -301,7 +327,7 @@ def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> 
     extracted = _extract_document_pages(html_file, "html")["all"]
     assert "Headline balance £1,500.00" in " ".join(extracted.split())
     assert "Table row £2,500.00" in " ".join(extracted.split())
-    assert "Borough CIL retained\nMayoral payment £3,500.00" in extracted
+    assert "Borough CIL retained Mayoral payment £3,500.00" in " ".join(extracted.split())
     assert not _citation_row_contains("CIL retained", 3500.0, extracted)
     container_file = tmp_path / "container-prose.html"
     container_file.write_text(
@@ -441,6 +467,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
         "<p>Printed components £1,000,000.00 - £500,000.00 = £500,000.00</p>"
         "<p>Total Borough CIL allocated during the reported year £1,000,000.00</p>"
+        "<p>Total Borough CIL receipts during the reported year £1,000,000.00</p>"
         "<p>Total Borough CIL expenditure against reported-year allocations £500,000.00</p>"
         "<p>Admin expenses (5%) £50,000.00</p><p>Retained strategic in-year £600,000.00</p>"
         "<p>Retained strategic prior years £400,000.00</p><p>Retained NCIL in-year £150,000.00</p>"
@@ -515,23 +542,37 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     ok_formula, errs_formula, _ = validate_record(derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_formula is True, errs_formula
 
-    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][0]["citation"]["verbatim_row_label"] = (
+    valid_derived = copy.deepcopy(derived)
+    wrong_measure = copy.deepcopy(valid_derived)
+    wrong_measure["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][0]["citation"]["verbatim_row_label"] = (
+        "Total Borough CIL receipts during the reported year"
+    )
+    ok_wrong_measure, errs_wrong_measure, _ = validate_record(
+        wrong_measure, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+    )
+    assert ok_wrong_measure is False
+    assert any("first operand must cite authority-wide Borough CIL allocations" in error for error in errs_wrong_measure)
+
+    bad_project = copy.deepcopy(valid_derived)
+    bad_project["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][0]["citation"]["verbatim_row_label"] = (
         "Allocated to High Road Cycleway"
     )
     ok_project_scope, errs_project_scope, _ = validate_record(
-        derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+        bad_project, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
     )
     assert ok_project_scope is False
     assert any("authority-wide aggregate" in error for error in errs_project_scope)
 
-    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = "E09000099|Borough_CIL|cumulative|authority_total"
-    ok_cohort, errs_cohort, _ = validate_record(derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
+    bad_cohort = copy.deepcopy(valid_derived)
+    bad_cohort["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = "E09000099|Borough_CIL|cumulative|authority_total"
+    ok_cohort, errs_cohort, _ = validate_record(bad_cohort, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_cohort is False
     assert any("authority, fund, period, and authority-wide total scope" in error for error in errs_cohort)
 
-    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["amount_gbp"] = 500_000.01
+    formula_mismatch = copy.deepcopy(valid_derived)
+    formula_mismatch["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["amount_gbp"] = 500_000.01
     ok_formula_mismatch, errs_formula_mismatch, _ = validate_record(
-        derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+        formula_mismatch, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
     )
     assert ok_formula_mismatch is False
     assert any("derivation_note result" in error and "does not match amount_gbp" in error for error in errs_formula_mismatch)

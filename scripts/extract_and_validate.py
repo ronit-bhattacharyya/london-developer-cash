@@ -93,6 +93,7 @@ FLOW_OR_GROSS_TABLE_RE = re.compile(
 
 OOXML_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _TABLE_BREAK = "__TABLE_BOUNDARY__"
+_PAGE_BREAK = "__PAGE_CONTEXT_BOUNDARY__"
 
 
 def _amt(obj: Any) -> float | None:
@@ -358,7 +359,9 @@ def _citation_row_contains(
 ) -> bool:
     """Require exact cited label tokens and amount in one row, or a numeric-only PDF wrap."""
     lines = [
-        _TABLE_BREAK if line.strip() == _TABLE_BREAK else "\t".join(re.sub(r"\s+", " ", cell).strip() for cell in line.split("\t"))
+        line.strip()
+        if line.strip() in {_TABLE_BREAK, _PAGE_BREAK}
+        else "\t".join(re.sub(r"\s+", " ", cell).strip() for cell in line.split("\t"))
         for line in page_text.splitlines()
         if line.strip()
     ]
@@ -368,25 +371,65 @@ def _citation_row_contains(
     def _amount_column_matches(row_idx: int, row: str) -> bool:
         cells = row.split("\t")
         normalized_row = row.lower().replace("-", " ")
-        row_current = bool(re.search(r"\b(current|in year|reporting year|reporting period|2025/26)\b", normalized_row))
+        row_current = bool(re.search(r"\b(current|in year|reporting year|reported period|reporting period|2025/26)\b", normalized_row))
         row_prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", normalized_row))
         if row_current and row_prior and "\t" not in row:
-            return False
+            in_year_allocation = reporting_basis == "in_year" and bool(
+                re.search(
+                    r"\b(?:allocated|allocation|spent|expenditure|transferred|used)\b.{0,80}\b(?:current|reported period|reporting year|2025/26)\b"
+                    r"|\b(?:current|reported period|reporting year|2025/26)\b.{0,80}\b(?:allocated|allocation|spent|expenditure|transferred|used)\b",
+                    normalized_row,
+                )
+            )
+            if not in_year_allocation:
+                return False
         if reporting_basis == "in_year" and row_prior and not row_current:
             return False
         if reporting_basis == "cumulative" and row_current and not row_prior:
             return False
+
+        def _has_competing_amounts(cell: str) -> bool:
+            currency_values = re.findall(
+                r"£\s*[−-]?\s*(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{1,2})?(?:\s*(?:m|million|bn|billion))?",
+                cell,
+                re.IGNORECASE,
+            )
+            if currency_values:
+                return len(currency_values) > 1
+            plain_values = re.findall(
+                r"(?<![\w/])(?:\d{1,3}(?:[ ,]\d{3})+|\d+\.\d{2})(?![\w/])",
+                cell,
+            )
+            return len(plain_values) > 1
+
         if len(cells) == 1:
-            return True
-        amount_cells = [idx for idx, cell in enumerate(cells) if _amount_appears_on_page(amount, cell)]
+            return not _has_competing_amounts(cells[0]) or (
+                _amount_appears_on_page(amount, label) and _label_token_overlap(label, cells[0]) == 1.0
+            )
+        amount_cells = [
+            idx for idx, cell in enumerate(cells) if _amount_appears_on_page(amount, cell) and not _has_competing_amounts(cell)
+        ]
         if not amount_cells:
             return False
 
         header_cells = [""] * len(cells)
         table_start = max((idx for idx, prior_line in enumerate(lines[:row_idx]) if prior_line == _TABLE_BREAK), default=-1)
         table_end = next((idx for idx in range(row_idx + 1, len(lines)) if lines[idx] == _TABLE_BREAK), len(lines))
-        for prior_line in lines[max(table_start + 1, row_idx - 3) : row_idx]:
-            if prior_line == _TABLE_BREAK:
+        header_start = max(table_start + 1, row_idx - 12)
+        first_data_row = next(
+            (
+                idx
+                for idx in range(header_start, row_idx)
+                if lines[idx] not in {_TABLE_BREAK, _PAGE_BREAK}
+                and any(
+                    re.search(r"£\s*\d|\b\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?\b|\b\d+\.\d{2}\b", cell)
+                    for cell in lines[idx].split("\t")
+                )
+            ),
+            row_idx,
+        )
+        for prior_line in lines[header_start:first_data_row]:
+            if prior_line in {_TABLE_BREAK, _PAGE_BREAK}:
                 continue
             prior_cells = prior_line.split("\t")
             if len(prior_cells) == len(cells):
@@ -396,7 +439,9 @@ def _citation_row_contains(
         compatible_amount_cells: list[int] = []
         for idx in amount_cells:
             header = header_cells[idx]
-            column_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", header, re.IGNORECASE))
+            column_is_mayoral = bool(
+                re.search(r"\b(mcil\d*|mayoral|tfl|pass[ -]?through)\b", header, re.IGNORECASE)
+            )
             column_is_borough = bool(re.search(r"\bborough\b", header, re.IGNORECASE))
             if column_is_mayoral and (not label_is_mayoral or label_is_borough):
                 continue
@@ -410,7 +455,7 @@ def _citation_row_contains(
         expected_columns: list[int] = []
         for idx, header in enumerate(header_cells):
             normalized_header = header.lower().replace("-", " ")
-            current = bool(re.search(r"\b(current|in year|reporting year|reporting period|2025/26)\b", normalized_header))
+            current = bool(re.search(r"\b(current|in year|reporting year|reported period|reporting period|2025/26)\b", normalized_header))
             prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", normalized_header))
             if current != prior and ((reporting_basis == "in_year" and current) or (reporting_basis == "cumulative" and prior)):
                 expected_columns.append(idx)
@@ -418,16 +463,52 @@ def _citation_row_contains(
             return any(idx in compatible_amount_cells for idx in expected_columns)
 
         has_explicit_basis = any(
-            re.search(r"\b(current|in year|reporting year|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", header.lower())
+            re.search(r"\b(current|in year|reporting year|reported period|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", header.lower())
             for header in header_cells
         )
         if has_explicit_basis:
+            return False
+        prior_table_boundary = max(
+            (idx for idx, prior_line in enumerate(lines[:table_start]) if prior_line == _TABLE_BREAK),
+            default=-1,
+        )
+        table_context_start = max(prior_table_boundary + 1, table_start - 3, 0)
+        table_context_lines = lines[table_context_start:table_start] if table_start >= 0 else []
+        table_context = " ".join(table_context_lines) if not any("\t" in line for line in table_context_lines) else ""
+        table_context = re.sub(
+            r"\b(?:prior|previous)\s+to\s+(?:the\s+)?(?:reported|reporting)\s+period\b",
+            "prior period",
+            table_context,
+            flags=re.IGNORECASE,
+        )
+        context_sentences = re.split(r"(?<=[.!?])\s+", table_context)
+        latest_context_sentence = context_sentences[-1] if context_sentences else table_context
+        prior_context_text = " ".join(context_sentences[-2:]) if context_sentences else table_context
+        context_current = bool(
+            re.search(
+                r"\b(current|in year|reported period|reporting year|reporting period|2025/26)\b",
+                latest_context_sentence,
+                re.IGNORECASE,
+            )
+        )
+        context_prior = bool(
+            re.search(r"\b(prior|previous|cumulative|all years|to date)\b", latest_context_sentence, re.IGNORECASE)
+            or (
+                re.search(r"\bunallocated\b", latest_context_sentence, re.IGNORECASE)
+                and re.search(r"\b(prior|previous|cumulative|all years|to date)\b", prior_context_text, re.IGNORECASE)
+            )
+        )
+        if context_current or context_prior:
+            if reporting_basis == "in_year" and context_current and not context_prior:
+                return bool(compatible_amount_cells)
+            if reporting_basis == "cumulative" and context_prior and not context_current:
+                return bool(compatible_amount_cells)
             return False
         other_table_has_basis = any(
             idx < table_start or idx > table_end
             for idx, candidate in enumerate(lines)
             if "\t" in candidate
-            and re.search(r"\b(current|in year|reporting year|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", candidate.lower())
+            and re.search(r"\b(current|in year|reporting year|reported period|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", candidate.lower())
         )
         if other_table_has_basis:
             return False
@@ -468,23 +549,29 @@ def _citation_row_contains(
                 line,
                 re.IGNORECASE,
             )
-            if line != _TABLE_BREAK and not re.search(r"[a-z]{3,}", line, re.IGNORECASE) and len(numeric_tokens) == 1 and _amount_appears_on_page(amount, line):
+            if line not in {_TABLE_BREAK, _PAGE_BREAK} and not re.search(r"[a-z]{3,}", line, re.IGNORECASE) and len(numeric_tokens) == 1 and _amount_appears_on_page(amount, line):
                 nearby_context = " ".join(lines[max(0, idx - 2) : idx] + lines[idx + 1 : idx + 3])
                 nearby_current = bool(re.search(r"\b(current|in year|reporting year|reporting period|2025/26)\b", nearby_context, re.IGNORECASE))
                 nearby_prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", nearby_context, re.IGNORECASE))
                 if nearby_current and nearby_prior:
                     continue
-                previous_is_text = idx > 0 and lines[idx - 1] != _TABLE_BREAK and bool(re.search(r"[a-z]{3,}", lines[idx - 1], re.IGNORECASE))
-                following_is_text = idx + 1 < len(lines) and lines[idx + 1] != _TABLE_BREAK and bool(re.search(r"[a-z]{3,}", lines[idx + 1], re.IGNORECASE))
+                previous_is_text = idx > 0 and lines[idx - 1] not in {_TABLE_BREAK, _PAGE_BREAK} and bool(re.search(r"[a-z]{3,}", lines[idx - 1], re.IGNORECASE))
+                following_is_text = idx + 1 < len(lines) and lines[idx + 1] not in {_TABLE_BREAK, _PAGE_BREAK} and bool(re.search(r"[a-z]{3,}", lines[idx + 1], re.IGNORECASE))
                 for width in (1, 2):
                     prior_labels = lines[idx - width : idx] if idx >= width else []
                     next_labels = lines[idx + 1 : idx + width + 1]
-                    prior_is_text = prior_labels and all(re.search(r"[a-z]{3,}", part, re.IGNORECASE) for part in prior_labels)
-                    next_is_text = len(next_labels) == width and all(re.search(r"[a-z]{3,}", part, re.IGNORECASE) for part in next_labels)
+                    prior_is_text = prior_labels and all(
+                        part not in {_TABLE_BREAK, _PAGE_BREAK} and re.search(r"[a-z]{3,}", part, re.IGNORECASE)
+                        for part in prior_labels
+                    )
+                    next_is_text = len(next_labels) == width and all(
+                        part not in {_TABLE_BREAK, _PAGE_BREAK} and re.search(r"[a-z]{3,}", part, re.IGNORECASE)
+                        for part in next_labels
+                    )
                     prior_context = " ".join(prior_labels)
                     next_context = " ".join(next_labels)
-                    prior_basis_ok = _TABLE_BREAK not in prior_labels and _amount_column_matches(idx, prior_context)
-                    next_basis_ok = _TABLE_BREAK not in next_labels and _amount_column_matches(idx, next_context)
+                    prior_basis_ok = not any(boundary in prior_labels for boundary in (_TABLE_BREAK, _PAGE_BREAK)) and _amount_column_matches(idx, prior_context)
+                    next_basis_ok = not any(boundary in next_labels for boundary in (_TABLE_BREAK, _PAGE_BREAK)) and _amount_column_matches(idx, next_context)
                     prior_spans_label = width == 1 or (len(prior_labels) == width and
                         _label_spans_lines(prior_labels[0], prior_labels[1])
                     )
@@ -897,6 +984,8 @@ def validate_record(
                     emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
                 page_texts = [str(page_map[p]) for p in p_ints]
+                if len(page_texts) > 1:
+                    page_texts = [f"\n{_PAGE_BREAK}\n".join(page_texts)]
 
             if is_derived:
                 if not re.search(r"\bderived\s+from\b", lbl, re.IGNORECASE):
@@ -924,7 +1013,12 @@ def validate_record(
                 )
                 expected_basis = str(obj.get("reporting_basis") or "")
                 expected_cohort = f"{data.get('lpa_code')}|{expected_stream}|{expected_basis}|authority_total"
-                for operand, component in zip(operands, components, strict=True):
+                formula_match = re.search(
+                    r"((?:£\s*)?\d[\d,]*(?:\.\d+)?(?:\s*[+-]\s*(?:£\s*)?\d[\d,]*(?:\.\d+)?)+)\s*=",
+                    derivation_note,
+                )
+                formula_operators = re.findall(r"[+-]", formula_match.group(1)) if formula_match else []
+                for operand_idx, (operand, component) in enumerate(zip(operands, components, strict=True)):
                     if not isinstance(component, dict) or not isinstance(component.get("citation"), dict):
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) is missing its own citation")
                         continue
@@ -957,6 +1051,25 @@ def validate_record(
                         label_has_fund = bool(re.search(r"\bborough\b.*\bcil\b|\bcil\b.*\bborough\b", component_label, re.IGNORECASE))
                     if not label_has_aggregate or not label_has_fund:
                         emit_audit(f"[H1.2] {path}: derived operand citation must identify an authority-wide aggregate for the destination fund")
+                    if path == "cil.para_1f_allocated_not_spent":
+                        if formula_operators != ["-"]:
+                            emit_audit(
+                                f"[H1.2] {path}: authority-wide allocated-not-spent derivation must subtract expenditure from allocation"
+                            )
+                        label_is_allocation = bool(
+                            re.search(r"\b(allocated|allocation|allocations)\b", component_label, re.IGNORECASE)
+                        ) and not bool(re.search(r"\breceipts?\b", component_label, re.IGNORECASE))
+                        label_is_expenditure = bool(
+                            re.search(r"\b(spent|spend|expenditure)\b", component_label, re.IGNORECASE)
+                        )
+                        if operand_idx == 0 and not label_is_allocation:
+                            emit_audit(
+                                f"[H1.2] {path}: first operand must cite authority-wide Borough CIL allocations, not receipts or another measure"
+                            )
+                        if operand_idx == 1 and not label_is_expenditure:
+                            emit_audit(
+                                f"[H1.2] {path}: second operand must cite authority-wide Borough CIL expenditure or spend"
+                            )
                     component_doc = pages_by_url.get(component_url)
                     if not component_url or component_page in (None, "") or not component_label or component_doc is None:
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) citation must resolve to a verified source URL, page, and row label")
@@ -970,6 +1083,8 @@ def validate_record(
                             emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) cites an unavailable page {component_page}")
                             continue
                         component_texts = [str(component_map[page]) for page in component_pages]
+                        if len(component_texts) > 1:
+                            component_texts = [f"\n{_PAGE_BREAK}\n".join(component_texts)]
                     if not any(
                         _citation_row_contains(
                             component_label,
