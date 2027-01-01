@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 38075026.97,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "CIL Neighbourhood Fund (15% receipts; see p.8)"
   },
   "s106_schedule_2_para_3": {
@@ -671,7 +671,7 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,

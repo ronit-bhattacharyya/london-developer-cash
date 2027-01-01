@@ -115,7 +115,7 @@
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": 55892.99,
+      "amount_gbp": null,
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {

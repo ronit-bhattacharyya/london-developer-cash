@@ -1,5 +1,5 @@
 {
-  "db_sha256": "5a17cf6e4f1186c3b5cf31190cef5643b76c9d0107b0e16dec58866cdfde2e3b",
+  "db_sha256": "08eb911c4e2edef6cfdf68cea7299b3007c8fe7949f51f30cdf73209d624dbf8",
   "summary": {
     "origin_main_indexed_pots": 151,
     "new_db_indexed_pots": 35,
@@ -9,7 +9,7 @@
     "legacy_transition_lpas_count": 1,
     "quarantined_pots_in_db": 0,
     "mcil_mentions_in_db": 0,
-    "negative_query_checks_passed": 20
+    "negative_query_checks_passed": 21
   },
   "headline_totals_active_4": {
     "unspent_borough_cil_gbp": 165074608.39,
@@ -174,7 +174,7 @@
       "needs_human_review": false,
       "parsed_pots_count": 6,
       "origin_main_db_pots": 12,
-      "new_db_pots": 6,
+      "new_db_pots": 5,
       "db_pots_delta": -6,
       "unspent_borough_cil_gbp": 16486980.0,
       "retained_s106_gbp": null,
@@ -431,6 +431,12 @@
     {
       "id": "Q_GREENWICH_unallocated_status_abstention",
       "borough": "Greenwich",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "Q_WANDSWORTH_hotspot_150m_exclusion",
+      "borough": "Wandsworth",
       "hits": 0,
       "passed": true
     }

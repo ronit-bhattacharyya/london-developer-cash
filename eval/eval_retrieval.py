@@ -30,6 +30,7 @@ GATES = {
     "citation_completeness": ("==", 1.0),
     "mayoral_cil_contamination": ("==", 0.0),
     "abstention_accuracy": ("==", 1.0),
+    "no_results_accuracy": ("==", 1.0),
     "recall_at_5": (">=", 0.90),
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
@@ -47,6 +48,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     mcil_hits = 0
     abstention_total = 0
     abstention_pass = 0
+    no_results_total = 0
+    no_results_pass = 0
     recalls = []
     mrrs = []
     latencies = []
@@ -68,7 +71,10 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
             hits = res["results"]
 
             if case.get("expect_no_results"):
+                no_results_total += 1
                 ok = len(hits) == 0
+                if ok:
+                    no_results_pass += 1
                 case_reports.append({"id": case["id"], "type": "no_results", "passed": ok})
                 continue
 
@@ -133,6 +139,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "citation_completeness": round(citation_pass / citation_total, 4) if citation_total else 1.0,
         "mayoral_cil_contamination": round(mcil_hits / citation_total, 4) if citation_total else 0.0,
         "abstention_accuracy": round(abstention_pass / abstention_total, 4) if abstention_total else 1.0,
+        "no_results_accuracy": round(no_results_pass / no_results_total, 4) if no_results_total else 1.0,
         "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,

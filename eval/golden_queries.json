@@ -279,6 +279,13 @@
       "funding_stream": "Neighbourhood_CIL",
       "status": "unallocated",
       "expect_no_results": true
+    },
+    {
+      "id": "Q_WANDSWORTH_hotspot_150m_exclusion",
+      "query": "Totterdown Street pedestrianisation near Upper Tooting hotspot",
+      "borough": "Wandsworth",
+      "max_hotspot_dist_m": 150,
+      "expect_no_results": true
     }
   ]
 }
