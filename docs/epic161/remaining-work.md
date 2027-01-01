@@ -1,0 +1,12 @@
+# Epic 161: remaining work and validation limits
+
+The branch is based on the current heads of PRs #159 (which includes #158) and #155. Those dependencies were open when this work began. Integrate their final versions and resolve any changes before merging this branch.
+
+- **Usability study (#178):** The [study protocol](../epic-161-usability-study.md) is ready, but no first-time participants have been recruited or timed. The 60-second target, comprehension and wrong-borough failure rate have not been measured. Complete the keyboard, assistive-technology, real clipboard and 200% zoom checks and repeat any failed tasks before epic sign-off.
+- **Data promotion:** The live parsed corpus fails strict validation on existing citation and reconciliation warnings; see [source and validation notes](source-validation.md). No index was promoted. Fixture and staging retrieval evaluation gates passed.
+- **Change feed (#181):** Current indexed records have no verified stable source identity, so the feed cannot safely identify individual changed amounts/statuses, additions or withdrawals. It reports tracker coverage and conservative snapshot changes instead. A failed CI refresh is retained as a workflow artifact, but publishing those failures to the live API needs a persistent worker or an approved artifact-publication design.
+- **Briefings (#179–#180):** The index does not expose a reporting basis for every measure, so exports mark it unavailable. A comparison record links to the council source and a matching authority/status search; it does not yet open the exact shared finding. The all-authority download was checked in an interactive browser; filtered CSV content is covered by automated tests.
+- **Map (#177):** When entering from search the map explicitly scopes itself to the displayed search results, currently at most ten. Reset opens the broader map scope. It does not claim the displayed subset is the full set of matching search records.
+- **Alerts (#182):** The [alert prototype](../epic-161-alert-prototype.md) is in-memory and sends nothing. Provider, consent, retention and delivery remain design decisions before any production service.
+
+The responsive screenshots and automated layout checks are recorded in [layout checks](layout-checks.md). The alternate Next.js page builds, but its search and coverage UI does not yet include the standalone page's new share and strategic overview features.

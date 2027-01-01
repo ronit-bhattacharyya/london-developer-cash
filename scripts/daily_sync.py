@@ -25,6 +25,7 @@ import sqlite3
 import subprocess
 import sys
 import urllib.request
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -113,30 +114,153 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
 
 def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
     if not db_path.exists():
-        return {"pots": {}, "compliance": {}}
+        return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
     conn = sqlite3.connect(str(db_path))
-    pots = {
-        r[0]: {"lpa_code": r[1], "amount_gbp": r[2], "status": r[3]}
-        for r in conn.execute("SELECT pot_id, lpa_code, amount_gbp, status FROM pots")
+    conn.row_factory = sqlite3.Row
+    try:
+        pot_columns = {row[1] for row in conn.execute("PRAGMA table_info(pots)")}
+        wanted = (
+            "pot_id", "lpa_code", "lpa_name", "reporting_year", "funding_stream", "category",
+            "status", "amount_gbp", "planning_ref", "site_address", "description", "source_url",
+            "page_number", "table_ref", "verbatim_row_label", "stable_source_id", "source_identity_verified",
+        )
+        fields = [field for field in wanted if field in pot_columns]
+        pots = {row["pot_id"]: dict(row) for row in conn.execute(f"SELECT {', '.join(fields)} FROM pots")}
+        lpas = {row["lpa_code"]: dict(row) for row in conn.execute("SELECT * FROM lpas")}
+        comp = {code: info["compliance_status"] for code, info in lpas.items()}
+        return {"pots": pots, "compliance": comp, "lpas": lpas, "available": True}
+    finally:
+        conn.close()
+
+
+def _record_evidence(record: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "title": record.get("site_address") or record.get("verbatim_row_label"),
+        "funding_stream": record.get("funding_stream"),
+        "status": record.get("status"),
+        "amount_gbp": record.get("amount_gbp"),
+        "citation": {field: record.get(field) for field in ("source_url", "page_number", "table_ref", "verbatim_row_label")},
     }
-    comp = {r[0]: r[1] for r in conn.execute("SELECT lpa_code, compliance_status FROM lpas")}
-    conn.close()
-    return {"pots": pots, "compliance": comp}
+
+
+def _record_fingerprint(record: dict[str, Any]) -> tuple[Any, ...]:
+    # Ordinal pot_id and geocoding are deliberately excluded.
+    return tuple(record.get(field) for field in (
+        "lpa_code", "reporting_year", "funding_stream", "category", "status", "amount_gbp", "planning_ref",
+        "site_address", "description", "source_url", "page_number", "table_ref", "verbatim_row_label",
+    ))
+
+
+def _verified_ids(records: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    by_id: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        identity = record.get("stable_source_id")
+        if record.get("source_identity_verified") == 1 and isinstance(identity, str) and identity.strip():
+            by_id[identity].append(record)
+    return by_id
+
+
+def _years(records: list[dict[str, Any]]) -> set[str]:
+    return {str(record["reporting_year"]) for record in records if record.get("reporting_year")}
+
+
+def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict], current: list[dict]) -> bool:
+    published = {"published_on_time", "published_late"}
+    return bool(
+        old and new and old.get("compliance_status") in published and new.get("compliance_status") in published
+        and not old.get("needs_human_review") and not new.get("needs_human_review")
+        and not json.loads(old.get("quarantined_funding_streams_json") or "[]")
+        and not json.loads(new.get("quarantined_funding_streams_json") or "[]")
+        and old.get("source_url") and old.get("source_url") == new.get("source_url")
+        and len(_years(previous)) == 1 and _years(previous) == _years(current)
+        and all(record.get("reporting_year") for record in previous + current)
+    )
 
 
 def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str, Any]:
-    new_pots = sorted(set(new_snap["pots"]) - set(old_snap["pots"]))
-    removed_pots = sorted(set(old_snap["pots"]) - set(new_snap["pots"]))
     status_changes = [
         {"lpa_code": code, "from": old_snap["compliance"].get(code), "to": status}
         for code, status in new_snap["compliance"].items()
         if old_snap["compliance"].get(code) and old_snap["compliance"].get(code) != status
     ]
+    events: list[dict[str, Any]] = []
+    incomplete: list[str] = []
+    old_lpas = old_snap.get("lpas") or {}
+    new_lpas = new_snap.get("lpas") or {}
+    for code, current_lpa in new_lpas.items():
+        old_lpa = old_lpas.get(code)
+        if not old_lpa:
+            continue
+        previous = [r for r in old_snap["pots"].values() if r.get("lpa_code") == code]
+        current = [r for r in new_snap["pots"].values() if r.get("lpa_code") == code]
+        years = _years(current)
+        common = {"lpa_code": code, "lpa_name": current_lpa.get("lpa_name") or code,
+                  "reporting_year": next(iter(years)) if len(years) == 1 else None}
+        published = {"published_on_time", "published_late"}
+        if current_lpa.get("compliance_status") in published and old_lpa.get("compliance_status") not in published:
+            events.append({**common, "kind": "report_recorded", "source_url": current_lpa.get("source_url"),
+                           "previous_status": old_lpa.get("compliance_status"),
+                           "current_status": current_lpa.get("compliance_status")})
+        elif old_lpa.get("compliance_status") and current_lpa.get("compliance_status") and (
+            old_lpa["compliance_status"] != current_lpa["compliance_status"]
+        ):
+            events.append({**common, "kind": "coverage_changed", "source_url": current_lpa.get("source_url"),
+                           "previous_status": old_lpa.get("compliance_status"),
+                           "current_status": current_lpa.get("compliance_status")})
+        if bool(old_lpa.get("needs_human_review")) != bool(current_lpa.get("needs_human_review")):
+            events.append({**common, "kind": "review_scope_changed", "source_url": current_lpa.get("source_url"),
+                           "needs_review": bool(current_lpa.get("needs_human_review"))})
+        if not _is_comparable(old_lpa, current_lpa, previous, current):
+            if previous or current:
+                incomplete.append(code)
+            continue
+        old_ids, new_ids = _verified_ids(previous), _verified_ids(current)
+        for stable_id in old_ids.keys() & new_ids.keys():
+            if len(old_ids[stable_id]) != 1 or len(new_ids[stable_id]) != 1:
+                continue
+            old_record, new_record = old_ids[stable_id][0], new_ids[stable_id][0]
+            changed = [field for field in ("status", "amount_gbp")
+                       if old_record.get(field) is not None and new_record.get(field) is not None
+                       and old_record[field] != new_record[field]]
+            if changed:
+                events.append({**common, "kind": "record_changed", "changed_fields": changed,
+                               "before": _record_evidence(old_record), "after": _record_evidence(new_record)})
+        complete_ids = (
+            sum(len(rows) for rows in old_ids.values()) == len(previous)
+            and sum(len(rows) for rows in new_ids.values()) == len(current)
+            and all(len(rows) == 1 for rows in list(old_ids.values()) + list(new_ids.values()))
+        )
+        if complete_ids:
+            for stable_id in sorted(new_ids.keys() - old_ids.keys()):
+                events.append({**common, "kind": "record_added", "record": _record_evidence(new_ids[stable_id][0])})
+            for stable_id in sorted(old_ids.keys() - new_ids.keys()):
+                events.append({**common, "kind": "record_removed", "record": _record_evidence(old_ids[stable_id][0])})
+        else:
+            matched_ids = {key for key in old_ids.keys() & new_ids.keys()
+                           if len(old_ids[key]) == 1 and len(new_ids[key]) == 1}
+            unmatched_old = [record for record in previous if not (
+                record.get("source_identity_verified") == 1 and record.get("stable_source_id") in matched_ids
+            )]
+            unmatched_new = [record for record in current if not (
+                record.get("source_identity_verified") == 1 and record.get("stable_source_id") in matched_ids
+            )]
+            if Counter(map(_record_fingerprint, unmatched_old)) != Counter(map(_record_fingerprint, unmatched_new)):
+                incomplete.append(code)
+                events.append({**common, "kind": "index_details_changed", "source_url": current_lpa.get("source_url")})
+
+    baseline_available = bool(old_lpas) and old_snap.get("available", True)
+    counts_known = baseline_available and set(old_lpas) == set(new_lpas) and not incomplete
     return {
-        "new_pots_count": len(new_pots),
-        "new_pot_ids": new_pots[:25],
-        "removed_pots_count": len(removed_pots),
+        # Compatibility keys: counts are null when comparison is incomplete.
+        # Never expose ordinal pot IDs as evidence of additions.
+        "new_pots_count": sum(event["kind"] == "record_added" for event in events) if counts_known else None,
+        "new_pot_ids": [],
+        "removed_pots_count": sum(event["kind"] == "record_removed" for event in events) if counts_known else None,
         "compliance_transitions": status_changes,
+        "events": events,
+        "identity_comparison_incomplete_lpas": sorted(set(incomplete)),
+        "baseline_available": baseline_available,
+        "record_counts_complete": counts_known,
     }
 
 
@@ -145,6 +269,15 @@ def run_step(cmd: list[str], label: str, cwd: Path = REPO_ROOT) -> None:
     proc = subprocess.run(cmd, cwd=str(cwd))
     if proc.returncode != 0:
         raise RuntimeError(f"Step '{label}' failed with exit code {proc.returncode}")
+
+
+def append_changelog(path: Path, entry: dict[str, Any]) -> None:
+    history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    if not isinstance(history, list):
+        raise ValueError("Changelog must contain a list of sync runs")
+    history.insert(0, entry)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
 
 
 def build_stage2_validation_commands(
@@ -273,21 +406,45 @@ def main() -> int:
     diff = compute_diff(old_snap, new_snap)
     os.replace(staging_db, prod_db)
 
-    history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-    history.insert(
-        0,
+    append_changelog(
+        changelog_path,
         {
             "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
             "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
             "gates_passed": True,
+            "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
+            "event_schema_version": 2,
             "remote_events": remote_events,
             "diff": diff,
         },
     )
-    changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 
 
+def main_recording_failures() -> int:
+    try:
+        return main()
+    except Exception as exc:
+        try:
+            append_changelog(
+                REPO_ROOT / "data" / "daily_changelog.json",
+                {
+                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "parsed_source": None,
+                    "gates_passed": None,
+                    "outcome": "failed",
+                    "event_schema_version": 2,
+                    "error": str(exc),
+                    "remote_events": [],
+                    "diff": {},
+                },
+            )
+        except Exception as log_exc:
+            print(f"Could not record failed refresh: {log_exc}", file=sys.stderr)
+        print(f"Refresh did not complete: {exc}", file=sys.stderr)
+        return 1
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main_recording_failures())

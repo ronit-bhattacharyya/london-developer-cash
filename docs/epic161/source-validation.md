@@ -1,0 +1,5 @@
+# Source and validation notes
+
+The Great Suffolk Street row in Southwark's 2025/26 statement, page 42, contains £139,927.45 in the infrastructure label and £139,927.46 in both the allocated and unspent columns. On 1 January 2027 the original PDF was retrieved from the URL recorded in the data, its SHA-256 matched the recorded `c6a8eeb057cc57d4897c62b0e31ca38f29f90b5f02a5bd928efe3119fa5f6a6e`, and the page was visually inspected. The indexed amount and quoted row label reproduce their respective source cells; the one-penny inconsistency originates in the source.
+
+The live parsed corpus does not pass `python scripts/extract_and_validate.py --parsed-dir parsed --schema config/ifs_schema.json --strict` (17 passed, 18 failed in this checkout, including existing citation and reconciliation warnings). The epic work does not promote a new search index or alter the parsed source data. The separately built staging index passed the retrieval evaluation gates. The strict validation failures remain an outstanding data-promotion blocker.

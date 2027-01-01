@@ -6,6 +6,7 @@
   <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script src="/comparison.js"></script>
   <title>London IFS Tracker — Searchable Developer Funding Records</title>
   <style>
     :root {
@@ -42,6 +43,8 @@
       line-height: 1.5;
     }
     .container { max-width: 1120px; margin: 0 auto; padding: 28px 20px 56px; }
+    :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+    .incident-link { display: inline-block; margin-top: 5px; font-size: 13px; color: var(--brand); }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
       gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px;
@@ -102,7 +105,7 @@
     footer.site-footer a { color: var(--brand); text-decoration: none; font-weight: 500; }
     footer.site-footer a:hover { text-decoration: underline; }
     .tabs {
-      display: flex; gap: 8px; margin-top: 20px; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 16px; border-bottom: 1px solid var(--border);
     }
     .tab-btn {
       background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 16px;
@@ -124,6 +127,10 @@
     }
     select:focus, input[type="text"]:focus { outline: 2px solid #93c5fd; border-color: var(--brand); }
     .query-row { display: flex; gap: 8px; }
+    .query-row input { min-width: 0; }
+    .find-button { margin-top: 10px; min-height: 44px; }
+    .search-options { margin-top: 14px; }
+    .search-options summary { cursor: pointer; color: var(--brand); font-size: 13px; font-weight: 600; }
     .btn {
       background: var(--brand); color: #fff; border: none; border-radius: 9px; padding: 9px 18px;
       font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
@@ -158,10 +165,10 @@
     }
     .banner h2 { margin: 0 0 4px; font-size: 15px; }
     .banner p { margin: 0; font-size: 13px; }
-    pre.foi {
+    textarea.foi {
       margin-top: 12px; background: #fff; border: 1px solid var(--amber-border); border-radius: 10px;
       padding: 14px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px;
-      white-space: pre-wrap; color: var(--text);
+      white-space: pre-wrap; color: var(--text); width: 100%; min-height: 280px; resize: vertical;
     }
     .results-meta {
       margin: 18px 0 10px; font-size: 13px; color: var(--muted);
@@ -205,78 +212,72 @@
     .map-legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
     .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: middle; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(15,23,42,0.2); }
     .maplibregl-popup-content { max-width: 320px; font-size: 12px; line-height: 1.45; border-radius: 10px; padding: 12px 14px; }
+    @media (max-width: 720px) {
+      .container { padding: 16px 14px 40px; }
+      h1 { font-size: 23px; line-height: 1.2; }
+      .tabs { gap: 0; }
+      .tab-btn { flex: 1 1 50%; padding: 10px 6px; min-height: 44px; }
+      .panel { margin-top: 12px; }
+      .card, .hero-card { padding: 16px; }
+      .find-button { width: 100%; }
+      .filters select { width: 100%; min-height: 44px; }
+      .borough-totals { margin-left: 0; }
+      .btn, .chip { min-height: 44px; white-space: normal; }
+      .result-top { display: block; }
+      .result-top > div { min-width: 0 !important; }
+      .amount-box { text-align: left; margin-top: 12px; }
+      .result-card, .notice-bar, .citation, textarea.foi { overflow-wrap: anywhere; }
+      .citation a { white-space: normal; }
+      .table-wrap { overflow: visible; }
+      .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+      .table-wrap thead { display: none; }
+      .table-wrap tr { border: 1px solid var(--border); border-radius: 10px; margin: 10px 0; padding: 8px; }
+      .table-wrap td, .table-wrap td.num { display: flex; justify-content: space-between; gap: 12px; text-align: right; overflow-wrap: anywhere; }
+      .table-wrap td::before { content: attr(data-label); font-weight: 600; text-align: left; flex: 0 0 42%; }
+      .table-wrap .score-value { min-width: 0; flex: 1 1 0; }
+      .table-wrap td:last-child { flex-wrap: wrap; }
+      .table-wrap td:last-child::before { flex-basis: 100%; }
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
       <div>
-        <span class="badge-top">londonifs.org.uk &bull; Scheduled Daily Sync &bull; 2025/26</span>
-        <h1>London IFS Tracker</h1>
-        <p class="subtitle">Search indexed developer-funding records with source citations to council statements. Citations are shown for indexed rows; the tracker does not independently certify every classification.</p>
-      </div>
-      <div class="health-box" id="healthBox">
-        <div>Loading index status&hellip;</div>
+        <span class="badge-top">London IFS Tracker &bull; Independent civic data</span>
+        <h1>Find funding for safer streets in your borough</h1>
+        <p class="subtitle">Explore cycling and transport funding in councils&rsquo; 2025/26 Infrastructure Funding Statements, with links to the original sources. A recorded balance is not necessarily available to spend.</p>
+        <a class="incident-link" href="#incident-help">Need to report a road incident?</a>
       </div>
     </header>
 
-    <section class="hero-card" aria-label="What this is">
-      <h2>What this is</h2>
-      <p class="hero-lead">
-        When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; see the coverage scorecard for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
-      </p>
-      <details class="legal-details" open>
-        <summary>Key legal provisions (plain-English guide) &#9662;</summary>
-        <div class="legal-grid">
-          <div class="legal-item">
-            <strong>Infrastructure Funding Statements (IFS)</strong>
-            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Not every authority has published 2025/26 data; missing statements are flagged rather than estimated.
-          </div>
-          <div class="legal-item">
-            <strong>Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require developers to carry out works or make financial contributions. For monetary obligations, any unspent repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s specific spending and repayment terms.
-          </div>
-          <div class="legal-item">
-            <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
-            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
-          </div>
-          <div class="legal-item">
-            <strong>Mayoral CIL handling (project policy)</strong>
-            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
-          </div>
-        </div>
-      </details>
-      <div class="notice-bar" role="note">
-        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
-      </div>
-    </section>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
-      <button class="tab-btn" data-tab="map" role="tab">Map View</button>
-      <button class="tab-btn" data-tab="scorecard" role="tab">Coverage Scorecard</button>
-      <button class="tab-btn" data-tab="changelog" role="tab">Daily Changelog</button>
+    <nav class="tabs" role="tablist" aria-label="Explore funding">
+      <button class="tab-btn active" id="nav-search" data-tab="search" role="tab" aria-controls="tab-search" aria-selected="true">Find funding</button>
+      <button class="tab-btn" id="nav-map" data-tab="map" role="tab" aria-controls="tab-map" aria-selected="false" tabindex="-1">Map</button>
+      <button class="tab-btn" id="nav-scorecard" data-tab="scorecard" role="tab" aria-controls="tab-scorecard" aria-selected="false" tabindex="-1">Compare boroughs</button>
+      <button class="tab-btn" id="nav-changelog" data-tab="changelog" role="tab" aria-controls="tab-changelog" aria-selected="false" tabindex="-1">What&rsquo;s changed</button>
     </nav>
 
     <!-- Tab 1: Borough Search -->
-    <section id="tab-search" class="panel active">
+    <section id="tab-search" class="panel active" role="tabpanel" aria-labelledby="nav-search">
       <form id="searchForm" class="card">
         <div class="grid">
           <div>
-            <label for="boroughSelect">Borough / LPA</label>
+            <label for="boroughSelect">Choose your borough</label>
             <select id="boroughSelect">
-              <option value="">All coverage entries</option>
+              <option value="">Choose a borough</option>
             </select>
+            <button id="searchBtn" class="btn find-button" type="submit">Find funding</button>
           </div>
           <div>
-            <label for="queryInput">Intelligent Borough Query</label>
+            <label for="queryInput">What are you looking for? (optional)</label>
             <div class="query-row">
-              <input id="queryInput" type="text" value="Mandela Way cycle infrastructure Old Kent Road S106"
-                placeholder="e.g. unspent cycling S106 near Old Kent Road, or ward NCIL..." />
-              <button id="searchBtn" class="btn" type="submit">Search</button>
+              <input id="queryInput" type="text" placeholder="For example, cycle parking or a street name" />
             </div>
           </div>
         </div>
+        <details class="search-options"><summary>Advanced filters</summary>
         <div class="filters">
           <select id="streamFilter" aria-label="Funding stream">
             <option value="">All Funding Streams</option>
@@ -291,15 +292,25 @@
             <option value="allocated_unspent">Allocated unspent</option>
             <option value="secured_not_received">Secured not received</option>
             <option value="spent_in_year">Spent in year</option>
+            <option value="allocation_reported">Reported allocation (balance unknown)</option>
             <option value="unverified">Unverified flow</option>
           </select>
-          <select id="clawbackFilter" aria-label="Clawback window">
-            <option value="">Any Clawback Window</option>
+          <select id="clawbackFilter" aria-label="Funding deadline">
+            <option value="">Any funding deadline</option>
             <option value="12">Expiring within 12 months</option>
             <option value="24">Expiring within 24 months</option>
           </select>
           <div class="borough-totals" id="boroughTotals"></div>
         </div>
+        <div class="filters">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;">
+            <input id="inferredStatusFilter" type="checkbox" checked />
+            Apply unspent balance filter when inferred from my search
+          </label>
+          <button type="button" class="btn btn-sm btn-outline" id="resetFilters">Reset filters</button>
+        </div>
+        </details>
+        <details class="search-options"><summary>Try an example search</summary>
         <div class="chips" id="quickChips">
           <button type="button" class="chip" data-borough="Southwark" data-query="Mandela Way cycle infrastructure Old Kent Road S106">Southwark cycling</button>
           <button type="button" class="chip" data-borough="Wandsworth" data-query="Wandsworth Bridge Cycleways funding">Wandsworth Bridge Cycleways</button>
@@ -307,19 +318,23 @@
           <button type="button" class="chip" data-borough="Havering" data-query="Rainham Gateway Active Travel Project S106">Havering Rainham</button>
           <button type="button" class="chip" data-borough="Ealing" data-query="unspent cycling S106 and CIL in Ealing">Ealing missing IFS</button>
         </div>
+        </details>
       </form>
 
+      <p id="searchState" class="status-note" role="status" aria-live="polite">Choose a borough and search.</p>
+      <div id="shareSearchArea"></div>
       <div id="searchFeedback"></div>
+      <div id="sharedFindingArea"></div>
       <div id="resultsContainer"></div>
     </section>
 
     <!-- Tab 2: Map View -->
-    <section id="tab-map" class="panel">
+    <section id="tab-map" class="panel" role="tabpanel" aria-labelledby="nav-map">
       <div class="card">
         <div class="filters" style="margin-top:0; margin-bottom:12px;">
           <label for="mapBoroughFilter" style="margin:0;">Borough filter:</label>
           <select id="mapBoroughFilter">
-            <option value="">All geocoded LPAs</option>
+            <option value="">All coverage entries</option>
           </select>
           <label for="mapStreamFilter" style="margin:0;">Stream:</label>
           <select id="mapStreamFilter">
@@ -327,35 +342,73 @@
             <option value="S106">S106</option>
             <option value="Borough_CIL">Borough CIL</option>
             <option value="Neighbourhood_CIL">Neighbourhood CIL</option>
+            <option value="S278">S278</option>
           </select>
           <span class="borough-totals" id="mapSummary">Loading map data&hellip;</span>
         </div>
+        <p id="mapScope" class="status-note" role="status"></p>
+        <p id="mapWithheld" class="status-note"></p>
+        <button id="mapResetScope" type="button" class="btn btn-sm btn-outline">Browse by borough and stream (clear search, status and deadline)</button>
+        <p class="status-note">Location precision is not recorded in the index; points may not mark an exact project site. Road-safety hotspots are separate from funding records.</p>
+        <p id="mapError" class="status-note" role="status"></p>
         <div id="mapCanvas"></div>
         <div class="map-legend">
           <span><span class="dot" style="background:#1d4ed8;"></span>S106</span>
           <span><span class="dot" style="background:#059669;"></span>Borough CIL</span>
           <span><span class="dot" style="background:#7c3aed;"></span>Neighbourhood CIL</span>
-          <span><span class="dot" style="background:#dc2626; width:13px; height:13px; border-radius:3px;"></span>LCC Top 10 Danger Hotspots (2021–2025)</span>
-          <span style="margin-left:auto; color:var(--subtle);">Circle size scaled by GBP amount &bull; Click any marker for citation</span>
+          <span><span class="dot" style="background:#dc2626; width:13px; height:13px; border:3px solid #111827;"></span>LCC Top 10 Danger Hotspots (2021–2025)</span>
+          <span style="margin-left:auto; color:var(--subtle);">Project circle size is scaled by GBP amount. Select a project marker for its citation.</span>
         </div>
+        <h2>Funding records in this map scope</h2>
+        <p class="status-note">This list includes records without coordinates and remains available if the map does not load.</p>
+        <div id="mapRecords"></div>
+        <h2>Road-safety hotspots in this borough scope</h2>
+        <p class="status-note">Hotspots are separate from funding records. Proximity does not establish funding eligibility.</p>
+        <div id="mapHotspots"></div>
       </div>
     </section>
 
     <!-- Coverage register. Quarantined authorities are listed but not indexed. -->
-    <section id="tab-scorecard" class="panel">
+    <section id="tab-scorecard" class="panel" role="tabpanel" aria-labelledby="nav-scorecard">
       <div class="card">
-        <p class="status-note">Authority counts include 34 current planning authorities and one legacy LLDC entry. Published statements under human review remain visible here but are excluded from search. Authority counts and indexed-pots counts are different measures.</p>
+        <p class="status-note">2025/26 coverage includes 34 current planning authorities and one legacy LLDC entry. Figures under review are withheld; independently verified streams remain searchable. Authority counts and indexed-pots counts are different measures.</p>
         <div class="filters" style="margin-top:0; margin-bottom:14px;">
+          <label for="scoreView" style="margin:0;">Show:</label>
+          <select id="scoreView">
+            <option value="coverage">Borough-wide figures</option>
+            <option value="opportunities">Possible unallocated opportunities</option>
+            <option value="funded">Funded work to follow up</option>
+            <option value="gaps">Evidence gaps</option>
+            <option value="all">All indexed project records</option>
+          </select>
+          <label for="scoreBorough" style="margin:0;">Authority:</label>
+          <select id="scoreBorough"><option value="">All coverage entries</option></select>
           <label for="scoreFilter" style="margin:0;">Filter status:</label>
           <select id="scoreFilter">
             <option value="">All coverage entries</option>
             <option value="published_on_time">Published 2025/26</option>
-            <option value="missing_2025_26">Missing 2025/26 (FOI)</option>
+            <option value="missing_2025_26">2025/26 not verified by tracker</option>
             <option value="legacy_transition">Legacy transition</option>
             <option value="quarantined">Quarantined only</option>
           </select>
+          <label for="scoreSort" style="margin:0;">Sort by:</label>
+          <select id="scoreSort">
+            <option value="name">Authority name</option>
+            <option value="cil">Unspent borough CIL</option>
+            <option value="s106">Retained S106</option>
+            <option value="amount">Project amount</option>
+          </select>
+          <label for="scoreStatus" style="margin:0;">Record status:</label>
+          <select id="scoreStatus"><option value="">All record statuses</option><option value="unallocated">Unallocated</option><option value="allocated_unspent">Allocated but unspent</option><option value="spent_in_year">Spent in year</option><option value="secured_not_received">Secured, not received</option><option value="allocation_reported">Allocation reported; balance unknown</option><option value="unverified">Unverified</option></select>
+          <label for="scoreStream" style="margin:0;">Funding stream:</label>
+          <select id="scoreStream"><option value="">All streams</option><option value="S106">S106</option><option value="Borough_CIL">Borough CIL</option><option value="Neighbourhood_CIL">Neighbourhood CIL</option><option value="S278">S278</option></select>
           <span class="borough-totals" id="scoreSummary"></span>
         </div>
+        <p id="scoreRules" class="status-note"></p>
+        <div class="filters"><button type="button" class="btn btn-sm btn-outline" id="scoreExport">Download CSV</button><button type="button" class="btn btn-sm btn-outline" id="scoreShare">Share this comparison</button><button type="button" class="btn btn-sm btn-outline" id="scoreChanges">See recent changes</button></div>
+        <p id="scoreShareFeedback" class="status-note" role="status"></p>
+        <input id="scoreShareLink" type="text" readonly aria-label="Comparison link" hidden />
+        <div id="scoreRecords"></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -377,11 +430,46 @@
     </section>
 
     <!-- Tab 3: Daily Changelog -->
-    <section id="tab-changelog" class="panel">
+    <section id="tab-changelog" class="panel" role="tabpanel" aria-labelledby="nav-changelog">
       <div class="card">
-        <h2 style="margin-top:0; font-size:18px;">CI-Gated Sync Changelog</h2>
-        <div id="changelogBody" class="status-note">Loading changelog&hellip;</div>
+        <h2 style="margin-top:0; font-size:18px;">What&rsquo;s changed</h2>
+        <p class="status-note">Updates describe changes recorded by this tracker. They do not necessarily indicate a new council decision.</p>
+        <label for="changelogFilter">Filter by borough or authority</label>
+        <select id="changelogFilter"><option value="">All coverage entries</option></select>
+        <div id="changelogBody" class="status-note">Loading updates&hellip;</div>
       </div>
+    </section>
+
+    <section class="hero-card" aria-label="What this is">
+      <h2>About the data</h2>
+      <p class="hero-lead">
+        When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; see the coverage scorecard for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
+      </p>
+      <details class="legal-details">
+        <summary>Key legal provisions (plain-English guide) &#9662;</summary>
+        <div class="legal-grid">
+          <div class="legal-item">
+            <strong>Infrastructure Funding Statements (IFS)</strong>
+            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Reports not verified by this tracker are flagged rather than estimated.
+          </div>
+          <div class="legal-item">
+            <strong>Section 106 (S106)</strong>
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require developers to carry out works or make financial contributions. For monetary obligations, any unspent repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s specific spending and repayment terms.
+          </div>
+          <div class="legal-item">
+            <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
+            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+          </div>
+          <div class="legal-item">
+            <strong>Mayoral CIL handling (project policy)</strong>
+            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
+          </div>
+        </div>
+      </details>
+      <div class="notice-bar" id="incident-help" role="note">
+        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
+      </div>
+      <details class="legal-details"><summary>Data update and coverage</summary><div class="health-box" id="healthBox">Loading data status&hellip;</div></details>
     </section>
 
     <footer class="site-footer">
@@ -391,7 +479,10 @@
   </div>
 
   <script>
-    const state = { boroughs: [], health: null, changelog: [], mapData: null, map: null, mapInitialized: false };
+    const state = { boroughs: [], health: null, changelog: [], mapData: null, map: null, mapInitialized: false,
+      searchResultIds: null, searchResults: null, mapSearchIds: null, mapSearchResults: null, mapPendingScope: false };
+    let searchVersion = 0;
+    let example = null;
 
     const esc = (v) => String(v ?? "")
       .replace(/&/g, "&amp;")
@@ -401,7 +492,7 @@
       .replace(/'/g, "&#39;");
 
     const gbp = (v) => (v == null || Number.isNaN(Number(v)))
-      ? "—"
+      ? "Unknown"
       : "£" + Math.round(Number(v)).toLocaleString("en-GB");
 
     const fmtDate = (iso) => {
@@ -412,22 +503,25 @@
     const statusBadge = (b) => {
       if (b.needs_human_review) {
         const tip = (b.reconciliation_flags || []).join(" | ") || "Quarantined pending human audit reconciliation";
-        return `<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
+        const label = (b.quarantined_funding_streams || []).length ? "Partial coverage — figures under review" : "Figures under review";
+        return `<span class="pill red" title="${esc(tip)}">${label}</span>`;
       }
       if (b.compliance_status === "published_on_time") return '<span class="pill green">Published</span>';
-      if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">IFS Missing</span>';
+      if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">2025/26 not verified by tracker</span>';
       if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
       return `<span class="pill">${esc(b.compliance_status)}</span>`;
     };
 
-    async function copyText(text, btn) {
+    async function copyText(text, btn, feedback, label = "Question") {
       try {
         await navigator.clipboard.writeText(text);
         const orig = btn.textContent;
         btn.textContent = "Copied!";
+        if (feedback) feedback.textContent = `${label} copied.`;
         setTimeout(() => { btn.textContent = orig; }, 1800);
       } catch {
-        alert("Copy failed — select text manually.");
+        if (feedback) feedback.textContent = `Copy failed. Select the ${label.toLowerCase()} above and copy it manually.`;
+        else alert("Copy failed — select text manually.");
       }
     }
 
@@ -436,11 +530,11 @@
       const el = document.getElementById("boroughTotals");
       const b = state.boroughs.find((x) => x.lpa_name === sel);
       if (!b) {
-        el.textContent = "Searching across all non-quarantined LPAs";
+        el.textContent = sel === "__all__" ? "Figures under review are withheld; independently verified streams remain searchable." : "Select a borough to see its reported totals.";
         return;
       }
       const caveat = b.needs_human_review
-        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
+        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Some figures under review</span>`
         : "";
       const cilSummary = b.unspent_borough_cil_withheld
         ? "Withheld"
@@ -468,15 +562,17 @@
       const cb = h.lpa_compliance_breakdown || {};
       const qCount = Number(h.quarantined_lpas || 0);
       document.getElementById("healthBox").innerHTML = `
-        <div><strong>Last CI-Gated Sync:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
-        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (matching MCIL labels filtered: ${esc(h.skipped_mcil)})</div>
+        <div><strong>Data last built:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
+        <div><strong>Reporting period:</strong> 2025/26</div>
+        <div><strong>Transport records indexed:</strong> ${esc(h.pots_indexed)} (rows identified as Mayoral CIL excluded: ${esc(h.skipped_mcil)})</div>
         <div class="health-stats">
           <span class="pill green">${esc(cb.published_on_time || 0)} published</span>
-          <span class="pill red">${esc(qCount)} quarantined</span>
-          <span class="pill amber">${esc(cb.missing_2025_26 || 0)} missing / FOI</span>
+          <span class="pill red">${esc(qCount)} under review</span>
+          <span class="pill amber">${esc(cb.missing_2025_26 || 0)} not verified by tracker</span>
           <span class="pill">${esc(cb.legacy_transition || 0)} legacy</span>
-        </div>
+        </div><p>Published and under-review counts can overlap.</p>
       `;
+      if (state.boroughs.length) renderScorecard();
     }
 
     async function fetchBoroughs() {
@@ -485,112 +581,297 @@
       const d = await r.json();
       state.boroughs = d.boroughs || [];
       const sel = document.getElementById("boroughSelect");
-      const prev = sel.value || "Southwark";
-      sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs.map((b) => {
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">Choose a borough</option><option value="__all__">All coverage entries</option>' + state.boroughs.map((b) => {
         const suffix = b.compliance_status === "missing_2025_26"
-          ? " (IFS Missing)"
+          ? " (2025/26 not verified)"
           : (b.needs_human_review ? " (Quarantined)" : (b.compliance_status === "legacy_transition" ? " (Legacy)" : ""));
         return `<option value="${esc(b.lpa_name)}">${esc(b.lpa_name)}${suffix}</option>`;
       }).join("");
-      if (state.boroughs.some((b) => b.lpa_name === prev)) sel.value = prev;
+      if (prev === "__all__" || state.boroughs.some((b) => b.lpa_name === prev)) sel.value = prev;
       updateBoroughTotals();
+      const scoreBorough = document.getElementById("scoreBorough");
+      const previousScoreBorough = scoreBorough.value;
+      scoreBorough.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs.map((b) => `<option value="${esc(b.lpa_code)}">${esc(b.lpa_name)}</option>`).join("");
+      scoreBorough.value = previousScoreBorough;
+      restoreComparisonFromUrl();
       renderScorecard();
       populateMapBoroughFilter();
+      populateChangelogFilter();
+      renderChangelog();
     }
 
     async function fetchChangelog() {
       const r = await fetch("/api/changes");
-      if (!r.ok) return;
+      if (!r.ok) {
+        document.getElementById("changelogBody").textContent = "Unable to load tracker updates.";
+        return;
+      }
       const d = await r.json();
-      const runs = d.runs || [];
-      state.changelog = runs;
+      state.changelog = d.runs || [];
+      renderChangelog();
+      if (state.boroughs.length) renderScorecard();
+    }
+
+    function populateChangelogFilter() {
+      const sel = document.getElementById("changelogFilter");
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs
+        .map((b) => `<option value="${esc(b.lpa_code)}">${esc(b.lpa_name)}</option>`).join("");
+      if (state.boroughs.some((b) => b.lpa_code === prev)) sel.value = prev;
+    }
+
+    function renderChangelog() {
+      const runs = state.changelog;
       const box = document.getElementById("changelogBody");
       if (!runs.length) {
-        box.textContent = "No sync runs recorded yet.";
+        box.textContent = "No tracker checks recorded yet.";
         return;
       }
-      box.className = "";
-      box.innerHTML = runs.map((run) => {
-        const ts = run.run_at_utc || run.promoted_at_utc || run.timestamp_utc || run.built_at_utc || "";
-        const src = run.parsed_source || run.parsed_dir || "parsed";
-        const gatesPassed = run.gates_passed !== false;
+      const selected = document.getElementById("changelogFilter").value;
+      const events = [];
+      for (const run of runs) {
         const diff = run.diff || {};
-        const newCount = Number(diff.new_pots_count ?? 0);
-        const remCount = Number(diff.removed_pots_count ?? 0);
-        const transitions = Array.isArray(diff.compliance_transitions) ? diff.compliance_transitions : [];
-        const remoteEvents = Array.isArray(run.remote_events) ? run.remote_events : [];
-        const transitionText = transitions.length
-          ? transitions.map((t) => `${esc(t.lpa_code)}: ${esc(t.from)} &rarr; ${esc(t.to)}`).join(", ")
-          : "0 status transitions";
-        return `
-          <div class="changelog-item">
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center;">
-              <strong>${esc(fmtDate(ts))}</strong>
-              <span class="pill ${gatesPassed ? "green" : "red"}">${gatesPassed ? "CI Gates Passed" : "Gates Failed"}</span>
-            </div>
-            <div class="mono" style="color:var(--subtle); margin-top:4px;">source: ${esc(src)}</div>
-            <div style="margin-top:4px; font-size:12px; color:var(--muted);">
-              New pots: <strong>+${esc(newCount)}</strong> &bull;
-              Removed pots: <strong>-${esc(remCount)}</strong> &bull;
-              Compliance shifts: <strong>${transitionText}</strong>
-              ${remoteEvents.length ? ` &bull; Remote events: <strong>${esc(remoteEvents.length)}</strong>` : ""}
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    async function loadFoiInto(code, targetEl) {
-      targetEl.innerHTML = '<div class="status-note">Generating FOIA 2000 / EIR 2004 / CIL Reg 121A request&hellip;</div>';
-      const r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
-      if (!r.ok) {
-        targetEl.innerHTML = '<div class="status-note">Unable to load FOI draft.</div>';
-        return;
+        if (run.event_schema_version >= 2) {
+          for (const event of diff.events || []) events.push({ ...event, run_at_utc: run.run_at_utc });
+        } else {
+          for (const transition of diff.compliance_transitions || []) {
+            events.push({ kind: "legacy_status", lpa_code: transition.lpa_code,
+              previous_status: transition.from, current_status: transition.to, run_at_utc: run.run_at_utc });
+          }
+          if (Number(diff.new_pots_count || 0) || Number(diff.removed_pots_count || 0)) {
+            events.push({ kind: "legacy_aggregate", added: diff.new_pots_count || 0,
+              removed: diff.removed_pots_count || 0, run_at_utc: run.run_at_utc });
+          }
+        }
       }
-      const d = await r.json();
-      const wrap = document.createElement("div");
-      wrap.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
-          <strong style="font-size:12px;">FOI Draft — ${esc(d.lpa_name)} (${esc(d.lpa_code)})</strong>
-          <button type="button" class="btn btn-sm btn-outline" id="copyFoiBtn">Copy FOI Draft</button>
-        </div>
-        <pre class="foi">${esc(d.foi_draft)}</pre>
-      `;
-      targetEl.innerHTML = "";
-      targetEl.appendChild(wrap);
-      wrap.querySelector("#copyFoiBtn").addEventListener("click", (e) => copyText(d.foi_draft, e.target));
+      const visible = events.filter((event) => !selected || event.lpa_code === selected);
+      const last = runs[0];
+      const lastFailed = last.outcome === "failed" || last.gates_passed === false;
+      const lastWarning = last.outcome === "completed_with_warnings" || (last.remote_events || []).some((event) => event.event === "head_check_error");
+      const status = lastFailed ? "The latest refresh did not complete."
+        : lastWarning ? "The latest refresh completed, but some source checks failed."
+        : last.gates_passed === true ? "The latest refresh completed." : "The latest refresh outcome was not recorded.";
+      const incomparables = (last.diff || {}).identity_comparison_incomplete_lpas || [];
+      const caution = incomparables.length || (last.diff || {}).record_counts_complete === false
+        ? " Some records could not be compared reliably between checks." : "";
+
+      const authority = (event) => event.lpa_name || state.boroughs.find((b) => b.lpa_code === event.lpa_code)?.lpa_name || event.lpa_code || "All authorities";
+      const label = (value) => String(value ?? "not recorded").replace(/_/g, " ");
+      const link = (url, text = "Open supporting source") => url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : "";
+      const source = (record, caption) => {
+        const cit = record?.citation || {};
+        return cit.source_url ? `${esc(caption)}: ${link(cit.source_url)}${cit.page_number ? `, page ${esc(cit.page_number)}` : ""}${cit.verbatim_row_label ? ` — ${esc(cit.verbatim_row_label)}` : ""}.` : "";
+      };
+      const renderEvent = (event) => {
+        let detail = "";
+        if (event.kind === "report_recorded") {
+          detail = `Statement now recorded as published. ${link(event.source_url)}`;
+        } else if (event.kind === "coverage_changed") {
+          detail = `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}; this does not establish a council withdrawal. ${link(event.source_url)}`;
+        } else if (event.kind === "review_scope_changed") {
+          detail = event.needs_review ? "Tracker data is now under review; some records may be withheld." : "Tracker data is no longer marked for review. Check the current coverage register.";
+        } else if (event.kind === "record_changed") {
+          const changes = (event.changed_fields || []).map((field) => field === "amount_gbp"
+            ? `amount ${gbp(event.before?.amount_gbp)} → ${gbp(event.after?.amount_gbp)}`
+            : `status ${esc(label(event.before?.status))} → ${esc(label(event.after?.status))}`);
+          detail = `Tracker record updated — ${esc(event.after?.title || event.before?.title || "Record")}: ${changes.join("; ")}. This may be a correction, not a council decision. ${source(event.before, "Previous evidence")} ${source(event.after, "Current evidence")}`;
+        } else if (event.kind === "record_added" || event.kind === "record_removed") {
+          detail = event.kind === "record_added" ? "Record added to the tracker." : "Record no longer indexed by the tracker; this does not establish a council withdrawal.";
+          detail += ` ${esc(event.record?.title || "")} ${source(event.record, "Evidence")}`;
+        } else if (event.kind === "index_details_changed") {
+          detail = `Tracker record details differ between checks, but individual records could not be matched reliably. ${link(event.source_url)}`;
+        } else if (event.kind === "legacy_status") {
+          detail = `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}.`;
+        } else if (event.kind === "legacy_aggregate") {
+          detail = `An older tracker run recorded ${esc(event.added)} added and ${esc(event.removed)} removed entries. Record evidence and a complete borough breakdown were not preserved.`;
+        } else return "";
+        const period = event.reporting_year ? `Reporting period ${esc(event.reporting_year)}` : "Reporting period not recorded";
+        return `<article class="changelog-item"><strong>${esc(authority(event))}</strong> · checked ${esc(fmtDate(event.run_at_utc))} · ${period}<p>${detail}</p></article>`;
+      };
+
+      const entries = visible.map(renderEvent).join("");
+      const technical = runs.map((run) => {
+        const diff = run.diff || {};
+        const result = run.outcome === "failed" || run.gates_passed === false ? "Refresh failed"
+          : run.outcome === "completed_with_warnings" ? "Completed with source-check warnings"
+          : run.gates_passed === true ? "Completed" : "Outcome not recorded";
+        const oldCounts = run.event_schema_version >= 2 ? "" : `; historical aggregate: ${esc(diff.new_pots_count ?? "unknown")} added, ${esc(diff.removed_pots_count ?? "unknown")} removed`;
+        return `<li>${esc(fmtDate(run.run_at_utc))}: ${esc(result)}${oldCounts}${run.parsed_source ? `; input ${esc(run.parsed_source)}` : ""}${run.error ? `; ${esc(run.error)}` : ""}</li>`;
+      }).join("");
+      box.className = "";
+      box.innerHTML = `<p role="status"><strong>${esc(status)}</strong> Last checked ${esc(fmtDate(last.run_at_utc))}.${esc(caution)}</p>
+        ${entries || (lastFailed ? "<p>This failed check cannot establish whether anything changed.</p>" : "<p>No material updates were recorded for this selection.</p>")}
+        ${selected ? "<p>Older aggregate-only summaries appear under All coverage entries.</p>" : ""}
+        <details><summary>Technical history of checks</summary><ul>${technical}</ul></details>`;
     }
 
-    async function runSearch(e) {
+    const foiRequests = new WeakMap();
+    async function loadFoiInto(code, targetEl) {
+      const version = searchVersion;
+      const request = {};
+      foiRequests.set(targetEl, request);
+      const current = () => version === searchVersion && foiRequests.get(targetEl) === request;
+      targetEl.innerHTML = '<div class="status-note">Preparing request preview&hellip;</div>';
+      try {
+        const r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
+        if (!r.ok) throw new Error("Request unavailable");
+        const d = await r.json();
+        if (!current()) return;
+        const wrap = document.createElement("div");
+        wrap.innerHTML = `
+          <p><strong>Request preview — ${esc(d.lpa_name)} (${esc(d.lpa_code)})</strong></p>
+          <p>Review the request and replace the sender placeholders. It will not be sent automatically.</p>
+          <textarea class="foi" aria-label="Editable information request"></textarea>
+          <button type="button" class="btn btn-sm btn-outline copy-foi">Copy request</button>
+          <span role="status" class="status-note copy-foi-status"></span>
+        `;
+        const preview = wrap.querySelector("textarea");
+        preview.value = d.foi_draft;
+        const button = wrap.querySelector(".copy-foi");
+        button.addEventListener("click", () => copyText(preview.value, button, wrap.querySelector(".copy-foi-status"), "Request"));
+        targetEl.innerHTML = "";
+        targetEl.appendChild(wrap);
+      } catch {
+        if (current()) targetEl.innerHTML = '<div class="status-note">Unable to load the request. Please try again.</div>';
+      }
+    }
+
+    const compareUrlKeys = ["compare_view", "compare_borough", "compare_coverage", "compare_status", "compare_stream", "compare_sort"];
+    const canShare = () => typeof window !== "undefined" && !!window.location?.href && !!window.history;
+    function searchShareUrl(applied, finding = null, preserveComparison = false) {
+      const url = new URL(window.location.href);
+      const comparisons = preserveComparison ? compareUrlKeys.flatMap((key) => url.searchParams.getAll(key).map((value) => [key, value])) : [];
+      url.search = "";
+      url.hash = "";
+      for (const [key, value] of comparisons) url.searchParams.append(key, value);
+      const params = url.searchParams;
+      params.set("view", "search");
+      params.set("v", "1");
+      params.set("period", "2025/26");
+      params.set("borough", applied.borough || "__all__");
+      params.set("q", applied.query);
+      params.set("stream", applied.funding_stream || "");
+      params.set("status", applied.status || "");
+      params.set("deadline", applied.max_clawback_months == null ? "" : String(applied.max_clawback_months));
+      params.set("inferred", applied.apply_inferred_status ? "1" : "0");
+      if (finding) {
+        params.set("finding", finding.share_identity);
+        params.set("finding_revision", finding.share_revision);
+        params.set("finding_lpa", finding.lpa_code);
+        params.set("finding_stream", finding.funding_stream);
+        params.set("finding_year", finding.reporting_year || "");
+      }
+      return url.href;
+    }
+
+    function findingShareUrl(hit) {
+      return canShare() && state.appliedSearch && hit.share_identity && hit.share_revision
+        ? searchShareUrl(state.appliedSearch, hit) : null;
+    }
+
+    function showSearchShare(applied) {
+      if (!canShare()) return;
+      const url = searchShareUrl(applied);
+      const area = document.getElementById("shareSearchArea");
+      area.innerHTML = `<div class="banner blue"><a href="${esc(url)}">Link to this applied search</a> <input aria-label="Search link" readonly value="${esc(url)}"><button type="button" class="btn btn-sm" id="copySearchLink">Copy search link</button> <span role="status" id="copySearchStatus"></span></div>`;
+      const button = area.querySelector("#copySearchLink");
+      button.addEventListener("click", () => copyText(url, button, area.querySelector("#copySearchStatus"), "Link"));
+    }
+
+    async function openSharedFinding(finding, version) {
+      const area = document.getElementById("sharedFindingArea");
+      area.innerHTML = '<div class="status-note">Checking the shared finding and its evidence&hellip;</div>';
+      try {
+        const params = new URLSearchParams({ revision: finding.revision, authority: finding.lpa, stream: finding.stream, year: finding.year });
+        const response = await fetch(`/api/findings/${encodeURIComponent(finding.identity)}?${params}`);
+        const payload = await response.json();
+        if (version !== searchVersion) return;
+        if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "The finding link is invalid.");
+        const hit = payload.result;
+        if (!hit || hit.share_identity !== finding.identity || hit.share_revision !== finding.revision || hit.lpa_code !== finding.lpa || hit.funding_stream !== finding.stream || (hit.reporting_year || "") !== finding.year) throw new Error("The finding could not be verified.");
+        const citation = hit.citation || {};
+        const title = hit.site_address || hit.ward || citation.verbatim_row_label || "Shared record";
+        area.innerHTML = `<article class="result-card"><h2>Shared finding</h2><p class="status-note">Opened from its cited evidence, independently of the current search ranking and filters.</p><h3>${esc(title)}</h3><p>${esc(hit.lpa_name)} &bull; ${esc(hit.reporting_year || "Reporting period not supplied")} &bull; ${esc((hit.funding_stream || "").replace(/_/g, " "))} &bull; ${esc((hit.status || "").replace(/_/g, " "))}</p><p>${hit.amount_gbp == null ? "Unknown amount" : gbp(hit.amount_gbp)}</p>${hit.planning_ref ? `<p>Planning reference: ${esc(hit.planning_ref)}</p>` : ""}<p>${esc(hit.description)}</p>${hit.data_quality_caveat ? `<p>${esc(hit.data_quality_caveat)}</p>` : ""}<p>Source: page ${esc(citation.page_number)}${citation.table_ref ? ` &bull; ${esc(citation.table_ref)}` : ""} &mdash; ${esc(citation.verbatim_row_label)} ${citation.source_url ? `<a href="${esc(citation.source_url)}" target="_blank" rel="noopener noreferrer">Open source</a>` : ""}</p>${hit.councillor_question_draft ? `<p><strong>Councillor question preview:</strong> ${esc(hit.councillor_question_draft)}</p><button type="button" class="btn btn-sm" id="copySharedQuestion">Copy councillor question</button> <span role="status" id="copySharedStatus"></span>` : ""}</article>`;
+        const button = area.querySelector("#copySharedQuestion");
+        if (button) button.addEventListener("click", () => copyText(hit.councillor_question_draft, button, area.querySelector("#copySharedStatus")));
+      } catch (error) {
+        if (version === searchVersion) area.innerHTML = `<div class="banner amber"><strong>Shared finding not opened.</strong> ${esc(error.message || "Please try again.")}</div>`;
+      }
+    }
+
+    function invalidateSearch(message = "Search changed. Press Search to apply your changes.") {
+      searchVersion++;
+      state.searchResultIds = null;
+      state.searchResults = null;
+      state.appliedSearch = null;
+      document.getElementById("shareSearchArea").innerHTML = "";
+      document.getElementById("searchFeedback").innerHTML = "";
+      document.getElementById("sharedFindingArea").innerHTML = "";
+      document.getElementById("resultsContainer").innerHTML = "";
+      document.getElementById("scorecardFoiArea").innerHTML = "";
+      document.getElementById("searchState").textContent = message;
+      const btn = document.getElementById("searchBtn");
+      btn.disabled = false;
+      btn.textContent = "Find funding";
+    }
+
+    async function runSearch(e, options = {}) {
       if (e) e.preventDefault();
       const btn = document.getElementById("searchBtn");
       const query = document.getElementById("queryInput").value.trim();
-      if (!query) return;
-      const borough = document.getElementById("boroughSelect").value || null;
+      invalidateSearch();
+      const version = searchVersion;
+      const selected = document.getElementById("boroughSelect").value;
+      const borough = selected && selected !== "__all__" ? selected : null;
+      if (!query && !borough) {
+        document.getElementById("searchState").textContent = "Choose a borough or enter a search term, then select Find funding.";
+        return;
+      }
       const funding_stream = document.getElementById("streamFilter").value || null;
       const status = document.getElementById("statusFilter").value || null;
+      const apply_inferred_status = document.getElementById("inferredStatusFilter").checked;
       const claw = document.getElementById("clawbackFilter").value;
       const max_clawback_months = claw ? Number(claw) : null;
+      const applied = { query, borough, funding_stream, status, apply_inferred_status, max_clawback_months };
+      const filters = [funding_stream, status, claw ? `within ${claw} months` : null].filter(Boolean);
+      const summary = `${borough || "All coverage entries"}${query ? ` — “${query}”` : " — browsing indexed records"}${filters.length ? ` (${filters.join(", ")})` : ""}`;
 
       btn.disabled = true;
       btn.textContent = "Searching...";
-      document.getElementById("searchFeedback").innerHTML = "";
-      document.getElementById("resultsContainer").innerHTML = "";
+      document.getElementById("searchState").textContent = `Searching: ${summary}`;
 
       try {
         const res = await fetch("/api/search", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query, borough, funding_stream, status, max_clawback_months, top_k: 10 }),
+          body: JSON.stringify({ query, borough, funding_stream, status, apply_inferred_status, max_clawback_months, top_k: 10 }),
         });
+        if (!res.ok) throw new Error(`Search failed (${res.status}).`);
         const data = await res.json();
+        if (version !== searchVersion) return;
+        state.searchResultIds = (data.results || []).map((hit) => hit.pot_id);
+        state.searchResults = data.results || [];
+        state.appliedSearch = applied;
+        document.getElementById("searchState").textContent = `Applied search: ${summary}`;
         renderSearchResults(data);
+        showSearchShare(applied);
+        if (canShare() && options.history !== false) {
+          const url = searchShareUrl(applied, null, true);
+          if (window.location.href !== url) window.history.pushState(null, "", url);
+        }
+        if (options.finding) await openSharedFinding(options.finding, version);
       } catch (err) {
+        if (version !== searchVersion) return;
+        document.getElementById("searchState").textContent = "Search failed. Please try again.";
         document.getElementById("searchFeedback").innerHTML =
           `<div class="banner amber"><h2>Search error</h2><p>${esc(err.message)}</p></div>`;
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Search";
+        if (version === searchVersion) {
+          btn.disabled = false;
+          btn.textContent = "Find funding";
+        }
       }
     }
 
@@ -610,18 +891,33 @@
       }
 
       if (data.abstained) {
-        const isQuarantined = !!data.quarantined;
+        const name = data.borough_filter || data.lpa_name || data.lpa_code || "This authority";
+        const year = data.reporting_year || "2025/26";
+        const legacy = data.compliance_status === "legacy_transition";
+        const gap = legacy || data.quarantined || data.compliance_status === "missing_2025_26" || data.foi_recommended;
+        const scopedStreams = Array.isArray(data.withheld_funding_streams) ? data.withheld_funding_streams : [];
+        const title = legacy ? `${name}: legacy authority (${year})`
+          : data.quarantined ? `${name}: ${year} figures under review`
+          : gap ? `${name}: ${year} report not verified by this tracker`
+          : "More information needed";
+        const explanation = legacy
+          ? `The tracker has no verified ${year} line-item data for this legacy authority. Check which current authority holds the records; figures are unknown.`
+          : data.quarantined
+            ? (scopedStreams.length
+              ? `${scopedStreams.join(", ")} figures are withheld while under review. Independently verified streams remain searchable; clear the stream filter to see them.`
+              : `The tracker has withheld ${year} figures for ${name} while they are reviewed. Their values are unknown.`)
+            : gap
+              ? `The tracker has not verified ${name}'s ${year} Infrastructure Funding Statement. This does not establish whether it was published. Funding figures are unknown.`
+              : (data.message || "Select an authority to continue.");
         const flagsList = Array.isArray(data.reconciliation_flags) && data.reconciliation_flags.length
           ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:12px;">${data.reconciliation_flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`
           : "";
         fb.innerHTML = `
           <div class="banner amber">
-            <h2>${isQuarantined ? "2025/26 IFS Quarantined Pending Human Audit — Excluded From Search" : "Statutory 2025/26 IFS Missing — Zero Figures Fabricated"}</h2>
-            <p>${esc(data.message || "This authority has not published a verified 2025/26 Infrastructure Funding Statement.")}</p>
+            <h2>${esc(title)}</h2>
+            <p>${esc(explanation)}</p>
             ${flagsList}
-            <button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">
-              Generate FOIA 2000 / CIL Reg 121A Request
-            </button>
+            ${gap && data.lpa_code ? `<button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">${legacy ? "Ask the responsible authority for this information" : "Ask the council for this information"}</button>` : ""}
             <div id="abstainFoiArea"></div>
           </div>
         `;
@@ -629,44 +925,91 @@
         if (b && data.lpa_code) {
           b.addEventListener("click", () => loadFoiInto(data.lpa_code, fb.querySelector("#abstainFoiArea")));
         }
-        box.innerHTML = '<div class="empty">Abstained safely — no unverified funding figures returned.</div>';
+        box.innerHTML = '<div class="empty">No funding figures are available for this search.</div>';
         return;
       }
 
       if (Array.isArray(data.withheld_funding_streams) && data.withheld_funding_streams.length) {
-        fb.innerHTML = `<div class="banner amber"><strong>Some funding streams are withheld pending audit:</strong> ${esc(data.withheld_funding_streams.join(", "))}</div>`;
+        const name = data.borough_filter || data.lpa_name || data.lpa_code || "This authority";
+        fb.innerHTML = `<div class="banner amber"><strong>${esc(name)}: ${esc(data.reporting_year || "2025/26")} partial coverage.</strong> ${esc(data.withheld_funding_streams.join(", "))} figures are under review and withheld. Independently verified streams remain searchable. <button type="button" class="btn btn-sm btn-amber" id="partialFoiBtn">Ask the council for this information</button><div id="partialFoiArea"></div></div>`;
+        const button = fb.querySelector("#partialFoiBtn");
+        if (button && data.lpa_code) button.addEventListener("click", () => loadFoiInto(data.lpa_code, fb.querySelector("#partialFoiArea")));
       } else if (data.withheld_funding_streams_by_lpa && Object.keys(data.withheld_funding_streams_by_lpa).length) {
         const summary = Object.entries(data.withheld_funding_streams_by_lpa).map(([code, streams]) =>
-          `${code}: ${streams.includes("ALL_FUNDING_STREAMS") ? "all funding streams" : streams.join(", ")}`
-        ).join(" &bull; ");
-        fb.innerHTML = `<div class="banner amber"><strong>Some London funding streams are withheld pending audit:</strong> ${esc(summary)}</div>`;
+          `${state.boroughs.find((b) => b.lpa_code === code)?.lpa_name || code}: ${streams.includes("ALL_FUNDING_STREAMS") ? "all funding streams" : streams.join(", ")}`
+        ).join(" • ");
+        fb.innerHTML = `<div class="banner amber"><strong>2025/26 figures under review:</strong> ${esc(summary)}. Other independently verified streams remain searchable. Select an authority to request its information.</div>`;
       } else {
         fb.innerHTML = "";
       }
 
-      if (data.councillor_question_draft) {
-        const banner = document.createElement("div");
-        banner.className = "banner blue";
-        banner.innerHTML = `
-          <p style="flex:1; min-width:240px;"><strong>Ready-to-send Councillor Question:</strong> ${esc(data.councillor_question_draft)}</p>
-          <button type="button" class="btn btn-sm" id="copyCqBtn">Copy Draft</button>
-        `;
-        fb.appendChild(banner);
-        banner.querySelector("#copyCqBtn").addEventListener("click", (e) => copyText(data.councillor_question_draft, e.target));
+      if (data.status_filter?.inferred_unspent) {
+        const filter = data.status_filter;
+        const notice = document.createElement("div");
+        notice.className = "banner amber";
+        notice.textContent = filter.conflict
+          ? "Your search asks for unspent funds, but the selected status conflicts with that restriction. Clear the status or uncheck the inferred unspent filter and search again."
+          : filter.inferred_unspent_active
+            ? (filter.inferred_kind === "unallocated"
+              ? "Unallocated filter inferred from your search: only supported unallocated balances are included."
+              : "Unspent filter inferred from your search: only supported unallocated and allocated-but-unspent balances are included. Allocated funds may already be committed.")
+            : "The inferred unspent filter is off. Results can include spent, unreceived or unknown balances despite the words in your search.";
+        fb.appendChild(notice);
+      }
+      if (data.match_explanation) {
+        const explanation = document.createElement("p");
+        explanation.className = "status-note";
+        explanation.textContent = data.match_explanation;
+        fb.appendChild(explanation);
+      }
+
+      const coverage = data.deadline_coverage;
+      if (coverage && document.getElementById("clawbackFilter").value) {
+        const notice = document.createElement("div");
+        notice.className = "banner amber";
+        const count = Number(coverage.eligible_records);
+        const known = Number(coverage.known_dates);
+        const unknown = Number(coverage.unknown_dates);
+        notice.textContent = count === 0
+          ? "No records match the other search filters, before applying the deadline window."
+          : known === 0
+            ? `None of the ${count} records in this search has a recorded deadline. Deadlines cannot be assessed.`
+            : `${known} of ${count} records in this search have recorded deadlines; ${unknown} have unknown dates. ${coverage.expired_dates} recorded deadline(s) have passed. Only upcoming dates within the selected window are shown.`;
+        if (unknown > 0 && data.lpa_code) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "btn btn-sm btn-amber";
+          button.textContent = "Ask the council for this information";
+          const area = document.createElement("div");
+          button.addEventListener("click", () => loadFoiInto(data.lpa_code, area));
+          notice.appendChild(document.createElement("br"));
+          notice.appendChild(button);
+          notice.appendChild(area);
+        }
+        fb.appendChild(notice);
       }
 
       const hits = data.results || [];
       if (!hits.length) {
-        box.innerHTML = '<div class="empty">No matching funding pots found. Try clearing a filter or broadening your query.</div>';
+        box.innerHTML = '<div class="empty">No matching funding records found with the applied filters. Change a filter or search term and search again.</div>';
         return;
       }
 
-      const meta = `<div class="results-meta"><span>Showing <strong>${hits.length}</strong> citation-backed pot${hits.length === 1 ? "" : "s"}</span><span>Query latency: ${esc(data.latency_ms ?? "—")} ms</span></div>`;
-      const cards = hits.map((hit) => {
+      const meta = `<div class="results-meta"><span>Showing <strong>${hits.length}</strong> funding record${hits.length === 1 ? "" : "s"} with sources</span></div>`;
+      const cards = hits.map((hit, index) => {
         const cit = hit.citation || {};
         const title = hit.site_address || hit.ward || cit.verbatim_row_label || hit.pot_id;
         const tablePart = cit.table_ref ? ` &bull; ${esc(cit.table_ref)}` : "";
         const sourceUrl = cit.source_url || "";
+        const shareUrl = findingShareUrl(hit);
+        const statusInfo = {
+          unallocated: ["Unallocated", "green", "Reported unallocated amount"],
+          allocated_unspent: ["Allocated but unspent", "amber", "Reported allocated, unspent amount"],
+          secured_not_received: ["Secured, not received", "indigo", "Reported amount secured"],
+          spent_in_year: ["Spent", "", "Reported expenditure"],
+          allocation_reported: ["Allocation reported; balance unknown", "amber", "Reported allocation; remaining balance unknown"],
+          unverified: ["Under review", "red", "Reported amount, under review"]
+        }[hit.status] || ["Status unknown", "", "Reported amount"];
         return `
           <article class="result-card">
             <div class="result-top">
@@ -674,58 +1017,156 @@
                 <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                   <span class="pill">${esc(hit.lpa_name)}</span>
                   <span class="pill indigo">${esc((hit.funding_stream || "").replace(/_/g, " "))}</span>
-                  <span class="pill green">${esc((hit.status || "").replace(/_/g, " "))}</span>
-                  ${hit.clawback_expiry_date ? `<span class="pill red">Clawback: ${esc(hit.clawback_expiry_date)} (${esc(hit.clawback_months_left)}m left)</span>` : ""}
+                  <span class="pill ${statusInfo[1]}">${esc(statusInfo[0])}</span>
+                  ${hit.clawback_state === "upcoming" ? `<span class="pill amber">Funding deadline: ${esc(hit.clawback_expiry_date)}</span>` : hit.clawback_state === "expired" ? `<span class="pill">Deadline passed: ${esc(hit.clawback_expiry_date)}</span>` : `<span class="pill">Deadline not recorded</span>`}
                 </div>
                 <h3 class="result-title">${esc(title)}</h3>
                 <p class="result-desc">${esc(hit.description)}</p>
+                <p class="status-note">Reporting period: ${esc(hit.reporting_year || "not supplied")}</p>
                 ${hit.data_quality_caveat ? `<p class="status-note" style="color:var(--amber-text);font-weight:600;">${esc(hit.data_quality_caveat)}</p>` : ""}
               </div>
               <div class="amount-box">
-                <div class="amount">${gbp(hit.amount_gbp)}</div>
+                <div class="amount">${hit.amount_gbp == null ? "Unknown" : gbp(hit.amount_gbp)}</div>
+                <div class="ref">${esc(statusInfo[2])}</div>
                 <div class="ref">${esc(hit.pot_id)}</div>
                 ${hit.planning_ref ? `<div class="ref">Ref: ${esc(hit.planning_ref)}</div>` : ""}
               </div>
             </div>
             ${hit.nearest_hotspot ? `
               <div class="hotspot">
-                <strong>LCC Danger Hotspot Match:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away)
+                <strong>Nearby road safety hotspot:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away). Proximity does not establish funding eligibility.
               </div>` : ""}
             <div class="citation">
-              <span><strong>Audit Citation:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
+              <span><strong>Source and evidence:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
               ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Open Official Council Source &rarr;</a>` : ""}
             </div>
+            ${shareUrl ? `<details style="margin-top:12px"><summary>Share this finding</summary><input aria-label="Finding link" readonly value="${esc(shareUrl)}"><button type="button" class="btn btn-sm copy-finding-link" data-finding-index="${index}">Copy finding link</button> <span role="status"></span></details>` : ""}
+            ${hit.councillor_question_draft ? `
+              <div class="banner blue" style="margin-top:12px;">
+                <p><strong>Councillor question preview:</strong> ${esc(hit.councillor_question_draft)}</p>
+                <button type="button" class="btn btn-sm copy-councillor-question" data-councillor-index="${index}">Copy councillor question</button>
+                <span role="status" class="status-note"></span>
+              </div>` : ""}
           </article>
         `;
       }).join("");
       box.innerHTML = meta + cards;
+      box.querySelectorAll(".copy-councillor-question").forEach((btn) => {
+        const hit = hits[Number(btn.dataset.councillorIndex)];
+        btn.addEventListener("click", () => copyText(hit.councillor_question_draft, btn, btn.nextElementSibling));
+      });
+      box.querySelectorAll(".copy-finding-link").forEach((btn) => {
+        const hit = hits[Number(btn.dataset.findingIndex)];
+        btn.addEventListener("click", () => {
+          const url = findingShareUrl(hit);
+          if (!url) return;
+          const historyUrl = searchShareUrl(state.appliedSearch, hit, true);
+          if (window.location.href !== historyUrl) window.history.pushState(null, "", historyUrl);
+          return copyText(url, btn, btn.nextElementSibling, "Link");
+        });
+      });
+    }
+
+    function comparisonScope() {
+      return {
+        view: document.getElementById("scoreView").value,
+        borough: document.getElementById("scoreBorough").value,
+        coverage: document.getElementById("scoreFilter").value,
+        status: document.getElementById("scoreStatus").value,
+        stream: document.getElementById("scoreStream").value,
+        sort: document.getElementById("scoreSort").value,
+      };
+    }
+
+    function restoreComparisonFromUrl() {
+      const params = new URL(window.location.href).searchParams;
+      if (!params.has("compare_view") || params.get("view") === "search") return;
+      for (const [field, id] of Object.entries({ view: "scoreView", borough: "scoreBorough", coverage: "scoreFilter", status: "scoreStatus", stream: "scoreStream", sort: "scoreSort" })) {
+        const value = params.get(`compare_${field}`);
+        const control = document.getElementById(id);
+        if (value !== null && Array.from(control.options).some((option) => option.value === value)) control.value = value;
+      }
+      switchTab("scorecard");
+    }
+
+    function comparisonUrl(scope) {
+      const url = new URL(window.location.href);
+      url.search = "";
+      url.hash = "";
+      url.searchParams.set("view", "compare");
+      for (const [field, value] of Object.entries(scope)) url.searchParams.set(`compare_${field}`, value);
+      return url.href;
     }
 
     function renderScorecard() {
       const f = document.getElementById("scoreFilter").value;
+      const scope = comparisonScope();
       const rows = state.boroughs.filter((b) => {
+        if (scope.borough && b.lpa_code !== scope.borough) return false;
         if (!f) return true;
         if (f === "quarantined") return !!b.needs_human_review;
         return b.compliance_status === f;
       });
-      document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;
+      const sort = document.getElementById("scoreSort").value;
+      rows.sort((a, b) => {
+        if (sort === "cil" || sort === "s106") {
+          const field = sort === "cil" ? "unspent_borough_cil_gbp" : "retained_s106_gbp";
+          const prefix = sort === "cil" ? "unspent_borough_cil" : "retained_s106";
+          const value = (row) => row[`${prefix}_withheld`] || row[`${prefix}_not_reported`] ? -Infinity : (row[field] ?? -Infinity);
+          const diff = value(b) - value(a);
+          if (!Number.isNaN(diff) && diff !== 0) return diff;
+        }
+        return a.lpa_name.localeCompare(b.lpa_name);
+      });
+      const records = state.mapData?.records || [];
+      const comparison = LCCComparison.rowsForScope(state.boroughs, records, scope);
+      state.comparisonRows = comparison;
+      document.getElementById("scoreSummary").textContent = `${comparison.length} matching measures`;
+      const rules = {
+        coverage: "Borough-wide figures are not cycling budgets. Bases and some source details are not in the index; check each source. No cross-authority totals are calculated.",
+        opportunities: "Includes indexed records reported unallocated. Check the cited restrictions before treating any amount as an opportunity.",
+        funded: "Includes records reported allocated but unspent or spent in year. Allocated amounts may already be committed; follow up delivery rather than assume they can be reallocated.",
+        gaps: "Includes withheld or unknown borough figures and records with unverified or unspecified remaining balances. Amounts under review are omitted.",
+        all: "Includes all indexed project statuses. Unverified amounts are withheld; consult the source before interpreting any other amount.",
+      };
+      const recordsUnavailable = !state.mapData && scope.view !== "coverage";
+      const lastRun = state.changelog[0];
+      const lastRunTime = lastRun?.run_at_utc || lastRun?.promoted_at_utc || lastRun?.timestamp_utc || lastRun?.built_at_utc;
+      document.getElementById("scoreRules").textContent = rules[scope.view] + ` Data last built: ${state.health?.built_at_utc ? fmtDate(state.health.built_at_utc) : "unknown"}. Last tracker run: ${lastRunTime ? fmtDate(lastRunTime) : "unknown"}.` + (recordsUnavailable ? (state.mapDataError ? " Project records could not be loaded; try again later." : " Loading project records…") : "") + (scope.view === "coverage" && (scope.status || scope.stream) ? " Select a project view to filter by status or stream." : "") + (scope.view === "coverage" && scope.sort === "amount" ? " Project amount sorting applies to project views; borough figures are shown by authority." : "");
+      document.getElementById("scoreExport").disabled = recordsUnavailable || !state.boroughs.length;
+      document.getElementById("scoreShareLink").hidden = true;
+      document.getElementById("scoreShareFeedback").textContent = "";
+      const recordBox = document.getElementById("scoreRecords");
+      recordBox.innerHTML = scope.view === "coverage" ? "" : comparison.map((row, index) => {
+        const amount = row.amount_state === "reported" ? gbp(row.amount) : row.amount_state === "withheld" ? "Withheld" : "Unknown";
+        const source = /^https?:\/\//i.test(row.source_url) ? `<a href="${esc(row.source_url)}" target="_blank" rel="noopener noreferrer">Open source</a>` : "Source unavailable";
+        return `<article class="result-card"><h3 class="result-title">${esc(row.authority)} — ${esc(row.measure)}</h3><p>${esc(row.status.replace(/_/g, " "))} &bull; ${esc(row.stream || "Borough-wide measure")} &bull; ${esc(row.year || "Reporting period not available in index")} &bull; <strong>${esc(amount)}</strong></p><p class="status-note">Basis: ${esc(row.basis)}. ${esc(row.caveat)}</p><p class="citation">${source}${row.page ? ` &bull; p.${esc(row.page)}` : ""}${row.row ? ` &bull; ${esc(row.row)}` : ""}</p>${row.kind === "project" ? `<button type="button" class="btn btn-sm btn-outline score-search-record" data-index="${index}">Search this authority and status</button>` : ""}</article>`;
+      }).join("") || (scope.view === "coverage" || recordsUnavailable ? "" : '<p class="status-note">No matching measures in the available index.</p>');
+      recordBox.querySelectorAll(".score-search-record").forEach((button) => button.addEventListener("click", () => {
+        const row = comparison[Number(button.dataset.index)];
+        switchTab("search");
+        document.getElementById("boroughSelect").value = row.authority;
+        document.getElementById("queryInput").value = "";
+        document.getElementById("streamFilter").value = row.stream;
+        document.getElementById("statusFilter").value = row.status;
+        document.getElementById("clawbackFilter").value = "";
+        document.getElementById("inferredStatusFilter").checked = true;
+        example = null;
+        updateBoroughTotals();
+        runSearch();
+      }));
+      document.querySelector("#tab-scorecard .table-wrap").hidden = scope.view !== "coverage";
       const tbody = document.getElementById("scorecardBody");
-      tbody.innerHTML = rows.map((b) => {
-        const qCaveat = b.needs_human_review
-          ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Quarantined / unverified)</div>'
-          : "";
-        const flagNote = b.needs_human_review && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
-          ? `<div style="font-size:11px;color:var(--red-text);margin-top:2px;">${esc(b.reconciliation_flags[0])}</div>`
-          : "";
+      tbody.innerHTML = (scope.status || scope.stream ? [] : rows).map((b) => {
         return `
         <tr>
-          <td class="mono">${esc(b.lpa_code)}</td>
-          <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
-          <td>${statusBadge(b)}</td>
-          <td class="num">${b.unspent_borough_cil_withheld ? "Withheld" : b.unspent_borough_cil_not_reported ? "Not reported" : gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
-          <td class="num">${b.retained_s106_withheld ? "Withheld" : b.retained_s106_not_reported ? "Not reported" : gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? qCaveat : ""}</td>
-          <td class="num">${esc(b.indexed_transport_pots)}</td>
-          <td style="white-space:nowrap;">
+          <td class="mono" data-label="Authority code">${esc(b.lpa_code)}</td>
+          <td data-label="Authority"><span class="score-value"><strong>${esc(b.lpa_name)}</strong></span></td>
+          <td data-label="Report status">${statusBadge(b)}</td>
+          <td class="num" data-label="Unspent borough CIL">${b.unspent_borough_cil_withheld ? "Unknown — under review" : b.unspent_borough_cil_not_reported || b.unspent_borough_cil_gbp == null ? "Unknown" : gbp(b.unspent_borough_cil_gbp)}</td>
+          <td class="num" data-label="Retained S106">${b.retained_s106_withheld ? "Unknown — under review" : b.retained_s106_not_reported || b.retained_s106_gbp == null ? "Unknown" : gbp(b.retained_s106_gbp)}</td>
+          <td class="num" data-label="Transport records">${esc(b.indexed_transport_pots)}</td>
+          <td data-label="Actions">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
             <button type="button" class="btn btn-sm btn-outline act-foi" data-code="${esc(b.lpa_code)}" style="margin-left:4px;">FOI</button>
           </td>
@@ -739,6 +1180,7 @@
           switchTab("search");
           document.getElementById("boroughSelect").value = name;
           document.getElementById("queryInput").value = `unspent cycling S106 and CIL in ${name}`;
+          example = { borough: name, query: document.getElementById("queryInput").value };
           document.getElementById("streamFilter").value = "";
           document.getElementById("statusFilter").value = "";
           document.getElementById("clawbackFilter").value = "";
@@ -760,20 +1202,25 @@
       const sel = document.getElementById("mapBoroughFilter");
       if (!sel) return;
       const prev = sel.value;
-      sel.innerHTML = '<option value="">All geocoded LPAs</option>' + state.boroughs
-        .filter((b) => b.indexed_transport_pots > 0)
+      sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs
         .map((b) => `<option value="${esc(b.lpa_code)}">${esc(b.lpa_name)}</option>`)
         .join("");
       if (prev) sel.value = prev;
     }
 
     async function fetchMapData() {
-      const r = await fetch("/api/map");
-      if (!r.ok) return;
-      state.mapData = await r.json();
-      const c = state.mapData.counts || {};
-      document.getElementById("mapSummary").textContent =
-        `${c.geocoded_pots || 0} geocoded pots • ${c.hotspots || 0} LCC Danger Hotspots`;
+      try {
+        const r = await fetch("/api/map?include_unverified=true");
+        if (!r.ok) throw new Error("Map records unavailable");
+        state.mapData = await r.json();
+        renderMapLayers();
+        renderScorecard();
+      } catch {
+        state.mapDataError = true;
+        document.getElementById("mapSummary").textContent = "Map records could not be loaded.";
+        document.getElementById("mapRecords").innerHTML = '<p>Unable to load the records list. Please try again.</p>';
+        renderScorecard();
+      }
     }
 
     function streamColor(stream) {
@@ -789,30 +1236,39 @@
       }
       const canvas = document.getElementById("mapCanvas");
       if (!window.maplibregl) {
-        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and Coverage Scorecard tabs instead.</div>';
+        canvas.innerHTML = '<div class="empty">The interactive map could not load. The complete records list remains available below.</div>';
+        return;
+      }
+      let map;
+      try {
+        map = new maplibregl.Map({
+          container: "mapCanvas",
+          style: {
+            version: 8,
+            sources: {
+              osm: {
+                type: "raster",
+                tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+                tileSize: 256,
+                maxzoom: 19,
+                attribution: "&copy; OpenStreetMap contributors"
+              }
+            },
+            layers: [{ id: "osm-layer", type: "raster", source: "osm" }]
+          },
+          center: [-0.10, 51.505],
+          zoom: 10.3
+        });
+      } catch {
+        canvas.innerHTML = '<div class="empty">The interactive map could not load. The complete records list remains available below.</div>';
         return;
       }
       state.mapInitialized = true;
-      const map = new maplibregl.Map({
-        container: "mapCanvas",
-        style: {
-          version: 8,
-          sources: {
-            osm: {
-              type: "raster",
-              tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-              tileSize: 256,
-              maxzoom: 19,
-              attribution: "&copy; OpenStreetMap contributors"
-            }
-          },
-          layers: [{ id: "osm-layer", type: "raster", source: "osm" }]
-        },
-        center: [-0.10, 51.505],
-        zoom: 10.3
-      });
       map.addControl(new maplibregl.NavigationControl(), "top-right");
       state.map = map;
+      map.on("error", () => {
+        document.getElementById("mapError").textContent = "Map tiles or data could not load. Use the records list below.";
+      });
 
       map.on("load", () => {
         map.addSource("pots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -849,8 +1305,8 @@
             "circle-color": "#dc2626",
             "circle-radius": 9,
             "circle-opacity": 0.92,
-            "circle-stroke-width": 2.5,
-            "circle-stroke-color": "#ffffff"
+            "circle-stroke-width": 4,
+            "circle-stroke-color": "#111827"
           }
         });
 
@@ -900,17 +1356,73 @@
     }
 
     function renderMapLayers(fitBounds = false) {
-      if (!state.map || !state.mapData || !state.map.getSource("pots")) return;
+      if (!state.mapData) return;
       const bFilter = document.getElementById("mapBoroughFilter").value;
       const sFilter = document.getElementById("mapStreamFilter").value;
+      const status = document.getElementById("statusFilter").value;
+      const ids = state.mapSearchIds === null ? null : new Set(state.mapSearchIds);
+      const mapRecords = state.mapData.records || [];
+      let candidates = mapRecords;
+      if (ids && state.mapSearchResults) {
+        const byId = new Map(mapRecords.map((record) => [record.pot_id, record]));
+        candidates = state.mapSearchResults.map((hit) => {
+          const location = byId.get(hit.pot_id);
+          const sameRecord = location && location.lpa_code === hit.lpa_code &&
+            location.citation?.source_url === hit.citation?.source_url &&
+            String(location.citation?.page_number) === String(hit.citation?.page_number) &&
+            location.citation?.verbatim_row_label === hit.citation?.verbatim_row_label;
+          return { ...(sameRecord ? location : {}), ...hit,
+            lat: sameRecord ? location.lat : null, lon: sameRecord ? location.lon : null,
+            map_location_unavailable: !sameRecord };
+        });
+      }
 
-      const filteredPots = (state.mapData.pots || []).filter((p) => {
+      const records = candidates.filter((p) => {
+        if (state.mapPendingScope) return false;
         if (bFilter && p.lpa_code !== bFilter) return false;
         if (sFilter && p.funding_stream !== sFilter) return false;
+        if (ids && !ids.has(p.pot_id)) return false;
+        if (!ids && status && p.status !== status) return false;
+        if (!ids && !status && p.status === "unverified") return false;
         return true;
       });
+      const filteredPots = records.filter((p) => p.lat != null && p.lon != null);
       const filteredHs = (state.mapData.hotspots || []).filter((h) => !bFilter || h.lpa_code === bFilter);
 
+      document.getElementById("mapSummary").textContent = state.mapPendingScope
+        ? "Search scope not yet applied"
+        : `${filteredPots.length} of ${records.length} records mapped • ${filteredHs.length} road-safety hotspots`;
+      document.getElementById("mapScope").textContent = state.mapPendingScope
+        ? "Search text and deadline filters cannot be applied by the map until you run Find funding. Return to search or reset the scope below."
+        : ids
+          ? `Map and list are limited to the ${state.mapSearchIds.length} displayed results from your last search, before map filters. Search shows at most 10 results; other matches may exist.`
+          : `Browsing indexed records for the selected borough and stream${status ? ` and status ${status.replace(/_/g, " ")}` : ""}. Unverified records are included only when explicitly selected in search.`;
+      const withheld = Object.entries(state.mapData.withheld_funding_streams_by_lpa || {})
+        .filter(([code]) => !bFilter || code === bFilter)
+        .map(([code, streams]) => {
+          const name = state.boroughs.find((b) => b.lpa_code === code)?.lpa_name || code;
+          return `${name}: ${streams.includes("ALL_FUNDING_STREAMS") ? "all funding streams" : streams.join(", ")}`;
+        });
+      document.getElementById("mapWithheld").textContent = withheld.length
+        ? `Some data is withheld pending audit and is excluded here: ${withheld.join("; ")}.`
+        : "";
+      document.getElementById("mapRecords").innerHTML = state.mapPendingScope
+        ? '<p>Run the search to see its records here.</p>'
+        : records.length
+          ? `<ol>${records.map((p) => {
+            const cit = p.citation || {};
+            const location = p.map_location_unavailable ? "Location unavailable in map data" :
+              p.lat != null && p.lon != null ? "Location recorded; precision not specified" : "No coordinates recorded";
+            return `<li><strong>${esc(p.site_address || p.ward || cit.verbatim_row_label || p.pot_id)}</strong> — ${esc(p.lpa_name)}; ${esc((p.funding_stream || "").replace(/_/g, " "))}; ${esc((p.status || "").replace(/_/g, " "))}; ${gbp(p.amount_gbp)}. ${location}.
+              ${p.data_quality_caveat ? `<span>${esc(p.data_quality_caveat)}</span>` : ""}
+              <div>${esc(p.description)}</div><div>Source: page ${esc(cit.page_number)} — ${esc(cit.verbatim_row_label)}. ${cit.source_url ? `<a href="${esc(cit.source_url)}" target="_blank" rel="noopener noreferrer">Open council source</a>` : ""}</div></li>`;
+          }).join("")}</ol>`
+          : '<p>No records in this scope. This does not establish that no funding exists.</p>';
+      document.getElementById("mapHotspots").innerHTML = filteredHs.length
+        ? `<ol>${filteredHs.map((h) => `<li><strong>${esc(h.name)}</strong> — ${esc(h.borough)} (${esc(h.period)}); fatal: ${esc(h.fatal)}, serious: ${esc(h.serious)}, slight: ${esc(h.slight)}.</li>`).join("")}</ol>`
+        : '<p>No listed hotspots in this borough scope.</p>';
+
+      if (!state.map || !state.map.getSource("pots")) return;
       state.map.getSource("pots").setData({
         type: "FeatureCollection",
         features: filteredPots.map((p) => ({
@@ -942,9 +1454,6 @@
         }))
       });
 
-      document.getElementById("mapSummary").textContent =
-        `${filteredPots.length} geocoded pots • ${filteredHs.length} LCC Danger Hotspots`;
-
       if (fitBounds && (filteredPots.length || filteredHs.length)) {
         const bounds = new maplibregl.LngLatBounds();
         filteredPots.forEach((p) => bounds.extend([p.lon, p.lat]));
@@ -956,35 +1465,210 @@
     }
 
     function switchTab(name) {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        const active = b.dataset.tab === name;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+        b.tabIndex = active ? 0 : -1;
+      });
       document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
-      if (name === "map") ensureMapInitialized();
+      if (name === "map") {
+        const selected = document.getElementById("boroughSelect").value;
+        const borough = state.boroughs.find((b) => b.lpa_name === selected || b.lpa_code === selected);
+        document.getElementById("mapBoroughFilter").value = borough ? borough.lpa_code : "";
+        document.getElementById("mapStreamFilter").value = document.getElementById("streamFilter").value;
+        state.mapSearchIds = state.searchResultIds === null ? null : [...state.searchResultIds];
+        state.mapSearchResults = state.searchResults === null ? null : [...state.searchResults];
+        state.mapPendingScope = state.mapSearchIds === null && !!(
+          document.getElementById("queryInput").value.trim() || document.getElementById("clawbackFilter").value
+        );
+        renderMapLayers(true);
+        ensureMapInitialized();
+      }
     }
 
-    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      b.addEventListener("click", () => switchTab(b.dataset.tab));
+      b.addEventListener("keydown", (event) => {
+        const tabs = Array.from(document.querySelectorAll(".tab-btn"));
+        const index = tabs.indexOf(b);
+        let next;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        switchTab(tabs[next].dataset.tab);
+        tabs[next].focus();
+      });
+    });
     document.getElementById("searchForm").addEventListener("submit", runSearch);
-    document.getElementById("boroughSelect").addEventListener("change", updateBoroughTotals);
+    document.getElementById("boroughSelect").addEventListener("change", (event) => {
+      const input = document.getElementById("queryInput");
+      if (example && event.target.value !== example.borough && input.value === example.query) {
+        input.value = "";
+      }
+      example = null;
+      updateBoroughTotals();
+      invalidateSearch();
+    });
+    document.getElementById("queryInput").addEventListener("input", () => {
+      document.getElementById("inferredStatusFilter").checked = true;
+      invalidateSearch();
+    });
+    ["streamFilter", "statusFilter", "clawbackFilter", "inferredStatusFilter"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => invalidateSearch());
+    });
+    document.getElementById("resetFilters").addEventListener("click", () => {
+      ["streamFilter", "statusFilter", "clawbackFilter"].forEach((id) => { document.getElementById(id).value = ""; });
+      document.getElementById("inferredStatusFilter").checked = true;
+      invalidateSearch("Filters reset. Press Search to apply your changes.");
+    });
     document.getElementById("scoreFilter").addEventListener("change", renderScorecard);
-    document.getElementById("mapBoroughFilter").addEventListener("change", () => renderMapLayers(true));
-    document.getElementById("mapStreamFilter").addEventListener("change", () => renderMapLayers(false));
+    document.getElementById("scoreSort").addEventListener("change", renderScorecard);
+    ["scoreView", "scoreBorough", "scoreStatus", "scoreStream"].forEach((id) => document.getElementById(id).addEventListener("change", renderScorecard));
+    document.getElementById("scoreExport").addEventListener("click", () => {
+      const lastRun = state.changelog[0];
+      const runTime = lastRun?.run_at_utc || lastRun?.promoted_at_utc || lastRun?.timestamp_utc || lastRun?.built_at_utc || "";
+      const outcome = lastRun?.outcome || (lastRun?.gates_passed === true ? "completed" : lastRun?.gates_passed === false ? "failed" : "unknown");
+      const csv = LCCComparison.toCsv(state.comparisonRows || [], comparisonScope(), state.health?.built_at_utc, {time: runTime, outcome});
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "london-ifs-comparison.csv";
+      link.click();
+      // The browser releases the blob URL when this page closes. Revoking it on
+      // a timer can cancel a download while the browser is still saving it.
+    });
+    document.getElementById("scoreShare").addEventListener("click", async () => {
+      const url = comparisonUrl(comparisonScope());
+      const input = document.getElementById("scoreShareLink");
+      input.hidden = false;
+      input.value = url;
+      const feedback = document.getElementById("scoreShareFeedback");
+      try {
+        await navigator.clipboard.writeText(url);
+        feedback.textContent = "Comparison link copied. It restores these filters against the current index.";
+      } catch {
+        input.select();
+        feedback.textContent = "Copy unavailable. Select and copy the comparison link below.";
+      }
+    });
+    document.getElementById("scoreChanges").addEventListener("click", () => switchTab("changelog"));
+    document.getElementById("changelogFilter").addEventListener("change", renderChangelog);
+    function syncMapFiltersToSearch() {
+      const code = document.getElementById("mapBoroughFilter").value;
+      const borough = state.boroughs.find((b) => b.lpa_code === code);
+      document.getElementById("boroughSelect").value = borough ? borough.lpa_name : "__all__";
+      document.getElementById("streamFilter").value = document.getElementById("mapStreamFilter").value;
+      updateBoroughTotals();
+      invalidateSearch("Map filters changed. Select Find funding to update the search list.");
+    }
+    document.getElementById("mapBoroughFilter").addEventListener("change", () => { syncMapFiltersToSearch(); renderMapLayers(true); });
+    document.getElementById("mapStreamFilter").addEventListener("change", () => { syncMapFiltersToSearch(); renderMapLayers(false); });
+    document.getElementById("mapResetScope").addEventListener("click", () => {
+      document.getElementById("queryInput").value = "";
+      document.getElementById("statusFilter").value = "";
+      document.getElementById("clawbackFilter").value = "";
+      document.getElementById("inferredStatusFilter").checked = true;
+      state.mapSearchIds = null;
+      state.mapSearchResults = null;
+      state.mapPendingScope = false;
+      syncMapFiltersToSearch();
+      renderMapLayers(true);
+    });
     document.querySelectorAll("#quickChips .chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         document.getElementById("boroughSelect").value = chip.dataset.borough || "";
         document.getElementById("queryInput").value = chip.dataset.query || "";
+        example = { borough: chip.dataset.borough || "", query: chip.dataset.query || "" };
         document.getElementById("streamFilter").value = chip.dataset.stream || "";
         document.getElementById("statusFilter").value = "";
         document.getElementById("clawbackFilter").value = "";
+        document.getElementById("inferredStatusFilter").checked = true;
         updateBoroughTotals();
         runSearch();
       });
     });
 
+    async function restoreSearchFromUrl(clearIfAbsent = false) {
+      if (!canShare()) return;
+      const params = new URL(window.location.href).searchParams;
+      if (params.get("view") !== "search") {
+        if (params.has("finding") || params.has("finding_revision") || params.has("v")) {
+          invalidateSearch("This search or finding link is invalid.");
+        } else if (clearIfAbsent) {
+          ["boroughSelect", "queryInput", "streamFilter", "statusFilter", "clawbackFilter"].forEach((id) => { document.getElementById(id).value = ""; });
+          document.getElementById("inferredStatusFilter").checked = true;
+          invalidateSearch("Choose a borough and search.");
+          updateBoroughTotals();
+        }
+        return;
+      }
+      const borough = params.get("borough") || "__all__";
+      const query = params.get("q") || "";
+      const stream = params.get("stream") || "";
+      const status = params.get("status") || "";
+      const deadline = params.get("deadline") || "";
+      const inferred = params.get("inferred");
+      const validBorough = borough === "__all__" || state.boroughs.some((b) => b.lpa_name === borough);
+      const searchKeys = ["view", "v", "period", "borough", "q", "stream", "status", "deadline", "inferred", "finding", "finding_revision", "finding_lpa", "finding_stream", "finding_year"];
+      const valid = searchKeys.every((key) => params.getAll(key).length <= 1) && params.get("v") === "1" && params.get("period") === "2025/26" && validBorough && query.length <= 1000 &&
+        (borough !== "__all__" || !!query.trim()) && ["", "S106", "Borough_CIL", "Neighbourhood_CIL", "S278"].includes(stream) &&
+        ["", "unallocated", "allocated_unspent", "secured_not_received", "spent_in_year", "allocation_reported", "unverified"].includes(status) &&
+        ["", "12", "24"].includes(deadline) && ["0", "1"].includes(inferred);
+      let finding = null;
+      const findingKeys = ["finding", "finding_revision", "finding_lpa", "finding_stream", "finding_year"];
+      const hasFinding = findingKeys.some((key) => params.has(key));
+      if (hasFinding) {
+        finding = { identity: params.get("finding"), revision: params.get("finding_revision"), lpa: params.get("finding_lpa"), stream: params.get("finding_stream"), year: params.get("finding_year") };
+      }
+      const findingBorough = finding && state.boroughs.find((b) => b.lpa_code === finding.lpa);
+      const validFinding = !hasFinding || (findingKeys.every((key) => params.has(key)) && /^[0-9a-f]{64}$/.test(finding.identity || "") && /^[0-9a-f]{64}$/.test(finding.revision || "") && findingBorough &&
+        (borough === "__all__" || findingBorough.lpa_name === borough) && ["S106", "Borough_CIL", "Neighbourhood_CIL", "S278"].includes(finding.stream) && (!stream || stream === finding.stream) && (finding.year || "").length <= 32);
+      if (!valid || !validFinding) {
+        invalidateSearch("This search or finding link is invalid or uses unsupported filters.");
+        document.getElementById("sharedFindingArea").innerHTML = '<div class="banner amber">Shared finding not opened. Check the link or start a new search.</div>';
+        return;
+      }
+      example = null;
+      document.getElementById("boroughSelect").value = borough;
+      document.getElementById("queryInput").value = query;
+      document.getElementById("streamFilter").value = stream;
+      document.getElementById("statusFilter").value = status;
+      document.getElementById("clawbackFilter").value = deadline;
+      document.getElementById("inferredStatusFilter").checked = inferred === "1";
+      updateBoroughTotals();
+      switchTab("search");
+      await runSearch(null, { history: false, finding });
+    }
+
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", () => restoreSearchFromUrl(true));
+      window.addEventListener("popstate", () => {
+        const params = new URL(window.location.href).searchParams;
+        if (params.has("compare_view") && params.get("view") !== "search") {
+          restoreComparisonFromUrl();
+          renderScorecard();
+        }
+      });
+    }
+
     (async () => {
+      const boroughsReady = fetchBoroughs();
       try {
-        await Promise.all([fetchHealth(), fetchBoroughs(), fetchChangelog(), fetchMapData()]);
-        await runSearch();
+        await Promise.all([fetchHealth(), boroughsReady, fetchChangelog(), fetchMapData()]);
       } catch (err) {
         document.getElementById("healthBox").innerHTML = `<span style="color:var(--red-text)">API error: ${esc(err.message)}</span>`;
+      }
+      try {
+        await boroughsReady;
+        await restoreSearchFromUrl();
+      } catch {
+        if (canShare() && new URL(window.location.href).searchParams.get("view") === "search") {
+          document.getElementById("searchState").textContent = "Unable to load authorities for this link. Please try again.";
+        }
       }
     })();
   </script>

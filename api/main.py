@@ -11,8 +11,11 @@ Endpoints:
 """
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -24,11 +27,12 @@ from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from retrieval_engine import LCCRetrievalEngine  # noqa: E402
+from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  # noqa: E402
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
+COMPARISON_JS_PATH = REPO_ROOT / "web" / "comparison.js"
 CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
 ] or ["*"]
@@ -80,11 +84,12 @@ def _get_engine() -> LCCRetrievalEngine:
 
 
 class SearchRequest(BaseModel):
-    query: str = Field(..., min_length=1, description="Natural language query for a borough or across London")
+    query: str = Field(..., description="Search terms, or empty to browse a selected borough")
     borough: Optional[str] = Field(None, description="Borough name or GSS code (e.g. 'Southwark' or 'E09000028')")
     funding_stream: Optional[str] = Field(None, description="S106 | Borough_CIL | Neighbourhood_CIL | S278")
     category: Optional[str] = None
-    status: Optional[str] = Field(None, description="unallocated | allocated_unspent | secured_not_received | spent_in_year")
+    status: Optional[str] = Field(None, description="unallocated | allocated_unspent | secured_not_received | spent_in_year | allocation_reported | unverified")
+    apply_inferred_status: bool = Field(True, description="Apply a balance restriction inferred from the query")
     max_clawback_months: Optional[float] = Field(None, ge=0)
     max_hotspot_dist_m: Optional[float] = Field(None, ge=0)
     top_k: int = Field(8, ge=1, le=25)
@@ -95,6 +100,11 @@ def serve_ui():
     if not STANDALONE_UI_PATH.exists():
         raise HTTPException(status_code=404, detail="Standalone UI file not found.")
     return FileResponse(STANDALONE_UI_PATH, media_type="text/html")
+
+
+@app.get("/comparison.js", include_in_schema=False)
+def comparison_script():
+    return FileResponse(COMPARISON_JS_PATH, media_type="application/javascript")
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -207,94 +217,177 @@ def list_boroughs():
         eng.close()
 
 
-def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None:
-    """
-    H4.3: Build a status-aware councillor question draft preferring unspent pots
-    and using round(distance_m) to match UI hotspot distance rounding.
-    """
-    if not results:
+def build_councillor_question_draft(target: dict[str, Any]) -> str | None:
+    """Build a question about one cited record, without asserting a current balance."""
+    citation = target.get("citation") or {}
+    if not target.get("lpa_name") or any(
+        citation.get(key) in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
+    ):
         return None
-    spendable = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), None)
-    target = spendable if spendable is not None else results[0]
 
-    hs = target.get("nearest_hotspot")
-    hs_note = (
-        f" — located {round(float(hs['distance_m']))}m from LCC Danger Hotspot '{hs['name']}'"
-        if hs and hs.get("distance_m") is not None
-        else ""
-    )
-    claw_note = (
-        f" (clawback deadline: {target['clawback_expiry_date']})"
-        if target.get("clawback_expiry_date")
-        else ""
-    )
-    loc = target.get("site_address") or target.get("ward") or target["citation"]["verbatim_row_label"]
-    stream = str(target["funding_stream"]).replace("_", " ")
-    pot_status = str(target.get("status") or "")
-    header = (
-        f"According to {target['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
-        f"(p.{target['citation']['page_number']}, '{target['citation']['verbatim_row_label']}'), "
-        f"£{target['amount_gbp']:,.0f} in {stream} funding"
-    )
+    questions = {
+        "allocated_unspent": (
+            "was reported as allocated but unspent.",
+            "When is delivery planned, and does the commitment remain in place?",
+        ),
+        "unallocated": (
+            "was reported as unallocated.",
+            "What uses, if any, are eligible for this funding, and how could it be used?",
+        ),
+        "spent_in_year": (
+            "was reported as spent.",
+            "What was delivered with this expenditure, and when?",
+        ),
+        "secured_not_received": (
+            "was reported as secured but not yet received.",
+            "When and under what conditions does the council expect to collect this contribution?",
+        ),
+        "allocation_reported": (
+            "was reported as allocated, but the source does not state whether it remained unspent at year end.",
+            "What was delivered or is planned, and what is the current status of the allocation?",
+        ),
+        "unverified": (
+            "was reported, but its status and remaining balance have not been verified.",
+            "Can the council clarify the status and reconcile any remaining balance?",
+        ),
+    }
+    status_text = questions.get(str(target.get("status") or ""))
+    if not status_text:
+        return None
 
-    if pot_status == "spent_in_year":
-        return (
-            f"{header} was reported as spent in 2025/26 at {loc}{hs_note}. "
-            f"Can the Cabinet Member publish the itemised delivery audit and confirm what LTN 1/20-compliant "
-            f"cycling infrastructure was delivered on-street with this expenditure?"
-        )
-    if pot_status == "secured_not_received":
-        return (
-            f"{header} has been secured under planning obligations (not yet received) at {loc}{hs_note}{claw_note}. "
-            f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
-            f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
-        )
-    if pot_status == "allocation_reported":
-        return (
-            f"{header} was reported as allocated during 2025/26 at {loc}, but the source does not state whether it "
-            f"remained unspent at year end. Can the Cabinet Member publish the year-end reconciliation before any "
-            f"further allocation is considered?"
-        )
-    if pot_status == "unverified":
-        return (
-            f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
-            f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
-            f"available for new cycle safety improvements?"
-        )
+    year = target.get("reporting_year")
+    year_text = f" for {year}" if year else ""
+    project = target.get("site_address") or target.get("ward") or citation["verbatim_row_label"]
+    stream = str(target.get("funding_stream") or "").replace("_", " ")
+    amount = target.get("amount_gbp")
+    amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
+    funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
     return (
-        f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
-        f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
-        f"to LTN 1/20-compliant cycle safety improvements?"
+        f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
+        f"{funding} for {project} {status_text[0]} {status_text[1]} "
+        f"Source: {citation['source_url']}; page {citation['page_number']}; "
+        f"row: {citation['verbatim_row_label']}."
     )
+
+
+def _finding_tokens(result: dict[str, Any]) -> tuple[str, str]:
+    """Identify a cited row independently of its index ordinal, and version its evidence."""
+    citation = result.get("citation") or {}
+    identity = [
+        result.get("lpa_code"), result.get("reporting_year"), result.get("funding_stream"),
+        result.get("category"), result.get("planning_ref"), result.get("site_address"),
+        citation.get("source_url"), citation.get("page_number"), citation.get("table_ref"),
+        citation.get("verbatim_row_label"),
+    ]
+    evidence = identity + [
+        result.get("lpa_name"), result.get("status"), result.get("amount_gbp"), result.get("postcode"),
+        result.get("ward"), result.get("clawback_expiry_date"), result.get("description"),
+        result.get("nearest_hotspot"),
+    ]
+    def digest(value: list[Any]) -> str:
+        return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return digest(identity), digest(evidence)
+
+
+def _decorate_finding(result: dict[str, Any]) -> None:
+    if result.get("status") == "allocation_reported":
+        result["data_quality_caveat"] = "Reported allocation; the source does not state whether it remained unspent at year end."
+    elif result.get("status") == "unverified":
+        result["data_quality_caveat"] = "Unverified in-year or gross-allocation figure; not established as available at year end."
+    draft = build_councillor_question_draft(result)
+    if draft:
+        result["councillor_question_draft"] = draft
+    result["share_identity"], result["share_revision"] = _finding_tokens(result)
+
+
+def _finding_from_row(row: dict[str, Any]) -> dict[str, Any]:
+    today = dt.date.today()
+    result = {
+        key: row.get(key) for key in (
+            "pot_id", "lpa_code", "lpa_name", "reporting_year", "funding_stream", "category", "status",
+            "amount_gbp", "planning_ref", "site_address", "postcode", "ward", "clawback_expiry_date", "description",
+        )
+    }
+    result["clawback_months_left"] = months_until(row.get("clawback_expiry_date"), today)
+    result["clawback_state"] = _deadline_state(row.get("clawback_expiry_date"), today)
+    result["nearest_hotspot"] = (
+        {"id": row["nearest_hotspot_id"], "name": row["nearest_hotspot_name"], "distance_m": row["nearest_hotspot_dist_m"]}
+        if row.get("nearest_hotspot_id") else None
+    )
+    result["citation"] = {key: row.get(key) for key in ("source_url", "page_number", "table_ref", "verbatim_row_label")}
+    _decorate_finding(result)
+    return result
 
 
 @app.post("/api/search")
 def search_pots(req: SearchRequest):
+    if not req.query.strip() and not (req.borough and req.borough.strip()):
+        raise HTTPException(status_code=422, detail="Choose a borough or enter search terms.")
     eng = _get_engine()
     try:
         out = eng.search(
-            query=req.query,
+            query=req.query.strip(),
             borough=req.borough,
             funding_stream=req.funding_stream,
             category=req.category,
             status=req.status,
+            apply_inferred_status=req.apply_inferred_status,
             max_clawback_months=req.max_clawback_months,
             max_hotspot_dist_m=req.max_hotspot_dist_m,
             top_k=req.top_k,
         )
         for result in out["results"]:
-            if result.get("status") == "allocation_reported":
-                result["data_quality_caveat"] = (
-                    "Reported allocation; the source does not state whether it remained unspent at year end."
-                )
-            elif result.get("status") == "unverified":
-                result["data_quality_caveat"] = (
-                    "Unverified in-year or gross-allocation figure; not established as available at year end."
-                )
-        draft = build_councillor_question_draft(out.get("results") or [])
-        if draft:
-            out["councillor_question_draft"] = draft
+            _decorate_finding(result)
+        # Keep the original response field for existing API clients.
+        eligible = [r for r in out["results"] if r.get("councillor_question_draft")]
+        preferred = next((r for r in eligible if r.get("status") in ("unallocated", "allocated_unspent")), None)
+        if eligible:
+            out["councillor_question_draft"] = (preferred or eligible[0])["councillor_question_draft"]
         return out
+    finally:
+        eng.close()
+
+
+@app.get("/api/findings/{identity}")
+def get_shared_finding(identity: str, revision: str, authority: str, stream: str, year: str = ""):
+    if not re.fullmatch(r"[0-9a-f]{64}", identity) or not re.fullmatch(r"[0-9a-f]{64}", revision):
+        raise HTTPException(status_code=422, detail="This finding link is invalid.")
+    if len(authority) > 32 or len(stream) > 32 or len(year) > 32:
+        raise HTTPException(status_code=422, detail="This finding link is invalid.")
+    eng = _get_engine()
+    try:
+        lpa = eng.resolve_borough(authority)
+        if not lpa or lpa["lpa_code"] != authority:
+            raise HTTPException(status_code=404, detail="The authority in this link is no longer available.")
+        if lpa["compliance_status"] in ("missing_2025_26", "legacy_transition"):
+            raise HTTPException(status_code=410, detail="The report for this authority is not verified by the tracker or is a legacy record; this finding is unavailable.")
+        try:
+            withheld = json.loads(lpa.get("quarantined_funding_streams_json") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            withheld = []
+        if not isinstance(withheld, list):
+            withheld = []
+        if (lpa.get("needs_human_review") and not withheld) or stream in withheld:
+            raise HTTPException(status_code=410, detail="This finding's figures are withheld while under review.")
+        columns = {row["name"] for row in eng.conn.execute("PRAGMA table_info(pots)").fetchall()}
+        if "reporting_year" not in columns:
+            if year:
+                raise HTTPException(status_code=410, detail="This index does not record reporting years, so the shared finding cannot be verified. Rebuild the index and search again.")
+            rows = eng.conn.execute(
+                "SELECT * FROM pots WHERE lpa_code = ? AND funding_stream = ?", (authority, stream)
+            ).fetchall()
+        else:
+            rows = eng.conn.execute(
+                "SELECT * FROM pots WHERE lpa_code = ? AND funding_stream = ? AND COALESCE(reporting_year, '') = ?",
+                (authority, stream, year),
+            ).fetchall()
+        matching = [hit for hit in (_finding_from_row(dict(row)) for row in rows) if hit["share_identity"] == identity]
+        if not matching:
+            raise HTTPException(status_code=404, detail="This finding is no longer available, or its identifying evidence has changed. Run a new search and review the source.")
+        exact = [hit for hit in matching if hit["share_revision"] == revision]
+        if len(exact) != 1:
+            raise HTTPException(status_code=409, detail="This finding's evidence has changed or is ambiguous. Run a new search and review the source.")
+        return {"result": exact[0]}
     finally:
         eng.close()
 
@@ -307,19 +400,45 @@ def generate_foi(lpa_code: str):
         if not lpa:
             raise HTTPException(status_code=404, detail=f"Unknown LPA code: {lpa_code}")
         name = lpa["lpa_name"]
-        draft = f"""Subject: Freedom of Information / EIR Request — 2025/26 Infrastructure Funding Statement & Unspent S106/CIL Transport Contributions ({name})
+        legacy = lpa["compliance_status"] == "legacy_transition"
+        try:
+            streams = json.loads(lpa.get("quarantined_funding_streams_json") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            streams = []
+        if not isinstance(streams, list):
+            streams = []
+        stream_labels = {"S106": "Section 106", "Borough_CIL": "Borough CIL", "Neighbourhood_CIL": "Neighbourhood CIL"}
+        reviewed_streams = [stream_labels[s] for s in streams if s in stream_labels]
+        if legacy:
+            addressee = "[Responsible current authority]"
+            area = f"the area formerly covered by {name}"
+            evidence = (
+                f"Please identify the authority responsible for {area} and provide any 2025/26 "
+                "Infrastructure Funding Statement, supporting schedules and records of any transferred developer contributions."
+            )
+        else:
+            addressee = name
+            area = name
+            evidence = (
+                f"Please provide a copy of, or a direct link to, {name}'s 2025/26 Infrastructure Funding Statement "
+                "and the supporting Section 106 and CIL schedules."
+            )
+            if lpa.get("needs_human_review"):
+                scope = ", ".join(reviewed_streams) if reviewed_streams else "Section 106 and CIL"
+                evidence += f" Please also provide the supporting evidence and reconciliation for the {scope} figures identified by the tracker as under review."
+        draft = f"""Subject: Information request — 2025/26 developer contributions ({area})
 
-Dear Freedom of Information Officer ({name}),
+Dear Freedom of Information Officer, {addressee},
 
-Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, and with reference to the Council's statutory duty under Regulation 121A of the Community Infrastructure Levy Regulations 2010 (as amended) to publish an Infrastructure Funding Statement for 2025/26 by 31 December 2026, please provide the following information in machine-readable format (CSV or XLSX):
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, and with reference to Regulation 121A of the Community Infrastructure Levy Regulations 2010, please provide the following information, in machine-readable form where available:
 
-1. A copy of (or direct public URL to) {name}'s published 2025/26 Infrastructure Funding Statement (Schedule 2 Paragraph 1 Borough CIL summary and Paragraph 3 Section 106 summary, excluding Mayoral CIL).
-2. A line-item schedule of all unallocated and allocated-but-unspent Section 106 contributions held as of 31 March 2026 earmarked for transport, highways, cycling, walking, Healthy Streets, or public realm, including: planning reference, site address/postcode, amount held (£), and contractual clawback/expiry date.
-3. Current unspent Neighbourhood CIL (NCIL) balances by ward and the dates of the next public community bidding window.
+1. {evidence}
+2. A line-item schedule for 2025/26 showing contributions for transport, walking, cycling, highways and public realm, including the planning reference, site, amount, status, restrictions and any spending or repayment deadlines recorded for each contribution.
+3. The underlying figures and reconciliation for receipts, allocations, expenditure and retained balances, including Neighbourhood CIL where held.
 
 Yours faithfully,
-[Local LCC Borough Group Coordinator — {name}]
-"""
+[Your name]
+[Your contact address]"""
         return {
             "lpa_code": lpa["lpa_code"],
             "lpa_name": name,
@@ -331,7 +450,7 @@ Yours faithfully,
 
 
 @app.get("/api/map")
-def map_data():
+def map_data(include_unverified: bool = False):
     eng = _get_engine()
     try:
         lpa_rows = eng.conn.execute(
@@ -348,28 +467,31 @@ def map_data():
 
         pot_rows = eng.conn.execute(
             """
-            SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
+            SELECT p.pot_id, p.lpa_code, p.lpa_name, p.reporting_year, p.funding_stream, p.category, p.status,
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
                    p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
-                   l.needs_human_review, l.quarantined_funding_streams_json
+                   l.needs_human_review, l.quarantined_funding_streams_json, l.compliance_status
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
-            WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
-              AND p.status != 'unverified'
             ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
-        pots = []
+        records = []
         for r in pot_rows:
+            if r["compliance_status"] in ("missing_2025_26", "legacy_transition"):
+                continue
+            if r["status"] == "unverified" and not include_unverified:
+                continue
             if int(r["needs_human_review"] or 0) == 1:
                 streams = withheld_by_lpa.get(r["lpa_code"], ["ALL_FUNDING_STREAMS"])
                 if "ALL_FUNDING_STREAMS" in streams or r["funding_stream"] in streams:
                     continue
-            pots.append({
+            record = {
                 "pot_id": r["pot_id"],
                 "lpa_code": r["lpa_code"],
                 "lpa_name": r["lpa_name"],
+                "reporting_year": r["reporting_year"],
                 "funding_stream": r["funding_stream"],
                 "category": r["category"],
                 "status": r["status"],
@@ -389,7 +511,13 @@ def map_data():
                     "table_ref": r["table_ref"],
                     "verbatim_row_label": r["verbatim_row_label"],
                 },
-            })
+            }
+            if r["status"] == "unverified":
+                record["data_quality_caveat"] = "Unverified: its status and remaining balance have not been established."
+            elif r["status"] == "allocation_reported":
+                record["data_quality_caveat"] = "Reported allocation; the source does not state whether it remained unspent."
+            records.append(record)
+        pots = [record for record in records if record["lat"] is not None and record["lon"] is not None]
         hs_rows = eng.conn.execute(
             """
             SELECT id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period
@@ -399,8 +527,9 @@ def map_data():
         ).fetchall()
         hotspots = [dict(r) for r in hs_rows]
         return {
-            "counts": {"geocoded_pots": len(pots), "hotspots": len(hotspots)},
+            "counts": {"records": len(records), "geocoded_pots": len(pots), "hotspots": len(hotspots)},
             "pots": pots,
+            "records": records,
             "hotspots": hotspots,
             "withheld_funding_streams_by_lpa": withheld_by_lpa,
         }

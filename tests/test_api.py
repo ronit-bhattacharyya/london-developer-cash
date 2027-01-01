@@ -40,8 +40,8 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert "Reg 121A" in resp.text
     assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
-    assert "Coverage Scorecard" in resp.text
-    assert "Published statements under human review remain visible here but are excluded from search" in resp.text
+    assert "Compare boroughs" in resp.text
+    assert "independently verified streams remain searchable" in resp.text
     assert "does not independently verify every differently labelled pass-through" in resp.text
     assert "/favicon.ico" in resp.text
     assert "h.quarantined_lpas" in resp.text
@@ -71,6 +71,22 @@ def test_health(client: TestClient) -> None:
     assert data["skipped_mcil"] == 0
     assert "quarantined_lpas" in data
     assert data["quarantined_lpas"] >= 2
+
+
+def test_borough_only_browsing_is_scoped_and_preserves_abstention(client: TestClient) -> None:
+    response = client.post("/api/search", json={"query": "", "borough": "Southwark", "top_k": 25})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["results"]
+    assert all(hit["lpa_name"] == "Southwark" and hit["status"] != "unverified" for hit in body["results"])
+    assert all(hit["citation"]["source_url"] and hit["citation"]["page_number"] for hit in body["results"])
+    filtered = client.post("/api/search", json={"query": " ", "borough": "Southwark", "funding_stream": "S106"}).json()
+    assert all(hit["funding_stream"] == "S106" for hit in filtered["results"])
+    for borough in ("Ealing", "Croydon", "not a borough"):
+        result = client.post("/api/search", json={"query": "", "borough": borough}).json()
+        assert result["results"] == []
+        assert result.get("abstained") or result.get("borough_unresolved")
+    assert client.post("/api/search", json={"query": " "}).status_code == 422
 
 
 def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None:
@@ -146,9 +162,9 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert data["results"][0]["pot_id"] == "E09000028-POT-001"
     cit = data["results"][0]["citation"]
     assert cit["source_url"] and cit["page_number"] not in (None, "") and cit["verbatim_row_label"]
-    draft = data.get("councillor_question_draft", "")
+    draft = data["results"][0].get("councillor_question_draft", "")
     assert draft and "at None" not in draft
-    assert "commit to allocating these funds" in draft
+    assert "When is delivery planned" in draft
 
 
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
@@ -258,7 +274,7 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
     by_id = {result["pot_id"]: result for result in reported["results"]}
     assert "E09000032-POT-002" in by_id
     assert by_id["E09000032-POT-002"]["status"] == "allocation_reported"
-    draft = api_main.build_councillor_question_draft([by_id["E09000032-POT-002"]])
+    draft = api_main.build_councillor_question_draft(by_id["E09000032-POT-002"])
     assert draft is not None
     assert "does not state whether it remained unspent" in draft
     assert "year end" in by_id["E09000032-POT-002"]["data_quality_caveat"]
@@ -434,58 +450,85 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
 
 
-def test_councillor_question_draft_spent_secured_and_distance_rounding(client: TestClient) -> None:
-    """#82 / #140: Spent/secured pots must not ask Cabinet to allocate; distances round consistently."""
+def test_councillor_question_draft_spent_and_secured(client: TestClient) -> None:
+    """Spent and secured records ask about delivery and collection respectively."""
     spent = client.post(
         "/api/search",
         json={"query": "Aldgate Square highways CIL", "borough": "City of London", "status": "spent_in_year"},
     ).json()
     assert len(spent["results"]) >= 1
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
-    spent_draft = spent["councillor_question_draft"]
+    spent_draft = spent["results"][0]["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
-    assert "spent in 2025/26" in spent_draft
+    assert "for 2025/26" in spent_draft
+    assert "reported as spent" in spent_draft
+    assert "What was delivered" in spent_draft
 
     secured = client.post(
         "/api/search",
         json={"query": "Fleet Street cycle parking S106", "borough": "City of London", "status": "secured_not_received"},
     ).json()
     assert len(secured["results"]) >= 1
-    secured_draft = secured["councillor_question_draft"]
+    secured_draft = secured["results"][0]["councillor_question_draft"]
     assert "commit to allocating these funds" not in secured_draft
     assert "not yet received" in secured_draft
+    assert "collect this contribution" in secured_draft
 
-    # Verify preference for unspent hit over higher-ranked spent hit + 306.6m -> 307m rounding
-    mixed_hits = [
-        {
-            "lpa_name": "Wandsworth",
-            "funding_stream": "Borough_CIL",
-            "status": "spent_in_year",
-            "amount_gbp": 999999.0,
-            "site_address": "Burntwood Lane",
-            "ward": None,
-            "clawback_expiry_date": None,
-            "nearest_hotspot": None,
-            "citation": {"page_number": "9", "verbatim_row_label": "Burntwood Lane Corridor"},
-        },
-        {
-            "lpa_name": "Wandsworth",
-            "funding_stream": "Borough_CIL",
-            "status": "allocated_unspent",
-            "amount_gbp": 43000.0,
-            "site_address": "Totterdown Street, Tooting",
-            "ward": "Tooting Broadway",
-            "clawback_expiry_date": None,
-            "nearest_hotspot": {"id": "HS-04", "name": "Upper Tooting Rd / Ansell Rd", "distance_m": 306.6},
-            "citation": {"page_number": "5", "verbatim_row_label": "Totterdown Street pedestrianisation"},
-        },
-    ]
-    draft = api_main.build_councillor_question_draft(mixed_hits)
+
+@pytest.mark.parametrize(
+    ("status", "reported", "question"),
+    [
+        ("allocated_unspent", "allocated but unspent", "When is delivery planned"),
+        ("unallocated", "reported as unallocated", "What uses, if any, are eligible"),
+        ("spent_in_year", "reported as spent", "What was delivered"),
+        ("secured_not_received", "secured but not yet received", "collect this contribution"),
+        ("allocation_reported", "does not state whether it remained unspent", "current status"),
+        ("unverified", "remaining balance have not been verified", "reconcile any remaining balance"),
+    ],
+)
+def test_councillor_question_uses_record_status_and_evidence(status: str, reported: str, question: str) -> None:
+    record = {
+        "lpa_name": "Wandsworth", "reporting_year": "2022/23", "funding_stream": "Borough_CIL",
+        "status": status, "amount_gbp": 43000.50, "site_address": "Wandsworth Bridge",
+        "citation": {"source_url": "https://council.example/statement.pdf", "page_number": "5", "verbatim_row_label": "Bridge works"},
+    }
+    draft = api_main.build_councillor_question_draft(record)
     assert draft is not None
-    assert "Totterdown Street" in draft
-    assert "307m" in draft
-    assert "306m" not in draft
-    assert "commit to allocating these funds" in draft
+    for text in ("Wandsworth", "2022/23", "£43,000.50", "Wandsworth Bridge", "https://council.example/statement.pdf", "page 5", "row: Bridge works", reported, question):
+        assert text in draft
+    for unsupported in ("currently unallocated", "currently allocated", "March", "LTN 1/20", "2025/26"):
+        assert unsupported not in draft
+    if status == "allocated_unspent":
+        assert "does the commitment remain" in draft
+        assert "commit to allocating" not in draft
+
+
+def test_councillor_question_handles_missing_amount_and_citation() -> None:
+    record = {
+        "lpa_name": "Wandsworth", "status": "allocation_reported", "amount_gbp": None,
+        "citation": {"source_url": "https://council.example/statement.pdf", "page_number": "8", "verbatim_row_label": "Bridge works"},
+    }
+    draft = api_main.build_councillor_question_draft(record)
+    assert draft is not None and "£" not in draft and "2025/26" not in draft
+    assert "does not state whether it remained unspent" in draft
+    record["citation"]["source_url"] = ""
+    assert api_main.build_councillor_question_draft(record) is None
+
+
+def test_each_search_result_has_its_own_councillor_question(client: TestClient) -> None:
+    data = client.post("/api/search", json={"query": "cycling", "borough": "Southwark", "top_k": 10}).json()
+    assert len(data["results"]) >= 2
+    first, second = data["results"][:2]
+    assert first["councillor_question_draft"] != second["councillor_question_draft"]
+    for result in (first, second):
+        draft = result["councillor_question_draft"]
+        citation = result["citation"]
+        assert result["lpa_name"] in draft
+        assert result["reporting_year"] in draft
+        assert (result["site_address"] or result["ward"] or citation["verbatim_row_label"]) in draft
+        assert citation["source_url"] in draft
+        assert f"page {citation['page_number']}" in draft
+        assert citation["verbatim_row_label"] in draft
 
 
 def test_foi_endpoint_and_404(client: TestClient) -> None:
