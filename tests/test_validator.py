@@ -148,7 +148,7 @@ def test_clean_record_and_story_h2_schema_extensions() -> None:
         {
             "amount_gbp": 1_000_000.0,
             "reporting_basis": "cumulative",
-            "cohort": "E09000099|Borough_CIL|cumulative|authority_total",
+            "cohort": "E09000099|Borough_CIL|2025/26|cumulative|authority_total",
             "funding_stream": "Borough_CIL",
             "scope": "authority_total",
             "citation": copy.deepcopy(rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["citation"]),
@@ -156,7 +156,7 @@ def test_clean_record_and_story_h2_schema_extensions() -> None:
         {
             "amount_gbp": 600_000.0,
             "reporting_basis": "cumulative",
-            "cohort": "E09000099|Borough_CIL|cumulative|authority_total",
+            "cohort": "E09000099|Borough_CIL|2025/26|cumulative|authority_total",
             "funding_stream": "Borough_CIL",
             "scope": "authority_total",
             "citation": copy.deepcopy(rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["citation"]),
@@ -172,6 +172,14 @@ def test_clean_record_and_story_h2_schema_extensions() -> None:
     ok_bad, errs_bad, _ = validate_record(bad, SCHEMA, audit_strict=True)
     assert ok_bad is False
     assert any("Schema error" in e for e in errs_bad)
+
+
+@pytest.mark.parametrize("lpa_code", ["E09000006", "E09000016"])
+def test_withheld_balance_records_mark_arithmetic_as_untestable(lpa_code: str) -> None:
+    record = json.loads((REPO_ROOT / "parsed" / f"{lpa_code}.json").read_text(encoding="utf-8"))
+    assert record["reconciliation_checks"]["arithmetic_passed"] is None
+    assert any("ARITHMETIC_NOT_FULLY_TESTABLE" in flag for flag in record["reconciliation_checks"]["flags"])
+    assert validator.jsonschema.Draft202012Validator(SCHEMA).is_valid(record)
 
 
 def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> None:
@@ -417,6 +425,53 @@ def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> 
     )
 
 
+def test_raw_citation_binds_measure_status_and_competing_amounts_to_selected_amount() -> None:
+    assert not _citation_row_contains(
+        "S106 receipts",
+        20.0,
+        "S106 receipts £100.00; administration (GBP) 20.00",
+        expected_funding_stream="S106",
+    )
+    assert not _citation_row_contains(
+        "S106 allocation",
+        100.0,
+        "S106 allocation\t£100.00\tFully spent\tRemaining balance nil",
+        expected_funding_stream="S106",
+        expected_status="allocated_unspent",
+    )
+    assert not _citation_row_contains(
+        "Total Borough CIL allocation",
+        100.0,
+        "Total Borough CIL allocation £100.00; fully spent, remaining balance nil",
+        expected_funding_stream="Borough_CIL",
+        expected_measure="unspent_balance",
+    )
+
+
+def test_html_header_detection_ignores_percentages_and_prefers_selected_stream_header(tmp_path: Path) -> None:
+    html_file = tmp_path / "percentage-header.html"
+    html_file.write_text(
+        "<table><tr><th>Funding</th><th>Mayoral CIL (4.00% admin)</th><th>Borough CIL</th></tr>"
+        "<tr><td>CIL</td><td>£100.00</td><td>£200.00</td></tr></table>",
+        encoding="utf-8",
+    )
+    table_text = _extract_document_pages(html_file, "html")["all"]
+    assert not _citation_row_contains("CIL", 100.0, table_text, expected_funding_stream="Borough_CIL")
+    assert _citation_row_contains("CIL", 200.0, table_text, expected_funding_stream="Borough_CIL")
+
+    caption = (
+        "Borough CIL and S106 allocations\n"
+        "Funding\tS106 Current year\tBorough CIL Current year\n"
+        "CIL\t£100.00\t£200.00\n__TABLE_BOUNDARY__\n"
+    )
+    assert not _citation_row_contains(
+        "CIL", 100.0, caption, reporting_basis="in_year", expected_funding_stream="Local_CIL"
+    )
+    assert _citation_row_contains(
+        "CIL", 200.0, caption, reporting_basis="in_year", expected_funding_stream="Local_CIL"
+    )
+
+
 def test_raw_citation_funding_and_status_evidence_stays_row_and_page_local() -> None:
     page_boundary = "__PAGE_CONTEXT_BOUNDARY__"
     assert not _citation_row_contains(
@@ -492,7 +547,7 @@ def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: py
         {
             "amount_gbp": 1_000_000.0,
             "reporting_basis": "in_year",
-            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "cohort": "E09000099|Borough_CIL|2025/26|in_year|authority_total",
             "funding_stream": "Borough_CIL",
             "scope": "authority_total",
             "citation": {"source_url": "https://example.gov.uk/ifs-2025-26.pdf", "page_number": 1, "verbatim_row_label": "Total Borough CIL allocated during the reported year"},
@@ -500,7 +555,7 @@ def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: py
         {
             "amount_gbp": 500_000.0,
             "reporting_basis": "in_year",
-            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "cohort": "E09000099|Borough_CIL|2025/26|in_year|authority_total",
             "funding_stream": "Borough_CIL",
             "scope": "authority_total",
             "citation": {"source_url": "https://example.gov.uk/ifs-2025-26.pdf", "page_number": 2, "verbatim_row_label": "Total Borough CIL expenditure against reported-year allocations"},
@@ -606,7 +661,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>Total Borough CIL receipts during the reported year £1,000,000.00</p>"
         "<p>Total Borough CIL expenditure against reported-year allocations £500,000.00</p>"
         "<p>Admin expenses (5%) £50,000.00</p><p>Retained strategic in-year £600,000.00</p>"
-        "<p>Retained strategic prior years £400,000.00</p><p>London Borough CIL retained in-year £150,000.00</p>"
+        "<p>Retained strategic prior years £400,000.00</p><p>London Neighbourhood CIL retained in-year £150,000.00</p>"
         "<p>Retained NCIL prior years £100,000.00</p><p>Secured S106 £2,000,000.00</p>"
         "<p>Received S106 £900,000.00</p><p>Prior unallocated S106 £500,000.00</p>"
         "<p>S106 allocated but unspent at year-end £1,500,000.00</p><p>Spent S106 £400,000.00</p>"
@@ -620,7 +675,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
 
     rec = _valid_base_record()
     rec["cil_schedule_2_para_1"]["para_1l_iii_retained_in_year_ncil"]["citation"]["verbatim_row_label"] = (
-        "London Borough CIL retained in-year"
+        "London Neighbourhood CIL retained in-year"
     )
     rec["source_documents"][0]["sha256"] = sha
     manifest = {"E09000099": {"sha256": sha, "local_path": "raw/E09000099/ifs_2025_26.html"}}
@@ -656,7 +711,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         {
             "amount_gbp": 1_000_000.0,
             "reporting_basis": "in_year",
-            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "cohort": "E09000099|Borough_CIL|2025/26|in_year|authority_total",
             "funding_stream": "Borough_CIL",
             "scope": "authority_total",
             "citation": {
@@ -668,7 +723,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         {
             "amount_gbp": 500_000.0,
             "reporting_basis": "in_year",
-            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "cohort": "E09000099|Borough_CIL|2025/26|in_year|authority_total",
             "funding_stream": "Borough_CIL",
             "scope": "authority_total",
             "citation": {
@@ -694,13 +749,21 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
 
     bad_project = copy.deepcopy(valid_derived)
     bad_project["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][0]["citation"]["verbatim_row_label"] = (
-        "Allocated to High Road Cycleway"
+        "Total Borough CIL expenditure for highways"
     )
     ok_project_scope, errs_project_scope, _ = validate_record(
         bad_project, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
     )
     assert ok_project_scope is False
     assert any("authority-wide aggregate" in error for error in errs_project_scope)
+
+    bad_year = copy.deepcopy(valid_derived)
+    bad_year["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = (
+        "E09000099|Borough_CIL|2024/25|in_year|authority_total"
+    )
+    ok_year, errs_year, _ = validate_record(bad_year, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
+    assert ok_year is False
+    assert any("cohort must match this authority, fund, period" in error for error in errs_year)
 
     bad_unspent_operand = copy.deepcopy(valid_derived)
     bad_unspent_operand["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["citation"]["verbatim_row_label"] = (
@@ -713,7 +776,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     assert any("not an unspent balance" in error for error in errs_unspent_operand)
 
     bad_cohort = copy.deepcopy(valid_derived)
-    bad_cohort["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = "E09000099|Borough_CIL|cumulative|authority_total"
+    bad_cohort["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = "E09000099|Borough_CIL|2025/26|cumulative|authority_total"
     ok_cohort, errs_cohort, _ = validate_record(bad_cohort, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_cohort is False
     assert any("authority, fund, period, and authority-wide total scope" in error for error in errs_cohort)

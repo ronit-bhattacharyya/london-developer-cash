@@ -381,6 +381,7 @@ def _citation_row_contains(
     reporting_basis: str | None = None,
     expected_funding_stream: str | None = None,
     expected_status: str | None = None,
+    expected_measure: str | None = None,
 ) -> bool:
     """Require exact cited label tokens and amount in one row, or a numeric-only PDF wrap."""
     lines = [
@@ -453,6 +454,18 @@ def _citation_row_contains(
             return has_spend and not explicitly_unspent
         return False
 
+    def _measure_matches(evidence: str) -> bool:
+        if expected_measure is None:
+            return True
+        if expected_measure == "unspent_balance":
+            return bool(re.search(r"\b(?:unspent|remaining|balance|retained|not\s+spent)\b", evidence, re.IGNORECASE))
+        return False
+
+    def _amount_clause(evidence: str) -> str:
+        clauses = re.split(r"(?<=[;!?])\s+|(?<=\.)\s+|;\s*", evidence)
+        matching = [clause for clause in clauses if _amount_appears_on_page(amount, clause)]
+        return " ".join(matching) if matching else evidence
+
     def _local_context_before(line_idx: int) -> str:
         boundary = max(
             (idx for idx, prior_line in enumerate(lines[:line_idx]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
@@ -504,31 +517,39 @@ def _citation_row_contains(
                 cell,
                 re.IGNORECASE,
             )
-            if currency_values:
-                return len(currency_values) > 1
+            remainder = re.sub(
+                r"£\s*[−-]?\s*(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d{1,2})?(?:\s*(?:m|million|bn|billion))?",
+                " ",
+                cell,
+                flags=re.IGNORECASE,
+            )
             plain_values = re.findall(
                 r"(?<![\w/])(?:\d{1,3}(?:[ ,]\d{3})+|\d+\.\d{2})(?![\w/])",
-                cell,
+                remainder,
             )
-            return len(plain_values) > 1
+            return len(currency_values) + len(plain_values) > 1
 
         if len(cells) == 1:
-            single_row_evidence = f"{label} {cells[0]}"
+            single_row_evidence = f"{label} {_amount_clause(cells[0])}"
             if expected_funding_stream in {"Local_CIL", "S106"} and not re.search(
                 r"\bcil\b|community infrastructure levy|\bs106\b|section\s+106",
                 single_row_evidence,
                 re.IGNORECASE,
             ):
                 single_row_evidence += " " + _local_context_before(row_idx)
-            if not _funding_scope_matches(single_row_evidence) or not _status_matches(single_row_evidence):
+            if (
+                not _funding_scope_matches(single_row_evidence)
+                or not _status_matches(single_row_evidence)
+                or not _measure_matches(single_row_evidence)
+            ):
                 return False
             if not _has_competing_amounts(cells[0]):
                 return True
             if not _amount_appears_on_page(amount, label):
                 return False
             return any(
-                _amount_appears_on_page(amount, sentence) and _label_token_overlap(label, sentence) == 1.0
-                for sentence in re.split(r"(?<=[.!?])\s+", cells[0])
+                _amount_appears_on_page(amount, clause) and _label_token_overlap(label, clause) == 1.0
+                for clause in re.split(r"(?<=[;!?])\s+|(?<=\.)\s+|;\s*", cells[0])
             )
         amount_cells = [
             idx for idx, cell in enumerate(cells) if _amount_appears_on_page(amount, cell) and not _has_competing_amounts(cell)
@@ -552,7 +573,7 @@ def _citation_row_contains(
                 for idx in range(header_start, row_idx)
                 if lines[idx] not in {_TABLE_BREAK, _PAGE_BREAK}
                 and any(
-                    re.search(r"£\s*\d|\b\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?\b|\b\d+\.\d{2}\b", cell)
+                    re.search(r"£\s*\d|\b\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?\b|\b\d+\.\d{2}\b(?!\s*%)", cell)
                     for cell in lines[idx].split("\t")
                 )
             ),
@@ -608,7 +629,14 @@ def _citation_row_contains(
                 continue
             if expected_funding_stream is None and column_is_borough and label_is_mayoral:
                 continue
-            column_evidence = f"{label} {row} {header} {table_context}"
+            explicit_header_scope = bool(
+                re.search(
+                    r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through|borough|local|authority|council|ncil|neighbou?rhood|s106|section\s+106|s278|section\s+278)\b",
+                    header,
+                    re.IGNORECASE,
+                )
+            )
+            column_evidence = f"{header} {cells[idx]}" if explicit_header_scope else f"{label} {cells[idx]} {header}"
             if expected_funding_stream in {"Borough_CIL", "Neighbourhood_CIL", "Mayoral_CIL", "S106", "S278", "Local_CIL"}:
                 if not _funding_scope_matches(column_evidence):
                     continue
@@ -621,7 +649,16 @@ def _citation_row_contains(
                 )
                 if not column_has_local_scope and (column_has_other_scope or len(amount_cells) > 1):
                     continue
-            if not _status_matches(column_evidence):
+            status_cells = [
+                cells[status_idx]
+                for status_idx, status_header in enumerate(header_cells)
+                if status_idx != idx and re.search(r"\b(?:status|condition|spent|remaining|balance)\b", status_header, re.IGNORECASE)
+            ]
+            status_cells.extend(
+                cell for status_idx, cell in enumerate(cells) if status_idx != idx and _status_matches(cell)
+            )
+            status_evidence = f"{label} {cells[idx]} {header} {' '.join(status_cells)}"
+            if not _status_matches(status_evidence) or not _measure_matches(status_evidence):
                 continue
             compatible_amount_cells.append(idx)
         if not compatible_amount_cells:
@@ -1216,7 +1253,9 @@ def validate_record(
                     else "Borough_CIL"
                 )
                 expected_basis = str(obj.get("reporting_basis") or "")
-                expected_cohort = f"{data.get('lpa_code')}|{expected_stream}|{expected_basis}|authority_total"
+                expected_cohort = (
+                    f"{data.get('lpa_code')}|{expected_stream}|{data.get('reporting_year')}|{expected_basis}|authority_total"
+                )
                 formula_match = re.search(
                     r"((?:£\s*)?\d[\d,]*(?:\.\d+)?(?:\s*[+-]\s*(?:£\s*)?\d[\d,]*(?:\.\d+)?)+)\s*=",
                     derivation_note,
@@ -1269,7 +1308,7 @@ def validate_record(
                         )
                         label_is_project_specific = bool(
                             re.search(
-                                r"\b(?:for|on)\s+(?:the\s+)?(?:project|scheme|cycleway|road|bridge|park)\b",
+                                r"\b(?:for|on|toward(?:s)?)\s+(?:the\s+)?(?:project|scheme|cycleway|road|bridge|park|highways?|street|site|development|works?)\b",
                                 component_label,
                                 re.IGNORECASE,
                             )
@@ -1287,6 +1326,17 @@ def validate_record(
                             emit_audit(
                                 f"[H1.2] {path}: second operand must cite authority-wide Borough CIL expenditure, not an unspent balance or project-specific subtotal"
                             )
+                    component_is_project_specific = bool(
+                        re.search(
+                            r"\b(?:for|on|toward(?:s)?)\s+(?:the\s+)?(?:project|scheme|cycleway|road|bridge|park|highways?|street|site|development|works?)\b",
+                            component_label,
+                            re.IGNORECASE,
+                        )
+                    )
+                    if expected_stream == "Borough_CIL" and component_is_project_specific:
+                        emit_audit(
+                            f"[H1.2] {path}: derived operand citation must identify an authority-wide aggregate, not a project-specific subtotal"
+                        )
                     component_doc = pages_by_url.get(component_url)
                     if not component_url or component_page in (None, "") or not component_label or component_doc is None:
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) citation must resolve to a verified source URL, page, and row label")
@@ -1324,11 +1374,6 @@ def validate_record(
                         if path == "cil.mayoral_cil_excluded_gbp"
                         else "Borough_CIL"
                         if path == "cil.total_unspent_borough_cil_gbp"
-                        else "Local_CIL"
-                        if path in {
-                            "cil.para_1l_iii_retained_in_year_ncil",
-                            "cil.para_1l_iv_retained_prior_ncil",
-                        }
                         else "Neighbourhood_CIL"
                         if path.startswith("cil.") and "ncil" in path.casefold()
                         else "S106"
@@ -1342,6 +1387,7 @@ def validate_record(
                         else None
                     ),
                     expected_status=str(obj.get("status") or "") or None if path.startswith("pot[") else None,
+                    expected_measure="unspent_balance" if path == "cil.total_unspent_borough_cil_gbp" else None,
                 )
                 for page_text in page_texts
             ):

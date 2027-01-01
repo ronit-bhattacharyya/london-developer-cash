@@ -373,13 +373,14 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: the prior-years row is labeled cumulative; prior-only amount withheld pending component-level verification",
       "MCIL_STRIPPED: p.22 identifies a 4% MCIL admin item; scalar withheld pending field-level citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: retained component sums are unavailable because a statutory balance component was withheld or unreported"
     ]
   }
 }

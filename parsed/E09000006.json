@@ -473,7 +473,7 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "DOCX_PAGE_BREAK_PAGINATION: page_number follows extracted OOXML page-break markers",
@@ -481,7 +481,8 @@
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: the statement reports administration for other charging authorities, not a Mayoral CIL total",
       "DOCX_TYPO_TABLE_9: Table 9 contains a numeric formatting discrepancy; affected figure is omitted from parsed output",
       "DOCX_TABLE_9_NOT_AUTHORITY_TOTAL: Other CIL Cash is a category row and its malformed spend figure is omitted; no statutory allocated-not-spent total is published from this row",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: retained component sums are unavailable because a statutory balance component was withheld or unreported"
     ]
   }
 }
