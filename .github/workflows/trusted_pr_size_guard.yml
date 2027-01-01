@@ -1,0 +1,281 @@
+name: "Trusted PR Text Change Guard (<= 300 Git-reported lines)"
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, closed]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      after_pr_number:
+        description: "Continue after this PR number"
+        required: false
+        default: "0"
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: pr-size-guard
+  cancel-in-progress: false
+
+jobs:
+  pr-size-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Enforce 300 Git-reported text-line limit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MAX_LINES: "300"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          AFTER_PR_NUMBER: ${{ github.event.inputs.after_pr_number || '0' }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, resource, subprocess, sys, tempfile, time, urllib.error, urllib.request
+          from urllib.parse import urlparse
+          repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
+          max_lines = int(os.environ["MAX_LINES"])
+          run_url = os.environ["RUN_URL"]
+          policy_marker = "guard-policy=v2"
+          api = f"https://api.github.com/repos/{repo}"
+          context = "pr-size-merge-candidate"
+          class RateLimitDeferred(RuntimeError):
+              pass
+          def gh(path, method="GET", payload=None):
+              data = json.dumps(payload).encode() if payload is not None else None
+              req = urllib.request.Request(
+                  path if path.startswith("https://") else api + path,
+                  data=data,
+                  method=method,
+                  headers={"Authorization": f"Bearer {token}",
+                           "Accept": "application/vnd.github+json",
+                           "User-Agent": "pr-size-check"},
+              )
+              if data is not None:
+                  req.add_header("Content-Type", "application/json")
+              for attempt in range(2):
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as response:
+                          body = response.read().decode()
+                          return json.loads(body) if body else None
+                  except urllib.error.HTTPError as exc:
+                      body = exc.read().decode(errors="replace").lower()
+                      primary = exc.headers.get("X-RateLimit-Remaining") == "0"
+                      secondary = exc.code == 429 or exc.headers.get("Retry-After") or "secondary rate limit" in body or "abuse detection" in body
+                      if not (secondary or (exc.code == 403 and primary)):
+                          raise
+                      if attempt == 1:
+                          raise RateLimitDeferred("GitHub rate limit persisted after one retry.") from exc
+                      primary_wait = int(exc.headers.get("X-RateLimit-Reset") or "0") - int(time.time()) if primary else 0
+                      if primary and not 0 < primary_wait <= 60:
+                          raise RateLimitDeferred("GitHub primary limit requires a later reset window.") from exc
+                      secondary_wait = int(exc.headers.get("Retry-After") or "60") if secondary else 0
+                      wait = max(primary_wait, secondary_wait)
+                      if wait <= 0 or wait > 60:
+                          raise RateLimitDeferred("GitHub rate limit requires a later retry window.") from exc
+                      time.sleep(wait)
+          def current_status(sha):
+              result = gh(f"/commits/{sha}/status")
+              matches = [status for status in result.get("statuses", []) if status.get("context") == context]
+              if not matches:
+                  return None
+              latest = max(matches, key=lambda status: str(status.get("created_at") or ""))
+              publisher = urlparse(str(latest.get("avatar_url") or "")).path
+              if publisher != "/in/15368" or not str(latest.get("description") or "").startswith(policy_marker):
+                  return None
+              return latest
+          def revision(pr):
+              return tuple(str((pr.get(key) or {}).get("sha") or "") for key in ("base", "head")) + (str(pr.get("merge_commit_sha") or ""),)
+          def open_prs(expected_base=""):
+              def load():
+                  result = []
+                  page = 1
+                  while True:
+                      batch = gh(f"/pulls?state=open&base=main&per_page=100&page={page}")
+                      result.extend(batch)
+                      if len(batch) < 100:
+                          break
+                      page += 1
+                  return result
+              result = load()
+              for attempt in range(6):
+                  if not expected_base or all((pr.get("base") or {}).get("sha") == expected_base for pr in result):
+                      return result
+                  if attempt < 5:
+                      time.sleep(5)
+                      result = load()
+              return result
+          def write_status(sha, state, detail):
+              existing = current_status(sha)
+              description = f"{policy_marker}; {detail}"[:140]
+              if existing and existing.get("state") == state:
+                  print(f"PR size status for candidate {sha[:12]} is already current; skipping duplicate write.")
+                  return
+              gh(f"/statuses/{sha}", "POST", {"state": state, "context": context,
+                 "description": description, "target_url": run_url})
+          def dispatch_continuation(after_number):
+              gh("/actions/workflows/trusted_pr_size_guard.yml/dispatches", "POST", {
+                  "ref": "main",
+                  "inputs": {"after_pr_number": str(after_number)},
+              })
+          diff_root = None
+          def limit_file(size):
+              resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+
+          def repo_bytes(path):
+              stats = dict(line.split(": ", 1) for line in subprocess.check_output(["git", "-C", path, "count-objects", "-v"], text=True, timeout=10).splitlines())
+              return 1024 * sum(int(stats[key]) for key in ("size", "size-pack"))
+          def diff_counts(base, head, number):
+              global diff_root
+              auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+              env = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
+                         GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {auth}", GIT_TERMINAL_PROMPT="0")
+              if diff_root is None:
+                  root = tempfile.TemporaryDirectory()
+                  path = os.path.join(root.name, "repo.git")
+                  subprocess.run(["git", "init", "--bare", path], check=True, capture_output=True)
+                  remote = f"https://github.com/{repo}.git"
+                  subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", remote,
+                                  "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env,
+                                 timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
+                  diff_root = root
+              path = os.path.join(diff_root.name, "repo.git")
+              if repo_bytes(path) > 1024 * 1024 * 1024:
+                  raise RuntimeError("Diff object cache exceeded 1 GiB.")
+              if subprocess.check_output(["git", "-C", path, "rev-parse", "refs/guard/base"], text=True).strip() != base:
+                  raise UnverifiedCandidate("main changed during the diff sweep.")
+              head_ref = f"refs/guard/pr/{number}"
+              subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
+                              f"+refs/pull/{number}/head:{head_ref}"], check=True, capture_output=True, env=env,
+                             timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
+              if repo_bytes(path) > 1024 * 1024 * 1024:
+                  raise RuntimeError("Diff object cache exceeded 1 GiB.")
+              if subprocess.check_output(["git", "-C", path, "rev-parse", head_ref], text=True).strip() != head:
+                  raise UnverifiedCandidate(f"PR #{number} head changed during diff fetch.")
+              merge_bases = subprocess.check_output(["git", "-C", path, "merge-base", "--all", base, head_ref], text=True, timeout=30).splitlines()
+              if len(merge_bases) != 1:
+                  raise UnverifiedCandidate(f"PR #{number} does not have exactly one merge base.")
+              with tempfile.TemporaryFile() as output:
+                  subprocess.run(["git", "-C", path, "diff", "--numstat", "-z", "-M", merge_bases[0], head_ref],
+                                 stdout=output, check=True, timeout=30,
+                                 preexec_fn=lambda: limit_file(32 * 1024 * 1024))
+                  if output.tell() >= 32 * 1024 * 1024:
+                      raise RuntimeError(f"PR #{number} diff manifest exceeds 32 MiB.")
+                  output.seek(0)
+                  rows = output.read().split(b"\0")
+              totals, index = [0, 0], 0
+              while index < len(rows):
+                  row = rows[index]
+                  index += 1
+                  if not row:
+                      continue
+                  fields = row.split(b"\t", 2)
+                  if len(fields) != 3:
+                      raise RuntimeError(f"PR #{number} has malformed diff counts.")
+                  if not fields[2]:
+                      if index + 1 >= len(rows) or not rows[index] or not rows[index + 1]:
+                          raise RuntimeError(f"PR #{number} has malformed rename counts.")
+                      index += 2
+                  if fields[0] == fields[1] == b"-":
+                      continue
+                  if not all(value.isdigit() for value in fields[:2]):
+                      raise RuntimeError(f"PR #{number} has malformed diff counts.")
+                  totals[0] += int(fields[0])
+                  totals[1] += int(fields[1])
+              return tuple(totals)
+          class UnverifiedCandidate(RuntimeError):
+              pass
+          def evaluate(candidate, pr_number):
+              base, head = candidate[:2]
+              for attempt in range(6):
+                  pr = gh(f"/pulls/{pr_number}")
+                  fresh = revision(pr)
+                  if fresh[:2] != (base, head):
+                      raise UnverifiedCandidate(f"PR #{pr_number} changed before evaluation.")
+                  if fresh[2]:
+                      try:
+                          parents = [p.get("sha") for p in gh(f"/commits/{fresh[2]}").get("parents", [])]
+                      except urllib.error.HTTPError as exc:
+                          if exc.code != 404:
+                              raise
+                          parents = []
+                      if parents == [base, head]:
+                          candidate = fresh
+                          break
+                  if attempt < 5:
+                      time.sleep(5)
+              else:
+                  raise UnverifiedCandidate(f"PR #{pr_number} merge candidate is still pending or stale.")
+              base, head = candidate[:2]
+              counts = diff_counts(base, head, pr_number)
+              if revision(gh(f"/pulls/{pr_number}")) != candidate:
+                  raise UnverifiedCandidate(f"PR #{pr_number} changed while it was measured.")
+              return candidate, counts
+          def process(candidate, pr):
+              latest = revision(gh(f"/pulls/{pr['number']}"))
+              if latest != candidate:
+                  raise UnverifiedCandidate(f"PR #{pr['number']} changed before status reuse or evaluation.")
+              existing = current_status(candidate[2]) if candidate[2] else None
+              if existing:
+                  passed = existing.get("state") == "success"
+                  print(f"PR #{pr['number']}: reusing current {existing.get('state')} size status for unchanged candidate.")
+                  return candidate, passed
+              candidate, (additions, deletions) = evaluate(candidate, pr["number"])
+              total = additions + deletions
+              state = "success" if total <= max_lines else "failure"
+              print(f"PR #{pr['number']}: {total} Git-reported text lines (limit {max_lines}).")
+              if state == "failure":
+                  print(f"::error::PR #{pr['number']} exceeds the {max_lines}-line limit.")
+              write_status(candidate[2], state, f"PR text-change guard {state}")
+              return candidate, state == "success"
+          expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
+          if not expected_base:
+              raise RuntimeError("Could not resolve the current main branch SHA.")
+          after_pr_number = int(os.environ.get("AFTER_PR_NUMBER") or "0")
+          all_prs = open_prs(expected_base)
+          pending_prs = [pr for pr in all_prs if int(pr["number"]) > after_pr_number]
+          page_size = 1
+          prs = pending_prs[:page_size]
+          has_more = len(pending_prs) > len(prs)
+          all_passed = True
+          if has_more and prs:
+              try:
+                  dispatch_continuation(int(prs[-1]["number"]))
+                  print(f"Queued the next PR size sweep page after PR #{prs[-1]['number']}.")
+              except RateLimitDeferred as exc:
+                  print(f"::error::{exc}")
+                  sys.exit(1)
+              except Exception as exc:
+                  print(f"::error::Could not queue the next PR size sweep page: {exc}")
+                  all_passed = False
+          for pr in prs:
+              candidate = revision(pr)
+              number, head = pr["number"], candidate[1]
+              if candidate[0] != expected_base:
+                  print(f"::error::PR #{number} is on stale base {candidate[0]}.")
+                  all_passed = False
+                  continue
+              try:
+                  _, passed = process(candidate, pr)
+              except RateLimitDeferred as exc:
+                  print(f"::error::{exc}")
+                  sys.exit(1)
+              except UnverifiedCandidate as exc:
+                  print(f"::error::PR #{number} is not ready: {exc}")
+                  passed = False
+              except Exception as exc:
+                  print(f"::error::PR #{number} failed: {exc}")
+                  passed = False
+              all_passed = passed and all_passed
+          if not all_passed:
+              sys.exit(1)
+          PY
