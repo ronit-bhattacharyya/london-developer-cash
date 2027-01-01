@@ -82,6 +82,14 @@
       "expected_pot_ids": [
         "E09000032-POT-003"
       ]
+    },
+    {
+      "id": "Q10_city_unallocated_s106_no_results",
+      "query": "City of London unallocated S106 cycling",
+      "borough": "City of London",
+      "funding_stream": "S106",
+      "status": "unallocated",
+      "expect_no_results": true
     }
   ]
 }
