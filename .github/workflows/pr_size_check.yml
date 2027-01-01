@@ -1,12 +1,12 @@
 name: "PR Size Guard (<= 300 lines)"
 
-# Uses pull_request_target so GitHub ALWAYS executes the trusted workflow definition
-# from the base branch (main), preventing a PR from weakening or deleting the check
-# meant to constrain it. Safe because this workflow performs NO actions/checkout,
-# executes NO PR code, and holds strictly read-only permissions.
+# This runs as a normal pull_request check, so GitHub associates the result with
+# the PR merge ref and its required-check state. The workflow uses no checkout,
+# executes no repository code, and receives only read permissions.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -63,7 +63,7 @@ jobs:
 
           pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
 
-          # Bind check result strictly to the exact event head SHA (fail closed on mismatch).
+          # Ensure the API response still describes the head that triggered this PR run.
           api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
           if not event_head_sha or not api_head_sha or api_head_sha != event_head_sha:
               msg = (
@@ -98,14 +98,22 @@ jobs:
               if len(batch) < 100:
                   break
               page += 1
+          expected_files = pr.get("changed_files")
+          if not is_nonneg_int(expected_files) or len(files) != expected_files:
+              msg = (
+                  f"Incomplete PR file list (fetched={len(files)}, expected={expected_files!r}); "
+                  "failing closed."
+              )
+              print(f"::error::{msg}")
+              sys.exit(1)
           files.sort(key=lambda f: int(f.get("changes") or 0), reverse=True)
 
           display_limit = 15
           shown = files[:display_limit]
           table_caption = (
-              f"Showing all {len(files)} changed file(s)"
+              f"Showing all {len(files)} fetched changed file(s)"
               if len(files) <= display_limit
-              else f"Top {display_limit} of {len(files)} changed files"
+              else f"Top {display_limit} of {len(files)} fetched changed files"
           )
 
           summary_lines = [
@@ -139,7 +147,7 @@ jobs:
           elif approved:
               status_msg = (
                   f"PASS (PR-level override): PR changes {total_lines} lines (> {max_lines}) on {api_head_sha[:7]}, "
-                  f"allowed while `{override_label_raw}` label remains applied."
+                  f"allowed because `{override_label_raw}` was present in the PR metadata snapshot."
               )
               summary_lines.append(f"**Result:** {status_msg}")
               exit_code = 0
