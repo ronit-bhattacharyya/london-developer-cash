@@ -677,6 +677,8 @@
             : `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}; this does not establish a council withdrawal. ${link(event.source_url)}`;
         } else if (event.kind === "coverage_metadata_unknown") {
           detail = `Some tracker coverage information became unavailable; this does not establish a council withdrawal. ${link(event.source_url)}`;
+        } else if (event.kind === "coverage_metadata_available") {
+          detail = `Tracker coverage information is now recorded; this does not establish a funding change. ${link(event.source_url)}`;
         } else if (event.kind === "review_scope_changed") {
           detail = event.needs_review ? "Tracker data is now under review; some records may be withheld." : "Tracker data is no longer marked for review. Check the current coverage register.";
         } else if (event.kind === "record_changed") {
