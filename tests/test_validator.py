@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.extract_and_validate import extract_docx_pages_with_table_breaks, validate_record
+from scripts.extract_and_validate import (
+    _citation_label_supports_borough_cil,
+    _citation_label_supports_pot_status,
+    extract_docx_pages_with_table_breaks,
+    validate_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
@@ -100,7 +105,7 @@ def _valid_base_record() -> dict[str, Any]:
             "para_3b_received_in_year": _money(900_000.0, "in_year", "Received S106", excl_mcil=None),
             "para_3c_prior_received_unallocated": _money(500_000.0, "cumulative", "Prior unallocated S106", excl_mcil=None),
             "para_3e_allocated_not_spent": _money(1_500_000.0, "cumulative", "Total allocated unspent at year-end", excl_mcil=None),
-            "para_3f_spent_in_year": _money(400_000.0, "in_year", "Spent S106", excl_mcil=None),
+            "para_3f_spent_in_year": _money(400_000.0, "in_year", "Spent S106 during reported year", excl_mcil=None),
             "para_3i_total_retained_end_of_year": _money(2_000_000.0, "cumulative", "Total retained S106", excl_mcil=None),
         },
         "transport_and_active_travel_pots": [
@@ -166,6 +171,17 @@ def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> No
     ok_strict, errs_strict, _ = validate_record(rec, SCHEMA, audit_strict=True)
     assert ok_strict is False
     assert any("5% BCIL + 4% MCIL" in e for e in errs_strict)
+
+
+def test_raw_measure_labels_require_stream_status_and_reporting_period() -> None:
+    assert _citation_label_supports_borough_cil("Total unspent Borough CIL balance")
+    assert not _citation_label_supports_borough_cil("Mayoral CIL balance")
+    assert not _citation_label_supports_borough_cil("TfL pass-through balance")
+    assert not _citation_label_supports_pot_status("unallocated", "Pipeline allocation")
+    assert _citation_label_supports_pot_status("unallocated", "Unallocated S106 balance")
+    assert not _citation_label_supports_pot_status("spent_in_year", "Cumulative S106 expenditure")
+    assert not _citation_label_supports_pot_status("spent_in_year", "S106 transferred to project")
+    assert _citation_label_supports_pot_status("spent_in_year", "S106 spent during reported year")
 
 
 def test_h1_2_strict_requires_field_level_citations_for_headline_amounts() -> None:
@@ -243,7 +259,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>Admin expenses (5%) £50,000.00 Retained strategic in-year £600,000.00 Retained strategic prior years £400,000.00</p>"
         "<p>Retained NCIL in-year £150,000.00 Retained NCIL prior years £100,000.00</p>"
         "<p>Secured S106 £2,000,000.00 Received S106 £900,000.00 Prior unallocated S106 £500,000.00</p>"
-        "<p>Total allocated unspent at year-end £1,500,000.00 Spent S106 £400,000.00 Total retained S106 £2,000,000.00</p>"
+        "<p>Total allocated unspent at year-end £1,500,000.00 Spent S106 during reported year £400,000.00 Total retained S106 £2,000,000.00</p>"
         "<p>High Road Segregated Cycleway allocated but unspent £250,000.00</p>"
         "</body></html>"
     )

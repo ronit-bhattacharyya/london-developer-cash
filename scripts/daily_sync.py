@@ -42,17 +42,18 @@ def _production_promotion_lock(lock_path: Path) -> Iterator[None]:
         if os.name == "nt":
             import msvcrt
 
+            lock_api = cast(Any, msvcrt)
             lock_file.seek(0, os.SEEK_END)
             if lock_file.tell() == 0:
                 lock_file.write(b"0")
                 lock_file.flush()
             lock_file.seek(0)
-            msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            lock_api.locking(lock_file.fileno(), lock_api.LK_LOCK, 1)
             try:
                 yield
             finally:
                 lock_file.seek(0)
-                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+                lock_api.locking(lock_file.fileno(), lock_api.LK_UNLCK, 1)
         else:
             import fcntl
 
@@ -285,6 +286,10 @@ def main() -> int:
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     promotion_lock = REPO_ROOT / "data" / "lcc_search.promotion.lock"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
+    if staging_db == prod_db.resolve() or (
+        staging_db.exists() and prod_db.exists() and os.path.samefile(staging_db, prod_db)
+    ):
+        raise RuntimeError("The staging database must be a distinct file from the production database")
 
     if not is_fixture_run and not args.no_promote:
         if not has_downloaded_raw_files(raw_dir):
@@ -306,51 +311,52 @@ def main() -> int:
     ):
         run_step(cmd, label)
 
-    # Stage 2.3: Build staging hybrid index
-    run_step(
-        [
-            sys.executable,
-            "scripts/retrieval_engine.py",
-            "build",
-            "--parsed-dir",
-            str(parsed_dir),
-            "--lpas",
-            "config/london_lpas.csv",
-            "--hotspots",
-            "config/lcc_danger_hotspots_2026.json",
-            "--db",
-            str(staging_db),
-        ],
-        "Stage 2.3 Build Staging Hybrid Index",
-    )
-
-    if not args.skip_evaluation:
-        # Stage 2.4: Enforce blocking CI retrieval gates
+    # Build, evaluate, and promote under one lock so the file promoted is the
+    # same staging database that passed the evaluator.
+    with _production_promotion_lock(promotion_lock):
         run_step(
             [
                 sys.executable,
-                "eval/eval_retrieval.py",
+                "scripts/retrieval_engine.py",
+                "build",
+                "--parsed-dir",
+                str(parsed_dir),
+                "--lpas",
+                "config/london_lpas.csv",
+                "--hotspots",
+                "config/lcc_danger_hotspots_2026.json",
                 "--db",
                 str(staging_db),
-                "--golden",
-                golden_path,
-                "--enforce-gates",
-                "--report-out",
-                "data/last_eval_report.json",
             ],
-            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+            "Stage 2.3 Build Staging Hybrid Index",
         )
-    else:
-        print("Stage 2.4 evaluation delegated to the calling workflow.")
 
-    if is_fixture_run or args.no_promote:
-        label = "fixture smoke run" if is_fixture_run else "--no-promote requested"
-        gate_status = "index build completed; evaluation delegated" if args.skip_evaluation else "staging build and gates passed"
-        print(f"\nSUCCESS: {gate_status}; production database was not replaced ({label}).")
-        return 0
+        if not args.skip_evaluation:
+            # Stage 2.4: Enforce blocking CI retrieval gates
+            run_step(
+                [
+                    sys.executable,
+                    "eval/eval_retrieval.py",
+                    "--db",
+                    str(staging_db),
+                    "--golden",
+                    golden_path,
+                    "--enforce-gates",
+                    "--report-out",
+                    "data/last_eval_report.json",
+                ],
+                "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+            )
+        else:
+            print("Stage 2.4 evaluation delegated to the calling workflow.")
 
-    # Stage 2.5: Atomic promotion only after source, provenance, and retrieval gates pass.
-    with _production_promotion_lock(promotion_lock):
+        if is_fixture_run or args.no_promote:
+            label = "fixture smoke run" if is_fixture_run else "--no-promote requested"
+            gate_status = "index build completed; evaluation delegated" if args.skip_evaluation else "staging build and gates passed"
+            print(f"\nSUCCESS: {gate_status}; production database was not replaced ({label}).")
+            return 0
+
+        # Stage 2.5: Atomic promotion only after source, provenance, and retrieval gates pass.
         old_snap = snapshot_db_summary(prod_db)
         new_snap = snapshot_db_summary(staging_db)
         diff = compute_diff(old_snap, new_snap)

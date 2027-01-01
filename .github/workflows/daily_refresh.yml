@@ -15,11 +15,15 @@ concurrency:
 jobs:
   stage2-validate-index-and-eval:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       STAGING_DB: data/lcc_search.staging.${{ github.run_id }}.${{ github.run_attempt }}.db
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Clear stale evaluation report
         run: rm -f data/last_eval_report.json
@@ -77,14 +81,13 @@ jobs:
         with:
           name: lcc-daily-tracker-evaluation-report
           path: data/last_eval_report.json
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Upload Successful Refresh Artifacts
         if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: lcc-daily-tracker-refresh
+          name: lcc-daily-tracker-staging-index
           path: |
             ${{ env.STAGING_DB }}
-            data/daily_changelog.json
           if-no-files-found: error

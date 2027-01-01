@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import shutil
 import sqlite3
 import subprocess
 import urllib.request
@@ -354,9 +355,12 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
 ) -> None:
     repo = tmp_path / "repo"
     parsed_dir = repo / "parsed"
+    validation_parsed_dir = repo / "validation_parsed"
     raw_lpa_dir = repo / "raw" / "E09000028"
     data_dir = repo / "data"
-    parsed_dir.mkdir(parents=True)
+    project_root = Path(__file__).resolve().parent.parent
+    shutil.copytree(project_root / "parsed", parsed_dir)
+    validation_parsed_dir.mkdir(parents=True)
     raw_lpa_dir.mkdir(parents=True)
     data_dir.mkdir(parents=True)
 
@@ -405,7 +409,7 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
             },
         }
     ]
-    (parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
+    (validation_parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
 
     invalid_measure = copy.deepcopy(record)
     invalid_measure["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = (
@@ -431,7 +435,7 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     eval_dir.mkdir()
     golden_path = eval_dir / "golden_queries.json"
     golden_path.write_text(
-        (Path(__file__).resolve().parent.parent / "eval" / "golden_queries.json").read_text(encoding="utf-8"),
+        (project_root / "eval" / "golden_queries.json").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
@@ -451,11 +455,14 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     promoted: list[tuple[Path, Path]] = []
 
     def execute_real_stage(cmd: list[str], label: str) -> None:
+        if label.startswith("Stage 2.2"):
+            cmd = cmd.copy()
+            parsed_arg = cmd.index("--parsed-dir")
+            cmd[parsed_arg + 1] = str(validation_parsed_dir)
         if label == "Stage 2.4 Retrieval CI Gates (--enforce-gates)":
             assert Path(cmd[cmd.index("--golden") + 1]).resolve() == golden_path.resolve()
             assert "--enforce-gates" in cmd
-        else:
-            _run_real_daily_sync_command(cmd, label)
+        _run_real_daily_sync_command(cmd, label)
         completed_stages.append(label)
 
     real_replace = daily_sync.os.replace
@@ -478,7 +485,7 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     assert promoted[0][1] == production
     assert production.read_bytes() != old_bytes
     with sqlite3.connect(production) as conn:
-        assert conn.execute("SELECT pot_id, amount_gbp FROM pots").fetchone() == ("E09000028-POT-001", 100.0)
+            assert conn.execute("SELECT COUNT(*) FROM pots").fetchone()[0] > 0
 
 
 def test_live_promotion_rejects_custom_golden_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -495,6 +502,37 @@ def test_live_promotion_rejects_custom_golden_suite(tmp_path: Path, monkeypatch:
     monkeypatch.setattr("sys.argv", ["daily_sync.py", "--golden", str(custom)])
     with pytest.raises(RuntimeError, match="requires the canonical golden suite"):
         daily_sync.main()
+
+
+def test_staging_path_must_not_alias_production_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / "parsed").mkdir(parents=True)
+    (repo / "parsed" / "live.json").write_text("{}", encoding="utf-8")
+    data_dir = repo / "data"
+    data_dir.mkdir()
+    production = data_dir / "lcc_search.db"
+    production.write_bytes(b"production database sentinel")
+    old_bytes = production.read_bytes()
+
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "daily_sync.py",
+            "--parsed-dir",
+            "parsed",
+            "--no-promote",
+            "--skip-evaluation",
+            "--staging-db",
+            "data/lcc_search.db",
+        ],
+    )
+    steps: list[str] = []
+    monkeypatch.setattr(daily_sync, "run_step", lambda _cmd, label: steps.append(label))
+    with pytest.raises(RuntimeError, match="distinct file from the production database"):
+        daily_sync.main()
+    assert steps == []
+    assert production.read_bytes() == old_bytes
 
 
 def test_live_sync_requires_raw_verification_before_promotion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

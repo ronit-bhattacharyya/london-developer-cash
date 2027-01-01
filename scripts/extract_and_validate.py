@@ -289,7 +289,7 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
             re.search(r"\b(?:unspent|not\s+spent|remaining|balance|retained)\b", folded)
         )
     if status == "unallocated":
-        return bool(re.search(r"\bunallocated\b|\bpipeline\b", folded))
+        return bool(re.search(r"\bunallocated\b", folded))
     if status == "secured_not_received":
         return bool(re.search(r"\bsecured\b", folded)) and bool(
             re.search(
@@ -298,10 +298,27 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
             )
         )
     if status == "spent_in_year":
-        return bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded)) and not bool(
-            re.search(r"\b(?:unspent|not\s+spent|allocated\s+but\s+not\s+spent)\b", folded)
+        has_spend = bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded))
+        in_year = bool(
+            re.search(r"\b(?:during|in)\s+(?:the\s+)?(?:reported|reporting)\s+year\b|\bcurrent year\b|\bin year\b|\b2025/26\b", folded)
         )
+        prior_or_cumulative = bool(re.search(r"\b(?:prior|previous|cumulative|all years)\b", folded))
+        explicitly_unspent = bool(re.search(r"\b(?:unspent|not\s+spent|allocated\s+but\s+not\s+spent)\b", folded))
+        return has_spend and in_year and not prior_or_cumulative and not explicitly_unspent
     return False
+
+
+def _citation_label_supports_borough_cil(label: str) -> bool:
+    folded = re.sub(r"\s+", " ", label.casefold())
+    if re.search(r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through)\b", folded):
+        return False
+    return bool(
+        re.search(
+            r"\b(?:borough|local|authority|council|strategic)\b.{0,48}\bcil\b|"
+            r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic)\b|\bscil\b",
+            folded,
+        )
+    )
 
 
 def _derived_formula(note: str) -> tuple[list[float], float] | None:
@@ -696,6 +713,8 @@ def validate_record(
                 emit_audit(
                     f"[H1.2] {path}: cited row label does not identify an unspent, remaining, retained, or balance measure"
                 )
+            if path == "cil.total_unspent_borough_cil_gbp" and not _citation_label_supports_borough_cil(lbl):
+                emit_audit(f"[H1.2] {path}: cited row label does not establish a Borough CIL balance")
             if path.startswith("pot[") and not _citation_label_supports_pot_status(str(obj.get("status") or ""), lbl):
                 emit_audit(f"[H1.2] {path}: cited row label does not support pot status '{obj.get('status')}'")
 
