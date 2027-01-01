@@ -133,15 +133,15 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, binding planning obligations fund local mitigations. Deadlines and spending restrictions depend on each agreement — unspent money past an expiry date may face <strong>clawback</strong> back to the developer.
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require works or financial contributions. For monetary obligations, any repayment (<strong>clawback</strong>) depends on that agreement&apos;s specific spending and repayment terms.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">CIL &amp; Neighbourhood CIL</strong>
-            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (typically 15%, or 25% with a neighbourhood plan) must be spent in consultation with local communities.
+            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (typically 15%, or 25% with a neighbourhood plan) passes to a parish or town council where one exists; where there is none (most of London), the borough retains the share and spends it following community engagement.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Mayoral CIL (Excluded)</strong>
-            MCIL1/MCIL2 goes to TfL (e.g. the Elizabeth line) and is not spendable by boroughs. Our pipeline excludes MCIL entries from indexed transport pots and blocks promotion via CI checks (<code>eval/eval_retrieval.py --enforce-gates</code>).
+            MCIL1/MCIL2 goes to TfL (e.g. the Elizabeth line) and is not spendable by boroughs; it is recorded separately and excluded from our intended spendable borough totals and indexed transport pots.
           </div>
         </div>
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-950">
