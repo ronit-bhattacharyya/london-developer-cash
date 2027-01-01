@@ -101,7 +101,7 @@ def test_rejects_quarantined_and_missing_pot_owners(tmp_path: Path) -> None:
         ],
         ["E09000008"],
     )
-    with pytest.raises(ValueError, match="quarantined_absent_from_pots_table"):
+    with pytest.raises(ValueError, match="quarantined_pots_are_audited"):
         summarize(db_q, lpas_csv=lpas_csv)
 
     db_m = tmp_path / "m.db"
@@ -159,3 +159,19 @@ def test_rejects_unknown_status_and_non_published_review_flag(tmp_path: Path) ->
     )
     with pytest.raises(ValueError, match="no_non_published_review_flags"):
         summarize(db_flag, lpas_csv=csv_both)
+
+
+def test_snapshot_accepts_only_exact_audited_reviewed_rows(tmp_path: Path) -> None:
+    from scripts.retrieval_engine import build_index
+
+    root = Path(__file__).resolve().parent.parent
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "E09000021.json").write_text((root / "parsed/E09000021.json").read_text(encoding="utf-8"), encoding="utf-8")
+    db = tmp_path / "reviewed.db"
+    build_index(parsed, root / "config/london_lpas.csv", root / "config/lcc_danger_hotspots_2026.json", db)
+    assert summarize(db)["checks"]["quarantined_pots_are_audited"]
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE pots SET amount_gbp = amount_gbp + 1 WHERE pot_id = 'E09000021-POT-001'")
+    with pytest.raises(ValueError, match="quarantined_pots_are_audited"):
+        summarize(db)

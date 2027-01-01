@@ -57,6 +57,38 @@ def _is_valid_iso_timestamp(value: str | None) -> bool:
         return False
 
 
+
+def _unaudited_reviewed_pots(conn: sqlite3.Connection, codes: set[str]) -> list[str]:
+    """Fail closed if a reviewed row lacks an exact release and a valid stream scope."""
+    rows = conn.execute("SELECT p.pot_id, p.lpa_code FROM pots p JOIN lpas l ON l.lpa_code = p.lpa_code "
+                        "WHERE l.needs_human_review = 1").fetchall()
+    if not rows:
+        return []
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(lpas)")}
+    if "audited_pot_releases" not in tables or "quarantined_funding_streams_json" not in columns:
+        return [row["pot_id"] for row in rows]
+    required = {"lpa_code", "pot_id", "funding_stream", "status", "amount_gbp", "source_url", "page_number", "verbatim_row_label"}
+    if not required.issubset({row[1] for row in conn.execute("PRAGMA table_info(audited_pot_releases)")}) or not required.issubset({row[1] for row in conn.execute("PRAGMA table_info(pots)")}):
+        return [row["pot_id"] for row in rows]
+    valid: set[str] = set()
+    for code in codes:
+        scope_row = conn.execute("SELECT quarantined_funding_streams_json FROM lpas WHERE lpa_code = ?", (code,)).fetchone()
+        try:
+            streams = json.loads(scope_row[0] or "[]")
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if not isinstance(streams, list) or not streams or not all(isinstance(x, str) and x for x in streams) or "ALL_FUNDING_STREAMS" in streams:
+            continue
+        matching = conn.execute(
+            "SELECT p.pot_id, p.funding_stream FROM pots p JOIN audited_pot_releases r "
+            "ON p.pot_id = r.pot_id AND p.lpa_code = r.lpa_code AND p.funding_stream = r.funding_stream "
+            "AND p.status = r.status AND p.amount_gbp = r.amount_gbp AND p.source_url = r.source_url "
+            "AND p.page_number = r.page_number AND p.verbatim_row_label = r.verbatim_row_label WHERE p.lpa_code = ?", (code,)
+        )
+        valid.update(row["pot_id"] for row in matching if row["funding_stream"] not in streams)
+    return [row["pot_id"] for row in rows if row["pot_id"] not in valid]
+
 def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
     csv_codes = _load_manifest_codes(lpas_csv)
 
@@ -89,8 +121,9 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             r["lpa_code"] for r in register if r["compliance_status"] == "legacy_transition"
         }
         invalid_pot_owners = {
-            code: count for code, count in pots.items() if count and code not in eligible_published_codes
+            code: count for code, count in pots.items() if count and code not in published_codes
         }
+        unaudited_reviewed_pots = _unaudited_reviewed_pots(conn, {r["lpa_code"] for r in quarantined_published})
         built_at_utc = meta.get("built_at_utc")
 
         checks: dict[str, bool] = {
@@ -102,7 +135,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             "pot_count_matches_metadata": total_pots == int(meta.get("pot_count", -1)),
             "all_pots_owned_by_eligible_published": not invalid_pot_owners,
             "no_non_published_review_flags": not non_published_flagged,
-            "quarantined_absent_from_pots_table": all(not pots.get(r["lpa_code"], 0) for r in quarantined_published),
+            "quarantined_pots_are_audited": not unaudited_reviewed_pots,
             "missing_absent_from_pots_table": all(not pots.get(r["lpa_code"], 0) for r in missing),
         }
 
@@ -111,7 +144,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
                 f"Coverage snapshot checks failed: {checks} "
                 f"(unknown_statuses={unknown_statuses}, "
                 f"legacy_codes_in_db={sorted(legacy_codes_in_db)}, "
-                f"invalid_pot_owners={invalid_pot_owners}, "
+                f"invalid_pot_owners={invalid_pot_owners}, unaudited_reviewed_pots={unaudited_reviewed_pots}, "
                 f"non_published_flagged={[r['lpa_code'] for r in non_published_flagged]}, "
                 f"database_built_at_utc={built_at_utc!r})"
             )
@@ -146,8 +179,8 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             "checks": checks,
             "scope_note": (
                 "Manifest integrity (no blanks/duplicates), allowed statuses (including published_late), "
-                "LLDC legacy classification, valid build timestamp, pot ownership against eligible published "
-                "non-quarantined entries, and absence from the pots table are checked. Search-path retrieval "
+                "LLDC legacy classification, valid build timestamp, published pot ownership, and exact audited "
+                "release evidence for reviewed authorities are checked. Search-path retrieval "
                 "exclusion, source classifications, and Mayoral CIL pass-through labels are not independently verified here."
             ),
         }
