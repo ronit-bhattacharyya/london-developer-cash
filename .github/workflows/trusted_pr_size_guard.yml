@@ -1,0 +1,180 @@
+name: Trusted PR Text Change Guard
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open PR number to recheck
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: trusted-size-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: Measure PR text changes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      candidate: ${{ steps.size.outputs.candidate }}
+      base: ${{ steps.size.outputs.base }}
+      head: ${{ steps.size.outputs.head }}
+      total: ${{ steps.size.outputs.total }}
+    steps:
+      - name: Measure the verified PR patch with a read-only token
+        id: size
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d)
+          trap 'sudo umount "$root" 2>/dev/null || true; rmdir "$root"' EXIT
+          sudo mount -t tmpfs -o "size=768m,uid=$(id -u),gid=$(id -g),mode=0700,nodev,nosuid,noexec" tmpfs "$root"
+          export SIZE_TMP="$root"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import resource
+          import subprocess
+          import tempfile
+          import time
+
+          repo = os.environ["REPO"]
+          pr_number = int(os.environ["PR_NUMBER"])
+          root = os.environ["SIZE_TMP"]
+
+          def current_pr():
+              return json.loads(subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/pulls/{pr_number}"], timeout=15
+              ))
+
+          def limits():
+              memory = 1024 * 1024 * 1024
+              resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+
+          def git(*args, stdout=subprocess.PIPE):
+              return subprocess.run(
+                  ["git", "-C", root, *args], stdout=stdout, check=True,
+                  timeout=45, preexec_fn=limits,
+              ).stdout
+
+          def revision(pr):
+              if pr["state"] != "open" or pr["base"]["ref"] != "main":
+                  raise SystemExit("Expected an open PR targeting main.")
+              values = (pr["base"]["sha"], pr["head"]["sha"], pr.get("merge_commit_sha"))
+              if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v) for v in values[:2]):
+                  raise SystemExit("Invalid base or head commit.")
+              return values
+
+          git("init", "--bare", "--quiet")
+          for attempt in range(3):
+              base, head, candidate = revision(current_pr())
+              if os.environ.get("EVENT_HEAD") and head != os.environ["EVENT_HEAD"]:
+                  raise SystemExit("PR head changed after this event.")
+              if candidate and re.fullmatch(r"[0-9a-f]{40}", candidate):
+                  try:
+                      git("fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
+                          f"+refs/pull/{pr_number}/merge:refs/guard/candidate")
+                  except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+                      if attempt == 2:
+                          raise SystemExit("Could not fetch the merge candidate after three attempts.") from exc
+                  else:
+                      actual = git("rev-list", "--parents", "-n", "1", "refs/guard/candidate").decode().split()
+                      if actual == [candidate, base, head]:
+                          break
+              if attempt < 2:
+                  time.sleep(5)
+          else:
+              raise SystemExit("GitHub has not produced a merge commit for this base and head.")
+
+          merge_bases = git("merge-base", "--all", base, head).decode().split()
+          if len(merge_bases) != 1:
+              raise SystemExit("Expected one merge base for the PR patch.")
+          with tempfile.TemporaryFile(dir=root) as diff:
+              git("diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "-M",
+                  merge_bases[0], head, stdout=diff)
+              if diff.tell() > 32 * 1024 * 1024:
+                  raise SystemExit("PR diff manifest exceeds 32 MiB.")
+              diff.seek(0)
+              rows = iter(diff.read().split(b"\0"))
+              total = 0
+              for row in rows:
+                  if not row:
+                      break
+                  added, deleted, name = row.split(b"\t", 2)
+                  if not name and not (next(rows) and next(rows)):
+                      raise SystemExit("Invalid rename in Git diff manifest.")
+                  if (added, deleted) != (b"-", b"-"):
+                      if not added.isdigit() or not deleted.isdigit():
+                          raise SystemExit("Invalid Git diff counts.")
+                      total += int(added) + int(deleted)
+
+          if revision(current_pr()) != (base, head, candidate):
+              raise SystemExit("The PR changed during measurement.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"candidate={candidate}\nbase={base}\nhead={head}\ntotal={total}", file=output)
+          print(f"PR #{pr_number}: {total} Git-reported text lines (limit 300).")
+          PY
+
+  publish:
+    name: Publish dedicated PR size status
+    needs: measure
+    if: github.ref == 'refs/heads/main' && vars.PR_SIZE_PUBLISHER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: pr-size-publisher
+    steps:
+      - name: Recheck the candidate before obtaining the write token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          CANDIDATE: ${{ needs.measure.outputs.candidate }}
+          BASE: ${{ needs.measure.outputs.base }}
+          HEAD: ${{ needs.measure.outputs.head }}
+          TOTAL: ${{ needs.measure.outputs.total }}
+        run: |
+          set -euo pipefail
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ && "$TOTAL" =~ ^[0-9]+$ ]]
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ && "$BASE" =~ ^[a-f0-9]{40}$ && "$HEAD" =~ ^[a-f0-9]{40}$ ]]
+          gh api "repos/$REPO/pulls/$PR_NUMBER" | jq -e --arg base "$BASE" --arg head "$HEAD" --arg candidate "$CANDIDATE" '
+            .state == "open" and .base.ref == "main" and .base.sha == $base
+            and .head.sha == $head and .merge_commit_sha == $candidate'
+          gh api "repos/$REPO/git/commits/$CANDIDATE" | jq -e --arg base "$BASE" --arg head "$HEAD" '
+            [.parents[].sha] == [$base, $head]'
+      - name: Obtain the dedicated status publisher token
+        id: publisher
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PR_SIZE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_SIZE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Write the status on the verified merge commit
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          REPO: ${{ github.repository }}
+          CANDIDATE: ${{ needs.measure.outputs.candidate }}
+          TOTAL: ${{ needs.measure.outputs.total }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          state=failure
+          if (( TOTAL <= 300 )); then state=success; fi
+          gh api --method POST "repos/$REPO/statuses/$CANDIDATE" \
+            -f context=pr-size-merge-candidate -f state="$state" \
+            -f description="$TOTAL Git-reported text lines (limit 300)" \
+            -f target_url="$RUN_URL" --jq '{context,state}'
