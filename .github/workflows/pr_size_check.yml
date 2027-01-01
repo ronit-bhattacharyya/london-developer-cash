@@ -1,7 +1,7 @@
 name: "PR Size Guard (<= 300 lines)"
 
 # This workflow is read from the trusted base branch and never executes PR code.
-# Count Git-reported text changes from merge base to head; bind status to merge commit.
+# Count Git-reported text changes from one merge base to head; bind status to merge commit.
 on:
   pull_request_target:
     branches: [main]
@@ -25,7 +25,6 @@ concurrency:
 jobs:
   pr-size-check:
     runs-on: ubuntu-latest
-    if: github.event_name != 'pull_request_target' || github.event.action != 'edited' || github.event.changes.base != null
     steps:
       - name: Enforce 300-line PR size limit
         env:
@@ -35,7 +34,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
+          import base64, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
           repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
@@ -126,10 +125,36 @@ jobs:
                               f"+refs/pull/{number}/head:{head_ref}"], check=True, capture_output=True, env=env, timeout=30)
               if subprocess.check_output(["git", "-C", path, "rev-parse", head_ref], text=True).strip() != head:
                   raise UnverifiedCandidate(f"PR #{number} head changed during diff fetch.")
-              merge_base = subprocess.check_output(["git", "-C", path, "merge-base", base, head_ref], text=True, timeout=30).strip()
-              summary = subprocess.check_output(["git", "-C", path, "diff", "--shortstat", "-M", merge_base, head_ref], text=True, timeout=30)
-              return tuple(int(m.group(1)) if (m := re.search(pattern, summary)) else 0
-                           for pattern in (r"(\d+) insertions?\(\+\)", r"(\d+) deletions?\(-\)"))
+              merge_bases = subprocess.check_output(["git", "-C", path, "merge-base", "--all", base, head_ref], text=True, timeout=30).splitlines()
+              if len(merge_bases) != 1:
+                  raise UnverifiedCandidate(f"PR #{number} does not have exactly one merge base.")
+              with tempfile.TemporaryFile() as output:
+                  subprocess.run(["git", "-C", path, "diff", "--numstat", "-z", "-M", merge_bases[0], head_ref],
+                                 stdout=output, check=True, timeout=30)
+                  if output.tell() > 32 * 1024 * 1024:
+                      raise RuntimeError(f"PR #{number} diff manifest exceeds 32 MiB.")
+                  output.seek(0)
+                  rows = output.read().split(b"\0")
+              totals, index = [0, 0], 0
+              while index < len(rows):
+                  row = rows[index]
+                  index += 1
+                  if not row:
+                      continue
+                  fields = row.split(b"\t", 2)
+                  if len(fields) != 3:
+                      raise RuntimeError(f"PR #{number} has malformed diff counts.")
+                  if not fields[2]:
+                      if index + 1 >= len(rows) or not rows[index] or not rows[index + 1]:
+                          raise RuntimeError(f"PR #{number} has malformed rename counts.")
+                      index += 2
+                  if fields[0] == fields[1] == b"-":
+                      continue
+                  if not all(value.isdigit() for value in fields[:2]):
+                      raise RuntimeError(f"PR #{number} has malformed diff counts.")
+                  totals[0] += int(fields[0])
+                  totals[1] += int(fields[1])
+              return tuple(totals)
 
           class UnverifiedCandidate(RuntimeError):
               pass
