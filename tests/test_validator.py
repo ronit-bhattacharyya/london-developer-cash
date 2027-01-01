@@ -54,6 +54,23 @@ def _money(
     return obj
 
 
+def test_live_pot_audit_requires_positive_funding_and_status_evidence() -> None:
+    assert _citation_supports_funding_stream("Borough_CIL", "Total Borough CIL receipts")
+    assert not _citation_supports_funding_stream("Borough_CIL", "S106 contributions received")
+    assert not _citation_supports_funding_stream("Borough_CIL", "Transport allocations", "Table 1")
+    assert _citation_supports_funding_stream("Neighbourhood_CIL", "Kelsey Park spend", "Regulation 59F")
+    assert not _citation_supports_funding_stream("S106", "Borough CIL allocated spend")
+
+    assert _citation_label_supports_borough_cil("Total unspent Borough CIL balance at year-end")
+    assert not _citation_label_supports_borough_cil("Opening Borough CIL balance")
+    assert not _citation_label_supports_borough_cil("Total combined Borough CIL balance", "Mayoral CIL")
+
+    assert not _citation_label_supports_pot_status("spent_in_year", "S106 not yet spent during the reporting year 2025/26")
+    assert not _citation_label_supports_pot_status("spent_in_year", "S106 budgeted expenditure during 2025/26")
+    assert not _citation_label_supports_pot_status("allocated_unspent", "Balance remaining, not allocated")
+    assert _citation_label_supports_pot_status("allocated_unspent", "Allocated but not spent during 2025/26")
+
+
 def _valid_base_record() -> dict[str, Any]:
     return {
         "lpa_code": "E09000099",
@@ -121,7 +138,7 @@ def _valid_base_record() -> dict[str, Any]:
                     "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
                     "page_number": 1,
                     "table_ref": "Table 4",
-                    "verbatim_row_label": "High Road Segregated Cycleway allocated but unspent",
+                    "verbatim_row_label": "S106 High Road Segregated Cycleway allocated but unspent",
                 },
             }
         ],
@@ -267,7 +284,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>Retained NCIL in-year £150,000.00 Retained NCIL prior years £100,000.00</p>"
         "<p>Secured S106 £2,000,000.00 Received S106 £900,000.00 Prior unallocated S106 £500,000.00</p>"
         "<p>Total allocated unspent at year-end £1,500,000.00 Spent S106 during reported year £400,000.00 Total retained S106 £2,000,000.00</p>"
-        "<p>High Road Segregated Cycleway allocated but unspent £250,000.00</p>"
+        "<p>S106 High Road Segregated Cycleway allocated but unspent £250,000.00</p>"
         "</body></html>"
     )
     html_file = lpa_raw / "ifs_2025_26.html"

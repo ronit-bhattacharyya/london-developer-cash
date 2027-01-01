@@ -1,0 +1,171 @@
+{
+  "inventory_version": "2025/26-audit-1",
+  "sources": {
+    "E09000001": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+      "final_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+      "local_path": "raw/E09000001/ifs_2025_26.pdf",
+      "sha256": "ffecbd62a302acc13ec3a689aa7b411dc3af739f43cd58f154073a7bab274d31",
+      "publisher_domain": "cityoflondon.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000002": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+      "final_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+      "local_path": "raw/E09000002/ifs_2025_26.pdf",
+      "sha256": "b8fc0b1959558dc784fce53992254da4f85a3c7b05fa1738332b0f2c719bb9a0",
+      "publisher_domain": "lbbd.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000004": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
+      "final_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
+      "local_path": "raw/E09000004/ifs_2025_26.html",
+      "sha256": "286aa10fe0ab8aeab73b22566a1996aee28307536dd732377f1d7d61f48a6ff7",
+      "publisher_domain": "bexley.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000005": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
+      "final_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
+      "local_path": "raw/E09000005/ifs_2025_26.pdf",
+      "sha256": "ff4a0d1019c6e6f1fe2cac9d72b133c23cb3e68d08a6b4ef644da534f1b485d5",
+      "publisher_domain": "brent.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000006": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+      "final_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
+      "local_path": "raw/E09000006/Infrastructure_Funding_Statement_2025_to_2026.docx",
+      "sha256": "b62f6c9caa854abd6c4a1be36f8794588a2db27cd1c1ff62840eaca921dca3fa",
+      "publisher_domain": "bromley.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000008": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+      "final_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+      "local_path": "raw/E09000008/ifs_2025_26.pdf",
+      "sha256": "6fb12622e4c6d7067aad9caaae4f1b7c83df43cc44ed85c9e5995fd0737ff97e",
+      "publisher_domain": "croydon.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000011": {
+      "reporting_year": "2025/26",
+      "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+      "final_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
+      "local_path": "raw/E09000011/ifs_2025_26.pdf",
+      "sha256": "ac5767c91b0773b6ee0b80499ba73fe4c01230790fb6cdfa01e0e7f6d72b8e7f",
+      "publisher_domain": "royalgreenwich.gov.uk",
+      "source_role": "main_ifs",
+      "manual_review_required": true,
+      "publisher_evidence_url": "https://www.royalgreenwich.gov.uk/planning-and-building-control/planning-policy-and-strategy/community-infrastructure-levy-cil"
+    },
+    "E09000012": {
+      "reporting_year": "2025/26",
+      "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
+      "final_url": "https://drive.usercontent.google.com/download?id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg&export=download",
+      "local_path": "raw/E09000012/ifs_2025_26.pdf",
+      "sha256": "6be7c8f5cce2ad3071a99162075f8e2973298e383d384c74e2a2185e76a1cb50",
+      "publisher_domain": "hackney.gov.uk",
+      "source_role": "main_ifs",
+      "source_host_override": "drive.google.com",
+      "publisher_evidence_url": "https://www.hackney.gov.uk/planning-and-building/planning-policies-and-local-plan/planning-policies"
+    },
+    "E09000013": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
+      "final_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
+      "local_path": "raw/E09000013/ifs_2025_26.pdf",
+      "sha256": "4899763c0eaeaa0b44e1432c96958f95d2fbfaf1e3c83f1d0ec95c4558874085",
+      "publisher_domain": "lbhf.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000016": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+      "final_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+      "local_path": "raw/E09000016/ifs_2025_26.pdf",
+      "sha256": "696ebe89ee82c62424046542723388a121fe16b7e22035564848dded93bd6cde",
+      "publisher_domain": "havering.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000018": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
+      "final_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
+      "local_path": "raw/E09000018/ifs_2025_26.pdf",
+      "sha256": "a7dc4e032a623064ba00f7bed12f8fc3fb0f17d3ae60f8ed06a6f02977750107",
+      "publisher_domain": "hounslow.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000020": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+      "final_url": "https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf",
+      "local_path": "raw/E09000020/ifs_2025_26.pdf",
+      "sha256": "95ea3c563945a0d6610b9aa61f309008704a9e2064376ba9d18ae7c3bf495430",
+      "publisher_domain": "rbkc.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000021": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+      "final_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+      "local_path": "raw/E09000021/ifs_2025_26.pdf",
+      "sha256": "900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf",
+      "publisher_domain": "kingston.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000026": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
+      "final_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
+      "local_path": "raw/E09000026/ifs_2025_26.html",
+      "sha256": "ff0b7b8151a480d0e5509e96b94db7d242c968a4b015ca643bb3a46fc5e54ed1",
+      "publisher_domain": "redbridge.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000028": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
+      "final_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
+      "local_path": "raw/E09000028/ifs_2025_26.pdf",
+      "sha256": "c6a8eeb057cc57d4897c62b0e31ca38f29f90b5f02a5bd928efe3119fa5f6a6e",
+      "publisher_domain": "southwark.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000031": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+      "final_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
+      "local_path": "raw/E09000031/ifs_2025_26.pdf",
+      "sha256": "288fa91af4f85e1cf5d7c96ddb3dd1dc8b46a3737aaef57f256bdd40a49fe7ab",
+      "publisher_domain": "walthamforest.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "E09000032": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+      "final_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+      "local_path": "raw/E09000032/ifs_2025_26.pdf",
+      "sha256": "10b46a5443e75806b1904ead41c69cca0d1022b5e11f3c21ec62d61326f04fd9",
+      "publisher_domain": "wandsworth.gov.uk",
+      "source_role": "main_ifs"
+    },
+    "MDC-OPDC": {
+      "reporting_year": "2025/26",
+      "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+      "final_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+      "local_path": "raw/MDC-OPDC/ifs_2025_26.pdf",
+      "sha256": "ec4a0234f5955353fdf41efebcf486d6148f6716fa746360927f8d110a1acdfd",
+      "publisher_domain": "oldoakandparkroyal.co.uk",
+      "source_role": "main_ifs"
+    }
+  }
+}

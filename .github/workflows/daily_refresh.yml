@@ -83,11 +83,19 @@ jobs:
           path: data/last_eval_report.json
           if-no-files-found: warn
 
-      - name: Upload Successful Refresh Artifacts
-        if: success()
+      - name: Upload Scheduled Refresh Handoff
+        if: success() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: lcc-daily-tracker-staging-index
           path: |
             ${{ env.STAGING_DB }}
+          if-no-files-found: error
+
+      - name: Upload Pull Request Staging Index
+        if: success() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcc-pr-${{ github.event.pull_request.number }}-staging-index
+          path: ${{ env.STAGING_DB }}
           if-no-files-found: error

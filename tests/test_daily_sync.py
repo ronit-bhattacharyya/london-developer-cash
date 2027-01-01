@@ -232,7 +232,9 @@ def test_live_promotion_fails_when_one_batch_record_has_missing_raw_document(
     production.write_bytes(b"production database marker")
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
-    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--check-remote"])
+    monkeypatch.setattr(daily_sync, "check_remote_headers", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daily_sync, "check_trusted_source_remotes", lambda *_: None)
 
     def execute_validator(cmd: list[str], label: str) -> None:
         if label != "Stage 2.2a Schema & Reconciliation":
@@ -273,7 +275,9 @@ def test_live_promotion_aborts_if_raw_files_disappear_before_strict_audit(
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
     monkeypatch.setattr(daily_sync, "has_downloaded_raw_files", raw_files_available)
     monkeypatch.setattr(daily_sync, "run_step", lambda *a, **k: pytest.fail("No stage may run without strict raw audit"))
-    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--check-remote"])
+    monkeypatch.setattr(daily_sync, "check_remote_headers", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daily_sync, "check_trusted_source_remotes", lambda *_: None)
 
     with pytest.raises(RuntimeError, match="requires a strict raw-source audit"):
         daily_sync.main()
@@ -295,7 +299,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     raw_file = raw_dir / "ifs.html"
     raw_file.write_text(
         "<html><body><p>Total unspent Borough CIL balance £100.00.</p>"
-        "<p>Approved cycleway works allocated but unspent £100.00.</p></body></html>",
+        "<p>Borough CIL approved cycleway works allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",
     )
     digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
@@ -320,7 +324,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
                 "source_url": "https://example.test/e01.html",
                 "page_number": 1,
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Approved cycleway works allocated but unspent",
+                "verbatim_row_label": "Borough CIL approved cycleway works allocated but unspent",
             },
         }
     ]
@@ -331,7 +335,9 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     production.write_bytes(b"production database marker")
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
-    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--check-remote"])
+    monkeypatch.setattr(daily_sync, "check_remote_headers", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daily_sync, "check_trusted_source_remotes", lambda *_: None)
 
     seen_stages: list[str] = []
 
@@ -362,10 +368,11 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
     raw_lpa_dir.mkdir(parents=True)
     data_dir.mkdir(parents=True)
 
-    source_url = "https://example.test/southwark-ifs.html"
+    source_url = "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf"
     raw_file = raw_lpa_dir / "ifs.html"
     raw_file.write_text(
-        "<html><body><p>Total unspent Borough CIL balance £100.00.</p>"
+        "<html><body><p>Infrastructure Funding Statement 2025/26.</p>"
+        "<p>Total unspent Borough CIL balance £100.00.</p>"
         "<p>Mandela Way cycle infrastructure Old Kent Road S106 allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",
     )
@@ -408,6 +415,44 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
         }
     ]
     (parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
+
+    config_dir = repo / "config"
+    config_dir.mkdir()
+    (config_dir / "london_lpas.csv").write_text(
+        "lpa_code,lpa_name,primary_domain,seed_ifs_2025_26_url\n"
+        f"E09000028,Southwark,southwark.gov.uk,{source_url}\n",
+        encoding="utf-8",
+    )
+    trusted_source = {
+        "inventory_version": "2025/26-audit-1",
+        "sources": {
+            "E09000028": {
+                "reporting_year": "2025/26",
+                "source_url": source_url,
+                "final_url": source_url,
+                "local_path": "raw/E09000028/ifs.html",
+                "sha256": digest,
+                "publisher_domain": "southwark.gov.uk",
+                "source_role": "main_ifs",
+            }
+        },
+    }
+    (config_dir / "trusted_ifs_sources.json").write_text(json.dumps(trusted_source), encoding="utf-8")
+    (repo / "raw" / "manifest.json").write_text(
+        json.dumps(
+            {
+                "E09000028": {
+                    "url": source_url,
+                    "final_url": source_url,
+                    "status": "downloaded",
+                    "http_status": 200,
+                    "sha256": digest,
+                    "local_path": "raw/E09000028/ifs.html",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
 
     # Reject TfL pass-through row assigned to Borough_CIL transport pot under strict audit
     bad_stream = copy.deepcopy(record)
@@ -456,7 +501,11 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
     conn.close()
 
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
-    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--golden", str(golden_path)])
+    monkeypatch.setattr(
+        "sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--golden", str(golden_path), "--check-remote"]
+    )
+    monkeypatch.setattr(daily_sync, "check_remote_headers", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daily_sync, "check_trusted_source_remotes", lambda *_: None)
     seen_parsed_dirs: list[str] = []
     completed_stages: list[str] = []
 
@@ -514,6 +563,71 @@ def test_malformed_changelog_aborts_before_production_replacement(
     bad_changelog.write_text("{not valid json", encoding="utf-8")
     with pytest.raises(json.JSONDecodeError):
         daily_sync._load_and_precheck_changelog(bad_changelog)
+
+
+def test_changelog_replace_failure_rolls_back_production_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    production = tmp_path / "lcc_search.db"
+    staging = tmp_path / "staging.db"
+    changelog = tmp_path / "daily_changelog.json"
+    production.write_bytes(b"previous production database")
+    staging.write_bytes(b"evaluated staging database")
+    changelog.write_text('[{"run_at_utc":"prior"}]', encoding="utf-8")
+    original_changelog = changelog.read_bytes()
+    real_replace = daily_sync.os.replace
+
+    def fail_changelog_replace(source: str | Path, target: str | Path) -> None:
+        if Path(target) == changelog:
+            raise OSError("simulated read-only changelog")
+        real_replace(source, target)
+
+    monkeypatch.setattr(daily_sync.os, "replace", fail_changelog_replace)
+    with pytest.raises(RuntimeError, match="production DB was rolled back"):
+        daily_sync._promote_db_with_changelog(staging, production, changelog, [{"run_at_utc": "new"}])
+
+    assert production.read_bytes() == b"previous production database"
+    assert changelog.read_bytes() == original_changelog
+
+
+def test_failed_live_retrieval_gate_keeps_production_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    parsed_dir = repo / "parsed"
+    raw_dir = repo / "raw" / "E09000028"
+    data_dir = repo / "data"
+    config_dir = repo / "config"
+    parsed_dir.mkdir(parents=True)
+    raw_dir.mkdir(parents=True)
+    data_dir.mkdir()
+    config_dir.mkdir()
+    (parsed_dir / "record.json").write_text("{}", encoding="utf-8")
+    (raw_dir / "source.html").write_text("verified fixture bytes", encoding="utf-8")
+    (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
+    (config_dir / "trusted_ifs_sources.json").write_text('{"sources":{}}', encoding="utf-8")
+    production = data_dir / "lcc_search.db"
+    production.write_bytes(b"production database marker")
+
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
+    monkeypatch.setattr(daily_sync, "validate_trusted_source_inventory", lambda *args: None)
+    monkeypatch.setattr(daily_sync, "check_remote_headers", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daily_sync, "check_trusted_source_remotes", lambda *_: None)
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--check-remote"])
+
+    def run_stage(cmd: list[str], label: str) -> None:
+        if label == "Stage 2.3 Build Staging Hybrid Index":
+            staging = Path(cmd[cmd.index("--db") + 1])
+            staging.write_bytes(b"candidate index")
+        elif label == "Stage 2.4 Retrieval CI Gates (--enforce-gates)":
+            raise RuntimeError("canonical retrieval threshold failed")
+
+    monkeypatch.setattr(daily_sync, "run_step", run_stage)
+    with pytest.raises(RuntimeError, match="canonical retrieval threshold failed"):
+        daily_sync.main()
+
+    assert production.read_bytes() == b"production database marker"
 
 
 def test_live_promotion_rejects_custom_golden_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -27,11 +27,13 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, cast
+from urllib.parse import urlparse
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -51,7 +53,17 @@ def _production_promotion_lock(lock_path: Path) -> Iterator[None]:
                 lock_file.write(b"0")
                 lock_file.flush()
             lock_file.seek(0)
-            lock_api.locking(lock_file.fileno(), lock_api.LK_LOCK, 1)
+            deadline = time.monotonic() + 30 * 60
+            while True:
+                try:
+                    lock_api.locking(lock_file.fileno(), lock_api.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in {11, 13, 36} and getattr(exc, "winerror", None) not in {33, 36}:
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Timed out after 30 minutes waiting for the Windows promotion lock") from exc
+                    time.sleep(0.1)
             try:
                 yield
             finally:
@@ -78,7 +90,145 @@ def has_downloaded_raw_files(raw_dir: Path) -> bool:
     return False
 
 
-def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, Any]]:
+def validate_trusted_source_inventory(
+    parsed_dir: Path,
+    raw_dir: Path,
+    lpas_csv: Path,
+    manifest_path: Path,
+    trusted_inventory_path: Path,
+) -> None:
+    """Bind every published record to a versioned, authority-scoped 2025/26 source inventory."""
+    trusted = json.loads(trusted_inventory_path.read_text(encoding="utf-8"))
+    raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    sources = trusted.get("sources")
+    if trusted.get("inventory_version") != "2025/26-audit-1" or not isinstance(sources, dict):
+        raise RuntimeError(f"Trusted IFS inventory at {trusted_inventory_path} has an unsupported version or shape")
+
+    with lpas_csv.open(encoding="utf-8-sig") as csv_file:
+        registry = {row["lpa_code"]: row for row in csv.DictReader(csv_file)}
+
+    published: dict[str, dict[str, Any]] = {}
+    for record_path in sorted(parsed_dir.glob("*.json")):
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        code = str(record.get("lpa_code") or "")
+        if record.get("compliance_status") in {"published_on_time", "published_late"}:
+            published[code] = record
+
+    if set(published) != set(sources):
+        missing_inventory = sorted(set(published) - set(sources))
+        stale_inventory = sorted(set(sources) - set(published))
+        raise RuntimeError(
+            "Trusted IFS inventory does not exactly cover published records "
+            f"(missing={missing_inventory}, stale={stale_inventory})"
+        )
+
+    raw_root = raw_dir.resolve()
+    for code, record in published.items():
+        source = sources[code]
+        lpa = registry.get(code)
+        if lpa is None:
+            raise RuntimeError(f"Trusted IFS source {code} has no LPA registry row")
+        period = str(record.get("reporting_year") or "")
+        if period != "2025/26" or source.get("reporting_year") != period:
+            raise RuntimeError(f"Trusted IFS source {code} is not bound to reporting period 2025/26")
+
+        publisher_domain = str(source.get("publisher_domain") or "").lower().strip(".")
+        registry_domain = str(lpa.get("primary_domain") or "").lower().strip(".")
+        if not publisher_domain or publisher_domain != registry_domain:
+            raise RuntimeError(f"Trusted IFS source {code} publisher does not match config/london_lpas.csv")
+
+        docs = [doc for doc in record.get("source_documents", []) if doc.get("doc_role") == "main_ifs"]
+        if len(docs) != 1:
+            raise RuntimeError(f"Published record {code} must have exactly one main_ifs source document")
+        doc = docs[0]
+        source_url = str(source.get("source_url") or "")
+        parsed_url = urlparse(source_url)
+        source_host = (parsed_url.hostname or "").lower()
+        allowed_host = source_host == publisher_domain or source_host.endswith(f".{publisher_domain}")
+        override_host = str(source.get("source_host_override") or "").lower()
+        if not allowed_host and source_host != override_host:
+            raise RuntimeError(f"Trusted IFS source {code} URL is outside its publisher domain")
+        if not parsed_url.scheme == "https" or not source_url or str(doc.get("url") or "") != source_url:
+            raise RuntimeError(f"Published record {code} source URL does not match the trusted source inventory")
+        if not allowed_host:
+            evidence_url = urlparse(str(source.get("publisher_evidence_url") or ""))
+            evidence_host = (evidence_url.hostname or "").lower()
+            if evidence_url.scheme != "https" or not (
+                evidence_host == publisher_domain or evidence_host.endswith(f".{publisher_domain}")
+            ):
+                raise RuntimeError(f"Trusted IFS source {code} cross-host document lacks publisher evidence")
+
+        local_path = str(source.get("local_path") or "")
+        expected_sha = str(source.get("sha256") or "").lower()
+        if str(doc.get("local_path") or "") != local_path or str(doc.get("sha256") or "").lower() != expected_sha:
+            raise RuntimeError(f"Published record {code} source path or digest differs from the trusted inventory")
+        entry = raw_manifest.get(code)
+        if not isinstance(entry, dict):
+            raise RuntimeError(f"Trusted IFS source {code} is missing from raw/manifest.json")
+        if entry.get("status") not in {"downloaded", "downloaded_manual"}:
+            raise RuntimeError(f"Trusted IFS source {code} is not recorded as a completed download")
+        if entry.get("http_status") not in (None, 200):
+            raise RuntimeError(f"Trusted IFS source {code} download did not return HTTP 200")
+        if str(entry.get("url") or "") != source_url:
+            raise RuntimeError(f"Trusted IFS source {code} manifest URL differs from the trusted inventory")
+        if str(entry.get("final_url") or source_url) != str(source.get("final_url") or source_url):
+            raise RuntimeError(f"Trusted IFS source {code} manifest redirect target differs from the trusted inventory")
+        if str(entry.get("local_path") or "") != local_path or str(entry.get("sha256") or "").lower() != expected_sha:
+            raise RuntimeError(f"Trusted IFS source {code} manifest path or digest differs from the trusted inventory")
+        if entry.get("status") == "downloaded_manual" and not source.get("manual_review_required"):
+            raise RuntimeError(f"Trusted IFS source {code} manual download lacks a review marker")
+
+        resolved = (REPO_ROOT / local_path).resolve()
+        if raw_root not in resolved.parents or not resolved.is_file():
+            raise RuntimeError(f"Trusted IFS source {code} raw file is missing or outside the raw directory")
+        actual_sha = hashlib.sha256(resolved.read_bytes()).hexdigest().lower()
+        if actual_sha != expected_sha:
+            raise RuntimeError(f"Trusted IFS source {code} raw bytes do not match the versioned source digest")
+
+
+def check_trusted_source_remotes(trusted_inventory_path: Path, manifest_path: Path) -> None:
+    """Confirm cached official-source validators, or re-hash sources whose servers expose none."""
+    trusted = json.loads(trusted_inventory_path.read_text(encoding="utf-8"))
+    raw_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for code, source in trusted.get("sources", {}).items():
+        entry = raw_manifest.get(code) or {}
+        if entry.get("status") == "downloaded_manual" and source.get("manual_review_required"):
+            continue
+        request = urllib.request.Request(
+            str(source["source_url"]), method="HEAD", headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"}
+        )
+        with urllib.request.urlopen(request, timeout=30) as response:
+            final_url = response.geturl()
+            etag = response.headers.get("ETag")
+            last_modified = response.headers.get("Last-Modified")
+        if final_url != str(source.get("final_url") or source["source_url"]):
+            raise RuntimeError(f"Trusted IFS source {code} now redirects to an unreviewed document")
+
+        known_etag = entry.get("etag")
+        known_last_modified = entry.get("last_modified")
+        if known_etag is not None or known_last_modified is not None:
+            if (known_etag is not None and etag != known_etag) or (
+                known_last_modified is not None and last_modified != known_last_modified
+            ):
+                raise RuntimeError(f"Trusted IFS source {code} changed remotely; re-download and review it before promotion")
+            continue
+
+        get_request = urllib.request.Request(
+            str(source["source_url"]), headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"}
+        )
+        digest = hashlib.sha256()
+        with urllib.request.urlopen(get_request, timeout=60) as response:
+            if response.geturl() != str(source.get("final_url") or source["source_url"]):
+                raise RuntimeError(f"Trusted IFS source {code} GET redirects to an unreviewed document")
+            while chunk := response.read(1024 * 1024):
+                digest.update(chunk)
+        if digest.hexdigest().lower() != str(source.get("sha256") or "").lower():
+            raise RuntimeError(f"Trusted IFS source {code} remote bytes differ from the reviewed inventory digest")
+
+
+def check_remote_headers(
+    lpas_csv: Path, manifest_path: Path, *, exclude_lpa_codes: set[str] | None = None
+) -> list[dict[str, Any]]:
     manifest: dict[str, Any] = (
         json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     )
@@ -89,6 +239,8 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
             if not url:
                 continue
             code = row["lpa_code"]
+            if code in (exclude_lpa_codes or set()):
+                continue
             req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"})
             try:
                 with urllib.request.urlopen(req, timeout=15) as resp:
@@ -195,6 +347,21 @@ def _verify_snapshot_unchanged(snapshot_dir: Path, expected_digests: dict[str, s
         raise RuntimeError("Parsed snapshot changed between validation and promotion; aborting promotion.")
 
 
+def _staging_db_digest(db_path: Path) -> str:
+    if db_path.is_symlink() or not db_path.is_file():
+        raise RuntimeError("The evaluated staging database is missing or was replaced by a non-file; aborting promotion.")
+    digest = hashlib.sha256()
+    with db_path.open("rb") as database:
+        while chunk := database.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _verify_staging_db_unchanged(db_path: Path, expected_digest: str) -> None:
+    if _staging_db_digest(db_path) != expected_digest:
+        raise RuntimeError("The staging database changed after evaluation; aborting promotion.")
+
+
 def _validate_staging_db_path(
     staging_db: Path,
     prod_db: Path,
@@ -236,6 +403,44 @@ def _load_and_precheck_changelog(changelog_path: Path) -> list[dict[str, Any]]:
     if not os.access(changelog_path.parent, os.W_OK):
         raise RuntimeError(f"Changelog directory {changelog_path.parent} is not writable; aborting promotion.")
     return []
+
+
+def _promote_db_with_changelog(
+    staging_db: Path, prod_db: Path, changelog_path: Path, history: list[dict[str, Any]]
+) -> None:
+    """Replace the production DB and changelog together, restoring DB bytes if the log swap fails."""
+    changelog_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=f".{changelog_path.name}.", suffix=".tmp", dir=changelog_path.parent)
+    temp_changelog = Path(temp_name)
+    backup_db = prod_db.with_name(f".{prod_db.name}.{uuid.uuid4().hex}.rollback")
+    has_backup = prod_db.exists()
+    keep_backup = False
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as temp_file:
+            temp_file.write(json.dumps(history[:90], indent=2))
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        if has_backup:
+            shutil.copy2(prod_db, backup_db)
+        os.replace(staging_db, prod_db)
+        try:
+            os.replace(temp_changelog, changelog_path)
+        except Exception as exc:
+            try:
+                if has_backup:
+                    os.replace(backup_db, prod_db)
+                else:
+                    prod_db.unlink(missing_ok=True)
+            except Exception as rollback_exc:
+                keep_backup = True
+                raise RuntimeError(
+                    f"Changelog update failed and production DB rollback also failed: {rollback_exc}"
+                ) from exc
+            raise RuntimeError(f"Changelog update failed; production DB was rolled back: {exc}") from exc
+    finally:
+        temp_changelog.unlink(missing_ok=True)
+        if backup_db.exists() and not keep_backup:
+            backup_db.unlink(missing_ok=True)
 
 
 def run_step(cmd: list[str], label: str, cwd: Path = REPO_ROOT) -> None:
@@ -301,7 +506,7 @@ def main() -> int:
     )
     parser.add_argument("--raw-dir", default="raw", type=str, help="Local raw/ directory for SHA-256 & page checks")
     parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
-    parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
+    parser.add_argument("--check-remote", action="store_true", help="Verify the trusted 2025/26 source inventory remotely")
     parser.add_argument(
         "--no-promote",
         action="store_true",
@@ -346,16 +551,26 @@ def main() -> int:
 
     raw_dir = REPO_ROOT / args.raw_dir
     cache_path = REPO_ROOT / args.cache
-    staging_arg = (
-        Path(args.staging_db)
-        if args.staging_db
-        else Path("data") / "staging" / f"lcc_search.staging.{uuid.uuid4().hex}.db"
-    )
-    staging_db = (staging_arg if staging_arg.is_absolute() else REPO_ROOT / staging_arg).resolve()
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     promotion_lock = REPO_ROOT / "data" / "lcc_search.promotion.lock"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
     eval_report_path = REPO_ROOT / "data" / "last_eval_report.json"
+    live_promotion = not is_fixture_run and not args.no_promote
+    trusted_inventory_path = REPO_ROOT / "config" / "trusted_ifs_sources.json"
+    if live_promotion:
+        if args.staging_db:
+            raise RuntimeError("Live promotion owns a private staging path; --staging-db is only allowed with --no-promote")
+        private_stage_dir = Path(tempfile.mkdtemp(prefix=".lcc-promotion-", dir=prod_db.parent))
+        if os.name != "nt":
+            os.chmod(private_stage_dir, 0o700)
+        staging_db = private_stage_dir / "lcc_search.staging.db"
+    else:
+        staging_arg = (
+            Path(args.staging_db)
+            if args.staging_db
+            else Path("data") / "staging" / f"lcc_search.staging.{uuid.uuid4().hex}.db"
+        )
+        staging_db = (staging_arg if staging_arg.is_absolute() else REPO_ROOT / staging_arg).resolve()
 
     _validate_staging_db_path(
         staging_db,
@@ -364,15 +579,30 @@ def main() -> int:
     )
     staging_db.parent.mkdir(parents=True, exist_ok=True)
 
-    if not is_fixture_run and not args.no_promote:
+    if live_promotion:
         if not has_downloaded_raw_files(raw_dir):
             raise RuntimeError("Live database promotion requires local downloaded raw documents for local-document audit")
         if not cache_path.exists():
             raise RuntimeError(f"Live database promotion requires geocode provenance cache at {cache_path}")
+        if not args.check_remote:
+            raise RuntimeError("Live database promotion requires --check-remote against the trusted 2025/26 source inventory")
 
     remote_events = []
     if args.check_remote:
-        remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
+        trusted_codes = (
+            set(json.loads(trusted_inventory_path.read_text(encoding="utf-8")).get("sources", {}))
+            if live_promotion and trusted_inventory_path.exists()
+            else set()
+        )
+        remote_events = check_remote_headers(
+            REPO_ROOT / "config" / "london_lpas.csv",
+            raw_dir / "manifest.json",
+            exclude_lpa_codes=trusted_codes,
+        )
+        if live_promotion:
+            check_trusted_source_remotes(trusted_inventory_path, raw_dir / "manifest.json")
+            if remote_events:
+                raise RuntimeError(f"Remote seed checks found changed or unavailable documents: {remote_events}")
 
     # Validate, build, evaluate, and promote from one immutable parsed snapshot under one lock
     # so the records built and promoted are byte-identical to those that passed local-document audit.
@@ -390,6 +620,15 @@ def main() -> int:
             ):
                 run_step(cmd, label)
 
+            if live_promotion:
+                validate_trusted_source_inventory(
+                    snapshot_parsed_dir,
+                    raw_dir,
+                    REPO_ROOT / "config" / "london_lpas.csv",
+                    raw_dir / "manifest.json",
+                    trusted_inventory_path,
+                )
+
             run_step(
                 [
                     sys.executable,
@@ -406,6 +645,7 @@ def main() -> int:
                 ],
                 "Stage 2.3 Build Staging Hybrid Index",
             )
+            evaluated_staging_digest = _staging_db_digest(staging_db) if live_promotion else None
 
             if not args.skip_evaluation:
                 run_step(
@@ -435,31 +675,30 @@ def main() -> int:
                 print(f"\nSUCCESS: {gate_status}; production database was not replaced ({label}).")
                 return 0
 
-            # Re-verify snapshot integrity and pre-validate changelog before replacing production DB
+            # Re-verify every input and output that passed validation and evaluation before replacement.
             _verify_snapshot_unchanged(snapshot_parsed_dir, snapshot_digests)
+            _verify_staging_db_unchanged(staging_db, str(evaluated_staging_digest))
+            if any(Path(f"{staging_db}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal")):
+                raise RuntimeError("Staging SQLite sidecars remain after evaluation; aborting promotion.")
+            parsed_source = str(parsed_dir.resolve().relative_to(REPO_ROOT))
             history = _load_and_precheck_changelog(changelog_path)
 
             old_snap = snapshot_db_summary(prod_db)
             new_snap = snapshot_db_summary(staging_db)
             diff = compute_diff(old_snap, new_snap)
-            os.replace(staging_db, prod_db)
-
             history.insert(
                 0,
                 {
                     "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                    "parsed_source": parsed_source,
                     "gates_passed": True,
                     "remote_events": remote_events,
                     "diff": diff,
                 },
             )
-            try:
-                changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-            except Exception as exc:
-                raise RuntimeError(
-                    f"POST-PROMOTION CHANGELOG WRITE FAILED (production DB was promoted to {prod_db}): {exc}"
-                ) from exc
+            _promote_db_with_changelog(staging_db, prod_db, changelog_path, history)
+    if live_promotion:
+        private_stage_dir.rmdir()
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 

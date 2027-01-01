@@ -285,7 +285,7 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
     if status == "unverified":
         return True
     if status == "allocated_unspent":
-        if re.search(r"\bunallocated\b", folded):
+        if re.search(r"\bunallocated\b|\bnot\s+(?:yet\s+)?allocated\b", folded):
             return False
         return bool(re.search(r"\b(?:allocated|allocation|commissioned)\b", folded)) and bool(
             re.search(r"\b(?:unspent|not\s+spent|remaining|balance|retained)\b", folded)
@@ -308,22 +308,31 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
             re.search(r"\b(?:during|in)\s+(?:the\s+)?(?:reported|reporting)\s+year\b|\bcurrent year\b|\bin year\b|\b2025/26\b", folded)
         )
         prior_or_cumulative = bool(re.search(r"\b(?:prior|previous|cumulative|all years|2024/25|2023/24)\b", folded))
-        explicitly_unspent = bool(re.search(r"\b(?:unspent|not\s+spent|allocated\s+but\s+not\s+spent)\b", folded))
-        return has_spend and in_year and not prior_or_cumulative and not explicitly_unspent
+        explicitly_unspent = bool(
+            re.search(r"\b(?:unspent|not\s+(?:yet\s+)?spent|not\s+yet\s+expended|allocated\s+but\s+not\s+spent)\b", folded)
+        )
+        forecast_or_budget = bool(re.search(r"\b(?:budgeted|forecast|projected|planned|proposed|expected)\b", folded))
+        return has_spend and in_year and not prior_or_cumulative and not explicitly_unspent and not forecast_or_budget
     return False
 
 
-def _citation_label_supports_borough_cil(label: str) -> bool:
-    folded = re.sub(r"\s+", " ", label.casefold())
+def _citation_label_supports_borough_cil(label: str, table_ref: str | None = None) -> bool:
+    folded = re.sub(r"\s+", " ", f"{label} {table_ref or ''}".casefold())
     if re.search(r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through)\b", folded):
         return False
-    return bool(
+    if re.search(r"\b(?:opening|combined|mayoral\s+and\s+borough|borough\s+and\s+mayoral)\b", folded):
+        return False
+    borough_scope = bool(
         re.search(
             r"\b(?:borough|local|authority|council|strategic)\b.{0,48}\bcil\b|"
             r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic)\b|\bscil\b",
             folded,
         )
     )
+    closing_measure = bool(
+        re.search(r"\b(?:total\s+unspent|closing|year[- ]end|end of (?:the )?(?:reported|reporting) year|as at 31\s+march\s+2026)\b", folded)
+    )
+    return borough_scope and closing_measure
 
 
 def _citation_supports_funding_stream(funding_stream: str, label: str, table_ref: str | None = None) -> bool:
@@ -332,13 +341,29 @@ def _citation_supports_funding_stream(funding_stream: str, label: str, table_ref
     if re.search(r"\b(?:mcil\d*|mayoral\s+cil|tfl\s+pass[ -]?through|pass[ -]?through|crossrail|elizabeth\s+line\s+cil)\b", combined):
         return False
     if funding_stream == "Borough_CIL":
-        if re.search(r"\b(?:mayoral|mcil\d*|tfl)\b", combined):
-            return False
-        return True
+        return bool(
+            re.search(
+                r"\b(?:borough|local|authority|council|strategic)\b.{0,48}\bcil\b|"
+                r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic)\b|\bscil\b",
+                combined,
+            )
+        )
     if funding_stream == "Neighbourhood_CIL":
-        return not bool(re.search(r"\b(?:mayoral|mcil\d*|tfl)\b", combined))
+        return bool(
+            re.search(r"\bncil\b|\bneighbou?rhood\b.{0,48}\bcil\b|\bcil\b.{0,48}\bneighbou?rhood\b|\breg(?:ulation)?\s*59f\b", combined)
+        )
     if funding_stream == "S106":
-        return not bool(re.search(r"\b(?:mayoral\s+cil|mcil\d*)\b", combined))
+        return bool(re.search(r"\bs106\b|\bsection\s+106\b|planning\s+obligations?", combined))
+    if funding_stream == "S278":
+        return bool(re.search(r"\bs278\b|\bsection\s+278\b", combined))
+    if funding_stream == "Local_CIL":
+        return bool(
+            re.search(
+                r"\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b.{0,48}\bcil\b|"
+                r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b|\bscil\b|\bncil\b",
+                combined,
+            )
+        )
     return True
 
 
@@ -734,7 +759,9 @@ def validate_record(
                 emit_audit(
                     f"[H1.2] {path}: cited row label does not identify an unspent, remaining, retained, or balance measure"
                 )
-            if path == "cil.total_unspent_borough_cil_gbp" and not _citation_label_supports_borough_cil(lbl):
+            if path == "cil.total_unspent_borough_cil_gbp" and not _citation_label_supports_borough_cil(
+                lbl, str(cit.get("table_ref") or "")
+            ):
                 emit_audit(f"[H1.2] {path}: cited row label does not establish a Borough CIL balance")
             if path.startswith("pot[") and not _citation_label_supports_pot_status(str(obj.get("status") or ""), lbl):
                 emit_audit(f"[H1.2] {path}: cited row label does not support pot status '{obj.get('status')}'")
