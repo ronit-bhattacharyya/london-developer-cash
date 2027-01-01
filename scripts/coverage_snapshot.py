@@ -14,20 +14,57 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_LPAS_CSV = Path(__file__).resolve().parent.parent / "config" / "london_lpas.csv"
-ALLOWED_STATUSES = {"published_on_time", "missing_2025_26", "legacy_transition"}
+PUBLISHED_STATUSES = {"published_on_time", "published_late"}
+ALLOWED_STATUSES = PUBLISHED_STATUSES | {"missing_2025_26", "legacy_transition"}
 LEGACY_ONLY_CODES = {"MDC-LLDC"}
+PRODUCTION_REGISTER_COUNT = 35
+
+
+def _load_manifest_codes(lpas_csv: Path) -> set[str]:
+    if not lpas_csv.exists():
+        raise FileNotFoundError(f"Required LPA manifest not found: {lpas_csv}")
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    blank_rows: list[int] = []
+    with lpas_csv.open(encoding="utf-8", newline="") as fh:
+        for row_num, row in enumerate(csv.DictReader(fh), start=2):
+            code = (row.get("lpa_code") or "").strip()
+            if not code:
+                blank_rows.append(row_num)
+                continue
+            if code in seen:
+                duplicates.append(code)
+            seen.add(code)
+    if blank_rows:
+        raise ValueError(f"Manifest {lpas_csv} has blank lpa_code on row(s): {blank_rows}")
+    if duplicates:
+        raise ValueError(f"Manifest {lpas_csv} has duplicate lpa_code(s): {sorted(set(duplicates))}")
+    if not seen:
+        raise ValueError(f"Manifest {lpas_csv} is empty.")
+    if lpas_csv.resolve() == DEFAULT_LPAS_CSV.resolve() and len(seen) != PRODUCTION_REGISTER_COUNT:
+        raise ValueError(
+            f"Production manifest {lpas_csv} expected {PRODUCTION_REGISTER_COUNT} entries, got {len(seen)}."
+        )
+    return seen
+
+
+def _is_valid_iso_timestamp(value: str | None) -> bool:
+    if not value:
+        return False
+    if value.endswith("-00:00"):
+        return False
+    try:
+        parsed = dt.datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+        return parsed.tzinfo is not None and parsed.utcoffset() == dt.timedelta(0)
+    except ValueError:
+        return False
 
 
 def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
-    if not lpas_csv.exists():
-        raise FileNotFoundError(f"Required LPA manifest not found: {lpas_csv}")
+    csv_codes = _load_manifest_codes(lpas_csv)
 
-    with lpas_csv.open(encoding="utf-8", newline="") as fh:
-        csv_code_rows = [row["lpa_code"].strip() for row in csv.DictReader(fh) if row.get("lpa_code", "").strip()]
-    csv_codes = set(csv_code_rows)
-    duplicate_manifest_codes = sorted(code for code, count in Counter(csv_code_rows).items() if count > 1)
-
-    conn = sqlite3.connect(f"file:{db.resolve().as_posix()}?mode=ro", uri=True)
+    db_uri = f"{db.resolve().as_uri()}?mode=ro"
+    conn = sqlite3.connect(db_uri, uri=True)
     conn.row_factory = sqlite3.Row
     try:
         meta = {r["key"]: r["value"] for r in conn.execute("SELECT key,value FROM meta")}
@@ -44,14 +81,11 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
         pots = dict(conn.execute("SELECT lpa_code,COUNT(*) FROM pots GROUP BY lpa_code").fetchall())
         total_pots = conn.execute("SELECT COUNT(*) FROM pots").fetchone()[0]
 
-        published_codes = {
-            r["lpa_code"] for r in register if r["compliance_status"] == "published_on_time"
-        }
-        quarantined_published = [
-            r for r in register if r["compliance_status"] == "published_on_time" and r["needs_human_review"]
-        ]
+        published_rows = [r for r in register if r["compliance_status"] in PUBLISHED_STATUSES]
+        published_codes = {r["lpa_code"] for r in published_rows}
+        quarantined_published = [r for r in published_rows if r["needs_human_review"]]
         non_published_flagged = [
-            r for r in register if r["compliance_status"] != "published_on_time" and r["needs_human_review"]
+            r for r in register if r["compliance_status"] not in PUBLISHED_STATUSES and r["needs_human_review"]
         ]
         eligible_published_codes = published_codes - {r["lpa_code"] for r in quarantined_published}
         missing = [r for r in register if r["compliance_status"] == "missing_2025_26"]
@@ -62,30 +96,31 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
         invalid_pot_owners = {
             code: count for code, count in pots.items() if count and code not in eligible_published_codes
         }
+        built_at_utc = meta.get("built_at_utc")
 
         checks: dict[str, bool] = {
-            "manifest_authority_codes_unique": not duplicate_manifest_codes,
             "register_authority_codes_unique": not duplicate_register_codes,
             "register_matches_lpas_csv": set(register_by_code.keys()) == csv_codes,
             "all_statuses_allowed": not unknown_statuses,
             "legacy_codes_match_expected": legacy_codes_in_db == LEGACY_ONLY_CODES,
             "statuses_cover_register": sum(statuses.values()) == len(register),
+            "valid_database_built_at_utc": _is_valid_iso_timestamp(built_at_utc),
             "pot_count_matches_metadata": total_pots == int(meta.get("pot_count", -1)),
             "all_pots_owned_by_eligible_published": not invalid_pot_owners,
             "no_non_published_review_flags": not non_published_flagged,
-            "quarantined_absent_from_index": all(not pots.get(r["lpa_code"], 0) for r in quarantined_published),
-            "missing_absent_from_index": all(not pots.get(r["lpa_code"], 0) for r in missing),
+            "quarantined_absent_from_pots_table": all(not pots.get(r["lpa_code"], 0) for r in quarantined_published),
+            "missing_absent_from_pots_table": all(not pots.get(r["lpa_code"], 0) for r in missing),
         }
 
         if not all(checks.values()):
             raise ValueError(
                 f"Coverage snapshot checks failed: {checks} "
                 f"(unknown_statuses={unknown_statuses}, "
-                f"duplicate_manifest_codes={duplicate_manifest_codes}, "
                 f"duplicate_register_codes={duplicate_register_codes}, "
                 f"legacy_codes_in_db={sorted(legacy_codes_in_db)}, "
                 f"invalid_pot_owners={invalid_pot_owners}, "
-                f"non_published_flagged={[r['lpa_code'] for r in non_published_flagged]})"
+                f"non_published_flagged={[r['lpa_code'] for r in non_published_flagged]}, "
+                f"database_built_at_utc={built_at_utc!r})"
             )
 
         raw_skipped_mcil = meta.get("skipped_mcil")
@@ -98,10 +133,12 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "workflow_event_sha": os.environ.get("GITHUB_SHA"),
             "pull_request_head_sha": head_sha,
-            "database_built_at_utc": meta.get("built_at_utc"),
+            "database_built_at_utc": built_at_utc,
             "counts": {
                 "coverage_register_entries": len(register),
                 "published_authorities": len(published_codes),
+                "published_on_time_authorities": statuses.get("published_on_time", 0),
+                "published_late_authorities": statuses.get("published_late", 0),
                 "published_but_quarantined": len(quarantined_published),
                 "published_not_quarantined": len(eligible_published_codes),
                 "missing_current_authorities": len(missing),
@@ -115,10 +152,10 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             ],
             "checks": checks,
             "scope_note": (
-                "Manifest reconciliation, allowed statuses, LLDC legacy classification, "
-                "pot ownership against eligible published non-quarantined entries, and "
-                "quarantine exclusion are checked; source classifications and every "
-                "Mayoral CIL pass-through label are not independently verified."
+                "Manifest integrity (no blanks/duplicates), allowed statuses (including published_late), "
+                "LLDC legacy classification, valid build timestamp, pot ownership against eligible published "
+                "non-quarantined entries, and absence from the pots table are checked. Search-path retrieval "
+                "exclusion, source classifications, and Mayoral CIL pass-through labels are not independently verified here."
             ),
         }
     finally:
