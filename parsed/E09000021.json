@@ -176,7 +176,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2355598.12,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
@@ -292,7 +292,7 @@
     {
       "funding_stream": "S106",
       "category": "cycling_active_travel",
-      "status": "spent_in_year",
+      "status": "unverified",
       "amount_gbp": 53075.52,
       "planning_ref": null,
       "site_address": null,
@@ -301,7 +301,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 drawdown in 2025/26 for NW 5 Cambridge Road GoCycle.",
+      "description": "NW 5 Cambridge Road GoCycle is labelled S106 in the row but appears in the report's Borough CIL spending section with a third-party-spending note; funding stream is unverified.",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 29,

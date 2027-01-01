@@ -29,7 +29,13 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|money\s+(?:is\s+)?left)\b",
+    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
+    r"|\bhow\s+much(?:\s+money)?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b",
+    re.IGNORECASE,
+)
+PLANNING_REF_QUERY_RE = re.compile(r"\b\d{2,4}\s*[/\-]\s*\d{3,}\b", re.IGNORECASE)
+REPORTED_ALLOCATION_QUERY_RE = re.compile(
+    r"\b(?:reported|disclosed|published)\b.{0,40}\ballocations?\b|\ballocations?\b.{0,40}\b(?:reported|disclosed|published)\b",
     re.IGNORECASE,
 )
 
@@ -140,6 +146,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         DROP TABLE IF EXISTS hotspots;
         DROP TABLE IF EXISTS pots;
         DROP TABLE IF EXISTS pots_fts;
+        DROP TABLE IF EXISTS planning_ref_owners;
         DROP TABLE IF EXISTS meta;
 
         CREATE TABLE meta (
@@ -155,6 +162,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             compliance_status TEXT NOT NULL,
             publication_date TEXT,
             unspent_borough_cil_gbp REAL,
+            unspent_borough_cil_citation_complete INTEGER NOT NULL DEFAULT 0,
             retained_s106_gbp REAL,
             mayoral_cil_excluded_gbp REAL,
             ncil_open_bidding_window TEXT,
@@ -162,6 +170,14 @@ def init_db(conn: sqlite3.Connection) -> None:
             reconciliation_flags_json TEXT NOT NULL DEFAULT '[]',
             quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]',
             source_url TEXT
+        );
+
+        CREATE TABLE planning_ref_owners (
+            normalized_ref TEXT NOT NULL,
+            planning_ref TEXT NOT NULL,
+            lpa_code TEXT NOT NULL,
+            pot_id TEXT NOT NULL,
+            PRIMARY KEY (normalized_ref, lpa_code, pot_id)
         );
 
         CREATE TABLE hotspots (
@@ -254,6 +270,7 @@ def build_index(
                 "compliance_status": "legacy_transition" if row["status"] == "legacy_transition" else "missing_2025_26",
                 "publication_date": None,
                 "unspent_borough_cil_gbp": None,
+                "unspent_borough_cil_citation_complete": 0,
                 "retained_s106_gbp": None,
                 "mayoral_cil_excluded_gbp": None,
                 "ncil_open_bidding_window": None,
@@ -297,16 +314,32 @@ def build_index(
         if needs_review:
             quarantined_lpas += 1
 
+        for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
+            planning_ref = str(pot.get("planning_ref") or "").strip()
+            normalized_ref = _normalize_planning_ref(planning_ref)
+            if len(normalized_ref) >= 5:
+                conn.execute(
+                    "INSERT OR IGNORE INTO planning_ref_owners (normalized_ref, planning_ref, lpa_code, pot_id) VALUES (?, ?, ?, ?)",
+                    (normalized_ref, planning_ref, code, f"{code}-POT-{idx + 1:03d}"),
+                )
+
         if code in lpa_registry:
             cil_is_quarantined = global_quarantine or any(
                 stream in quarantined_streams for stream in ("Borough_CIL", "Neighbourhood_CIL")
             )
             s106_is_quarantined = bool(needs_review or "S106" in quarantined_streams)
+            headline_citation = cil.get("total_unspent_borough_cil_gbp_citation") or {}
+            headline_citation_complete = bool(
+                headline_citation.get("source_url")
+                and headline_citation.get("page_number") not in (None, "")
+                and headline_citation.get("verbatim_row_label")
+            )
             lpa_registry[code].update(
                 {
                     "compliance_status": rec["compliance_status"],
                     "publication_date": rec.get("publication_date"),
                     "unspent_borough_cil_gbp": None if cil_is_quarantined else cil.get("total_unspent_borough_cil_gbp"),
+                    "unspent_borough_cil_citation_complete": int(headline_citation_complete),
                     "retained_s106_gbp": None
                     if s106_is_quarantined
                     else (s106.get("para_3i_total_retained_end_of_year") or {}).get("amount_gbp"),
@@ -448,7 +481,7 @@ def build_index(
             """
             INSERT INTO lpas VALUES (
                 :lpa_code, :lpa_name, :authority_type, :primary_domain, :compliance_status,
-                :publication_date, :unspent_borough_cil_gbp, :retained_s106_gbp,
+                :publication_date, :unspent_borough_cil_gbp, :unspent_borough_cil_citation_complete, :retained_s106_gbp,
                 :mayoral_cil_excluded_gbp, :ncil_open_bidding_window, :needs_human_review,
                 :reconciliation_flags_json, :quarantined_funding_streams_json, :source_url
             )
@@ -601,11 +634,30 @@ class LCCRetrievalEngine:
         lpa_code = lpa["lpa_code"] if lpa else None
 
         if lpa is None:
+            planning_ref_index = self.conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'planning_ref_owners'"
+            ).fetchone()
+            if planning_ref_index is None and PLANNING_REF_QUERY_RE.search(query):
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                return {
+                    "query": query,
+                    "borough_filter": None,
+                    "lpa_code": None,
+                    "compliance_status": "planning_reference_index_unavailable",
+                    "abstained": True,
+                    "foi_recommended": False,
+                    "message": "This index cannot check planning-reference ownership across withheld records. Rebuild the search index or select an authority before reviewing the reference.",
+                    "results": [],
+                    "latency_ms": elapsed_ms,
+                }
             ref_owners: dict[str, set[str]] = {}
             ref_labels: dict[str, str] = {}
-            for row in self.conn.execute(
-                "SELECT lpa_code, planning_ref FROM pots WHERE planning_ref IS NOT NULL"
-            ).fetchall():
+            ref_rows = (
+                self.conn.execute("SELECT lpa_code, planning_ref FROM planning_ref_owners").fetchall()
+                if planning_ref_index is not None
+                else []
+            )
+            for row in ref_rows:
                 ref = str(row["planning_ref"] or "").strip()
                 normalized_ref = _normalize_planning_ref(ref)
                 if len(normalized_ref) < 5:
@@ -754,8 +806,11 @@ class LCCRetrievalEngine:
             params.append(status)
         elif not unspent_request:
             # Unverified flows and gross allocations are searchable only when
-            # the caller explicitly requests that review queue.
+            # the caller explicitly requests that review queue. Reported
+            # allocations also require explicit discovery wording.
             clauses.append("status != 'unverified'")
+            if not REPORTED_ALLOCATION_QUERY_RE.search(query):
+                clauses.append("status != 'allocation_reported'")
         if max_clawback_months is not None:
             clauses.append("clawback_months_left IS NOT NULL AND clawback_months_left <= ?")
             params.append(max_clawback_months)

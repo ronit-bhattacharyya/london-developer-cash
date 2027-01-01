@@ -162,6 +162,8 @@ def list_boroughs():
                 except json.JSONDecodeError:
                     pass
             b["reconciliation_flags"] = flags
+            scalar_citation_complete = bool(b.get("unspent_borough_cil_citation_complete", 0))
+            scalar_unverified = b.get("unspent_borough_cil_gbp") is not None and not scalar_citation_complete
             b["unspent_borough_cil_withheld"] = any(
                 "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp" in flag for flag in flags
             )
@@ -180,7 +182,7 @@ def list_boroughs():
             )
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
-                b["unspent_borough_cil_withheld"] or cil_quarantined
+                b["unspent_borough_cil_withheld"] or cil_quarantined or scalar_unverified
             )
             if b["unspent_borough_cil_withheld"]:
                 b["unspent_borough_cil_gbp"] = None
@@ -334,8 +336,18 @@ Yours faithfully,
 def map_data():
     eng = _get_engine()
     try:
+        quarantine_column = (
+            "quarantined_funding_streams_json"
+            if eng._has_quarantine_column
+            else "'[]' AS quarantined_funding_streams_json"
+        )
+        joined_quarantine_column = (
+            "l.quarantined_funding_streams_json"
+            if eng._has_quarantine_column
+            else "'[]' AS quarantined_funding_streams_json"
+        )
         lpa_rows = eng.conn.execute(
-            "SELECT lpa_code, needs_human_review, quarantined_funding_streams_json FROM lpas"
+            f"SELECT lpa_code, needs_human_review, {quarantine_column} FROM lpas"
         ).fetchall()
         withheld_by_lpa: dict[str, list[str]] = {}
         for row in lpa_rows:
@@ -347,12 +359,12 @@ def map_data():
                 withheld_by_lpa[row["lpa_code"]] = streams or ["ALL_FUNDING_STREAMS"]
 
         pot_rows = eng.conn.execute(
-            """
+            f"""
             SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
                    p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
-                   l.needs_human_review, l.quarantined_funding_streams_json
+                   l.needs_human_review, {joined_quarantine_column}
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
             WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
