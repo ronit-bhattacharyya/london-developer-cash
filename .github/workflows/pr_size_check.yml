@@ -28,7 +28,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVENT_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
           EVENT_ACTION: ${{ github.event.action }}
           MAX_LINES: "300"
           OVERRIDE_LABEL: "pr-size-approved"
@@ -41,7 +40,6 @@ jobs:
           pr_num = os.environ["PR_NUMBER"]
           event_head_sha = os.environ["EVENT_HEAD_SHA"].strip()
           event_base_sha = os.environ["EVENT_BASE_SHA"].strip()
-          event_merge_sha = os.environ.get("EVENT_MERGE_SHA", "").strip()
           event_action = os.environ.get("EVENT_ACTION", "unknown")
           token = os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
@@ -105,14 +103,12 @@ jobs:
           pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
           api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
           api_base_sha = ((pr.get("base") or {}).get("sha") or "").strip()
-          api_merge_sha = (pr.get("merge_commit_sha") or "").strip()
-          if (not event_head_sha or not event_base_sha or not event_merge_sha or
-                  api_head_sha != event_head_sha or api_base_sha != event_base_sha or
-                  api_merge_sha != event_merge_sha):
+          if (not event_head_sha or not event_base_sha or
+                  api_head_sha != event_head_sha or api_base_sha != event_base_sha):
               fail(
-                  f"Revision mismatch: event head/base/merge={event_head_sha or 'missing'}/"
-                  f"{event_base_sha or 'missing'}/{event_merge_sha or 'missing'}; API="
-                  f"{api_head_sha or 'missing'}/{api_base_sha or 'missing'}/{api_merge_sha or 'missing'}."
+                  f"Revision mismatch: event head/base={event_head_sha or 'missing'}/"
+                  f"{event_base_sha or 'missing'}; API={api_head_sha or 'missing'}/"
+                  f"{api_base_sha or 'missing'}."
               )
 
           # Fail closed if additions or deletions are missing, null, bool, or negative.
@@ -123,8 +119,7 @@ jobs:
                   f"Invalid or missing PR line counts (additions={additions!r}, "
                   f"deletions={deletions!r}); failing closed."
               )
-              print(f"::error::{msg}")
-              sys.exit(1)
+              fail(msg)
 
           total_lines = additions + deletions
           labels = [str(lbl.get("name", "")) for lbl in pr.get("labels") or [] if isinstance(lbl, dict)]
@@ -140,6 +135,11 @@ jobs:
               if len(batch) < 100:
                   break
               page += 1
+          final_pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
+          final_head_sha = ((final_pr.get("head") or {}).get("sha") or "").strip()
+          final_base_sha = ((final_pr.get("base") or {}).get("sha") or "").strip()
+          if final_head_sha != event_head_sha or final_base_sha != event_base_sha:
+              fail("PR head or base changed while reading file pages; failing closed.")
           expected_files = pr.get("changed_files")
           if not is_nonneg_int(expected_files) or len(files) != expected_files:
               msg = (
@@ -169,7 +169,7 @@ jobs:
               f"- **Event:** `{sanitize_cell(event_action)}` | **Evaluated SHA:** `{api_head_sha[:12]}`",
               f"- **Changed lines:** `{total_lines}` (`+{additions}` / `-{deletions}`)",
               f"- **Limit:** `{max_lines}` lines",
-              f"- **Override label (`{sanitize_cell(override_label_raw)}` — PR-level override while applied):** `{'applied' if approved else 'not applied'}`",
+              f"- **Override label (`{sanitize_cell(override_label_raw)}` — PR-level override snapshot):** `{'applied' if approved else 'not applied'}`",
               "",
           ]
           if shown:
