@@ -452,6 +452,9 @@ class LCCRetrievalEngine:
         self.db_path = Path(db_path)
         self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        # Hold one read snapshot for the engine lifetime while refreshes publish.
+        self.conn.execute("PRAGMA query_only=ON")
+        self.conn.execute("BEGIN")
         row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
         self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
 
@@ -761,6 +764,7 @@ def main() -> int:
     p_build.add_argument("--lpas", required=True, type=Path)
     p_build.add_argument("--hotspots", required=True, type=Path)
     p_build.add_argument("--db", required=True, type=Path)
+    p_build.add_argument("--lease", type=Path, default=None, help=argparse.SUPPRESS)
 
     p_query = sub.add_parser("query", help="Run an intelligent borough search query")
     p_query.add_argument("--db", required=True, type=Path)
@@ -771,7 +775,12 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "build":
-        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db)
+        if args.lease:
+            from daily_sync import _exclusive_refresh_lock
+            with _exclusive_refresh_lock(args.lease):
+                summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db)
+        else:
+            summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db)
         print(json.dumps(summary, indent=2))
         return 0
     if args.cmd == "query":

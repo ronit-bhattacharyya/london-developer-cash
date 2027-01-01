@@ -9,9 +9,9 @@ Workflow:
   2. Runs Stage 2 validation (scripts/extract_and_validate.py, auto-enabling --raw-dir when
      downloaded council binaries exist locally) and geocode cache provenance verification
      (scripts/geocode_pots.py --verify-cache).
-  3. Rebuilds staging hybrid index (scripts/retrieval_engine.py build -> data/lcc_search.staging.db).
-  4. Runs blocking CI quality gates (eval/eval_retrieval.py --enforce-gates).
-  5. ONLY if gates exit 0, atomically swaps staging DB -> data/lcc_search.db and appends
+  3. Rebuilds a uniquely named staging hybrid index.
+  4. Runs blocking CI quality gates against a locked SQLite snapshot.
+  5. ONLY if gates exit 0, publishes the snapshot transactionally and appends
      diffs (new pots, compliance transitions, expiring clawbacks) to data/daily_changelog.json.
 """
 from __future__ import annotations
@@ -175,6 +175,7 @@ def _safe_source_url(value: Any) -> str | None:
         return None
     try:
         parsed = urlsplit(value)
+        _ = parsed.port  # Reject malformed or out-of-range ports.
         return value if parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username and not parsed.password else None
     except ValueError:
         return None
@@ -324,6 +325,7 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             old_record, new_record = old_ids[stable_id][0], new_ids[stable_id][0]
             changed = []
             old_status, new_status = old_record.get("status"), new_record.get("status")
+            status_backfilled = old_status != new_status and (old_status not in KNOWN_STATUSES or new_status not in KNOWN_STATUSES)
             if old_status != new_status:
                 if old_status in KNOWN_STATUSES and new_status in KNOWN_STATUSES:
                     changed.append("status")
@@ -342,19 +344,12 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 and basis in {"in_year", "cumulative"}
                 and basis == new_record.get("reporting_basis")
             )
-            if (
-                same_amount_scope
-                and _has_complete_row_citation(old_record)
-                and _has_complete_row_citation(new_record)
-                and _valid_amount(old_record.get("amount_gbp"))
-                and _valid_amount(new_record.get("amount_gbp"))
-                and old_record["amount_gbp"] != new_record["amount_gbp"]
-            ):
-                changed.append("amount_gbp")
+            # A URL/page can be overwritten; we do not retain separately verified
+            # historical source revisions, so monetary changes are not provable.
             citations_usable = _has_complete_row_citation(old_record) and _has_complete_row_citation(new_record)
             amount_changed = old_record.get("amount_gbp") != new_record.get("amount_gbp")
             basis_changed = old_record.get("reporting_basis") != new_record.get("reporting_basis")
-            amount_comparable = (same_amount_scope and citations_usable
+            amount_comparable = (same_amount_scope and citations_usable and not amount_changed
                                  and _valid_amount(old_record.get("amount_gbp"))
                                  and _valid_amount(new_record.get("amount_gbp")))
             unknown_comparison = (amount_changed or basis_changed) and not amount_comparable
@@ -362,12 +357,12 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 incomplete.append(code)
             if changed and citations_usable:
                 before, after = _record_evidence(old_record), _record_evidence(new_record)
-                if not same_amount_scope:
-                    before["amount_gbp"] = after["amount_gbp"] = None
+                # The historical source revision is not independently available.
+                before["amount_gbp"] = after["amount_gbp"] = None
                 events.append({**common, "kind": "record_changed", "changed_fields": changed,
-                               "amount_comparison": "comparable" if same_amount_scope else "unknown",
+                               "amount_comparison": "unknown",
                                "before": before, "after": after})
-            elif changed or unknown_comparison or context_changed:
+            elif changed or unknown_comparison or context_changed or status_backfilled:
                 incomplete.append(code)
                 events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
         complete_ids = (
@@ -516,10 +511,89 @@ def _exclusive_refresh_lock(path: Path):
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
+
+@contextmanager
+def _try_stage_lease(path: Path):
+    """Take a previously created builder lease without waiting for active builders."""
+    if path.is_symlink() or not path.is_file():
+        yield False
+        return
+    try:
+        lease = path.open("r+b")
+    except OSError as exc:
+        print(f"Could not inspect staged build lease: {exc}", file=sys.stderr)
+        yield False
+        return
+    with lease:
+        if os.name == "nt":
+            msvcrt: Any = __import__("msvcrt")
+            if lease.seek(0, os.SEEK_END) == 0:
+                yield False
+                return
+            lease.seek(0)
+            try:
+                msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                yield False
+                return
+            try:
+                yield True
+            finally:
+                lease.seek(0)
+                msvcrt.locking(lease.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl: Any = __import__("fcntl")
+            try:
+                fcntl.flock(lease.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+            try:
+                yield True
+            finally:
+                fcntl.flock(lease.fileno(), fcntl.LOCK_UN)
+
+
+def _cleanup_staging_files(staging_db: Path) -> bool:
+    """Best-effort cleanup never changes a completed publication's outcome."""
+    complete = True
+    for suffix in ("-wal", "-shm", "-journal", ""):
+        target = Path(str(staging_db) + suffix)
+        try:
+            if target.is_symlink():
+                complete = False
+                continue
+            target.unlink(missing_ok=True)
+        except OSError as exc:
+            complete = False
+            print(f"Could not remove staged file {target.name}: {exc}", file=sys.stderr)
+    return complete
+
+
+def _reclaim_abandoned_staging_files(data_dir: Path) -> None:
+    """Reclaim only leased builds whose builder is no longer holding its lease."""
+    names: set[str] = set()
+    for candidate in data_dir.glob("lcc_search.*.staging.db*"):
+        match = re.fullmatch(r"(lcc_search\.([0-9a-f]{32})\.staging\.db)(?:-wal|-shm|-journal)?", candidate.name)
+        if match:
+            names.add(match.group(1))
+    for name in sorted(names):
+        marker = name.split(".")[1]
+        stage = data_dir / name
+        lease = data_dir / f".lcc-stage-{marker}.lock"
+        with _try_stage_lease(lease) as acquired:
+            complete = acquired and _cleanup_staging_files(stage)
+        if complete:
+            try:
+                lease.unlink(missing_ok=True)
+            except OSError as exc:
+                print(f"Could not remove staged build lease: {exc}", file=sys.stderr)
+
 def _serialize_daily_refresh(func):
     @wraps(func)
     def wrapped(*args, **kwargs):
         with _exclusive_refresh_lock(REPO_ROOT / "data" / ".daily_sync.lock"):
+            _reclaim_abandoned_staging_files(REPO_ROOT / "data")
             return func(*args, **kwargs)
 
     return wrapped
@@ -532,7 +606,7 @@ class PromotionFailedError(RuntimeError):
 
 
 class ProductionPublicationPendingError(RuntimeError):
-    """The new production index is live and its pending changelog entry needs recovery."""
+    """A database transaction may have committed; preserve its journal for recovery."""
 
 
 def _set_promotion_id(db_path: Path, promotion_id: str) -> None:
@@ -549,11 +623,53 @@ def _get_promotion_id(db_path: Path) -> str | None:
         return None
     conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone():
+            return None
         row = conn.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
         return str(row[0]) if row else None
     finally:
         conn.close()
 
+
+
+@contextmanager
+def _verified_staging_snapshot(db_path: Path, promotion_id: str):
+    """Freeze a rollback-mode staged database across gates and publication."""
+    conn = sqlite3.connect(str(db_path), timeout=1)
+    try:
+        mode = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        if mode == "wal":
+            checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            if checkpoint is None or checkpoint[0] != 0:
+                raise RuntimeError("Staged database WAL is busy; cannot freeze the evaluated snapshot")
+        mode = str(conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]).lower()
+        if mode != "delete":
+            raise RuntimeError("Staged database cannot be frozen in rollback mode")
+    finally:
+        conn.close()
+    snapshot = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=1)
+    try:
+        snapshot.execute("BEGIN")
+        row = snapshot.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
+        if not row or row[0] != promotion_id:
+            raise RuntimeError("Staged database marker changed before evaluation")
+        yield snapshot
+    finally:
+        snapshot.close()
+
+
+def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeout: float = 30.0) -> None:
+    """Commit a consistent source snapshot using SQLite's transactional backup API."""
+    deadline = time.monotonic() + timeout
+    def progress(status: int, _remaining: int, _total: int) -> None:
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= deadline:
+            raise TimeoutError("Production database remained locked during publication")
+    target = sqlite3.connect(str(destination), timeout=1)
+    try:
+        target.execute("PRAGMA synchronous=FULL")
+        snapshot.backup(target, pages=128, progress=progress, sleep=0.1)
+    finally:
+        target.close()
 
 def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path: Path) -> None:
     if not pending_path.exists():
@@ -654,6 +770,7 @@ def _run_daily_refresh() -> int:
     cache_path = REPO_ROOT / args.cache
     promotion_id = uuid.uuid4().hex
     staging_db = REPO_ROOT / "data" / f"lcc_search.{promotion_id}.staging.db"
+    stage_lease = REPO_ROOT / "data" / f".lcc-stage-{promotion_id}.lock"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
     pending_changelog_path = REPO_ROOT / "data" / ".daily_changelog.pending.json"
@@ -690,6 +807,8 @@ def _run_daily_refresh() -> int:
                 "config/lcc_danger_hotspots_2026.json",
                 "--db",
                 str(staging_db),
+                "--lease",
+                str(stage_lease),
             ],
             "Stage 2.3 Build Staging Hybrid Index",
         )
@@ -698,58 +817,61 @@ def _run_daily_refresh() -> int:
         # promotion even when the previous index had otherwise identical bytes.
         _set_promotion_id(staging_db, promotion_id)
 
-        # Stage 2.4: Enforce blocking CI retrieval gates
-        run_step(
-            [
-                sys.executable,
-                "eval/eval_retrieval.py",
-                "--db",
-                str(staging_db),
-                "--golden",
-                golden_path,
-                "--enforce-gates",
-                "--report-out",
-                "data/last_eval_report.json",
-            ],
-            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-        )
-
-        # Stage 2.5: Atomic promotion ONLY after --enforce-gates passes
-        new_snap = snapshot_db_summary(staging_db)
-        diff = compute_diff(old_snap, new_snap)
-        entry = {
-            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "sync_run_id": promotion_id,
-            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-            "gates_passed": True,
-            "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
-            "event_schema_version": 2,
-            "remote_events": remote_events,
-            "diff": diff,
-        }
-        production_promoted = False
-        try:
-            _atomic_write_json(
-                pending_changelog_path,
-                {"promotion_id": promotion_id, "entry": entry},
+        with _verified_staging_snapshot(staging_db, promotion_id) as staged_snapshot:
+            # Stage 2.4: Enforce blocking CI retrieval gates
+            run_step(
+                [
+                    sys.executable,
+                    "eval/eval_retrieval.py",
+                    "--db",
+                    str(staging_db),
+                    "--golden",
+                    golden_path,
+                    "--enforce-gates",
+                    "--report-out",
+                    "data/last_eval_report.json",
+                ],
+                "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
             )
-            os.replace(staging_db, prod_db)
-            production_promoted = True
-            _sync_directory(prod_db.parent)
-            append_changelog(changelog_path, entry)
-            pending_changelog_path.unlink(missing_ok=True)
-            _sync_directory(pending_changelog_path.parent)
-        except Exception as exc:
-            if not production_promoted:
+
+            # Stage 2.5: Transactional publication ONLY after --enforce-gates passes
+            new_snap = snapshot_db_summary(staging_db)
+            diff = compute_diff(old_snap, new_snap)
+            entry = {
+                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "sync_run_id": promotion_id,
+                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                "gates_passed": True,
+                "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
+                "event_schema_version": 2,
+                "remote_events": remote_events,
+                "diff": diff,
+            }
+            try:
+                _atomic_write_json(
+                    pending_changelog_path,
+                    {"promotion_id": promotion_id, "entry": entry},
+                )
+            except Exception as exc:
                 raise PromotionFailedError(promotion_id) from exc
-            raise ProductionPublicationPendingError(
-                f"Production index was promoted; changelog publication is pending recovery: {exc}"
-            ) from exc
-        print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
-        return 0
+            try:
+                _publish_snapshot(staged_snapshot, prod_db)
+                _sync_directory(prod_db.parent)
+                append_changelog(changelog_path, entry)
+                pending_changelog_path.unlink(missing_ok=True)
+                _sync_directory(pending_changelog_path.parent)
+            except Exception as exc:
+                raise ProductionPublicationPendingError(
+                    f"Production publication may have committed; changelog recovery is pending: {exc}"
+                ) from exc
+            print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
+            return 0
     finally:
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            Path(str(staging_db) + suffix).unlink(missing_ok=True)
+        if _cleanup_staging_files(staging_db):
+            try:
+                stage_lease.unlink(missing_ok=True)
+            except OSError as exc:
+                print(f"Could not remove staged build lease: {exc}", file=sys.stderr)
 
 
 @_serialize_daily_refresh

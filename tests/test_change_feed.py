@@ -6,6 +6,8 @@ import copy
 import json
 import shutil
 import sqlite3
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -66,11 +68,12 @@ def test_verified_identity_events_keep_evidence_and_ignore_ordinal_reordering() 
     assert diff["new_pot_ids"] == []
 
 
-def test_amount_events_require_matching_stream_status_basis_and_row_citations() -> None:
+def test_amount_changes_without_revision_specific_evidence_remain_generic() -> None:
     old = snapshot({"001": record("A", "unallocated", 100)})
     comparable = snapshot({"001": record("A", "unallocated", 150)})
-    event = sync.compute_diff(old, comparable)["events"]
-    assert len(event) == 1 and event[0]["changed_fields"] == ["amount_gbp"]
+    diff = sync.compute_diff(old, comparable)
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
 
     different_basis = record("A", "unallocated", 150, basis="cumulative")
     different_stream = record("A", "unallocated", 150)
@@ -108,7 +111,7 @@ def test_added_and_removed_records_without_usable_citations_are_suppressed() -> 
     assert CODE in remove_diff["identity_comparison_incomplete_lpas"]
 
 
-@pytest.mark.parametrize("field,value", [("page_number", "   "), ("page_number", 0), ("source_url", "javascript:alert(1)"), ("source_url", "not a URL")])
+@pytest.mark.parametrize("field,value", [("page_number", "   "), ("page_number", 0), ("source_url", "javascript:alert(1)"), ("source_url", "not a URL"), ("source_url", "https://example.test:notaport/report.pdf")])
 def test_record_citation_requires_a_page_and_http_source(field: str, value: object) -> None:
     row = record("A", "unallocated", 100)
     row[field] = value
@@ -561,6 +564,7 @@ def test_unknown_status_backfill_is_not_a_status_transition() -> None:
     diff = sync.compute_diff(snapshot({"001": old}), snapshot({"001": new}))
     assert CODE in diff["identity_comparison_incomplete_lpas"]
     assert not any("status" in event.get("changed_fields", []) for event in diff["events"])
+    assert any(event["kind"] == "index_details_changed" for event in diff["events"])
 
 
 def test_orphan_pots_make_record_counts_incomplete() -> None:
@@ -576,3 +580,209 @@ def test_invalid_changelog_rows_fail_preflight(tmp_path) -> None:
     path.write_text(json.dumps([{"outcome": []}]), encoding="utf-8")
     with pytest.raises(ValueError, match="invalid sync run"):
         sync._read_changelog_history(path)
+
+
+def test_sqlite_backup_publishes_consistently_with_existing_wal_reader(tmp_path) -> None:
+    from scripts.retrieval_engine import LCCRetrievalEngine
+
+    live, stage = tmp_path / "live.db", tmp_path / "stage.db"
+    def make_db(path, label, wal=False):
+        conn = sqlite3.connect(path)
+        if wal:
+            conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("INSERT INTO meta VALUES ('idf_json', '{}')")
+        conn.execute("INSERT INTO meta VALUES ('version', ?)", (label,))
+        conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", ("a" * 32,))
+        conn.commit()
+        conn.close()
+    make_db(live, "old", wal=True)
+    make_db(stage, "new", wal=True)
+    reader = LCCRetrievalEngine(live)
+    try:
+        assert reader.conn.execute("SELECT value FROM meta WHERE key='version'").fetchone()[0] == "old"
+        child = (
+            "import sys; from pathlib import Path; import scripts.daily_sync as s; "
+            "ctx=s._verified_staging_snapshot(Path(sys.argv[1]), 'a'*32); source=ctx.__enter__(); "
+            "s._publish_snapshot(source, Path(sys.argv[2])); ctx.__exit__(None,None,None)"
+        )
+        completed = subprocess.run([sys.executable, "-c", child, str(stage), str(live)],
+                                   cwd=sync.REPO_ROOT, capture_output=True, text=True, timeout=20)
+        assert completed.returncode == 0, completed.stderr
+        assert reader.conn.execute("SELECT value FROM meta WHERE key='version'").fetchone()[0] == "old"
+        fresh = LCCRetrievalEngine(live)
+        try:
+            assert fresh.conn.execute("SELECT value FROM meta WHERE key='version'").fetchone()[0] == "new"
+        finally:
+            fresh.close()
+    finally:
+        reader.close()
+
+
+def test_frozen_staged_snapshot_prevents_mutation_until_after_publication(tmp_path) -> None:
+    stage = tmp_path / "stage.db"
+    conn = sqlite3.connect(stage)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", ("a" * 32,))
+    conn.commit()
+    conn.close()
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        writer = sqlite3.connect(stage, timeout=0.05)
+        try:
+            writer.execute("UPDATE meta SET value = 'changed' WHERE key = 'sync_promotion_id'")
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                writer.commit()
+            writer.rollback()
+        finally:
+            writer.close()
+        destination = tmp_path / "live.db"
+        sync._publish_snapshot(snapshot, destination)
+        assert sync._get_promotion_id(destination) == "a" * 32
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_uncertain_backup_outcome_keeps_journal_until_recovery(tmp_path, monkeypatch, committed) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "fixture.json").write_text("{}", encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+    def make_index(path):
+        conn = sqlite3.connect(path)
+        try:
+            conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                               "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                               "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+        finally:
+            conn.close()
+    make_index(live)
+    sync._set_promotion_id(live, "a" * 32)
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync", "--parsed-dir", "parsed"])
+    def fake_step(cmd, label, cwd=None):
+        if label.startswith("Stage 2.3"):
+            make_index(Path(cmd[cmd.index("--db") + 1]))
+    monkeypatch.setattr(sync, "run_step", fake_step)
+    real_publish = sync._publish_snapshot
+    def uncertain(snapshot, destination):
+        if committed:
+            real_publish(snapshot, destination)
+        raise OSError("simulated interrupted publication")
+    monkeypatch.setattr(sync, "_publish_snapshot", uncertain)
+    assert sync.main_recording_failures() == 1
+    pending = data / ".daily_changelog.pending.json"
+    history = data / "daily_changelog.json"
+    assert pending.exists() and not history.exists()
+    sync.recover_pending_changelog(live, history, pending)
+    result = json.loads(history.read_text(encoding="utf-8"))
+    assert len(result) == 1
+    assert result[0]["outcome"] == ("completed" if committed else "interrupted")
+    assert not pending.exists()
+
+
+def test_abandoned_stage_reclamation_waits_for_builder_lease(tmp_path) -> None:
+    marker = "b" * 32
+    stage = tmp_path / f"lcc_search.{marker}.staging.db"
+    lease = tmp_path / f".lcc-stage-{marker}.lock"
+    unleased = tmp_path / f"lcc_search.{'c' * 32}.staging.db"
+    unleased.write_text("legacy", encoding="utf-8")
+    child_code = (
+        "import sys; from pathlib import Path; import scripts.daily_sync as s; "
+        "ctx=s._exclusive_refresh_lock(Path(sys.argv[1])); ctx.__enter__(); "
+        "Path(sys.argv[2]).write_text('building'); print('ready',flush=True); "
+        "sys.stdin.readline(); ctx.__exit__(None,None,None)"
+    )
+    process = subprocess.Popen([sys.executable, "-c", child_code, str(lease), str(stage)], cwd=sync.REPO_ROOT,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert process.stdout is not None and process.stdout.readline().strip() == "ready"
+        sync._reclaim_abandoned_staging_files(tmp_path)
+        assert stage.exists() and unleased.exists()
+    finally:
+        process.communicate(input="finish\n", timeout=10)
+    assert process.returncode == 0
+    sync._reclaim_abandoned_staging_files(tmp_path)
+    assert not stage.exists() and not lease.exists()
+    assert unleased.exists()
+
+
+def test_staging_cleanup_failure_does_not_replace_completed_outcome(tmp_path, monkeypatch) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "fixture.json").write_text("{}", encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+    def make_index(path):
+        conn = sqlite3.connect(path)
+        try:
+            conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                               "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                               "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+        finally:
+            conn.close()
+    make_index(live)
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync", "--parsed-dir", "parsed"])
+    def fake_step(cmd, label, cwd=None):
+        if label.startswith("Stage 2.3"):
+            make_index(Path(cmd[cmd.index("--db") + 1]))
+    monkeypatch.setattr(sync, "run_step", fake_step)
+    real_unlink = Path.unlink
+    def deny_stage(path, *args, **kwargs):
+        if path.name.endswith(".staging.db"):
+            raise PermissionError("simulated cleanup error")
+        return real_unlink(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "unlink", deny_stage)
+    assert sync.main_recording_failures() == 0
+    history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+    assert len(history) == 1 and history[0]["outcome"] == "completed"
+    assert sync._get_promotion_id(live) == history[0]["sync_run_id"]
+
+
+def test_busy_staged_wal_is_not_frozen_until_reader_releases(tmp_path) -> None:
+    stage = tmp_path / "stage.db"
+    writer = sqlite3.connect(stage)
+    writer.execute("PRAGMA journal_mode=WAL")
+    writer.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    writer.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", ("a" * 32,))
+    writer.commit()
+    reader = sqlite3.connect(stage)
+    try:
+        reader.execute("BEGIN")
+        reader.execute("SELECT * FROM meta").fetchall()
+        writer.execute("INSERT INTO meta VALUES ('other', 'new')")
+        writer.commit()
+        with pytest.raises((RuntimeError, sqlite3.OperationalError)):
+            with sync._verified_staging_snapshot(stage, "a" * 32):
+                pass
+    finally:
+        reader.close()
+        writer.close()
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        assert snapshot.execute("SELECT value FROM meta WHERE key='other'").fetchone()[0] == "new"
+
+
+def test_busy_destination_preserves_previous_database(tmp_path) -> None:
+    live, stage = tmp_path / "live.db", tmp_path / "stage.db"
+    for path, marker in ((live, "old"), (stage, "a" * 32)):
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", (marker,))
+        conn.commit()
+        conn.close()
+    child_code = ("import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute('BEGIN EXCLUSIVE'); "
+                  "print('ready',flush=True); sys.stdin.readline(); db.rollback(); db.close()")
+    process = subprocess.Popen([sys.executable, "-c", child_code, str(live)], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert process.stdout is not None and process.stdout.readline().strip() == "ready"
+        with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+            with pytest.raises((TimeoutError, sqlite3.OperationalError)):
+                sync._publish_snapshot(snapshot, live, timeout=0.1)
+    finally:
+        process.communicate(input="finish\n", timeout=10)
+    assert process.returncode == 0
+    assert sync._get_promotion_id(live) == "old"
