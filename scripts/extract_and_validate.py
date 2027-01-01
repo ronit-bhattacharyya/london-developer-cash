@@ -330,9 +330,11 @@ def validate_record(
 
     status = data.get("compliance_status")
     if status == "missing_2025_26":
-        if data.get("transport_and_active_travel_pots"):
+        pots = data.get("transport_and_active_travel_pots")
+        if not isinstance(pots, list) or pots:
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
         row_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "citation"}
+        citation_keys = {"source_url", "page_number", "table_ref", "verbatim_row_label"}
         allowed = {
             "cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1d_prior_receipts_allocated_in_year", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1g_iii_admin_expenses", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"},
             "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"},
@@ -352,7 +354,24 @@ def validate_record(
                 elif k not in money_keys:
                     is_bad = True
                 else:
-                    is_bad = v is not None and (not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported")
+                    citation = v.get("citation") if isinstance(v, dict) else None
+                    is_bad = v is not None and (
+                        not isinstance(v, dict)
+                        or not set(v) <= row_keys
+                        or "amount_gbp" not in v
+                        or v["amount_gbp"] is not None
+                        or v.get("reporting_basis") != "not_reported"
+                        or v.get("excludes_mayoral_cil") is not None
+                        or v.get("is_derived", False) is not False
+                        or v.get("derivation_note") not in (None, "")
+                        or not isinstance(citation, dict)
+                        or not set(citation) <= citation_keys
+                        or not {"source_url", "page_number", "verbatim_row_label"} <= set(citation)
+                        or citation.get("source_url") not in (None, "")
+                        or citation.get("page_number") not in (None, "")
+                        or citation.get("table_ref") not in (None, "")
+                        or citation.get("verbatim_row_label") not in (None, "")
+                    )
                 if is_bad:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings

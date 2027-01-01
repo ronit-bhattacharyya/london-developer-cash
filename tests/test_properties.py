@@ -45,6 +45,9 @@ def _missing_rec() -> dict[str, Any]:
     r["compliance_status"], r["publication_date"], r["source_documents"], r["transport_and_active_travel_pots"] = "missing_2025_26", None, [], []
     for sec in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
         r[sec] = {k: _m(None, excl=None) if isinstance(v, dict) else None for k, v in r[sec].items()}
+        for value in r[sec].values():
+            if isinstance(value, dict):
+                value["citation"] = {"source_url": "", "page_number": None, "table_ref": None, "verbatim_row_label": None}
     return r
 
 
@@ -149,6 +152,29 @@ def test_missing_2025_26_rejects_malformed_money_rows(value: object) -> None:
     bad = _missing_rec()
     bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = value
     assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in e for e in validate_record(bad, audit_strict=True)[1])
+
+
+@pytest.mark.parametrize("value", [None, False, 0, "", {}, ()])
+def test_missing_2025_26_requires_pots_to_be_an_empty_list(value: object) -> None:
+    bad = _missing_rec()
+    bad["transport_and_active_travel_pots"] = value
+    assert not validate_record(bad, audit_strict=True)[0]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"amount_gbp": None, "reporting_basis": "not_reported", "is_derived": True, "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
+        {"amount_gbp": None, "reporting_basis": "not_reported", "derivation_note": "estimated from prior year", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
+        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "https://example.gov.uk/old.pdf", "page_number": 4, "verbatim_row_label": "Prior year amount"}},
+        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None, "amount_gbp": 123.45}},
+    ],
+)
+def test_missing_2025_26_rejects_claims_inside_null_rows(row: dict[str, object]) -> None:
+    bad = _missing_rec()
+    bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = row
+    ok, errors, _ = validate_record(bad, audit_strict=True)
+    assert not ok and any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in e for e in errors)
 
 
 @settings(max_examples=60, deadline=None)
