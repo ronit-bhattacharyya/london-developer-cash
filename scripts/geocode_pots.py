@@ -4,20 +4,24 @@ Audit-grade Geocoder for London LPA 2025/26 IFS transport & active travel pots.
 
 Two-tier verified enrichment (ZERO fabricated or cross-borough coordinates):
   - Tier 1: Exact UK postcode lookup via https://api.postcodes.io/postcodes/{pc}
-  - Tier 2: Site-specific street/station/landmark lookup via Nominatim (bounded to
-            Greater London, 1 req/s rate limit) STRICTLY reverse-verified against
+  - Tier 2: Site-specific street/station/landmark lookup via Nominatim (limit=5, bounded
+            to Greater London, 1 req/s rate limit, OSM class/type allowlist, intra-borough
+            >500m ambiguity rejection) STRICTLY reverse-verified against
             https://api.postcodes.io/postcodes?lon=...&lat=... to confirm the
             admin_district matches the pot's borough (OPDC allows Brent/Ealing/H&F).
 
 Borough-wide / generic pots (e.g. "Highways", "Bike Hangars", "Travel Plans")
-are explicitly skipped and left null so they are never pinned to a town hall.
-All lookups are cached in data/geocode_cache.json for deterministic re-runs.
+and multi-neighbourhood slash queries ("A / B") are explicitly skipped and left null.
+All lookups are cached in data/geocode_cache.json for deterministic re-runs and
+100% provenance verification via `--verify-cache`.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -30,6 +34,34 @@ POSTCODE_RE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b", re.IGNORECA
 # London bounding box (approx Greater London)
 LONDON_LAT_MIN, LONDON_LAT_MAX = 51.28, 51.70
 LONDON_LON_MIN, LONDON_LON_MAX = -0.52, 0.34
+
+# H3.1: Maximum allowed spread (meters) among multiple in-borough Nominatim candidates
+MAX_INTRA_BOROUGH_SPREAD_M = 500.0
+
+# H3.2: OSM class/type allowlist & commercial POI denylist
+DENIED_OSM_CLASSES = {"shop", "amenity", "office", "craft", "tourism", "club"}
+ALLOWED_DIRECT_OSM_CLASSES = {"highway", "railway", "public_transport", "bridge", "waterway"}
+ALLOWED_LEISURE_TYPES = {
+    "park",
+    "garden",
+    "track",
+    "nature_reserve",
+    "common",
+    "recreation_ground",
+    "pitch",
+    "playground",
+    "cycleway",
+    "",
+}
+ALLOWED_PLACE_TYPES = {"square", "quarter", "neighbourhood", "suburb", "locality", "plot", "islet"}
+BUILDING_QUALIFIER_RE = re.compile(
+    r"(\b\d+[a-z]?\b|\b(?:house|hall|station|bridge|wharf|estate|court|works|centre|center|school|academy|market)\b)",
+    re.IGNORECASE,
+)
+
+# H3.2: Multi-neighbourhood slash pattern ("A / B") without an explicit junction/crossing word
+MULTI_AREA_SLASH_RE = re.compile(r"[A-Za-z]{2,}\s*/\s*[A-Za-z]{2,}")
+JUNCTION_QUALIFIER_RE = re.compile(r"\b(junction|crossing|corner|roundabout|gyratory)\b", re.IGNORECASE)
 
 # Generic / borough-wide labels that MUST remain ungeocoded (null lat/lon)
 GENERIC_PATTERNS = (
@@ -104,6 +136,15 @@ CLEAN_RE = [
 ]
 
 
+def _haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
 def _norm_district(name: str | None) -> str:
     if not name:
         return ""
@@ -136,12 +177,53 @@ def _is_generic(text: str) -> bool:
     t = re.sub(r"\s+", " ", (text or "").strip())
     if not t:
         return True
-    # Strip leading numbering / £ figures for matching
     t_clean = re.sub(r"^\d+\.\s*(£[\d,.]+\s*)?", "", t).strip()
     for rx in GENERIC_RES:
         if rx.search(t) or rx.search(t_clean):
             return True
     return False
+
+
+def _is_multi_neighbourhood_slash_query(candidate: str) -> bool:
+    """Reject 'A / B' multi-area slash strings (e.g. 'Hoxton / Shoreditch') unless an explicit junction."""
+    # Strip planning refs and fiscal years before testing for 'A / B'
+    cleaned = re.sub(r"\b(?:20)?\d{2}/(?:20)?\d{2}\b", " ", candidate)
+    cleaned = re.sub(r"\bP/\d{4}/\d+\b", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b\d{2}/\d{2,4}/[A-Z0-9]+\b", " ", cleaned, flags=re.IGNORECASE)
+    if not MULTI_AREA_SLASH_RE.search(cleaned):
+        return False
+    if JUNCTION_QUALIFIER_RE.search(cleaned):
+        return False
+    return True
+
+
+def _is_allowed_nominatim_hit(hit: dict[str, Any], query: str) -> tuple[bool, str]:
+    """Allowlist civic/street/transport OSM classes and reject commercial POIs (H3.2)."""
+    osm_class = str(hit.get("class") or hit.get("category") or "").lower().strip()
+    osm_type = str(hit.get("type") or "").lower().strip()
+
+    if osm_class in DENIED_OSM_CLASSES:
+        return False, f"rejected_osm_poi:{osm_class}:{osm_type}"
+
+    if osm_class in ALLOWED_DIRECT_OSM_CLASSES:
+        return True, "ok"
+
+    if osm_class == "leisure":
+        if osm_type in ALLOWED_LEISURE_TYPES:
+            return True, "ok"
+        return False, f"rejected_osm_leisure:{osm_type}"
+
+    if osm_class == "place":
+        if osm_type in ALLOWED_PLACE_TYPES:
+            return True, "ok"
+        return False, f"rejected_osm_place:{osm_type}"
+
+    if osm_class == "building":
+        if BUILDING_QUALIFIER_RE.search(query):
+            return True, "ok"
+        return False, f"rejected_osm_building:{osm_type}"
+
+    return False, f"disallowed_osm_class:{osm_class}:{osm_type}"
 
 
 def _extract_postcode(pot: dict[str, Any]) -> str | None:
@@ -168,15 +250,14 @@ def _build_nominatim_query(pot: dict[str, Any]) -> str | None:
         return None
     if _is_generic(candidate):
         return None
-    # Reject generic descriptions with no spatial hint when taken from verbatim_row_label
+    if _is_multi_neighbourhood_slash_query(candidate):
+        return None
     if not site and not SPATIAL_HINT_RE.search(candidate):
         return None
 
-    # Clean up common noise
     q = candidate
     for rx in CLEAN_RE:
         q = rx.sub(" ", q)
-    # Remove trailing generic project suffixes that hurt Nominatim recall
     q = re.sub(
         r"\b(cycle infrastructure|cycle path|contraflow cycle path|cycle route|cycle parking|"
         r"cycling improvements?|active travel project|active travel|healthy streets|"
@@ -246,17 +327,28 @@ def _reverse_check_borough(lat: float, lon: float, cache: dict[str, Any]) -> dic
     return None
 
 
-def _lookup_nominatim(query: str, lpa_code: str, lpa_name: str, cache: dict[str, Any]) -> dict[str, Any] | None:
+def _lookup_nominatim(
+    query: str,
+    lpa_code: str,
+    lpa_name: str,
+    cache: dict[str, Any],
+    *,
+    sleep_seconds: float = 1.05,
+) -> dict[str, Any] | None:
     full_q = f"{query}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{query}, London, UK"
     key = f"nom:{lpa_code}:{full_q.lower()}"
     if key in cache:
-        return cache[key]
+        cached = cache[key]
+        if cached is None or (isinstance(cached, dict) and cached.get("rejected")):
+            return None
+        return cached
 
-    time.sleep(1.05)  # Respect Nominatim 1 req/s usage policy
+    if sleep_seconds > 0:
+        time.sleep(sleep_seconds)  # Respect Nominatim 1 req/s usage policy
     params = urllib.parse.urlencode(
         {
             "format": "json",
-            "limit": "1",
+            "limit": "5",
             "countrycodes": "gb",
             "bounded": "1",
             "viewbox": f"{LONDON_LON_MIN},{LONDON_LAT_MAX},{LONDON_LON_MAX},{LONDON_LAT_MIN}",
@@ -269,23 +361,98 @@ def _lookup_nominatim(query: str, lpa_code: str, lpa_name: str, cache: dict[str,
         if not data or not isinstance(data, list):
             cache[key] = None
             return None
-        hit = data[0]
-        lat = float(hit["lat"])
-        lon = float(hit["lon"])
-        if not (LONDON_LAT_MIN <= lat <= LONDON_LAT_MAX and LONDON_LON_MIN <= lon <= LONDON_LON_MAX):
-            cache[key] = None
+
+        valid_in_borough: list[dict[str, Any]] = []
+        rejected_reasons: list[tuple[str, str, str, str | None]] = []
+
+        for hit in data[:5]:
+            lat = float(hit["lat"])
+            lon = float(hit["lon"])
+            osm_class = str(hit.get("class") or hit.get("category") or "").lower().strip()
+            osm_type = str(hit.get("type") or "").lower().strip()
+
+            if not (LONDON_LAT_MIN <= lat <= LONDON_LAT_MAX and LONDON_LON_MIN <= lon <= LONDON_LON_MAX):
+                continue
+
+            allowed, allow_reason = _is_allowed_nominatim_hit(hit, query)
+            if not allowed:
+                rejected_reasons.append((osm_class, osm_type, allow_reason, hit.get("display_name")))
+                continue
+
+            rev = _reverse_check_borough(lat, lon, cache)
+            if not rev or not _district_matches(lpa_code, lpa_name, rev.get("admin_district")):
+                rejected_reasons.append(
+                    (
+                        osm_class,
+                        osm_type,
+                        f"district_mismatch:{rev.get('admin_district') if rev else None}",
+                        hit.get("display_name"),
+                    )
+                )
+                continue
+
+            valid_in_borough.append(
+                {
+                    "lat": lat,
+                    "lon": lon,
+                    "rev": rev,
+                    "hit": hit,
+                    "class": osm_class,
+                    "type": osm_type,
+                }
+            )
+
+        if not valid_in_borough:
+            if rejected_reasons:
+                cls0, typ0, rsn0, disp0 = rejected_reasons[0]
+                cache[key] = {
+                    "rejected": True,
+                    "reason": rsn0,
+                    "class": cls0,
+                    "type": typ0,
+                    "display_name": disp0,
+                }
+            else:
+                cache[key] = None
             return None
-        rev = _reverse_check_borough(lat, lon, cache)
-        if not rev or not _district_matches(lpa_code, lpa_name, rev.get("admin_district")):
-            cache[key] = {"rejected": True, "reason": f"district_mismatch:{rev.get('admin_district') if rev else None}", "display_name": hit.get("display_name")}
-            return None
+
+        # H3.1: Reject intra-borough ambiguous street matches when >=2 candidates are >500m apart
+        if len(valid_in_borough) >= 2:
+            max_spread_m = 0.0
+            for i in range(len(valid_in_borough)):
+                for j in range(i + 1, len(valid_in_borough)):
+                    d_m = _haversine_m(
+                        valid_in_borough[i]["lat"],
+                        valid_in_borough[i]["lon"],
+                        valid_in_borough[j]["lat"],
+                        valid_in_borough[j]["lon"],
+                    )
+                    if d_m > max_spread_m:
+                        max_spread_m = d_m
+            if max_spread_m > MAX_INTRA_BOROUGH_SPREAD_M:
+                first = valid_in_borough[0]
+                cache[key] = {
+                    "rejected": True,
+                    "reason": "ambiguous_intra_borough_match",
+                    "max_spread_m": round(max_spread_m, 1),
+                    "candidate_count": len(valid_in_borough),
+                    "class": first["class"],
+                    "type": first["type"],
+                    "display_name": first["hit"].get("display_name"),
+                }
+                return None
+
+        best = valid_in_borough[0]
+        rev = best["rev"]
         val = {
-            "lat": round(lat, 6),
-            "lon": round(lon, 6),
+            "lat": round(best["lat"], 6),
+            "lon": round(best["lon"], 6),
             "ward": rev.get("ward"),
             "postcode": rev.get("postcode"),
             "admin_district": rev.get("admin_district"),
-            "display_name": hit.get("display_name"),
+            "display_name": best["hit"].get("display_name"),
+            "class": best["class"],
+            "type": best["type"],
             "source": "nominatim+postcodes.io",
         }
         cache[key] = val
@@ -295,11 +462,100 @@ def _lookup_nominatim(query: str, lpa_code: str, lpa_name: str, cache: dict[str,
         return None
 
 
+def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, list[str], int]:
+    """
+    H3.3: Verify every non-null (lat, lon) across parsed/*.json has a matching,
+    non-rejected provenance entry in data/geocode_cache.json with verified admin_district.
+    """
+    errors: list[str] = []
+    if not cache_path.exists():
+        return False, [f"Geocode cache not found at {cache_path}"], 0
+
+    cache: dict[str, Any] = json.loads(cache_path.read_text(encoding="utf-8"))
+    coord_entries: list[tuple[str, dict[str, Any]]] = []
+    for k, v in cache.items():
+        if isinstance(v, dict) and not v.get("rejected") and v.get("lat") is not None and v.get("lon") is not None:
+            coord_entries.append((k, v))
+
+    checked = 0
+    for fpath in sorted(parsed_dir.glob("*.json")):
+        data = json.loads(fpath.read_text(encoding="utf-8"))
+        lpa_code = str(data.get("lpa_code") or "")
+        lpa_name = str(data.get("lpa_name") or "")
+        pots = data.get("transport_and_active_travel_pots") or []
+
+        for idx, pot in enumerate(pots):
+            if pot.get("lat") is None and pot.get("lon") is None:
+                continue
+            checked += 1
+            if pot.get("lat") is None or pot.get("lon") is None:
+                errors.append(f"{lpa_code} pot[{idx}]: partial coordinate (lat={pot.get('lat')}, lon={pot.get('lon')})")
+                continue
+
+            lat = float(pot["lat"])
+            lon = float(pot["lon"])
+            if not (LONDON_LAT_MIN <= lat <= LONDON_LAT_MAX and LONDON_LON_MIN <= lon <= LONDON_LON_MAX):
+                errors.append(f"{lpa_code} pot[{idx}]: coordinate ({lat}, {lon}) outside Greater London bounds")
+                continue
+
+            matched_entries: list[tuple[str, dict[str, Any]]] = []
+
+            # 1. Exact postcode cache match (`pc:...`)
+            pc = _extract_postcode(pot)
+            if pc:
+                pc_key = f"pc:{pc.upper().replace(' ', '')}"
+                pc_val = cache.get(pc_key)
+                if isinstance(pc_val, dict) and not pc_val.get("rejected"):
+                    if pc_val.get("lat") is not None and pc_val.get("lon") is not None:
+                        if abs(float(pc_val["lat"]) - lat) <= 0.0005 and abs(float(pc_val["lon"]) - lon) <= 0.0005:
+                            matched_entries.append((pc_key, pc_val))
+
+            # 2. Reverse-geocode coordinate key (`rev:{lat:.4f},{lon:.4f}`)
+            rev_key = f"rev:{lat:.4f},{lon:.4f}"
+            rev_val = cache.get(rev_key)
+            if isinstance(rev_val, dict) and not rev_val.get("rejected"):
+                matched_entries.append((rev_key, rev_val))
+
+            # 3. Any `nom:*` or `pc:*` entry within 4dp rounding tolerance (~20m)
+            for k, entry in coord_entries:
+                if abs(float(entry["lat"]) - lat) <= 0.0002 and abs(float(entry["lon"]) - lon) <= 0.0002:
+                    matched_entries.append((k, entry))
+
+            if not matched_entries:
+                errors.append(
+                    f"{lpa_code} pot[{idx}]: coordinate ({lat}, {lon}) has no provenance entry in {cache_path.name}"
+                )
+                continue
+
+            if not any(_district_matches(lpa_code, lpa_name, e.get("admin_district")) for _, e in matched_entries):
+                found_districts = sorted({str(e.get("admin_district")) for _, e in matched_entries})
+                errors.append(
+                    f"{lpa_code} pot[{idx}]: coordinate ({lat}, {lon}) admin_district {found_districts} does not match {lpa_name}"
+                )
+
+    return len(errors) == 0, errors, checked
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit-grade geocoder for parsed London IFS JSONs.")
     parser.add_argument("--parsed-dir", default="parsed", type=Path)
     parser.add_argument("--cache", default="data/geocode_cache.json", type=Path)
+    parser.add_argument(
+        "--verify-cache",
+        action="store_true",
+        help="Verify 100% coordinate provenance in geocode_cache.json without issuing network calls",
+    )
     args = parser.parse_args()
+
+    if args.verify_cache:
+        ok, errors, checked = verify_cache_provenance(args.parsed_dir, args.cache)
+        if not ok:
+            print(f"[FAIL] Geocode cache provenance failed ({len(errors)} error(s) across {checked} geocoded pots):", file=sys.stderr)
+            for err in errors:
+                print(f"  ERROR: {err}", file=sys.stderr)
+            return 1
+        print(f"[PASS] Verified 100% geocode cache provenance across {checked} geocoded pots.")
+        return 0
 
     cache: dict[str, Any] = {}
     if args.cache.exists():
@@ -358,11 +614,12 @@ def main() -> int:
                 pot["lon"] = res["lon"]
                 if not pot.get("ward") and res.get("ward"):
                     pot["ward"] = res["ward"]
-                # Do not overwrite postcode with a nearest-neighbor postcode from reverse lookup
                 tier2_hits += 1
                 after_geocoded += 1
                 changed = True
-                print(f"  [T2] {lpa_code} '{nq}' -> ({res['lat']}, {res['lon']}) [{res.get('admin_district')}/{res.get('ward')}]")
+                print(
+                    f"  [T2] {lpa_code} '{nq}' -> ({res['lat']}, {res['lon']}) [{res.get('admin_district')}/{res.get('ward')}]"
+                )
             else:
                 rejected += 1
                 full_q = f"{nq}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{nq}, London, UK"
@@ -372,7 +629,6 @@ def main() -> int:
 
         if changed:
             fpath.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            # Checkpoint cache per LPA
             args.cache.parent.mkdir(parents=True, exist_ok=True)
             args.cache.write_text(json.dumps(cache, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
