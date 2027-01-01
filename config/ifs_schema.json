@@ -467,10 +467,20 @@
         },
         "cil_retained_sum_check_status": {
           "type": "string",
+          "description": "Retained CIL component sum result using an absolute variance tolerance of £1,000.",
           "enum": [
             "passed",
             "failed",
             "not_checked"
+          ]
+        },
+        "arithmetic_check_status": {
+          "type": "string",
+          "description": "Overall arithmetic coverage: passed or failed for completed checks, or partial when a check could not be computed. arithmetic_passed records whether checks that ran passed.",
+          "enum": [
+            "passed",
+            "failed",
+            "partial"
           ]
         },
         "s106_retained_sum_diff_gbp": {

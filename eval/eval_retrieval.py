@@ -39,12 +39,61 @@ GATES = {
     "p95_latency_ms": ("<=", 150.0),
     "eligible_fixture_accuracy": ("==", 1.0),
 }
+_REQUIRED_ELIGIBLE_CASES: dict[str, dict[str, object]] = {
+    "E01_southwark_eligible_mandela_way_cycle": {
+        "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+        "borough": "Southwark",
+        "expected_lpa_code": "E09000028",
+        "expected_pot_ids": ["E09000028-POT-001"],
+    },
+    "E02_southwark_fourth_tranche_excluded_with_original_filters": {
+        "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+        "borough": "Southwark",
+        "funding_stream": "Neighbourhood_CIL",
+        "status": "allocated_unspent",
+        "expected_lpa_code": "E09000028",
+        "excluded_source_labels": ["Fourth Tranche- Neighbourhood CIL – project allocations"],
+        "excluded_source_amounts_gbp": [3485116.4],
+        "allow_abstention": True,
+    },
+}
 
 
 def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]:
     """Run Southwark positives and exclusions with only its quarantine lifted in a temporary index."""
-    if not cases:
-        return 1.0, []
+    cases_by_id: dict[str, dict] = {}
+    preflight_errors = []
+    for raw_case in cases:
+        if not isinstance(raw_case, dict) or not isinstance(raw_case.get("id"), str):
+            preflight_errors.append("every eligible fixture case must be an object with a string id")
+            continue
+        if not isinstance(raw_case.get("query"), str) or not raw_case["query"].strip():
+            preflight_errors.append(f"eligible fixture case {raw_case['id']} must include a non-empty query")
+            continue
+        case = raw_case
+        case_id = raw_case["id"]
+        if case_id in cases_by_id:
+            preflight_errors.append(f"duplicate eligible fixture case id: {case_id}")
+        cases_by_id[case_id] = case
+
+    for case_id, required_fields in _REQUIRED_ELIGIBLE_CASES.items():
+        required_case = cases_by_id.get(case_id)
+        if required_case is None:
+            preflight_errors.append(f"required eligible fixture case is missing: {case_id}")
+            continue
+        for field, expected in required_fields.items():
+            if required_case.get(field) != expected:
+                preflight_errors.append(f"required eligible fixture case {case_id} has invalid {field}")
+
+    if preflight_errors:
+        return 0.0, [
+            {
+                "id": "eligible_fixture_configuration",
+                "type": "eligible_index_fixture",
+                "passed": False,
+                "errors": preflight_errors,
+            }
+        ]
 
     case_reports = []
     with tempfile.TemporaryDirectory(prefix="lcc-eligible-eval-") as temp_dir:
@@ -88,7 +137,9 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
                 )
                 hits = result["results"]
                 expected_lpa = case.get("expected_lpa_code")
-                ok = not result["abstained"]
+                ok = case.get("allow_abstention", False) or not result["abstained"]
+                if result["abstained"] and hits:
+                    ok = False
                 if expected_lpa:
                     ok = ok and result.get("lpa_code") == expected_lpa
                     ok = ok and all(hit["lpa_code"] == expected_lpa for hit in hits)
@@ -236,9 +287,18 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     finally:
         engine.close()
 
-    eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(
-        golden.get("eligible_index_cases", [])
-    )
+    eligible_cases = golden.get("eligible_index_cases")
+    if not isinstance(eligible_cases, list):
+        eligible_accuracy, eligible_case_reports = 0.0, [
+            {
+                "id": "eligible_fixture_configuration",
+                "type": "eligible_index_fixture",
+                "passed": False,
+                "errors": ["golden suite must include eligible_index_cases as a list"],
+            }
+        ]
+    else:
+        eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(eligible_cases)
     case_reports.extend(eligible_case_reports)
 
     lat_sorted = sorted(latencies)

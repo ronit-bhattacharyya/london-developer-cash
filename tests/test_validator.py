@@ -156,6 +156,7 @@ def test_clean_record_and_story_h2_schema_extensions() -> None:
 
 
 def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
+    """Pinned regression fixture for source row identity, page, amount, label, and total."""
     record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
     components = [
         row for row in record["reconciliation_checks"]["evidence_rows"]
@@ -314,6 +315,30 @@ def test_kingston_gocycle_pots_are_bound_to_verified_spending_rows(pot_index: in
     assert any(f"GoCycle pot for verified S106 source row {row_index}" in error for error in errors)
 
 
+def test_kingston_gocycle_pot_source_row_cannot_be_duplicated() -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    duplicate = copy.deepcopy(record["transport_and_active_travel_pots"][4])
+    duplicate["amount_gbp"] = 1.0
+    duplicate["status"] = "allocated_unspent"
+    record["transport_and_active_travel_pots"].append(duplicate)
+
+    ok, errors, _ = validate_record(record, SCHEMA)
+    assert ok is False
+    assert any("source row 6 must identify exactly one indexed GoCycle pot" in error for error in errors)
+
+
+def test_kingston_regulation_59f_evidence_uses_printed_m_iii_locator() -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    evidence = next(
+        row
+        for row in record["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reported_amount" and row["amount_gbp"] == 352_751.25
+    )
+    assert evidence["citation"]["page_number"] == 15
+    assert evidence["citation"]["table_ref"].startswith("CIL Report m)(iii)")
+    assert evidence["citation"]["verbatim_row_label"] == "Regulation 59F — Retained (reported year)"
+
+
 def test_kingston_gocycle_pinning_applies_only_to_reporting_year_2025_26() -> None:
     errors: list[str] = []
     _validate_kingston_3f_source_rows(
@@ -336,12 +361,44 @@ def test_cil_retained_sum_status_matches_variance_presence() -> None:
     recon = southwark["reconciliation_checks"]
     assert recon["cil_retained_sum_check_status"] == "not_checked"
     assert recon["cil_retained_sum_diff_gbp"] is None
+    assert recon["arithmetic_check_status"] == "partial"
 
     inconsistent = copy.deepcopy(southwark)
     inconsistent["reconciliation_checks"]["cil_retained_sum_diff_gbp"] = 0.0
     ok, errors, _ = validate_record(inconsistent, SCHEMA)
     assert ok is False
     assert any("marked not_checked must not have a numeric variance" in error for error in errors)
+
+    complete = _valid_base_record()
+    complete["reconciliation_checks"].update(
+        {
+            "cil_retained_sum_check_status": "passed",
+            "cil_retained_sum_diff_gbp": 0.0,
+            "arithmetic_check_status": "passed",
+        }
+    )
+    ok, errors, _ = validate_record(complete, SCHEMA)
+    assert ok is True, errors
+
+    contradictory = copy.deepcopy(complete)
+    contradictory["reconciliation_checks"]["cil_retained_sum_diff_gbp"] = 12.34
+    ok, errors, _ = validate_record(contradictory, SCHEMA)
+    assert ok is False
+    assert any("variance does not match its four components" in error for error in errors)
+
+    failed = copy.deepcopy(complete)
+    failed["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 1_248_999.99
+    failed["reconciliation_checks"].update(
+        {
+            "cil_retained_sum_check_status": "failed",
+            "cil_retained_sum_diff_gbp": 1_000.01,
+            "arithmetic_check_status": "failed",
+            "arithmetic_passed": False,
+        }
+    )
+    ok, errors, _ = validate_record(failed, SCHEMA)
+    assert ok is False
+    assert any("CIL reconciliation drift" in error for error in errors)
 
 
 @pytest.mark.parametrize("evidence_type", ["reported_amount", "excluded_amount"])

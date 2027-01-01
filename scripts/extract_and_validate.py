@@ -209,6 +209,7 @@ def _validate_kingston_3f_source_rows(
         if expected_row is None:
             continue
         citation = expected_row.get("citation") or {}
+        amount_pence: int | None
         try:
             amount_pence = _exact_pence(expected_row.get("amount_gbp"))
         except (InvalidOperation, ValueError, TypeError):
@@ -226,30 +227,104 @@ def _validate_kingston_3f_source_rows(
     pots = data.get("transport_and_active_travel_pots") or []
     for row_index in (6, 7):
         expected_page, expected_pence, expected_label = _KINGSTON_3F_EXPECTED_ROWS[row_index]
-        matches = []
+        expected_table_ref = f"S106 Report h)(i), data row {row_index}, column 'Spent'"
+        source_identity_matches = []
         for pot in pots:
             if not isinstance(pot, dict):
                 continue
             citation = pot.get("citation") or {}
-            try:
-                amount_pence = _exact_pence(pot.get("amount_gbp"))
-            except (InvalidOperation, ValueError, TypeError):
-                continue
             if (
-                pot.get("funding_stream") == "S106"
-                and pot.get("status") == "spent_in_year"
-                and citation.get("source_url") == _KINGSTON_S106_SOURCE_URL
+                citation.get("source_url") == _KINGSTON_S106_SOURCE_URL
                 and str(citation.get("page_number")) == str(expected_page)
                 and citation.get("verbatim_row_label") == expected_label
-                and amount_pence == expected_pence
-                and citation.get("table_ref")
-                == f"S106 Report h)(i), data row {row_index}, column 'Spent'"
+                and citation.get("table_ref") == expected_table_ref
             ):
-                matches.append(pot)
-        if len(matches) != 1:
+                source_identity_matches.append(pot)
+        if len(source_identity_matches) != 1:
             errors.append(
-                f"Kingston indexed GoCycle pot for verified S106 source row {row_index} must match its exact amount and citation"
+                f"Kingston verified S106 source row {row_index} must identify exactly one indexed GoCycle pot"
             )
+            continue
+        pot = source_identity_matches[0]
+        try:
+            amount_pence = _exact_pence(pot.get("amount_gbp"))
+        except (InvalidOperation, ValueError, TypeError):
+            amount_pence = None
+        if (
+            pot.get("funding_stream") != "S106"
+            or pot.get("status") != "spent_in_year"
+            or amount_pence != expected_pence
+        ):
+            errors.append(
+                f"Kingston indexed GoCycle pot for verified S106 source row {row_index} must match its exact amount and status"
+            )
+
+
+_CIL_RETAINED_SUM_TOLERANCE_PENCE = 100_000
+
+
+def _validate_cil_retained_sum_check(
+    cil: dict[str, Any], recon: dict[str, Any], errors: list[str]
+) -> None:
+    status = recon.get("cil_retained_sum_check_status")
+    if status is None:
+        return
+
+    total = cil.get("total_unspent_borough_cil_gbp")
+    component_keys = (
+        "para_1l_i_retained_in_year_strategic",
+        "para_1l_ii_retained_prior_strategic",
+        "para_1l_iii_retained_in_year_ncil",
+        "para_1l_iv_retained_prior_ncil",
+    )
+    components = [
+        (item.get("amount_gbp") if isinstance(item, dict) else None)
+        for item in (cil.get(key) for key in component_keys)
+    ]
+    diff = recon.get("cil_retained_sum_diff_gbp")
+    arithmetic_status = recon.get("arithmetic_check_status")
+    arithmetic_passed = recon.get("arithmetic_passed")
+    if arithmetic_status not in ("passed", "failed", "partial"):
+        errors.append("arithmetic_check_status must identify overall arithmetic coverage")
+    elif arithmetic_status == "passed" and arithmetic_passed is not True:
+        errors.append("passed arithmetic_check_status requires arithmetic_passed=true")
+    elif arithmetic_status == "failed" and arithmetic_passed is not False:
+        errors.append("failed arithmetic_check_status requires arithmetic_passed=false")
+    has_all_inputs = total is not None and all(amount is not None for amount in components)
+
+    if not has_all_inputs:
+        if status != "not_checked":
+            errors.append("CIL retained sum must be not_checked when one or more required values are unavailable")
+        if diff is not None:
+            errors.append("CIL retained sum marked not_checked must not have a numeric variance")
+        if arithmetic_status != "partial":
+            errors.append("arithmetic_check_status must be partial when the CIL retained sum is not checked")
+        return
+
+    try:
+        expected_diff_pence = abs(_exact_pence(total) - sum(_exact_pence(amount) for amount in components))
+    except (InvalidOperation, ValueError, TypeError):
+        errors.append("CIL retained sum inputs must be valid whole-pence amounts")
+        return
+
+    expected_status = "passed" if expected_diff_pence <= _CIL_RETAINED_SUM_TOLERANCE_PENCE else "failed"
+    if status != expected_status:
+        errors.append(
+            f"CIL retained sum status must be {expected_status} for the computed variance and £1,000 tolerance"
+        )
+    if diff is None:
+        errors.append(f"CIL retained sum marked {status} must include the computed numeric variance")
+    else:
+        try:
+            actual_diff_pence = _exact_pence(diff)
+        except (InvalidOperation, ValueError, TypeError):
+            actual_diff_pence = None
+        if actual_diff_pence != expected_diff_pence:
+            errors.append("CIL retained sum variance does not match its four components and reported total")
+    if status == "failed" and (arithmetic_status != "failed" or recon.get("arithmetic_passed") is not False):
+        errors.append("a failed CIL retained sum requires failed overall arithmetic status")
+    if status == "passed" and arithmetic_status == "failed":
+        errors.append("a passed CIL retained sum cannot be marked as failed overall arithmetic")
 
 
 def _normalize_pot_project_name(pot: dict[str, Any]) -> str:
@@ -526,12 +601,7 @@ def validate_record(
         errors.append("Kingston S106 paragraph 3(f) reconciliation requires structured verified_components status")
     _validate_kingston_3f_source_rows(data, component_rows, errors)
 
-    cil_check_status = recon.get("cil_retained_sum_check_status")
-    cil_retained_diff = recon.get("cil_retained_sum_diff_gbp")
-    if cil_check_status == "not_checked" and cil_retained_diff is not None:
-        errors.append("CIL retained sum marked not_checked must not have a numeric variance")
-    elif cil_check_status in {"passed", "failed"} and cil_retained_diff is None:
-        errors.append(f"CIL retained sum marked {cil_check_status} must include a numeric variance")
+    _validate_cil_retained_sum_check(cil, recon, errors)
 
     if component_rows:
         seen_component_ids: set[tuple[str, str, int]] = set()

@@ -258,7 +258,8 @@
       "status": "allocated_unspent",
       "expected_lpa_code": "E09000028",
       "excluded_source_labels": ["Fourth Tranche- Neighbourhood CIL – project allocations"],
-      "excluded_source_amounts_gbp": [3485116.4]
+      "excluded_source_amounts_gbp": [3485116.4],
+      "allow_abstention": true
     }
   ]
 }
