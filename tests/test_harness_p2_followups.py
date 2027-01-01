@@ -27,11 +27,18 @@ def test_missing_2025_26_publication_metadata_consistency() -> None:
         {"url": URL, "file_type": "pdf", "sha256": "0" * 64, "local_path": "raw/E09000099/ifs.pdf", "doc_role": "main_ifs"}
     ]
     ok, errs, _ = validate_record(with_main_ifs, audit_strict=True)
-    assert not ok and any("main_ifs" in e for e in errs)
+    assert not ok and any("source_documents" in e for e in errs)
 
-    with_bad_docs = copy.deepcopy(clean)
-    with_bad_docs["source_documents"] = "not-a-list"
-    assert not validate_record(with_bad_docs, audit_strict=True)[0]
+    bad_docs: Any
+    for bad_docs in (
+        "not-a-list",
+        [{}],
+        [{"url": URL, "file_type": "pdf", "sha256": "0" * 64, "local_path": "raw/x.pdf"}],
+        [{"url": URL, "file_type": "pdf", "sha256": "0" * 64, "local_path": "raw/x.pdf", "doc_role": "unknown"}],
+    ):
+        with_bad_docs = copy.deepcopy(clean)
+        with_bad_docs["source_documents"] = bad_docs
+        assert not validate_record(with_bad_docs, audit_strict=True)[0]
 
     # Non-main_ifs discovery/appendix metadata does not contradict missing_2025_26
     with_discovery = copy.deepcopy(clean)
@@ -94,9 +101,9 @@ def test_missing_2025_26_single_field_mutation_isolation(path: tuple[str, ...], 
     assert not ok and any("para_1b_receipts_in_year" in e for e in errs)
 
 
-@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass through", "Elizabeth Line"])
+@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass through", "Elizabeth Line CIL"])
 @pytest.mark.parametrize("stream", ["Borough_CIL", "S106"])
-def test_mcil_tfl_passthrough_and_elizabeth_line_rejected(phrase: str, stream: str) -> None:
+def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, stream: str) -> None:
     rec = _rec()
     pot = rec["transport_and_active_travel_pots"][0]
     pot["funding_stream"] = stream
@@ -105,21 +112,26 @@ def test_mcil_tfl_passthrough_and_elizabeth_line_rejected(phrase: str, stream: s
     assert not ok and any("Mayoral CIL contamination" in e for e in errs)
 
 
-def test_generic_tfl_allowed_and_false_exclusion_contradiction_rejected() -> None:
-    clean = _rec()
-    clean["transport_and_active_travel_pots"][0]["description"] = "TfL bus priority and cycle lane"
-    clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = (
-        "Total CIL receipts collected excluding Mayoral CIL"
-    )
-    assert validate_record(clean, audit_strict=True) == (True, [], [])
+def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
+    for ok_desc, ok_lbl in (
+        ("TfL bus priority and cycle lane", "Total CIL receipts collected excluding Mayoral CIL"),
+        ("Elizabeth Line station cycle parking", "Total CIL receipts not including Mayoral CIL"),
+    ):
+        clean = _rec()
+        clean["transport_and_active_travel_pots"][0]["description"] = ok_desc
+        clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_lbl
+        assert validate_record(clean, audit_strict=True) == (True, [], [])
 
-    bad = _rec()
-    bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["excludes_mayoral_cil"] = True
-    bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = (
-        "Total CIL receipts (including Mayoral CIL)"
-    )
-    ok, errs, _ = validate_record(bad, audit_strict=True)
-    assert not ok and any("contradicts inclusion wording" in e for e in errs)
+    for bad_lbl in (
+        "Total CIL receipts (including Mayoral CIL)",
+        "Total CIL receipts including the Mayoral CIL",
+        "Total CIL receipts inclusive of MCIL2",
+    ):
+        bad = _rec()
+        bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["excludes_mayoral_cil"] = True
+        bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = bad_lbl
+        ok, errs, _ = validate_record(bad, audit_strict=True)
+        assert not ok and any("contradicts inclusion wording" in e for e in errs)
 
 
 @pytest.mark.parametrize(
@@ -131,6 +143,9 @@ def test_generic_tfl_allowed_and_false_exclusion_contradiction_rejected() -> Non
         (1234.56, "Row £1,234.57 end", False),
         (1234.56, "Row £1,235 end", False),
         (1234.56, "Row £1,234.6 end", False),
+        (1234.0, "Row £1,234.56 end", False),
+        (1234.0, "Row £1,234,567 end", False),
+        (123.45, "Row -£123.45 end", False),
         (123.45, "Row £1,123.45 end", False),
         (123.45, "Row £123.450 end", False),
         (123.45, "Row 9123.45 end", False),
@@ -140,8 +155,32 @@ def test_amount_appears_on_page_near_miss_and_embedded(amount: float, text: str,
     assert _amount_appears_on_page(amount, text) is expected
 
 
-@pytest.mark.parametrize("distance_m,expect_accepted", [(499.0, True), (500.0, True), (501.0, False)])
-def test_geocoder_500m_cutoff_exact_boundaries(distance_m: float, expect_accepted: bool) -> None:
+@pytest.mark.parametrize("distance_m,expect_accepted", [(499.99, True), (500.0, True), (500.01, False)])
+def test_geocoder_500m_cutoff_exact_comparison(
+    distance_m: float, expect_accepted: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_http(url: str, timeout: int = 12) -> Any:
+        if urllib.parse.urlparse(url).hostname == "nominatim.openstreetmap.org":
+            return [
+                {"lat": "51.5000", "lon": "-0.1000", "class": "highway", "type": "residential", "display_name": "A"},
+                {"lat": "51.5045", "lon": "-0.1000", "class": "highway", "type": "residential", "display_name": "B"},
+            ]
+        return {"status": 200, "result": [{"admin_district": "Southwark", "admin_ward": "Faraday", "postcode": "SE17 1AA"}]}
+
+    monkeypatch.setattr(geocoder, "_http_get_json", fake_http)
+    monkeypatch.setattr(geocoder, "_haversine_m", lambda *_: distance_m)
+    cache: dict[str, Any] = {}
+    res = geocoder._lookup_nominatim(f"Exact Cutoff {distance_m}", "E09000028", "Southwark", cache, sleep_seconds=0)
+    assert (res is not None) is expect_accepted
+    if not expect_accepted:
+        rejected = [v for v in cache.values() if isinstance(v, dict) and v.get("rejected")]
+        assert any(v.get("reason") == "ambiguous_intra_borough_match" for v in rejected)
+
+
+@pytest.mark.parametrize("distance_m,expect_accepted", [(499.0, True), (501.0, False)])
+def test_geocoder_500m_cutoff_coordinate_integration(
+    distance_m: float, expect_accepted: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
     lat1, lon1 = 51.5000, -0.1000
     lat2 = lat1 + math.degrees(distance_m / 6_371_000.0)
 
@@ -153,14 +192,7 @@ def test_geocoder_500m_cutoff_exact_boundaries(distance_m: float, expect_accepte
             ]
         return {"status": 200, "result": [{"admin_district": "Southwark", "admin_ward": "Faraday", "postcode": "SE17 1AA"}]}
 
-    orig = geocoder._http_get_json
+    monkeypatch.setattr(geocoder, "_http_get_json", fake_http)
     cache: dict[str, Any] = {}
-    geocoder._http_get_json = fake_http
-    try:
-        res = geocoder._lookup_nominatim(f"Boundary St {distance_m}", "E09000028", "Southwark", cache, sleep_seconds=0)
-        assert (res is not None) is expect_accepted
-        if not expect_accepted:
-            rejected = [v for v in cache.values() if isinstance(v, dict) and v.get("rejected")]
-            assert any(v.get("reason") == "ambiguous_intra_borough_match" for v in rejected)
-    finally:
-        geocoder._http_get_json = orig
+    res = geocoder._lookup_nominatim(f"Coord St {distance_m}", "E09000028", "Southwark", cache, sleep_seconds=0)
+    assert (res is not None) is expect_accepted

@@ -49,16 +49,23 @@ MCIL_FORBIDDEN_KEYWORDS = (
     "mcil2",
     "crossrail",
     "elizabeth line cil",
-    "elizabeth line",
     "tfl pass-through",
     "tfl pass through",
 )
 
 # Positive inclusion wording that contradicts excludes_mayoral_cil=true on a CIL row
 MCIL_INCLUSION_RE = re.compile(
-    r"\b(includ(?:e|es|ing)|incl\.?)\s+(?:mayoral\s+cil|mcil\d?|crossrail|elizabeth\s+line|tfl\s+pass[- ]?through)\b",
+    r"\b(?:includ(?:e|es|ing)|inclusive\s+of|incl\.?)\s+(?:the\s+)?(?:mayoral\s+cil|mcil\d?|crossrail|elizabeth\s+line\s+cil|tfl\s+pass[- ]?through)\b",
     re.IGNORECASE,
 )
+
+
+def _has_mcil_inclusion_contradiction(label: str) -> bool:
+    for m in MCIL_INCLUSION_RE.finditer(label):
+        prefix = label[max(0, m.start() - 20) : m.start()]
+        if not re.search(r"\b(?:not|never|without|exclud\w*|excl\.?)\s*$", prefix, re.IGNORECASE):
+            return True
+    return False
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
 EDITORIAL_LABEL_RE = re.compile(
@@ -273,8 +280,9 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 candidates.add(f"{formatted_m}m")
 
     compact_text = re.sub(r"\s+", " ", low)
+    neg_guard = r"(?<!-)(?<!-£)(?<!- £)" if amount > 0 else ""
     for cand in candidates:
-        if re.search(rf"(?<![\d,.]){re.escape(cand.lower())}(?!\d)", compact_text):
+        if re.search(rf"{neg_guard}(?<![\d,.]){re.escape(cand.lower())}(?!\d|[.,]\d)", compact_text):
             return True
     return False
 
@@ -344,8 +352,16 @@ def validate_record(
         if data.get("publication_date") not in (None, ""):
             errors.append("missing_2025_26 LPA must not specify a publication_date")
         docs = data.get("source_documents")
-        if not isinstance(docs, list) or any(not isinstance(d, dict) or d.get("doc_role") == "main_ifs" for d in docs):
-            errors.append("missing_2025_26 LPA must not reference a published 2025/26 main_ifs source document")
+        valid_supporting_roles = {"s106_appendix", "cil_appendix", "mhclg_csv"}
+        valid_file_types = {"pdf", "docx", "xlsx", "csv", "html"}
+        if not isinstance(docs, list) or any(
+            not isinstance(d, dict)
+            or d.get("doc_role") not in valid_supporting_roles
+            or d.get("file_type") not in valid_file_types
+            or not all(isinstance(d.get(rk), str) and d[rk].strip() for rk in ("url", "sha256", "local_path"))
+            for d in docs
+        ):
+            errors.append("missing_2025_26 LPA source_documents must contain only valid non-main_ifs supporting metadata")
         required = {"cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"}, "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"}}
         opt_cil, scalar_cil = {"para_1d_prior_receipts_allocated_in_year", "para_1g_iii_admin_expenses"}, {"mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp", "ncil_open_bidding_window"}
         headline_cit_cil = {"mayoral_cil_excluded_gbp_citation", "total_unspent_borough_cil_gbp_citation"}
@@ -402,7 +418,7 @@ def validate_record(
                     block_or_quarantine(
                         f"[H1.1] {path}: excludes_mayoral_cil=false without explicit MCIL-inclusion flag (or on spendable/retained CIL field)"
                     )
-            elif section_prefix == "cil" and v.get("excludes_mayoral_cil") is True and MCIL_INCLUSION_RE.search(lbl):
+            elif section_prefix == "cil" and v.get("excludes_mayoral_cil") is True and _has_mcil_inclusion_contradiction(lbl):
                 block_or_quarantine(
                     f"[H1.1] {path}: excludes_mayoral_cil=true contradicts inclusion wording in verbatim_row_label ('{lbl}')"
                 )
