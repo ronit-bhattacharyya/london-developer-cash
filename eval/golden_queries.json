@@ -217,7 +217,7 @@
       "borough": "Kingston upon Thames",
       "funding_stream": "S106",
       "expected_lpa_code": "E09000021",
-      "expect_abstain": true
+      "expected_pot_ids": ["E09000021-POT-001"]
     },
     {
       "id": "L32_kingston_gocycle_withheld_no_results",
@@ -226,7 +226,7 @@
       "funding_stream": "S106",
       "status": "unverified",
       "expected_lpa_code": "E09000021",
-      "expect_abstain": true
+      "expect_no_results": true
     },
     {
       "id": "L33_kingston_quarantined_cil_abstention",

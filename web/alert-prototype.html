@@ -48,16 +48,29 @@
       ];
       const seen = new Set();
       let following = false, paused = false;
+      let followedPreferences = null;
       const state = document.getElementById('state');
       const preview = document.getElementById('preview');
-      const say = () => { state.textContent = following ? (paused ? 'Following paused.' : 'Following in this demo.') : 'Not following.'; };
-      document.getElementById('follow').addEventListener('click', () => { following = true; paused = false; say(); });
+      const selectedTypes = () => [...document.querySelectorAll('input[name=type]:checked')].map(el => el.value);
+      const say = () => {
+        if (!following || !followedPreferences) { state.textContent = 'Not following.'; return; }
+        const kinds = followedPreferences.types.length ? followedPreferences.types.join(' and ') : 'no change types';
+        state.textContent = `${paused ? 'Following paused' : 'Following'} ${followedPreferences.borough} for ${kinds} in this demo.`;
+      };
+      document.getElementById('follow').addEventListener('click', () => {
+        followedPreferences = window.alertPrototype.capturePreferences(
+          document.getElementById('borough').value,
+          selectedTypes()
+        );
+        following = true; paused = false; say();
+      });
       document.getElementById('pause').addEventListener('click', () => { if (following) paused = !paused; say(); });
-      document.getElementById('stop').addEventListener('click', () => { following = false; paused = false; preview.textContent = 'Following stopped; no further alerts will be shown.'; say(); });
+      document.getElementById('stop').addEventListener('click', () => { following = false; paused = false; followedPreferences = null; preview.textContent = 'Following stopped; no further alerts will be shown.'; say(); });
       document.getElementById('simulate').addEventListener('click', () => {
-        const borough = document.getElementById('borough').value;
-        const types = [...document.querySelectorAll('input[name=type]:checked')].map(el => el.value);
-        const events = window.alertPrototype.eligibleEvents(fictional, {borough, types, following, paused}, seen);
+        const preferences = followedPreferences
+          ? {...followedPreferences, following, paused}
+          : {borough: '', types: [], following: false, paused};
+        const events = window.alertPrototype.eligibleEvents(fictional, preferences, seen);
         preview.replaceChildren();
         if (!events.length) { preview.textContent = 'No new matching sample alerts.'; return; }
         events.forEach(event => {

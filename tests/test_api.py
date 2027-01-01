@@ -9,7 +9,12 @@ from pathlib import Path
 import api.main as api_main
 import pytest
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+from scripts.retrieval_engine import (
+    LCCRetrievalEngine,
+    _borough_cil_headline_citation_complete,
+    _retained_s106_citation_complete,
+    build_index,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -148,7 +153,7 @@ def test_map_endpoint(client: TestClient) -> None:
         assert cit["source_url"]
         assert cit["page_number"] not in (None, "")
         assert cit["verbatim_row_label"]
-    assert data["withheld_funding_streams_by_lpa"]["E09000021"] == ["ALL_FUNDING_STREAMS"]
+    assert data["withheld_funding_streams_by_lpa"]["E09000021"] == ["Borough_CIL", "Neighbourhood_CIL"]
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
@@ -222,7 +227,7 @@ def test_quarantine_abstention_croydon_and_opdc(client: TestClient) -> None:
         assert "quarantined" in body["message"].lower()
 
 
-def test_review_quarantine_blocks_even_a_parsed_verified_stream_label(
+def test_independent_release_registry_allows_only_pinned_kingston_s106_pots(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     parsed_dir = tmp_path / "parsed"
@@ -245,14 +250,16 @@ def test_review_quarantine_blocks_even_a_parsed_verified_stream_label(
         json={"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames", "funding_stream": "S106"},
     ).json()
     assert s106["lpa_code"] == "E09000021"
-    assert s106["abstained"] is True
-    assert s106["quarantined"] is True
-    assert s106["results"] == []
+    assert "E09000021-POT-001" in {result["pot_id"] for result in s106["results"]}
+    assert all(result["pot_id"] in {"E09000021-POT-001", "E09000021-POT-002", "E09000021-POT-003"} for result in s106["results"])
+    scorecard = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000021")
+    assert scorecard["retained_s106_gbp"] is None
+    assert scorecard["retained_s106_withheld"] is True
 
     london_wide = client.post("/api/search", json={"query": "Canbury Park Road Contraflow Cycle Path S106"}).json()
     assert london_wide["abstained"] is False
-    assert "E09000021-POT-001" not in {result["pot_id"] for result in london_wide["results"]}
-    assert london_wide["withheld_funding_streams_by_lpa"]["E09000021"] == ["ALL_FUNDING_STREAMS"]
+    assert "E09000021-POT-001" in {result["pot_id"] for result in london_wide["results"]}
+    assert london_wide["withheld_funding_streams_by_lpa"]["E09000021"] == ["Borough_CIL", "Neighbourhood_CIL"]
 
     cil = client.post(
         "/api/search",
@@ -282,10 +289,17 @@ def test_review_quarantine_blocks_even_a_parsed_verified_stream_label(
         "/api/search",
         json={"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames", "funding_stream": "S106"},
     ).json()
-    assert unverified_search["results"] == []
-    assert unverified_search["quarantined"] is True
-    assert unverified_search["foi_recommended"] is True
-    assert "quarantined" in unverified_search["message"].lower()
+    assert "E09000021-POT-001" in {result["pot_id"] for result in unverified_search["results"]}
+    go_cycle = TestClient(api_main.app).post(
+        "/api/search",
+        json={
+            "query": "NW 5 Cambridge Road GoCycle",
+            "borough": "Kingston upon Thames",
+            "funding_stream": "S106",
+            "status": "unverified",
+        },
+    ).json()
+    assert "E09000021-POT-005" not in {result["pot_id"] for result in go_cycle["results"]}
 
 
 def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestClient) -> None:
@@ -309,6 +323,7 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
         "How much money remains for Wandsworth Bridge Cycleways?",
         "What was the reported allocation for Wandsworth Bridge Cycleways, and how much of it is left?",
         "What was the reported allocation for Wandsworth Bridge Cycleways, and how much funding is left?",
+        "What was the reported allocation for Wandsworth Bridge Cycleways, and how much has not been spent?",
         "Of the reported allocation for Wandsworth Bridge Cycleways, what’s left?",
         "How much of the reported Wandsworth Bridge Cycleways allocation is left?",
     ):
@@ -401,7 +416,7 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
     assert result["lpas_total"] == 35
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     search = TestClient(api_main.app).post(
-        "/api/search", json={"query": "23/00002/FUL then 22/00001/FUL"}
+        "/api/search", json={"query": "22/00001/FUL"}
     ).json()
     assert search["abstained"] is True
     assert search["ambiguous_planning_reference"] == "22/00001/FUL"
@@ -578,7 +593,7 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
         ("Total Borough CIL closing balance including Elizabeth Line and TfL for 2025/26", False),
         ("Total Borough CIL balance as at 30 September 2025", False),
         ("Total Borough CIL balance as at 31 March 2025", False),
-        ("Total Borough CIL balance", True),
+            ("Total Borough CIL balance", False),
         ("Opening Borough CIL balance at year-end", False),
     ],
 )
@@ -954,6 +969,64 @@ def test_unique_planning_reference_cannot_fall_through_to_unrelated_candidates(t
     assert result["results"] == []
     assert "E09000028" not in {item["lpa_code"] for item in result["results"]}
     assert "matching_lpa_codes" not in result or "E09000002" not in result["matching_lpa_codes"]
+
+
+def test_unresolved_and_multiple_planning_references_fail_closed(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+    record["transport_and_active_travel_pots"][0]["planning_ref"] = "22/00001/FUL"
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    unrelated = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    unrelated["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+    (parsed_dir / "E09000028.json").write_text(json.dumps(unrelated), encoding="utf-8")
+    db_path = tmp_path / "unresolved_refs.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        unresolved = engine.search(query="P202599999FUL cycling active travel")
+        multiple = engine.search(query="22/00001/FUL and P202599999FUL")
+    finally:
+        engine.close()
+    assert unresolved["abstained"] is True
+    assert unresolved["compliance_status"] == "unresolved_planning_reference"
+    assert unresolved["results"] == []
+    assert multiple["abstained"] is True
+    assert multiple["compliance_status"] == "multiple_planning_references"
+    assert multiple["results"] == []
+
+
+def test_headline_citation_gates_reject_flow_mixed_fund_and_prior_year_rows() -> None:
+    base_citation = {"source_url": "https://example.gov.uk/ifs.pdf", "page_number": 4}
+    spend_row = {
+        "total_unspent_borough_cil_gbp_citation": base_citation
+        | {"table_ref": "Borough CIL year-end 2025/26 Table 1", "verbatim_row_label": "Total Borough CIL spent during 2025/26"}
+    }
+    valid_cil_row = {
+        "total_unspent_borough_cil_gbp_citation": base_citation
+        | {"table_ref": "Borough CIL 2025/26 Table 1", "verbatim_row_label": "Borough CIL closing balance as at 31 March 2026"}
+    }
+    assert _borough_cil_headline_citation_complete(spend_row) is False
+    assert _borough_cil_headline_citation_complete(valid_cil_row) is True
+
+    valid_retained = {
+        "reporting_basis": "cumulative",
+        "citation": base_citation
+        | {"table_ref": "S106 retained funds 2025/26", "verbatim_row_label": "S106 retained at end of 2025/26"},
+    }
+    mixed_fund = json.loads(json.dumps(valid_retained))
+    mixed_fund["citation"]["verbatim_row_label"] = "S106 and Borough CIL retained at end of 2025/26"
+    prior_year = json.loads(json.dumps(valid_retained))
+    prior_year["citation"]["verbatim_row_label"] = "S106 retained at end of 2024/25 comparative year"
+    assert _retained_s106_citation_complete(valid_retained) is True
+    assert _retained_s106_citation_complete(mixed_fund) is False
+    assert _retained_s106_citation_complete(prior_year) is False
 
 
 def test_map_excludes_geocoded_reported_allocations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

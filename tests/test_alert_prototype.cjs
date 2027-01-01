@@ -1,9 +1,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { eligibleEvents } = require('../web/alert-prototype.js');
+const { capturePreferences, eligibleEvents } = require('../web/alert-prototype.js');
 
 test('only new matching verified fixture changes can be previewed, and stopping prevents later previews', () => {
-  const pref = { borough: 'Southwark', types: ['report'], following: true, paused: false };
+  const selectedTypes = ['report'];
+  const captured = capturePreferences('Southwark', selectedTypes);
+  selectedTypes.push('correction');
+  assert.deepEqual(captured, { borough: 'Southwark', types: ['report'] });
+  const pref = { ...captured, following: true, paused: false };
   const seen = new Set();
   const event = { id: 'one', borough: 'Southwark', type: 'report', material: true, date: '2027-01-01', sourceUrl: 'https://example.org/evidence' };
   const cases = [event, {...event}, {...event, id:'unchanged', material:false}, {...event, id:'failed', failed:true}, {...event, id:'other', borough:'Wandsworth'}, {...event, id:'no-source', sourceUrl:''}];
