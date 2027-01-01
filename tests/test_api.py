@@ -16,6 +16,9 @@ def test_standalone_ui_and_security_headers() -> None:
     assert "Reg 121A" in resp.text
     assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
+    assert "Coverage Scorecard" in resp.text
+    assert "Published statements under human review remain visible here but are excluded from search" in resp.text
+    assert "does not independently verify every differently labelled pass-through" in resp.text
     assert "/favicon.ico" in resp.text
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("x-frame-options") == "DENY"
@@ -47,6 +50,22 @@ def test_boroughs_scorecard() -> None:
     data = resp.json()
     assert data["count"] == 35
     assert len(data["boroughs"]) == 35
+
+
+def test_coverage_register_and_quarantined_search_exclusion() -> None:
+    coverage = client.get("/api/boroughs").json()
+    rows = {row["lpa_code"]: row for row in coverage["boroughs"]}
+    assert len(rows) == 35
+    assert {code for code, row in rows.items() if row["needs_human_review"]} == {"E09000008", "MDC-OPDC"}
+    assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000008", "MDC-OPDC"))
+    assert sum(row["indexed_transport_pots"] for row in rows.values()) == client.get("/api/health").json()["pots_indexed"]
+    for code in ("E09000008", "MDC-OPDC"):
+        search = client.post(
+            "/api/search",
+            json={"query": "cycling transport", "borough": rows[code]["lpa_name"]},
+        ).json()
+        assert search["lpa_code"] == code
+        assert search["results"] == []
 
 
 def test_map_endpoint() -> None:
