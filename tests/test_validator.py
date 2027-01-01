@@ -226,7 +226,7 @@ def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> 
         "<p>Headline balance £1,500.00</p><table><tr><td>Table row</td><td>£2,500.00</td></tr></table>",
         encoding="utf-8",
     )
-    extracted = _extract_document_pages(html_file, "html")["all"]
+    extracted = " ".join(_extract_document_pages(html_file, "html")["all"].split())
     assert "Headline balance £1,500.00" in extracted
     assert "Table row £2,500.00" in extracted
 
