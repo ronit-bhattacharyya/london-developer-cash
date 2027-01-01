@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies and QA tools
-        run: pip install -r requirements.txt ruff mypy pytest httpx
+        run: pip install -r requirements.txt ruff mypy pytest httpx hypothesis
 
       - name: Lint with Ruff
         run: ruff check api scripts eval tests
