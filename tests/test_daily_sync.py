@@ -4,14 +4,55 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import urllib.request
 from pathlib import Path
 from typing import Any
 
 import pytest
 import scripts.daily_sync as daily_sync
-import scripts.extract_and_validate as validator
-import scripts.geocode_pots as geocoder
+
+
+def _promotion_record(
+    lpa_code: str,
+    source_path: str,
+    source_url: str,
+    sha256: str,
+    *,
+    template_code: str = "E09000001",
+) -> dict[str, Any]:
+    template_root = Path(__file__).resolve().parent.parent / "parsed"
+    record = json.loads((template_root / f"{template_code}.json").read_text(encoding="utf-8"))
+    record["lpa_code"] = lpa_code
+    record["source_documents"] = [record["source_documents"][0]]
+    record["source_documents"][0].update(
+        {"url": source_url, "file_type": "html", "local_path": source_path, "sha256": sha256}
+    )
+    for section_name in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
+        for field in record[section_name].values():
+            if isinstance(field, dict) and "amount_gbp" in field:
+                field["amount_gbp"] = None
+    record["cil_schedule_2_para_1"].update(
+        {"mayoral_cil_excluded_gbp": None, "total_unspent_borough_cil_gbp": None, "ncil_open_bidding_window": None}
+    )
+    record["s106_schedule_2_para_3"]["para_3e_allocated_not_spent"]["reporting_basis"] = "in_year"
+    record["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"]["citation"][
+        "verbatim_row_label"
+    ] = "3(i). Monies retained at 31/05/2026"
+    record["transport_and_active_travel_pots"] = []
+    record["reconciliation_checks"].update(
+        {"cil_retained_sum_diff_gbp": None, "s106_retained_sum_diff_gbp": None, "needs_human_review": False, "flags": []}
+    )
+    return record
+
+
+def _run_real_daily_sync_command(cmd: list[str], label: str) -> str:
+    project_root = Path(__file__).resolve().parent.parent
+    completed = subprocess.run(cmd, cwd=project_root, capture_output=True, text=True, check=False)
+    output = completed.stdout + completed.stderr
+    if completed.returncode:
+        raise RuntimeError(f"Step '{label}' failed with exit code {completed.returncode}:\n{output}")
+    return output
 
 
 class _DummyHeadResponse:
@@ -105,7 +146,14 @@ def test_h5_2_stage2_validation_commands_auto_wire_raw_dir_and_verify_cache(tmp_
     local_steps = daily_sync.build_stage2_validation_commands(parsed_dir, raw_dir, cache_path, is_fixture_run=False)
     assert len(local_steps) == 2
     assert "--raw-dir" in local_steps[0][0]
+    assert "--audit-strict" not in local_steps[0][0]
     assert "--verify-cache" in local_steps[1][0]
+
+    promotion_steps = daily_sync.build_stage2_validation_commands(
+        parsed_dir, raw_dir, cache_path, is_fixture_run=False, require_raw_audit=True
+    )
+    assert "--raw-dir" in promotion_steps[0][0]
+    assert "--audit-strict" in promotion_steps[0][0]
 
     # 3. Offline sample_data/parsed fixture smoke run skips live raw/cache checks
     fix_steps = daily_sync.build_stage2_validation_commands(parsed_dir, raw_dir, cache_path, is_fixture_run=True)
@@ -155,27 +203,27 @@ def test_live_no_promote_success_keeps_production_database(tmp_path: Path, monke
     assert promoted == []
 
 
-def test_live_promotion_fails_when_cited_raw_row_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_live_promotion_fails_when_one_batch_record_has_missing_raw_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo = tmp_path / "repo"
     parsed_dir = repo / "parsed"
-    raw_dir = repo / "raw" / "E09000001"
+    raw_dir = repo / "raw"
     data_dir = repo / "data"
     parsed_dir.mkdir(parents=True)
-    raw_dir.mkdir(parents=True)
+    (raw_dir / "E09000001").mkdir(parents=True)
     data_dir.mkdir(parents=True)
-    raw_file = raw_dir / "ifs_2025_26.html"
-    raw_file.write_text("<html><body>Source loaded, cited rows unavailable.</body></html>", encoding="utf-8")
+    raw_file = raw_dir / "E09000001" / "ifs.html"
+    raw_file.write_text("<html><body>Verified source document.</body></html>", encoding="utf-8")
     digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
-    record = json.loads((daily_sync.REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
-    for source in record["source_documents"]:
-        source["file_type"] = "html"
-        source["local_path"] = "raw/E09000001/ifs_2025_26.html"
-        source["sha256"] = digest
-    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
-    (repo / "raw" / "manifest.json").write_text(
-        json.dumps({"E09000001": {"sha256": digest, "local_path": "raw/E09000001/ifs_2025_26.html"}}),
-        encoding="utf-8",
+    valid = _promotion_record(
+        "E09000001", "raw/E09000001/ifs.html", "https://example.test/e01.html", digest
     )
+    missing = _promotion_record(
+        "E09000002", "raw/E09000002/ifs.html", "https://example.test/e02.html", "0" * 64, template_code="E09000002"
+    )
+    (parsed_dir / "E09000001.json").write_text(json.dumps(valid), encoding="utf-8")
+    (parsed_dir / "E09000002.json").write_text(json.dumps(missing), encoding="utf-8")
     (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
     production = data_dir / "lcc_search.db"
     production.write_bytes(b"production database marker")
@@ -183,21 +231,18 @@ def test_live_promotion_fails_when_cited_raw_row_is_missing(tmp_path: Path, monk
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
     monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
 
-    def execute_validator(cmd: list[str], label: str, cwd: Path = repo) -> None:
+    def execute_validator(cmd: list[str], label: str) -> None:
         if label != "Stage 2.2a Schema & Reconciliation":
             pytest.fail(f"Unexpected stage ran after raw verification failure: {label}")
         assert "--raw-dir" in cmd
-        data = json.loads((parsed_dir / "E09000001.json").read_text(encoding="utf-8"))
-        schema_path = Path(__file__).resolve().parent.parent / "config" / "ifs_schema.json"
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        manifest = json.loads((repo / "raw" / "manifest.json").read_text(encoding="utf-8"))
-        ok, errors, _ = validator.validate_record(data, schema, audit_strict=True, raw_dir=repo / "raw", manifest=manifest)
-        assert ok is False and errors
-        raise RuntimeError("raw source row verification rejected promotion")
+        assert "--audit-strict" in cmd
+        _run_real_daily_sync_command(cmd, label)
 
     monkeypatch.setattr(daily_sync, "run_step", execute_validator)
-    with pytest.raises(RuntimeError, match="raw source row verification rejected promotion"):
+    with pytest.raises(RuntimeError, match="raw file missing at") as exc_info:
         daily_sync.main()
+    assert "[PASS] E09000001" in str(exc_info.value)
+    assert "[FAIL] E09000002" in str(exc_info.value)
     assert production.read_bytes() == b"production database marker"
 
 
@@ -206,16 +251,39 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
 ) -> None:
     repo = tmp_path / "repo"
     parsed_dir = repo / "parsed"
+    raw_dir = repo / "raw" / "E09000001"
     data_dir = repo / "data"
     parsed_dir.mkdir(parents=True)
+    raw_dir.mkdir(parents=True)
     data_dir.mkdir(parents=True)
-    record = json.loads((daily_sync.REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
-    pot = record["transport_and_active_travel_pots"][0]
-    pot["lat"] = 51.5
-    pot["lon"] = -0.1
-    pot["postcode"] = None
-    pot["site_address"] = "High Road London"
-    record["transport_and_active_travel_pots"] = [pot]
+    raw_file = raw_dir / "ifs.html"
+    raw_file.write_text("<html><body>Approved cycleway works £100.00.</body></html>", encoding="utf-8")
+    digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
+    record = _promotion_record(
+        "E09000001", "raw/E09000001/ifs.html", "https://example.test/e01.html", digest
+    )
+    record["transport_and_active_travel_pots"] = [
+        {
+            "funding_stream": "Borough_CIL",
+            "category": "healthy_streets_public_realm",
+            "status": "allocated_unspent",
+            "amount_gbp": 100.0,
+            "planning_ref": None,
+            "site_address": "High Road London",
+            "postcode": None,
+            "ward": None,
+            "lat": 51.5,
+            "lon": -0.1,
+            "clawback_expiry_date": None,
+            "description": "Approved cycleway works.",
+            "citation": {
+                "source_url": "https://example.test/e01.html",
+                "page_number": 1,
+                "table_ref": "Table 1",
+                "verbatim_row_label": "Approved cycleway works",
+            },
+        }
+    ]
     (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
     cache_path = data_dir / "geocode_cache.json"
     cache_path.write_text("{}", encoding="utf-8")
@@ -223,17 +291,21 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     production.write_bytes(b"production database marker")
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
-    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--no-promote"])
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
 
-    def execute_cache_check(cmd: list[str], label: str, cwd: Path = repo) -> None:
-        if label == "Stage 2.2b Geocode Cache Provenance (--verify-cache)":
-            ok, errors, checked = geocoder.verify_cache_provenance(parsed_dir, cache_path)
-            assert checked == 1 and not ok and errors
-            raise RuntimeError("geocode provenance verification rejected staging")
+    seen_stages: list[str] = []
+
+    def execute_cache_check(cmd: list[str], label: str) -> None:
+        seen_stages.append(label)
+        _run_real_daily_sync_command(cmd, label)
 
     monkeypatch.setattr(daily_sync, "run_step", execute_cache_check)
-    with pytest.raises(RuntimeError, match="geocode provenance verification rejected staging"):
+    with pytest.raises(RuntimeError, match="has no provenance entry"):
         daily_sync.main()
+    assert seen_stages == [
+        "Stage 2.2a Schema & Reconciliation",
+        "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
+    ]
     assert production.read_bytes() == b"production database marker"
 
 

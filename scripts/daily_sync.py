@@ -153,6 +153,7 @@ def build_stage2_validation_commands(
     cache_path: Path,
     *,
     is_fixture_run: bool = False,
+    require_raw_audit: bool = False,
 ) -> list[tuple[list[str], str]]:
     """Construct Stage 2.2 validation & provenance commands (H5.2)."""
     val_cmd = [
@@ -165,6 +166,8 @@ def build_stage2_validation_commands(
     ]
     if not is_fixture_run and has_downloaded_raw_files(raw_dir):
         val_cmd.extend(["--raw-dir", str(raw_dir)])
+        if require_raw_audit:
+            val_cmd.append("--audit-strict")
 
     steps: list[tuple[list[str], str]] = [(val_cmd, "Stage 2.2a Schema & Reconciliation")]
     if not is_fixture_run:
@@ -242,6 +245,7 @@ def main() -> int:
         raw_dir,
         cache_path,
         is_fixture_run=is_fixture_run,
+        require_raw_audit=not is_fixture_run and not args.no_promote,
     ):
         run_step(cmd, label)
 

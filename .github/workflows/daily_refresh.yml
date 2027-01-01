@@ -32,11 +32,17 @@ jobs:
             --enforce-gates \
             --report-out data/last_eval_report.json
 
-      - name: Upload Staging Index & Evaluation Artifacts
+      - name: Upload Passing Staging Index
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcc-daily-tracker-staging-index
+          path: data/lcc_search.staging.db
+          if-no-files-found: error
+
+      - name: Upload Evaluation Diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lcc-daily-tracker-artifacts
-          path: |
-            data/lcc_search.staging.db
-            data/last_eval_report.json
+          name: lcc-daily-tracker-evaluation-report
+          path: data/last_eval_report.json
