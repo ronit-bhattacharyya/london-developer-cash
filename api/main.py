@@ -15,7 +15,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -114,12 +114,15 @@ def health():
         counts = dict(
             eng.conn.execute("SELECT compliance_status, COUNT(*) FROM lpas GROUP BY compliance_status").fetchall()
         )
+        quarantined_row = eng.conn.execute("SELECT COUNT(*) FROM lpas WHERE needs_human_review = 1").fetchone()
+        quarantined_count = int(quarantined_row[0]) if quarantined_row else 0
         return {
             "status": "ok",
             "db_path": str(DB_PATH),
             "built_at_utc": meta.get("built_at_utc"),
             "pots_indexed": int(meta.get("pot_count", 0)),
             "skipped_mcil": int(meta.get("skipped_mcil", 0)),
+            "quarantined_lpas": quarantined_count,
             "lpa_compliance_breakdown": counts,
         }
     finally:
@@ -149,13 +152,82 @@ def list_boroughs():
         }
 
         for b in lpas:
+            raw_flags = b.pop("reconciliation_flags_json", None)
+            flags: list[str] = []
+            if isinstance(raw_flags, str) and raw_flags.strip():
+                try:
+                    parsed_flags = json.loads(raw_flags)
+                    if isinstance(parsed_flags, list):
+                        flags = [str(f) for f in parsed_flags]
+                except json.JSONDecodeError:
+                    pass
+            b["reconciliation_flags"] = flags
+            b["quarantined"] = bool(b.get("needs_human_review"))
+            if b["quarantined"]:
+                b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
             st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": 0.0})
             b["indexed_transport_pots"] = st["pot_count"]
-            b["indexed_unspent_transport_gbp"] = st["unspent_transport_gbp"]
+            # Never expose an unverified monetary total for a quarantined LPA.
+            b["indexed_unspent_transport_gbp"] = 0.0 if b["quarantined"] else st["unspent_transport_gbp"]
             b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
         return {"count": len(lpas), "boroughs": lpas}
     finally:
         eng.close()
+
+
+def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None:
+    """
+    H4.3: Build a status-aware councillor question draft preferring unspent pots
+    and using round(distance_m) to match UI hotspot distance rounding.
+    """
+    if not results:
+        return None
+    spendable = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), None)
+    target = spendable if spendable is not None else results[0]
+
+    hs = target.get("nearest_hotspot")
+    hs_note = (
+        f" — located {round(float(hs['distance_m']))}m from LCC Danger Hotspot '{hs['name']}'"
+        if hs and hs.get("distance_m") is not None
+        else ""
+    )
+    claw_note = (
+        f" (clawback deadline: {target['clawback_expiry_date']})"
+        if target.get("clawback_expiry_date")
+        else ""
+    )
+    loc = target.get("site_address") or target.get("ward") or target["citation"]["verbatim_row_label"]
+    stream = str(target["funding_stream"]).replace("_", " ")
+    pot_status = str(target.get("status") or "")
+    header = (
+        f"According to {target['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
+        f"(p.{target['citation']['page_number']}, '{target['citation']['verbatim_row_label']}'), "
+        f"£{target['amount_gbp']:,.0f} in {stream} funding"
+    )
+
+    if pot_status == "spent_in_year":
+        return (
+            f"{header} was reported as spent in 2025/26 at {loc}{hs_note}. "
+            f"Can the Cabinet Member publish the itemised delivery audit and confirm what LTN 1/20-compliant "
+            f"cycling infrastructure was delivered on-street with this expenditure?"
+        )
+    if pot_status == "secured_not_received":
+        return (
+            f"{header} has been secured under planning obligations (not yet received) at {loc}{hs_note}{claw_note}. "
+            f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
+            f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
+        )
+    if pot_status == "unverified":
+        return (
+            f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
+            f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
+            f"available for new cycle safety improvements?"
+        )
+    return (
+        f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
+        f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
+        f"to LTN 1/20-compliant cycle safety improvements?"
+    )
 
 
 @app.post("/api/search")
@@ -172,27 +244,14 @@ def search_pots(req: SearchRequest):
             max_hotspot_dist_m=req.max_hotspot_dist_m,
             top_k=req.top_k,
         )
-        # Attach a ready-to-paste councillor question snippet for the top hit
-        if out["results"]:
-            top = out["results"][0]
-            hs_note = (
-                f" — located {int(top['nearest_hotspot']['distance_m'])}m from LCC Danger Hotspot '{top['nearest_hotspot']['name']}'"
-                if top.get("nearest_hotspot")
-                else ""
-            )
-            claw_note = (
-                f" (clawback deadline: {top['clawback_expiry_date']})"
-                if top.get("clawback_expiry_date")
-                else ""
-            )
-            out["councillor_question_draft"] = (
-                f"According to {top['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
-                f"(p.{top['citation']['page_number']}, '{top['citation']['verbatim_row_label']}'), "
-                f"£{top['amount_gbp']:,.0f} in {top['funding_stream'].replace('_', ' ')} funding is currently "
-                f"{top['status'].replace('_', ' ')} at {top['site_address'] or top['ward'] or top['citation']['verbatim_row_label']}{hs_note}{claw_note}. "
-                f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
-                f"to LTN 1/20-compliant cycle safety improvements?"
-            )
+        for result in out["results"]:
+            if result.get("status") == "unverified":
+                result["data_quality_caveat"] = (
+                    "Unverified in-year or gross-allocation figure; not established as available at year end."
+                )
+        draft = build_councillor_question_draft(out.get("results") or [])
+        if draft:
+            out["councillor_question_draft"] = draft
         return out
     finally:
         eng.close()
@@ -235,13 +294,16 @@ def map_data():
     try:
         pot_rows = eng.conn.execute(
             """
-            SELECT pot_id, lpa_code, lpa_name, funding_stream, category, status,
-                   amount_gbp, site_address, ward, postcode, lat, lon,
-                   nearest_hotspot_id, nearest_hotspot_name, nearest_hotspot_dist_m,
-                   description, source_url, page_number, table_ref, verbatim_row_label
-            FROM pots
-            WHERE lat IS NOT NULL AND lon IS NOT NULL
-            ORDER BY amount_gbp DESC
+            SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
+                   p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
+                   p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
+                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label
+            FROM pots AS p
+            JOIN lpas AS l ON l.lpa_code = p.lpa_code
+            WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
+              AND l.needs_human_review = 0
+              AND p.status != 'unverified'
+            ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
         pots = [

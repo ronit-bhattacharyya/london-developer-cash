@@ -38,7 +38,9 @@ interface BoroughRow {
   lpa_code: string;
   lpa_name: string;
   compliance_status: string;
-  needs_human_review: number | boolean;
+  needs_human_review?: number | boolean;
+  quarantined?: boolean;
+  reconciliation_flags?: string[];
   unspent_borough_cil_gbp?: number | null;
   retained_s106_gbp?: number | null;
   indexed_transport_pots: number;
@@ -114,7 +116,10 @@ export default function LCCBoroughSearchPage() {
         {health && (
           <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 shadow-sm">
             <div><strong>Last CI-Gated Sync:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
-            <div><strong>Indexed Transport Pots:</strong> {health.pots_indexed} (matching MCIL labels filtered: {health.skipped_mcil})</div>
+            <div>
+              <strong>Indexed Transport Pots:</strong> {health.pots_indexed} (matching MCIL labels filtered: {health.skipped_mcil}
+              {health.quarantined_lpas != null ? ` • Quarantined LPAs: ${health.quarantined_lpas}` : ""})
+            </div>
           </div>
         )}
       </header>
@@ -169,11 +174,24 @@ export default function LCCBoroughSearchPage() {
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
             >
               <option value="">All coverage entries</option>
-              {boroughs.map((b) => (
-                <option key={b.lpa_code} value={b.lpa_name}>
-                  {b.lpa_name} {b.needs_human_review ? "(Quarantined; excluded from search)" : b.compliance_status === "missing_2025_26" ? "(IFS Missing)" : b.compliance_status === "legacy_transition" ? "(Legacy)" : ""}
-                </option>
-              ))}
+              {boroughs.map((b) => {
+                const suffix =
+                  b.compliance_status === "missing_2025_26"
+                    ? " (IFS Missing)"
+                    : b.needs_human_review || b.quarantined
+                    ? " (Quarantined; excluded from search)"
+                    : b.compliance_status === "legacy_transition"
+                    ? " (Legacy)"
+                    : b.compliance_status === "published_on_time"
+                    ? " (Published)"
+                    : " (Unknown status)";
+                return (
+                  <option key={b.lpa_code} value={b.lpa_name}>
+                    {b.lpa_name}
+                    {suffix}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div className="md:col-span-3">
@@ -220,16 +238,43 @@ export default function LCCBoroughSearchPage() {
             <div className="ml-auto text-slate-600">
               Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
               <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
+              {Boolean(activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined) && (
+                <span
+                  title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
+                  className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"
+                >
+                  (Quarantined / unverified)
+                </span>
+              )}
             </div>
           )}
         </div>
       </form>
 
-      {/* Non-Compliant Abstention Banner */}
+      {/* Unresolved Borough Filter Banner */}
+      {response?.borough_unresolved && (
+        <div className="mt-6 bg-amber-50 border border-amber-300 rounded-2xl p-5">
+          <h2 className="font-bold text-amber-900">Unrecognised Borough / LPA Filter — Fail-Closed</h2>
+          <p className="text-sm text-amber-800 mt-1">{response.message}</p>
+        </div>
+      )}
+
+      {/* Non-Compliant / Quarantined Abstention Banner */}
       {response?.abstained && (
         <div className="mt-6 bg-amber-50 border border-amber-300 rounded-2xl p-5">
-          <h2 className="font-bold text-amber-900">Statutory 2025/26 IFS Missing — Zero Figures Fabricated</h2>
+          <h2 className="font-bold text-amber-900">
+            {response.quarantined
+              ? "2025/26 IFS Quarantined Pending Human Audit — Excluded From Search"
+              : "Statutory 2025/26 IFS Missing — Zero Figures Fabricated"}
+          </h2>
           <p className="text-sm text-amber-800 mt-1">{response.message}</p>
+          {Array.isArray(response.reconciliation_flags) && response.reconciliation_flags.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-xs text-amber-900 space-y-0.5">
+              {response.reconciliation_flags.map((flag: string, i: number) => (
+                <li key={i}>{flag}</li>
+              ))}
+            </ul>
+          )}
           <button
             onClick={() => loadFoi(response.lpa_code)}
             className="mt-3 bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"

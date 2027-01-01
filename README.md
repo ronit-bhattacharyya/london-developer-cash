@@ -6,7 +6,7 @@ An independent, citation-backed tracker and search engine for London's statutory
 
 ## Repository-Reported 2025/26 Coverage Snapshot
 
-Snapshot generated from the repository index built on **2026-12-31**. The PR's `stage2-validate-index-and-eval` artifact includes `coverage_snapshot.json`, with its generation time, checked-out revision, PR head SHA (when available), authority counts, searchable pot counts, and consistency checks. CI validates these register and index counts and quarantine exclusion; it does not independently verify every source classification or Mayoral CIL pass-through label.
+Snapshot figures below are an illustrative point-in-time summary from the repository index built on **2026-12-31** (not automatically reconciled against this Markdown table by CI). For authoritative counts on any commit, inspect the `coverage_snapshot.json` artifact produced by `stage2-validate-index-and-eval` — CI validates register consistency against `config/london_lpas.csv`, pot ownership against eligible published non-quarantined entries, metadata pot count, and quarantine exclusion; it does not independently verify every source classification or Mayoral CIL pass-through label.
 
 | Metric | Value |
 | --- | --- |
