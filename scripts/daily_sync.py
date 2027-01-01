@@ -376,7 +376,7 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             incomplete.append(code)
             events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
 
-    counts_known = baseline_available and set(old_lpas) == set(new_lpas) and not incomplete
+    counts_known = baseline_available and bool(old_lpas) and bool(new_lpas) and set(old_lpas) == set(new_lpas) and not incomplete
     return {
         # Compatibility keys: counts are null when comparison is incomplete.
         # Never expose ordinal pot IDs as evidence of additions.

@@ -1176,3 +1176,10 @@ def test_status_changes_across_report_years_do_not_imply_same_report_transition(
     coverage = next(event for event in diff["events"] if event["kind"] == "coverage_changed")
     assert coverage["before"]["reporting_year"] == "2024/25"
     assert coverage["after"]["reporting_year"] == "2025/26"
+
+
+def test_empty_authority_rosters_do_not_claim_complete_zero_counts() -> None:
+    empty = {"pots": {}, "lpas": {}, "compliance": {}, "available": True}
+    diff = sync.compute_diff(empty, empty)
+    assert not diff["record_counts_complete"]
+    assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None

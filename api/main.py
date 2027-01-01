@@ -80,6 +80,37 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
+
+REQUIRED_INDEX_COLUMNS = {
+    "meta": {"key", "value"},
+    "lpas": {"lpa_code", "lpa_name", "authority_type", "primary_domain", "compliance_status", "publication_date",
+             "unspent_borough_cil_gbp", "retained_s106_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window",
+             "needs_human_review", "reconciliation_flags_json", "source_url"},
+    "pots": {"pot_id", "lpa_code", "lpa_name", "funding_stream", "category", "status", "amount_gbp", "planning_ref",
+             "site_address", "postcode", "ward", "lat", "lon", "clawback_expiry_date", "clawback_months_left",
+             "nearest_hotspot_id", "nearest_hotspot_name", "nearest_hotspot_dist_m", "description", "source_url",
+             "page_number", "table_ref", "verbatim_row_label", "search_text", "tfidf_vec_json"},
+    "hotspots": {"id", "rank", "name", "lpa_code", "borough", "lat", "lon", "fatal", "serious", "slight", "period"},
+    "pots_fts": {"pot_id", "lpa_code", "lpa_name", "ward", "site_address", "postcode", "category", "funding_stream",
+                 "nearest_hotspot_name", "description", "verbatim_row_label"},
+}
+
+
+def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
+    for table, required in REQUIRED_INDEX_COLUMNS.items():
+        columns = {row[1] for row in engine.conn.execute(f"PRAGMA table_info({table})")}
+        if not required.issubset(columns):
+            raise sqlite3.DatabaseError("Incomplete index schema")
+    definition = engine.conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='pots_fts'").fetchone()
+    if not definition or not re.search(r"\bUSING\s+fts5\s*\(", definition[0] or "", re.IGNORECASE):
+        raise sqlite3.DatabaseError("Index search table is not FTS5")
+    metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+    if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or any(
+        not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+        for value in engine.idf.values()
+    ):
+        raise sqlite3.DatabaseError("Invalid index scoring metadata")
+
 def _get_engine() -> LCCRetrievalEngine:
     if not DB_PATH.exists():
         raise HTTPException(
@@ -89,14 +120,9 @@ def _get_engine() -> LCCRetrievalEngine:
     engine = None
     try:
         engine = LCCRetrievalEngine(DB_PATH, readonly=True, consistent_snapshot=True)
-        tables = {row[0] for row in engine.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-        if (not {"meta", "lpas", "pots", "hotspots", "pots_fts"}.issubset(tables)
-                or not isinstance(engine.idf, dict)
-                or any(not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
-                       for value in engine.idf.values())):
-            raise sqlite3.DatabaseError("Incomplete index schema or metadata")
+        _validate_index_schema(engine)
         return engine
-    except (sqlite3.DatabaseError, ValueError) as exc:
+    except (sqlite3.DatabaseError, ValueError, TypeError) as exc:
         if engine is not None:
             engine.close()
         raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
