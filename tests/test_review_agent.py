@@ -318,10 +318,10 @@ def test_review_rejects_invalid_or_incomplete_openai_response(monkeypatch: pytes
 @pytest.mark.parametrize(
     ("findings", "changed_files", "diff", "blocked", "expect_protected_note"),
     [
-        ([], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), False, False),
-        ([_finding("P2")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), False, False),
-        ([_finding("P0")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), True, False),
-        ([_finding("P1")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), True, False),
+        ([], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json", '"source_url": "https://www.southwark.gov.uk/ifs", "page_number": 1'), False, False),
+        ([_finding("P2")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json", '"source_url": "https://www.southwark.gov.uk/ifs", "page_number": 1'), False, False),
+        ([_finding("P0")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json", '"source_url": "https://www.southwark.gov.uk/ifs", "page_number": 1'), True, False),
+        ([_finding("P1")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json", '"source_url": "https://www.southwark.gov.uk/ifs", "page_number": 1'), True, False),
         ([], ["review_agent/app.py"], _git_modified("review_agent/app.py"), True, True),
         ([], ["docs/moved.json", "eval/golden_queries.json"], _git_rename_only("eval/golden_queries.json", "docs/moved.json"), True, True),
         ([], ["scripts/run.sh"], _git_mode_only("scripts/run.sh"), False, False),
@@ -375,8 +375,12 @@ def test_structured_review_policy(
     assert any("independent human review" in n for n in data["guardrail_notes"]) is expect_protected_note
 
 
-def test_parsed_data_fails_closed_when_raw_unmounted_or_manifest_fetch_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parsed_data_fails_closed_when_raw_unmounted_or_manifest_fetch_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from review_agent import raw_reader
+
+    raw_reader.clear_cache()
     monkeypatch.delenv("RAW_DIR", raising=False)
+    monkeypatch.delenv("RAW_REQUIRE_MOUNT", raising=False)
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
     _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
@@ -388,6 +392,81 @@ def test_parsed_data_fails_closed_when_raw_unmounted_or_manifest_fetch_failed(mo
     assert data["blocking"] is True
     assert data["review_event"] == "REQUEST_CHANGES"
     assert any("fetch trusted raw/manifest.json" in n for n in data["guardrail_notes"])
+
+    # Geocode-only PR touching an LPA fails closed when /raw is unmounted
+    geo_payload = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["data/geocode_cache.json"],
+        "diff": _git_modified("data/geocode_cache.json", '"nom:E09000028:old": {}', '"nom:E09000028:new": {}'),
+        "raw_manifest": {"E09000028": {"status": "downloaded", "sha256": "a" * 64, "local_path": "raw/E09000028/ifs.pdf"}},
+        "raw_manifest_status": "trusted_main",
+    }
+    raw_geo = jsonlib.dumps(geo_payload).encode("utf-8")
+    resp_geo = TestClient(review_app.app).post("/review", content=raw_geo, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_geo)})
+    assert resp_geo.status_code == 200
+    assert resp_geo.json()["blocking"] is True
+
+    # Parsed JSON with valid digest but NO inspected page (no upfront citation + 0 tool calls) fails closed
+    raw_root = tmp_path / "raw"
+    (raw_root / "E09000028").mkdir(parents=True)
+    src = raw_root / "E09000028" / "ifs_2025_26.html"
+    src.write_text("<main><h2>Southwark</h2><p>£249,900</p></main>", encoding="utf-8")
+    manifest = {
+        "E09000028": {
+            "lpa_name": "Southwark",
+            "status": "downloaded",
+            "file_type": "html",
+            "local_path": "raw/E09000028/ifs_2025_26.html",
+            "sha256": hashlib.sha256(src.read_bytes()).hexdigest(),
+            "url": "https://www.southwark.gov.uk/ifs",
+        },
+        "E09000009": {
+            "lpa_name": "Ealing",
+            "status": "missing_2025_26",
+            "sha256": None,
+            "local_path": None,
+        },
+    }
+    monkeypatch.setenv("RAW_DIR", str(raw_root))
+    no_cite_payload = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["parsed/E09000028.json"],
+        "diff": _git_modified("parsed/E09000028.json", '"amount_gbp": 100', '"amount_gbp": 200'),
+        "raw_manifest": manifest,
+        "raw_manifest_status": "trusted_main",
+    }
+    raw_nc = jsonlib.dumps(no_cite_payload).encode("utf-8")
+    resp_nc = TestClient(review_app.app).post("/review", content=raw_nc, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_nc)})
+    assert resp_nc.status_code == 200
+    assert resp_nc.json()["blocking"] is True
+    assert any("No primary-source page or section was inspected" in n for n in resp_nc.json()["guardrail_notes"])
+
+    # missing_2025_26 LPA adding non-null amount_gbp deterministically fails closed
+    bad_missing = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["parsed/E09000009.json"],
+        "diff": _git_modified("parsed/E09000009.json", '"amount_gbp": null', '"amount_gbp": 50000'),
+        "raw_manifest": manifest,
+        "raw_manifest_status": "trusted_main",
+    }
+    raw_bm = jsonlib.dumps(bad_missing).encode("utf-8")
+    resp_bm = TestClient(review_app.app).post("/review", content=raw_bm, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_bm)})
+    assert resp_bm.status_code == 200
+    assert resp_bm.json()["blocking"] is True
+    assert any("missing_2025_26" in n for n in resp_bm.json()["guardrail_notes"])
+
+    # missing_2025_26 LPA keeping all-null / not_reported passes clean
+    ok_missing = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["parsed/E09000009.json"],
+        "diff": _git_modified("parsed/E09000009.json", '"notes": "old"', '"notes": "FOI sent"'),
+        "raw_manifest": manifest,
+        "raw_manifest_status": "trusted_main",
+    }
+    raw_om = jsonlib.dumps(ok_missing).encode("utf-8")
+    resp_om = TestClient(review_app.app).post("/review", content=raw_om, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_om)})
+    assert resp_om.status_code == 200
+    assert resp_om.json()["blocking"] is False
 
 
 def test_model_findings_render_as_literal_markdown() -> None:
@@ -592,8 +671,42 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     # DOCX intra-cell page break splits Before Break Cell (p.1) and After Break Cell + £476,382.28 (p.2)
     p1 = raw_reader.read_raw_page_tool("E09000006", 1, raw_manifest=manifest)
     p2 = raw_reader.read_raw_page_tool("E09000006", 2, raw_manifest=manifest)
-    assert p1["ok"] is True and "Before Break Cell" in p1["content"] and "After Break Cell" not in p1["content"]
+    assert p1["ok"] is True and p1["approx_pagination"] is True
+    assert "Before Break Cell" in p1["content"] and "After Break Cell" not in p1["content"]
     assert p2["ok"] is True and p2["total_pages"] == 2 and "After Break Cell" in p2["content"] and "£476,382.28" in p2["content"]
+
+    # Consecutive explicit DOCX page breaks preserve intervening blank page
+    explicit_docx = io.BytesIO()
+    explicit_xml = (
+        f'<w:document xmlns:w="{wns}"><w:body>'
+        '<w:p><w:r><w:t>P1</w:t><w:br w:type="page"/><w:br w:type="page"/><w:t>P3</w:t></w:r></w:p>'
+        "</w:body></w:document>"
+    )
+    with zipfile.ZipFile(explicit_docx, "w") as zf:
+        zf.writestr("word/document.xml", explicit_xml)
+    epages, eapprox = raw_reader._extract_docx_pages(explicit_docx.getvalue())
+    assert eapprox is True and len(epages) == 3 and epages[0] == "P1" and epages[1] == "" and epages[2] == "P3"
+
+    # Replacing a cached file on disk invalidates health verification (no stale 200)
+    html_file.write_text("<main><h2>Tampered</h2></main>", encoding="utf-8")
+    stale_status = raw_reader.get_corpus_status(raw_manifest=manifest, verify_digests=True)
+    assert stale_status["raw_lpas_verified"] == 1
+    html_file.write_text(
+        "<html><body><main><h2>Table 8 Expenditure</h2>"
+        "<table><tr><th>Item</th><th>Amount</th></tr>"
+        "<tr><td>Traffic Sensors (Vivacity Labs)</td><td>£24,994</td></tr></table>"
+        "</main></body></html>",
+        encoding="utf-8",
+    )
+
+    # Shared-hostname unmapped HTML URL is NOT treated as verified
+    html_subpage_diff = _git_modified(
+        "parsed/E09000004.json",
+        '"source_url": "https://www.bexley.gov.uk/ifs"',
+        '"source_url": "https://www.bexley.gov.uk/unrelated-2023-page", "page_number": 1',
+    )
+    _, _, _, html_reasons = raw_reader.build_upfront_extracts(html_subpage_diff, ["parsed/E09000004.json"], raw_manifest=manifest)
+    assert any("not in trusted raw/manifest.json" in r for r in html_reasons)
 
     # PR scope enforcement rejects out-of-scope LPA
     scoped_err = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest, allowed_lpas={"E09000006"})
@@ -608,7 +721,7 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     bad_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=bad_manifest)
     assert bad_res["ok"] is False and "SHA-256 verification FAILED" in bad_res["error"]
 
-    # UTC date injection + upfront cited extracts + SOURCE_URL_MISMATCH disclosure
+    # UTC date injection + upfront cited extracts + SOURCE_URL_MISMATCH disclosure (even after valid earlier citation on same page)
     diff_text = _git_modified(
         "parsed/E09000006.json",
         '"page_number": 2',
@@ -628,14 +741,23 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     assert "Trusted Primary Source Extracts" in prompt
     assert "£476,382.28" in prompt
 
-    mismatch_diff = _git_modified(
-        "parsed/E09000006.json",
-        '"page_number": 2',
-        '"source_url": "https://www.bromley.gov.uk/different-appendix.pdf", "page_number": 2',
+    mismatch_diff = (
+        "diff --git a/parsed/E09000006.json b/parsed/E09000006.json\n"
+        "--- a/parsed/E09000006.json\n"
+        "+++ b/parsed/E09000006.json\n"
+        "@@ -1,1 +1,2 @@\n"
+        ' {"source_url": "https://www.bromley.gov.uk/ifs.docx", "page_number": 2}\n'
+        '+{"source_url": "https://www.bromley.gov.uk/different-appendix.pdf", "page_number": 2}\n'
     )
-    md, _, reasons = raw_reader.build_upfront_extracts(mismatch_diff, ["parsed/E09000006.json"], raw_manifest=manifest)
+    md, _, _, reasons = raw_reader.build_upfront_extracts(mismatch_diff, ["parsed/E09000006.json"], raw_manifest=manifest)
     assert "SOURCE_URL_MISMATCH" in md
-    assert any("does not match mounted manifest URL" in r for r in reasons)
+    assert any("not in trusted raw/manifest.json" in r for r in reasons)
+
+    # Oversized document exceeding MAX_CACHE_BYTES is never cached
+    monkeypatch.setattr(raw_reader, "MAX_CACHE_BYTES", 10)
+    raw_reader.clear_cache()
+    assert raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)["ok"] is True
+    assert len(raw_reader._DOC_CACHE) == 0
 
 
 def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -793,8 +915,23 @@ def test_tiered_routing_luna_fast_escalate_and_direct_sol(monkeypatch: pytest.Mo
     assert any("human adjudication" in n for n in esc_data["guardrail_notes"])
     assert "First-Pass Review Findings To Adjudicate" in seq_calls[1]["input"][1]["content"]
     assert "Fixture finding" in seq_calls[1]["input"][1]["content"]
+    assert "[Unconfirmed fast-pass (gpt-6-luna)]" in esc_data["markdown"]
     assert [c["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
     assert [c["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
+
+    # 2b. Escalation reporting a different P1 on another file does NOT drop fast-pass P0 or claim full confirmation
+    seq_calls.clear()
+    seq_resps[:] = [
+        _responses_envelope(jsonlib.dumps({"findings": [_finding("P0", "docs/notes.md")]})),
+        _responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/other.md")]})),
+    ]
+    resp_partial = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
+    assert resp_partial.status_code == 200
+    partial_data = resp_partial.json()
+    assert partial_data["blocking"] is True
+    assert "partial_unconfirmed" in partial_data["routing_reason"]
+    assert "[Unconfirmed fast-pass (gpt-6-luna)]" in partial_data["markdown"]
+    assert "docs/other.md" in partial_data["markdown"]
 
     # 3. High-stakes data / security / legal paths go directly to sol (medium)
     for hs_path in ("parsed/E09000028.json", "data/foi_drafts/E09000007_foi_draft.txt", "SECURITY.md", "docs/privacy-policy.md", "api/main.py"):

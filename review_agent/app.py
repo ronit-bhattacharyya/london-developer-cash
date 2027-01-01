@@ -327,7 +327,7 @@ def _build_user_prompt(
         diff_text, truncated = _bounded_diff(req, max_diff_chars)
     if raw_extracts is None:
         allow_fallback = req.raw_manifest_status == "not_supplied"
-        raw_extracts, _, _ = raw_reader.build_upfront_extracts(
+        raw_extracts, _, _, _ = raw_reader.build_upfront_extracts(
             diff_text,
             req.changed_files,
             raw_manifest=req.raw_manifest,
@@ -365,10 +365,10 @@ def _build_user_prompt(
 
 def _build_escalation_prompt(base_prompt: str, fast_model: str, fast_blockers: list[ReviewFinding]) -> str:
     items = "\n".join(
-        f"- [{f.severity}] `{f.path}` — {f.title}\n"
+        f"- [FP-{idx}] [{f.severity}] `{f.path}` — {f.title}\n"
         f"  - Evidence: {f.evidence}\n"
         f"  - Reason: {f.reason}"
-        for f in fast_blockers[:20]
+        for idx, f in enumerate(fast_blockers, start=1)
     )
     return (
         f"{base_prompt}\n\n"
@@ -377,6 +377,40 @@ def _build_escalation_prompt(base_prompt: str, fast_model: str, fast_blockers: l
         "against the diff and any in-scope `/raw` sources, and report all confirmed or newly discovered findings:\n"
         f"{items}\n"
     )
+
+
+_SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2}
+
+
+def _merge_escalation_findings(
+    first_model: str,
+    fast_blockers: list[ReviewFinding],
+    esc_findings: list[ReviewFinding],
+) -> tuple[list[ReviewFinding], list[ReviewFinding]]:
+    """Preserve any fast-pass P0/P1 not matched at equal/higher severity on the same path by escalation."""
+    merged = list(esc_findings)
+    unconfirmed: list[ReviewFinding] = []
+    for fb in fast_blockers:
+        fb_path = raw_reader._norm_repo_path(fb.path)
+        fb_rank = _SEVERITY_RANK[fb.severity]
+        matched = any(
+            raw_reader._norm_repo_path(ef.path) == fb_path and _SEVERITY_RANK[ef.severity] <= fb_rank
+            for ef in esc_findings
+        )
+        if not matched:
+            unconfirmed.append(fb)
+            prefix = f"[Unconfirmed fast-pass ({first_model})] "
+            preserved_title = (prefix + fb.title)[:500]
+            merged.append(
+                ReviewFinding(
+                    severity=fb.severity,
+                    path=fb.path,
+                    title=preserved_title,
+                    evidence=fb.evidence,
+                    reason=fb.reason,
+                )
+            )
+    return merged, unconfirmed
 
 
 _SENSITIVE_PREFIXES = (".github/", "review_agent/", "eval/", "config/ifs_schema.json")
@@ -820,7 +854,7 @@ async def _run_model_review(
     max_rounds: int,
     max_calls: int,
     deadline: float,
-) -> tuple[ReviewAnalysis, dict[str, int], int, bool]:
+) -> tuple[ReviewAnalysis, dict[str, int], int, bool, set[str], list[str]]:
     """Execute one bounded Responses API review (with optional PR-scoped /raw tool loop)."""
     conversation_input: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -830,6 +864,8 @@ async def _run_model_review(
     rounds_used = 0
     finalize_without_tools = False
     incomplete_budget = False
+    tool_inspected_lpas: set[str] = set()
+    tool_verification_errors: list[str] = []
     total_usage: dict[str, int] = {}
     analysis_text = ""
 
@@ -861,16 +897,19 @@ async def _run_model_review(
 
             req_timeout = min(100.0, max(1.0, remaining))
             try:
-                resp = await client.post(
-                    OPENAI_RESPONSES_URL,
-                    headers={
-                        "Authorization": f"Bearer {key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=body,
+                resp = await asyncio.wait_for(
+                    client.post(
+                        OPENAI_RESPONSES_URL,
+                        headers={
+                            "Authorization": f"Bearer {key}",
+                            "Content-Type": "application/json",
+                        },
+                        json=body,
+                        timeout=req_timeout,
+                    ),
                     timeout=req_timeout,
                 )
-            except httpx.TimeoutException as exc:
+            except (httpx.TimeoutException, asyncio.TimeoutError) as exc:
                 logger.warning("OpenAI request timed out for PR #%s (model=%s)", req.pr_number, model)
                 raise HTTPException(status_code=502, detail="Upstream review provider timed out.") from exc
 
@@ -960,13 +999,22 @@ async def _run_model_review(
                                 req.raw_manifest,
                                 allowed_lpas=allowed_lpas,
                                 allow_mounted_fallback=allow_mounted_fallback,
+                                deadline=deadline,
                             ),
                             timeout=tool_rem,
                         )
-                    except asyncio.TimeoutError as exc:
+                    except (asyncio.TimeoutError, TimeoutError) as exc:
                         raise HTTPException(
                             status_code=502, detail="Upstream review timed out during primary-source tool call."
                         ) from exc
+                    if tool_result.get("ok") and call["name"] in ("read_raw_page", "search_raw_text"):
+                        lpa_hit = tool_result.get("lpa_code")
+                        if isinstance(lpa_hit, str) and lpa_hit:
+                            tool_inspected_lpas.add(lpa_hit)
+                    elif tool_result.get("verification_error"):
+                        err_msg = str(tool_result.get("error") or "Primary-source verification failed during tool call.")
+                        if err_msg not in tool_verification_errors:
+                            tool_verification_errors.append(err_msg)
                     conversation_input.append(
                         {
                             "type": "function_call_output",
@@ -1004,7 +1052,7 @@ async def _run_model_review(
     except Exception as exc:
         logger.warning("OpenAI returned invalid structured review for PR #%s (model=%s)", req.pr_number, model)
         raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid review.") from exc
-    return analysis, total_usage, total_tool_calls, incomplete_budget
+    return analysis, total_usage, total_tool_calls, incomplete_budget, tool_inspected_lpas, tool_verification_errors
 
 
 @app.post("/review")
@@ -1054,17 +1102,18 @@ async def review_pr(request: Request) -> dict[str, Any]:
     if rem_upfront <= 1.0:
         raise HTTPException(status_code=502, detail="Upstream review timed out before primary-source extraction.")
     try:
-        raw_extracts, _verified_lpas, incomplete_reasons = await asyncio.wait_for(
+        raw_extracts, verified_lpas, evidence_lpas, incomplete_reasons = await asyncio.wait_for(
             asyncio.to_thread(
                 raw_reader.build_upfront_extracts,
                 diff_text,
                 req.changed_files,
                 req.raw_manifest,
                 allow_mounted_fallback=allow_mounted_fallback,
+                deadline=deadline,
             ),
             timeout=rem_upfront,
         )
-    except asyncio.TimeoutError as exc:
+    except (asyncio.TimeoutError, TimeoutError) as exc:
         raise HTTPException(status_code=502, detail="Upstream review timed out during primary-source extraction.") from exc
 
     for reason in incomplete_reasons:
@@ -1078,16 +1127,25 @@ async def review_pr(request: Request) -> dict[str, Any]:
         truncated=truncated,
         raw_extracts=raw_extracts,
     )
-    use_raw_tools = bool(allowed_lpas) and await asyncio.to_thread(
-        raw_reader.has_accessible_sources,
-        allowed_lpas,
-        req.raw_manifest,
-        allow_mounted_fallback=allow_mounted_fallback,
-    )
+    rem_tools = deadline - time.monotonic()
+    if rem_tools <= 1.0:
+        raise HTTPException(status_code=502, detail="Upstream review timed out before tool availability check.")
+    try:
+        use_raw_tools = bool(allowed_lpas) and await asyncio.wait_for(
+            asyncio.to_thread(
+                raw_reader.has_accessible_sources,
+                allowed_lpas,
+                req.raw_manifest,
+                allow_mounted_fallback=allow_mounted_fallback,
+            ),
+            timeout=rem_tools,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=502, detail="Upstream review timed out checking primary-source availability.") from exc
     max_rounds = _max_tool_rounds()
     max_calls = _max_tool_calls()
 
-    analysis, total_usage, total_tool_calls, incomplete_budget = await _run_model_review(
+    analysis, total_usage, total_tool_calls, incomplete_budget, tool_inspected_lpas, tool_ver_errors = await _run_model_review(
         key=key,
         model=model,
         effort=effort,
@@ -1104,6 +1162,10 @@ async def review_pr(request: Request) -> dict[str, Any]:
         advisory_notes.append(
             "Primary-source tool budget exhausted before all requested lookups completed; keeping check blocking for incomplete verification."
         )
+    for err_msg in tool_ver_errors:
+        note = f"Primary-source tool verification error: {err_msg}"
+        if note not in advisory_notes:
+            advisory_notes.append(note)
     models_invoked = [model]
 
     has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
@@ -1118,7 +1180,14 @@ async def review_pr(request: Request) -> dict[str, Any]:
                 req.pr_number, first_model, effort, esc_model, esc_effort,
             )
             esc_prompt = _build_escalation_prompt(user_prompt, first_model, fast_blockers)
-            esc_analysis, esc_usage, esc_tools, esc_incomplete_budget = await _run_model_review(
+            (
+                esc_analysis,
+                esc_usage,
+                esc_tools,
+                esc_incomplete_budget,
+                esc_inspected_lpas,
+                esc_ver_errors,
+            ) = await _run_model_review(
                 key=key,
                 model=esc_model,
                 effort=esc_effort,
@@ -1134,25 +1203,57 @@ async def review_pr(request: Request) -> dict[str, Any]:
             for uk, uv in esc_usage.items():
                 total_usage[uk] = total_usage.get(uk, 0) + uv
             total_tool_calls += esc_tools
+            tool_inspected_lpas.update(esc_inspected_lpas)
+            for err_msg in esc_ver_errors:
+                note = f"Primary-source tool verification error: {err_msg}"
+                if note not in advisory_notes:
+                    advisory_notes.append(note)
             if esc_incomplete_budget:
                 advisory_notes.append(
                     "Primary-source tool budget exhausted during escalation pass; keeping check blocking for incomplete verification."
                 )
-            analysis = esc_analysis
+            merged_findings, unconfirmed = _merge_escalation_findings(first_model, fast_blockers, esc_analysis.findings)
+            analysis = ReviewAnalysis(findings=merged_findings)
             model = esc_model
             effort = esc_effort
             tier = "escalated_on_blocker"
             models_invoked.append(esc_model)
+            esc_has_blockers = any(f.severity in ("P0", "P1") for f in esc_analysis.findings)
             has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
-            if has_blockers:
+            if not unconfirmed and esc_has_blockers:
                 routing_reason = f"{routing_reason}->escalated_to_{esc_model}_confirmed"
+            elif esc_has_blockers:
+                routing_reason = f"{routing_reason}->escalated_to_{esc_model}_partial_unconfirmed"
+                summary = ", ".join(f"{f.path}: {f.title[:80]}" for f in unconfirmed[:5])
+                advisory_notes.append(
+                    f"First-pass model ({first_model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) "
+                    f"not matched at equal/higher severity by escalation model ({esc_model}); preserved for human adjudication."
+                )
             else:
                 routing_reason = f"{routing_reason}->escalated_to_{esc_model}_unconfirmed"
-                summary = ", ".join(f"{f.path}: {f.title[:80]}" for f in fast_blockers[:3])
+                summary = ", ".join(f"{f.path}: {f.title[:80]}" for f in unconfirmed[:5])
                 advisory_notes.append(
-                    f"First-pass model ({first_model}) reported P0/P1 finding(s) ({summary}) "
-                    f"not confirmed by escalation model ({esc_model}); keeping check blocking for human adjudication."
+                    f"First-pass model ({first_model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) "
+                    f"not confirmed by escalation model ({esc_model}); preserved for human adjudication."
                 )
+
+    # Enforce primary-source evidence coverage for every changed parsed/*.json LPA
+    parsed_lpas = sorted(
+        {
+            raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")]
+            for p in req.changed_files
+            if raw_reader._norm_repo_path(p).startswith("parsed/")
+            and raw_reader._norm_repo_path(p).endswith(".json")
+            and raw_reader.LPA_CODE_RE.fullmatch(raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")])
+        }
+    )
+    covered_lpas = evidence_lpas | tool_inspected_lpas
+    for code in parsed_lpas:
+        if code in verified_lpas and code not in covered_lpas:
+            advisory_notes.append(
+                f"No primary-source page or section was inspected for parsed/{code}.json "
+                "(neither upfront cited excerpt nor /raw tool lookup); keeping check blocking for incomplete evidence."
+            )
 
     if deadline - time.monotonic() <= 0.0:
         raise HTTPException(status_code=502, detail="Upstream review exceeded overall deadline.")

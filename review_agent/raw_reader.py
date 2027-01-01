@@ -16,7 +16,7 @@ import logging
 import os
 import re
 import threading
-import urllib.parse
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import OrderedDict
@@ -46,9 +46,12 @@ MAX_QUERY_LEN = 200
 MAX_PAGE_ARG = 2000
 MAX_RAW_FILE_BYTES = 50 * 1024 * 1024
 MAX_DOCX_XML_BYTES = 10 * 1024 * 1024
+MAX_EXTRACTED_TEXT_BYTES = 20 * 1024 * 1024
 MAX_PDF_PAGES = 300
 MAX_CACHE_BYTES = 120 * 1024 * 1024
 WORD_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_AMOUNT_NON_NULL_RE = re.compile(r'"amount_gbp"\s*:\s*(?!null\b)[^\s,}\]]+')
+_BASIS_NON_REPORTED_RE = re.compile(r'"reporting_basis"\s*:\s*"(?!not_reported")([^"]+)"')
 
 RAW_TOOLS: list[dict[str, Any]] = [
     {
@@ -151,9 +154,16 @@ def clear_cache() -> None:
 
 def raw_dir() -> Path | None:
     val = os.environ.get("RAW_DIR", "").strip()
-    if not val:
-        return None
-    return Path(val)
+    if val:
+        return Path(val)
+    if os.environ.get("RAW_REQUIRE_MOUNT", "").strip().lower() in ("1", "true", "yes", "on"):
+        return Path("/raw")
+    return None
+
+
+def _check_deadline(deadline: float | None) -> None:
+    if deadline is not None and time.monotonic() > deadline:
+        raise TimeoutError("Primary-source inspection exceeded overall review deadline.")
 
 
 def _norm_repo_path(path: str) -> str:
@@ -260,7 +270,8 @@ def _safe_local_path(root: Path, lpa_code: str, entry: dict[str, Any]) -> Path |
     return candidate
 
 
-def _read_bounded_bytes(path: Path) -> tuple[bytes | None, str | None]:
+def _read_bounded_bytes(path: Path, *, deadline: float | None = None) -> tuple[bytes | None, str | None]:
+    _check_deadline(deadline)
     try:
         stat = path.stat()
     except OSError as exc:
@@ -270,6 +281,7 @@ def _read_bounded_bytes(path: Path) -> tuple[bytes | None, str | None]:
     buf = bytearray()
     with path.open("rb") as fh:
         while True:
+            _check_deadline(deadline)
             chunk = fh.read(1024 * 1024)
             if not chunk:
                 break
@@ -305,18 +317,24 @@ def get_corpus_status(
         resolved = _safe_local_path(root, code, entry)
         if resolved is None:
             continue
+        try:
+            st = resolved.stat()
+        except OSError:
+            continue
         present += 1
         cache_key = (code, str(resolved), expected.lower())
         with _CACHE_LOCK:
-            in_cache = cache_key in _DOC_CACHE
-        if in_cache:
+            cached = _DOC_CACHE.get(cache_key)
+        stat_matches = (
+            cached is not None
+            and cached.size == st.st_size
+            and cached.mtime_ns == st.st_mtime_ns
+            and cached.ino == st.st_ino
+        )
+        if stat_matches:
             verified += 1
         elif verify_digests:
-            try:
-                st = resolved.stat()
-                dkey = (str(resolved), st.st_size, st.st_mtime_ns, st.st_ino)
-            except OSError:
-                continue
+            dkey = (str(resolved), st.st_size, st.st_mtime_ns, st.st_ino)
             with _CACHE_LOCK:
                 cached_digest = _DIGEST_CACHE.get(dkey)
             if cached_digest is None:
@@ -345,14 +363,23 @@ def _infer_file_type(entry: dict[str, Any], path: Path) -> str:
     return "html" if ext == "htm" else ext
 
 
-def _extract_pdf_text_pages(raw_bytes: bytes) -> tuple[list[str], bool]:
+def _extract_pdf_text_pages(raw_bytes: bytes, *, deadline: float | None = None) -> tuple[list[str], bool]:
     from pypdf import PdfReader
 
+    _check_deadline(deadline)
     reader = PdfReader(io.BytesIO(raw_bytes))
     total = len(reader.pages)
     truncated = total > MAX_PDF_PAGES
     limit = min(total, MAX_PDF_PAGES)
-    pages = [(reader.pages[i].extract_text() or "").strip() for i in range(limit)]
+    pages: list[str] = []
+    extracted_bytes = 0
+    for i in range(limit):
+        _check_deadline(deadline)
+        txt = (reader.pages[i].extract_text() or "").strip()
+        extracted_bytes += len(txt.encode("utf-8", errors="ignore"))
+        if extracted_bytes > MAX_EXTRACTED_TEXT_BYTES:
+            raise ValueError(f"PDF extracted text exceeds MAX_EXTRACTED_TEXT_BYTES ({MAX_EXTRACTED_TEXT_BYTES}).")
+        pages.append(txt)
     return pages, truncated
 
 
@@ -378,27 +405,30 @@ def _extract_pdf_page_tables(raw_bytes: bytes, page_num: int) -> str:
     return _truncate("\n".join(lines), MAX_TABLE_CHARS)
 
 
-def _extract_docx_pages(raw_bytes: bytes) -> tuple[list[str], bool]:
-    """Extract DOCX pages in document order, splitting intra-cell table page breaks accurately."""
+def _extract_docx_pages(raw_bytes: bytes, *, deadline: float | None = None) -> tuple[list[str], bool]:
+    """Extract DOCX pages in document order, preserving distinct explicit breaks and marking pagination approximate."""
+    _check_deadline(deadline)
     pages: list[list[str]] = [[]]
     last_was_break = False
-    saw_any_break = False
+    extracted_bytes = 0
 
     def ensure_page(idx: int) -> None:
         while len(pages) <= idx:
             pages.append([])
 
-    def new_page() -> None:
-        nonlocal last_was_break, saw_any_break
-        saw_any_break = True
-        if not last_was_break:
+    def new_page(explicit: bool) -> None:
+        nonlocal last_was_break
+        if explicit or not last_was_break:
             pages.append([])
             last_was_break = True
 
     def add_line_at(idx: int, text: str) -> None:
-        nonlocal last_was_break
+        nonlocal last_was_break, extracted_bytes
         clean = " ".join(text.split())
         if clean:
+            extracted_bytes += len(clean.encode("utf-8", errors="ignore"))
+            if extracted_bytes > MAX_EXTRACTED_TEXT_BYTES:
+                raise ValueError(f"DOCX extracted text exceeds MAX_EXTRACTED_TEXT_BYTES ({MAX_EXTRACTED_TEXT_BYTES}).")
             ensure_page(idx)
             pages[idx].append(clean)
             last_was_break = False
@@ -408,13 +438,16 @@ def _extract_docx_pages(raw_bytes: bytes) -> tuple[list[str], bool]:
         buf: list[str] = []
         for elem in p_elem.iter():
             tag = elem.tag
-            if tag == f"{WORD_NS}lastRenderedPageBreak" or (
-                tag == f"{WORD_NS}br" and elem.attrib.get(f"{WORD_NS}type") == "page"
-            ):
+            if tag == f"{WORD_NS}br" and elem.attrib.get(f"{WORD_NS}type") == "page":
                 if buf:
                     segments.append("".join(buf))
                     buf = []
-                segments.append("__PAGE_BREAK__")
+                segments.append("__EXPLICIT_PAGE_BREAK__")
+            elif tag == f"{WORD_NS}lastRenderedPageBreak":
+                if buf:
+                    segments.append("".join(buf))
+                    buf = []
+                segments.append("__RENDERED_PAGE_BREAK__")
             elif tag == f"{WORD_NS}t" and elem.text:
                 buf.append(elem.text)
             elif tag == f"{WORD_NS}tab":
@@ -424,8 +457,9 @@ def _extract_docx_pages(raw_bytes: bytes) -> tuple[list[str], bool]:
         return segments
 
     def walk_table(tbl_elem: ET.Element) -> None:
-        nonlocal saw_any_break, last_was_break
+        nonlocal last_was_break
         for tr in tbl_elem.findall(f"{WORD_NS}tr"):
+            _check_deadline(deadline)
             base_idx = len(pages) - 1
             cell_slices: list[list[list[str]]] = []
             max_offset = 0
@@ -436,8 +470,12 @@ def _extract_docx_pages(raw_bytes: bytes) -> tuple[list[str], bool]:
                 for child in tc:
                     if child.tag == f"{WORD_NS}p":
                         for seg in walk_paragraph(child):
-                            if seg == "__PAGE_BREAK__":
-                                saw_any_break = True
+                            if seg == "__EXPLICIT_PAGE_BREAK__":
+                                offset += 1
+                                while len(slices) <= offset:
+                                    slices.append([])
+                                prev_was_break = True
+                            elif seg == "__RENDERED_PAGE_BREAK__":
                                 if not prev_was_break:
                                     offset += 1
                                     while len(slices) <= offset:
@@ -474,15 +512,19 @@ def _extract_docx_pages(raw_bytes: bytes) -> tuple[list[str], bool]:
     if body is None:
         return [""], True
     for child in body:
+        _check_deadline(deadline)
         if child.tag == f"{WORD_NS}p":
             for seg in walk_paragraph(child):
-                if seg == "__PAGE_BREAK__":
-                    new_page()
+                if seg == "__EXPLICIT_PAGE_BREAK__":
+                    new_page(explicit=True)
+                elif seg == "__RENDERED_PAGE_BREAK__":
+                    new_page(explicit=False)
                 else:
                     add_line_at(len(pages) - 1, seg)
         elif child.tag == f"{WORD_NS}tbl":
             walk_table(child)
-    return (["\n".join(lines).strip() for lines in pages] or [""]), (not saw_any_break)
+    # OOXML break tags cannot guarantee complete Word layout pagination, so always report approximate=True.
+    return (["\n".join(lines).strip() for lines in pages] or [""]), True
 
 
 class _MultiMainHTMLParser(HTMLParser):
@@ -616,11 +658,18 @@ class _MultiMainHTMLParser(HTMLParser):
         return self.sections
 
 
-def _extract_html_sections(raw_bytes: bytes) -> list[tuple[str, str]]:
+def _extract_html_sections(raw_bytes: bytes, *, deadline: float | None = None) -> list[tuple[str, str]]:
+    _check_deadline(deadline)
+    if len(raw_bytes) > MAX_EXTRACTED_TEXT_BYTES:
+        raise ValueError(f"HTML document exceeds MAX_EXTRACTED_TEXT_BYTES ({MAX_EXTRACTED_TEXT_BYTES}).")
     parser = _MultiMainHTMLParser()
     parser.feed(raw_bytes.decode("utf-8", errors="replace"))
     parser.close()
-    return parser.finalize()
+    sections = parser.finalize()
+    total_bytes = sum(len(h.encode("utf-8")) + len(b.encode("utf-8")) for h, b in sections)
+    if total_bytes > MAX_EXTRACTED_TEXT_BYTES:
+        raise ValueError(f"HTML extracted text exceeds MAX_EXTRACTED_TEXT_BYTES ({MAX_EXTRACTED_TEXT_BYTES}).")
+    return sections
 
 
 def _load_verified_doc(
@@ -629,8 +678,10 @@ def _load_verified_doc(
     *,
     allowed_lpas: set[str] | None = None,
     allow_mounted_fallback: bool = True,
+    deadline: float | None = None,
 ) -> tuple[_VerifiedDoc | None, str | None]:
     global _CACHE_BYTES
+    _check_deadline(deadline)
     root = raw_dir()
     if root is None or not root.is_dir():
         return None, "RAW_DIR is not configured or unavailable on this reviewer instance."
@@ -657,7 +708,7 @@ def _load_verified_doc(
             _DOC_CACHE.move_to_end(cache_key)
             return cached, None
 
-    raw_bytes, read_err = _read_bounded_bytes(path)
+    raw_bytes, read_err = _read_bounded_bytes(path, deadline=deadline)
     if read_err is not None or raw_bytes is None:
         return None, f"Failed to read {lpa_code}: {read_err}"
 
@@ -674,15 +725,17 @@ def _load_verified_doc(
     pdf_bytes: bytes | None = None
     try:
         if file_type == "pdf":
-            pages_text, pages_truncated = _extract_pdf_text_pages(raw_bytes)
+            pages_text, pages_truncated = _extract_pdf_text_pages(raw_bytes, deadline=deadline)
             pdf_bytes = raw_bytes
         elif file_type == "docx":
-            pages_text, approx_pagination = _extract_docx_pages(raw_bytes)
+            pages_text, approx_pagination = _extract_docx_pages(raw_bytes, deadline=deadline)
         elif file_type == "html":
-            html_sections = _extract_html_sections(raw_bytes)
+            html_sections = _extract_html_sections(raw_bytes, deadline=deadline)
             pages_text = [f"## {title}\n{body}" for title, body in html_sections]
         else:
             return None, f"Unsupported file_type {file_type!r} for {lpa_code}."
+    except TimeoutError:
+        raise
     except Exception as exc:
         return None, f"Failed to parse {file_type} for {lpa_code}: {exc}"
 
@@ -701,15 +754,16 @@ def _load_verified_doc(
         approx_pagination=approx_pagination,
         approx_mem_bytes=mem_bytes,
     )
-    with _CACHE_LOCK:
-        prev = _DOC_CACHE.pop(cache_key, None)
-        if prev is not None:
-            _CACHE_BYTES -= prev.approx_mem_bytes
-        _DOC_CACHE[cache_key] = doc
-        _CACHE_BYTES += doc.approx_mem_bytes
-        while len(_DOC_CACHE) > 1 and _CACHE_BYTES > MAX_CACHE_BYTES:
-            _, evicted = _DOC_CACHE.popitem(last=False)
-            _CACHE_BYTES -= evicted.approx_mem_bytes
+    if doc.approx_mem_bytes <= MAX_CACHE_BYTES:
+        with _CACHE_LOCK:
+            prev = _DOC_CACHE.pop(cache_key, None)
+            if prev is not None:
+                _CACHE_BYTES -= prev.approx_mem_bytes
+            while _DOC_CACHE and (_CACHE_BYTES + doc.approx_mem_bytes) > MAX_CACHE_BYTES:
+                _, evicted = _DOC_CACHE.popitem(last=False)
+                _CACHE_BYTES -= evicted.approx_mem_bytes
+            _DOC_CACHE[cache_key] = doc
+            _CACHE_BYTES += doc.approx_mem_bytes
     return doc, None
 
 
@@ -750,11 +804,21 @@ def list_raw_manifest_tool(
             present = p is not None
             exp = e.get("sha256")
             if p is not None and isinstance(exp, str) and len(exp) == 64:
-                with _CACHE_LOCK:
-                    cached = _DOC_CACHE.get((code, str(p), exp.lower()))
-                if cached is not None:
-                    verified = True
-                    page_count = len(cached.pages_text)
+                try:
+                    st = p.stat()
+                except OSError:
+                    st = None
+                if st is not None:
+                    with _CACHE_LOCK:
+                        cached = _DOC_CACHE.get((code, str(p), exp.lower()))
+                    if (
+                        cached is not None
+                        and cached.size == st.st_size
+                        and cached.mtime_ns == st.st_mtime_ns
+                        and cached.ino == st.st_ino
+                    ):
+                        verified = True
+                        page_count = len(cached.pages_text)
         entries.append(
             {
                 "lpa_code": code,
@@ -790,6 +854,7 @@ def read_raw_page_tool(
     *,
     allowed_lpas: set[str] | None = None,
     allow_mounted_fallback: bool = True,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     if page < 1 or page > MAX_PAGE_ARG:
         return {"ok": False, "error": f"Page {page} out of allowed bounds (1..{MAX_PAGE_ARG})."}
@@ -798,12 +863,14 @@ def read_raw_page_tool(
         raw_manifest,
         allowed_lpas=allowed_lpas,
         allow_mounted_fallback=allow_mounted_fallback,
+        deadline=deadline,
     )
     if err is not None or doc is None:
-        return {"ok": False, "error": err or "Unavailable"}
+        return {"ok": False, "verification_error": True, "error": err or "Unavailable"}
     total = len(doc.pages_text)
     if page > total:
         return {"ok": False, "error": f"Page {page} out of range (1..{total}) for {doc.lpa_code} ({doc.file_type})."}
+    _check_deadline(deadline)
     text_budget = MAX_PAGE_CHARS - MAX_TABLE_CHARS - 80 if doc.file_type == "pdf" else MAX_PAGE_CHARS
     text = _truncate(doc.pages_text[page - 1], text_budget)
     tables_md = _extract_pdf_page_tables(doc.pdf_bytes, page) if (doc.file_type == "pdf" and doc.pdf_bytes is not None) else ""
@@ -829,6 +896,7 @@ def search_raw_text_tool(
     *,
     allowed_lpas: set[str] | None = None,
     allow_mounted_fallback: bool = True,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     q = query.strip()
     if len(q) < 2 or len(q) > MAX_QUERY_LEN:
@@ -838,9 +906,10 @@ def search_raw_text_tool(
         raw_manifest,
         allowed_lpas=allowed_lpas,
         allow_mounted_fallback=allow_mounted_fallback,
+        deadline=deadline,
     )
     if err is not None or doc is None:
-        return {"ok": False, "error": err or "Unavailable"}
+        return {"ok": False, "verification_error": True, "error": err or "Unavailable"}
     limit = DEFAULT_SEARCH_MATCHES if max_matches is None else max(1, min(max_matches, MAX_SEARCH_MATCHES_LIMIT))
     q_low = " ".join(q.split()).lower()
     matches: list[dict[str, Any]] = []
@@ -885,7 +954,9 @@ def execute_tool(
     *,
     allowed_lpas: set[str] | None = None,
     allow_mounted_fallback: bool = True,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
+    _check_deadline(deadline)
     try:
         args = json.loads(arguments_json) if arguments_json else {}
     except ValueError as exc:
@@ -912,6 +983,7 @@ def execute_tool(
             raw_manifest=raw_manifest,
             allowed_lpas=allowed_lpas,
             allow_mounted_fallback=allow_mounted_fallback,
+            deadline=deadline,
         )
     if name == "search_raw_text":
         lpa, query, max_m = args.get("lpa_code"), args.get("query"), args.get("max_matches")
@@ -926,18 +998,64 @@ def execute_tool(
             raw_manifest=raw_manifest,
             allowed_lpas=allowed_lpas,
             allow_mounted_fallback=allow_mounted_fallback,
+            deadline=deadline,
         )
     return {"ok": False, "error": f"Unknown tool: {name!r}."}
 
 
+def extract_all_source_urls(diff_text: str) -> list[tuple[str, str]]:
+    """Return every distinct (lpa_code, source_url) appearing in parsed/*.json diff hunks."""
+    cur_lpa: str | None = None
+    urls: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for line in diff_text.split("\n"):
+        if line.startswith("diff --git "):
+            m = DIFF_PARSED_RE.match(line)
+            cur_lpa = m.group(1)[:-5] if m else None
+            continue
+        if cur_lpa is None or not (line.startswith("+") or line.startswith(" ")) or line.startswith("+++ "):
+            continue
+        content = line[1:]
+        for um in JSON_SOURCE_URL_RE.finditer(content):
+            url = um.group(1).strip()
+            if url and (cur_lpa, url) not in seen:
+                seen.add((cur_lpa, url))
+                urls.append((cur_lpa, url))
+    return urls
+
+
+def verify_missing_year_abstention(diff_text: str, missing_lpas: set[str]) -> list[str]:
+    """Deterministically fail closed if a missing_2025_26 LPA diff adds non-null monetary figures."""
+    if not missing_lpas:
+        return []
+    cur_lpa: str | None = None
+    violations: list[str] = []
+    flagged: set[str] = set()
+    for line in diff_text.split("\n"):
+        if line.startswith("diff --git "):
+            m = DIFF_PARSED_RE.match(line)
+            cur_lpa = m.group(1)[:-5] if m else None
+            continue
+        if cur_lpa not in missing_lpas or cur_lpa in flagged or not line.startswith("+") or line.startswith("+++ "):
+            continue
+        content = line[1:]
+        if _AMOUNT_NON_NULL_RE.search(content) or _BASIS_NON_REPORTED_RE.search(content):
+            flagged.add(cur_lpa)
+            violations.append(
+                f"LPA `{cur_lpa}` is declared `missing_2025_26` in raw/manifest.json, "
+                "but diff adds non-null amount_gbp or non-'not_reported' reporting_basis."
+            )
+    return violations
+
+
 def extract_cited_refs(diff_text: str) -> tuple[list[tuple[str, int, str | None]], list[tuple[str, str, str | None]]]:
-    """Extract (lpa_code, page_int, source_url) and (lpa_code, label, source_url) from bounded diff hunks."""
+    """Extract (lpa_code, page_int, source_url) and (lpa_code, label, source_url) scoped per citation object."""
     cur_lpa: str | None = None
     cur_url: str | None = None
     int_refs: list[tuple[str, int, str | None]] = []
     str_refs: list[tuple[str, str, str | None]] = []
-    seen_int: set[tuple[str, int]] = set()
-    seen_str: set[tuple[str, str]] = set()
+    seen_int: set[tuple[str, int, str | None]] = set()
+    seen_str: set[tuple[str, str, str | None]] = set()
     for line in diff_text.split("\n"):
         if line.startswith("diff --git "):
             m = DIFF_PARSED_RE.match(line)
@@ -957,13 +1075,13 @@ def extract_cited_refs(diff_text: str) -> tuple[list[tuple[str, int, str | None]
             val = pm.group(1)
             if val.isdigit():
                 pnum = int(val)
-                if 1 <= pnum <= MAX_PAGE_ARG and (cur_lpa, pnum) not in seen_int:
-                    seen_int.add((cur_lpa, pnum))
+                if 1 <= pnum <= MAX_PAGE_ARG and (cur_lpa, pnum, cur_url) not in seen_int:
+                    seen_int.add((cur_lpa, pnum, cur_url))
                     int_refs.append((cur_lpa, pnum, cur_url))
             else:
                 label = val.strip('"').strip()
-                if 3 <= len(label) <= MAX_QUERY_LEN and (cur_lpa, label) not in seen_str:
-                    seen_str.add((cur_lpa, label))
+                if 3 <= len(label) <= MAX_QUERY_LEN and (cur_lpa, label, cur_url) not in seen_str:
+                    seen_str.add((cur_lpa, label, cur_url))
                     str_refs.append((cur_lpa, label, cur_url))
         if line.startswith("+"):
             for rm in PROSE_PAGE_RANGE_RE.finditer(content):
@@ -971,14 +1089,16 @@ def extract_cited_refs(diff_text: str) -> tuple[list[tuple[str, int, str | None]
                 p2 = int(rm.group(2)) if rm.group(2) else p1
                 if 1 <= p1 <= MAX_PAGE_ARG and p2 >= p1 and (p2 - p1) <= 6:
                     for p in range(p1, min(p2, MAX_PAGE_ARG) + 1):
-                        if (cur_lpa, p) not in seen_int:
-                            seen_int.add((cur_lpa, p))
+                        if (cur_lpa, p, cur_url) not in seen_int:
+                            seen_int.add((cur_lpa, p, cur_url))
                             int_refs.append((cur_lpa, p, cur_url))
+        if "}" in content:
+            cur_url = None
     return int_refs, str_refs
 
 
-def _url_match_status(cited_url: str | None, entry: dict[str, Any], file_type: str) -> tuple[bool, str]:
-    """Return (allow_auto_extract, label_note) comparing diff's source_url against manifest URLs."""
+def _url_match_status(cited_url: str | None, entry: dict[str, Any]) -> tuple[bool, str]:
+    """Return (allow_auto_extract, label_note) requiring exact match against trusted manifest URLs."""
     if not cited_url:
         return True, ""
     known = {
@@ -986,14 +1106,12 @@ def _url_match_status(cited_url: str | None, entry: dict[str, Any], file_type: s
         str(entry.get("url") or "").strip(),
         str(entry.get("source_page") or "").strip(),
     } - {""}
+    subpages = entry.get("subpage_urls")
+    if isinstance(subpages, list):
+        known.update(str(u).strip() for u in subpages if isinstance(u, str) and u.strip())
     if not known or cited_url in known:
         return True, ""
-    if file_type == "html":
-        cited_host = (urllib.parse.urlsplit(cited_url).hostname or "").lower()
-        known_hosts = {(urllib.parse.urlsplit(u).hostname or "").lower() for u in known} - {""}
-        if cited_host and cited_host in known_hosts:
-            return True, f" [HTML subpage: {cited_url}]"
-    return False, f" [SOURCE_URL_MISMATCH: diff cites {cited_url} vs manifest {sorted(known)[0]}]"
+    return False, f" [SOURCE_URL_MISMATCH: diff cites {cited_url} vs trusted manifest {sorted(known)[0]}]"
 
 
 def build_upfront_extracts(
@@ -1002,42 +1120,46 @@ def build_upfront_extracts(
     raw_manifest: dict[str, Any] | None = None,
     *,
     allow_mounted_fallback: bool = True,
-) -> tuple[str, set[str], list[str]]:
-    """Build bounded upfront primary-source context; return (markdown, verified_lpas, incomplete_reasons)."""
+    deadline: float | None = None,
+) -> tuple[str, set[str], set[str], list[str]]:
+    """Build bounded upfront primary-source context; return (markdown, verified_lpas, evidence_lpas, incomplete_reasons)."""
+    _check_deadline(deadline)
     root = raw_dir()
     parsed_paths = [
         _norm_repo_path(p)
         for p in changed_files
         if _norm_repo_path(p).startswith("parsed/") and _norm_repo_path(p).endswith(".json")
     ]
-    if not parsed_paths:
-        return "", set(), []
+    scoped_lpas = extract_pr_lpa_scope(changed_files, diff_text)
+    if not parsed_paths and not scoped_lpas:
+        return "", set(), set(), []
 
     incomplete_reasons: list[str] = []
-    parsed_lpas: list[str] = []
+    parsed_lpas: set[str] = set()
     for norm in sorted(set(parsed_paths)):
         stem = norm[len("parsed/") : -len(".json")]
         if LPA_CODE_RE.fullmatch(stem):
-            parsed_lpas.append(stem)
+            parsed_lpas.add(stem)
         else:
             incomplete_reasons.append(f"Unrecognized parsed LPA filename `{norm}`; cannot match to raw/manifest.json.")
 
-    if not parsed_lpas:
-        return "", set(), incomplete_reasons
+    target_lpas = sorted(parsed_lpas | scoped_lpas)
+    if not target_lpas:
+        return "", set(), set(), incomplete_reasons
     if root is None or not root.is_dir():
         incomplete_reasons.append(
-            "Primary `/raw` corpus is not mounted; parsed data changes could not be verified against source files."
+            "Primary `/raw` corpus is not mounted; in-scope LPA changes could not be verified against source files."
         )
-        return "- `/raw` corpus is not mounted on this reviewer instance.", set(), incomplete_reasons
+        return "- `/raw` corpus is not mounted on this reviewer instance.", set(), set(), incomplete_reasons
 
     manifest, source_label = _normalize_manifest(raw_manifest, root, allow_mounted_fallback=allow_mounted_fallback)
     if not manifest:
         incomplete_reasons.append(
-            "Trusted `raw/manifest.json` is unavailable; cannot verify primary sources for parsed data changes."
+            "Trusted `raw/manifest.json` is unavailable; cannot verify primary sources for in-scope LPA changes."
         )
-        return "- No trusted `raw/manifest.json` available.", set(), incomplete_reasons
+        return "- No trusted `raw/manifest.json` available.", set(), set(), incomplete_reasons
 
-    allowed = set(parsed_lpas)
+    allowed = set(target_lpas)
     provenance_hdr = (
         "#### Manifest Provenance (`main` `raw/manifest.json` via GitHub Contents API)"
         if source_label == "trusted_main"
@@ -1050,8 +1172,10 @@ def build_upfront_extracts(
         )
 
     verified_lpas: set[str] = set()
-    lpa_file_types: dict[str, str] = {}
-    for code in parsed_lpas:
+    evidence_lpas: set[str] = set()
+    missing_lpas: set[str] = set()
+    for code in target_lpas:
+        _check_deadline(deadline)
         e = manifest.get(code)
         if not e:
             lines.append(f"- `{code}`: not listed in `raw/manifest.json`")
@@ -1059,9 +1183,10 @@ def build_upfront_extracts(
             continue
         if e.get("status") == "missing_2025_26" and not e.get("sha256"):
             verified_lpas.add(code)
+            missing_lpas.add(code)
             lines.append(
                 f"- `{code}`: declared `missing_2025_26` in `raw/manifest.json` "
-                "(no 2025/26 primary binary expected; verify abstention and all-null monetary fields)."
+                "(no 2025/26 primary binary expected; deterministic abstention enforced)."
             )
             continue
         doc, err = _load_verified_doc(
@@ -1069,44 +1194,66 @@ def build_upfront_extracts(
             raw_manifest=raw_manifest,
             allowed_lpas=allowed,
             allow_mounted_fallback=allow_mounted_fallback,
+            deadline=deadline,
         )
         if err is None and doc is not None:
             verified_lpas.add(code)
-            lpa_file_types[code] = doc.file_type
             lines.append(
                 f"- `{code}`: VERIFIED sha256=`{doc.sha256[:16]}...`, file_type=`{doc.file_type}`, "
-                f"pages=`{len(doc.pages_text)}`, last_modified=`{e.get('last_modified')}`, "
-                f"fetched_at_utc=`{e.get('fetched_at_utc')}`, url={e.get('final_url') or e.get('url')}"
+                f"pages=`{len(doc.pages_text)}`, approx_pagination=`{doc.approx_pagination}`, "
+                f"last_modified=`{e.get('last_modified')}`, fetched_at_utc=`{e.get('fetched_at_utc')}`, "
+                f"url={e.get('final_url') or e.get('url')}"
             )
         else:
             lines.append(f"- `{code}`: UNVERIFIED ({err})")
             incomplete_reasons.append(f"Primary source for `{code}` could not be verified ({err}).")
 
+    # Deterministic abstention check for missing_2025_26 LPAs
+    abstention_violations = verify_missing_year_abstention(diff_text, missing_lpas)
+    incomplete_reasons.extend(abstention_violations)
+    for code in missing_lpas:
+        if not any(f"`{code}`" in v for v in abstention_violations):
+            evidence_lpas.add(code)
+
+    # Validate EVERY cited source_url across all parsed/*.json hunks before any dedup or upfront page cap
+    mismatched_urls_logged: set[tuple[str, str]] = set()
+    for code, cited_url in extract_all_source_urls(diff_text):
+        entry = manifest.get(code) or {}
+        ok_url, mismatch_note = _url_match_status(cited_url, entry)
+        if not ok_url and (code, cited_url) not in mismatched_urls_logged:
+            mismatched_urls_logged.add((code, cited_url))
+            incomplete_reasons.append(
+                f"Cited source_url for `{code}` ({cited_url}) is not in trusted raw/manifest.json."
+            )
+            lines.append(f"- `{code}`{mismatch_note}")
+
+    if not parsed_lpas:
+        return _truncate("\n".join(lines), MAX_UPFRONT_CHARS), verified_lpas, evidence_lpas, incomplete_reasons
+
     int_refs, str_refs = extract_cited_refs(diff_text)
     used_chars = len("\n".join(lines))
     pages_included = 0
     attempts = 0
-    seen_page_keys: set[tuple[str, int]] = set()
-    mismatched_urls_logged: set[tuple[str, str]] = set()
+    seen_page_keys: set[tuple[str, int, str | None]] = set()
 
     def append_page(code: str, page_num: int, reason: str, cited_url: str | None) -> None:
         nonlocal used_chars, pages_included, attempts
+        _check_deadline(deadline)
         if attempts >= MAX_UPFRONT_ATTEMPTS or pages_included >= MAX_UPFRONT_PAGES or used_chars >= MAX_UPFRONT_CHARS:
             return
-        if (code, page_num) in seen_page_keys:
+        if (code, page_num, cited_url) in seen_page_keys:
             return
         entry = manifest.get(code) or {}
-        ft = lpa_file_types.get(code, str(entry.get("file_type") or "").lower())
-        allow_extract, mismatch = _url_match_status(cited_url, entry, ft)
+        allow_extract, mismatch = _url_match_status(cited_url, entry)
         attempts += 1
-        seen_page_keys.add((code, page_num))
+        seen_page_keys.add((code, page_num, cited_url))
         if not allow_extract:
             if cited_url and (code, cited_url) not in mismatched_urls_logged:
                 mismatched_urls_logged.add((code, cited_url))
                 incomplete_reasons.append(
-                    f"Cited source_url for `{code}` ({cited_url}) does not match mounted manifest URL; skipping auto-extract."
+                    f"Cited source_url for `{code}` ({cited_url}) is not in trusted raw/manifest.json."
                 )
-            note = f"\n#### `{code}` p.{page_num} ({reason}){mismatch}\nSkipped auto-extract because cited source_url does not match the mounted manifest binary.\n"
+            note = f"\n#### `{code}` p.{page_num} ({reason}){mismatch}\nSkipped auto-extract because cited source_url is not in trusted raw/manifest.json.\n"
             if used_chars + len(note) <= MAX_UPFRONT_CHARS:
                 lines.append(note)
                 used_chars += len(note)
@@ -1117,6 +1264,7 @@ def build_upfront_extracts(
             raw_manifest=raw_manifest,
             allowed_lpas=allowed,
             allow_mounted_fallback=allow_mounted_fallback,
+            deadline=deadline,
         )
         if not res.get("ok"):
             note = f"\n#### `{code}` p.{page_num} ({reason}){mismatch}\nUnavailable: {res.get('error')}\n"
@@ -1137,15 +1285,21 @@ def build_upfront_extracts(
         lines.append(block)
         used_chars += len(block)
         pages_included += 1
+        evidence_lpas.add(code)
 
-    for code, page_num, cited_url in int_refs:
+    for code, page_num, ref_url in int_refs:
         if attempts >= MAX_UPFRONT_ATTEMPTS or pages_included >= MAX_UPFRONT_PAGES or used_chars >= MAX_UPFRONT_CHARS:
             break
-        append_page(code, page_num, "cited in diff", cited_url)
+        append_page(code, page_num, "cited in diff", ref_url)
 
-    for code, label, cited_url in str_refs:
+    for code, label, ref_url in str_refs:
         if attempts >= MAX_UPFRONT_ATTEMPTS or pages_included >= MAX_UPFRONT_PAGES or used_chars >= MAX_UPFRONT_CHARS:
             break
+        _check_deadline(deadline)
+        entry = manifest.get(code) or {}
+        allow_extract, _ = _url_match_status(ref_url, entry)
+        if not allow_extract:
+            continue
         attempts += 1
         hit = search_raw_text_tool(
             code,
@@ -1154,9 +1308,10 @@ def build_upfront_extracts(
             raw_manifest=raw_manifest,
             allowed_lpas=allowed,
             allow_mounted_fallback=allow_mounted_fallback,
+            deadline=deadline,
         )
         if hit.get("ok") and hit.get("matches"):
             for m in hit["matches"]:
-                append_page(code, int(m["page"]), f"matched label {label!r}", cited_url)
+                append_page(code, int(m["page"]), f"matched label {label!r}", ref_url)
 
-    return _truncate("\n".join(lines), MAX_UPFRONT_CHARS), verified_lpas, incomplete_reasons
+    return _truncate("\n".join(lines), MAX_UPFRONT_CHARS), verified_lpas, evidence_lpas, incomplete_reasons
