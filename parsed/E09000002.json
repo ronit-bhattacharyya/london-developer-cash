@@ -60,8 +60,8 @@
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": 1413489.04,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -82,8 +82,8 @@
       }
     },
     "para_1g_iii_admin_expenses": {
-      "amount_gbp": 81274.14,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -93,8 +93,8 @@
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": 832782.42,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -104,8 +104,8 @@
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 7507018.15,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -115,8 +115,8 @@
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -126,8 +126,8 @@
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -136,8 +136,8 @@
         "verbatim_row_label": "CIL receipts recovered from a parish council in previous years — None"
       }
     },
-    "mayoral_cil_excluded_gbp": 730630.68,
-    "total_unspent_borough_cil_gbp": 8339800.57,
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "B&D Giving / Neighbourhood Fund (every 6 months; p.21, p.34)"
   },
   "s106_schedule_2_para_3": {
@@ -176,7 +176,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 5528068.59,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -371,14 +371,17 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
+    "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
       "MCIL_DERIVED_EXACT: £1,771,608.71 (incl MCIL) - £1,040,978.03 (excl MCIL) = £730,630.68 (p.23)",
-      "REG_61_ADMIN_CAP_AND_5PCT_BCIL_PLUS_4PCT_MCIL_COINCIDENCE"
+      "REG_61_ADMIN_CAP_AND_5PCT_BCIL_PLUS_4PCT_MCIL_COINCIDENCE",
+      "CIL_ADMIN_MAYORAL_SPLIT_UNVERIFIED: PDF p.23 reports £81,274.14 administrative expense against all-CIL receipts; the source does not establish the Borough-only amount. PDF p.23 reports £1,413,489.04 CIL expenditure excluding admin, so the all-inclusive expenditure is withheld. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+      "CIL_RETAINED_STREAM_SPLIT_UNREPORTED: PDF p.23 reports £832,782.42 retained in-year and £7,507,018.15 retained from prior years without an explicit strategic/Neighbourhood CIL split. Parish recoveries marked None are not Neighbourhood CIL balances. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+      "CIL_HEADLINES_WITHHELD: PDF p.23 reports receipts including Mayoral CIL (£1,771,608.71) and excluding Mayoral CIL (£1,040,978.03), whose difference is £730,630.68; the individual Mayoral amount and aggregate retained headline are not printed as standalone figures. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf"
     ]
   }
 }

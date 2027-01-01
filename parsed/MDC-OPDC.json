@@ -71,8 +71,8 @@
       }
     },
     "para_1g_iii_admin_expenses": {
-      "amount_gbp": 3075.17,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -126,8 +126,14 @@
       }
     },
     "mayoral_cil_excluded_gbp": 121728.97,
-    "total_unspent_borough_cil_gbp": 58427.78,
-    "ncil_open_bidding_window": "Opens once OPDC holds £500,000 in NCIL (current balance: £9,225.00; Para 2.11, p.10)"
+    "total_unspent_borough_cil_gbp": null,
+    "ncil_open_bidding_window": "Opens once OPDC holds £500,000 in NCIL (current balance: £9,225.00; Para 2.11, p.10)",
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+      "page_number": 12,
+      "table_ref": "Table 2.3: MCIL Collected in 2025/26",
+      "verbatim_row_label": "Total"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -165,7 +171,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2053063.55,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -186,8 +192,8 @@
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 39554293.58,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -230,7 +236,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Feasibility and design work to explore improvements to walking, cycling, road safety and public realm around the North Acton Gyratory (£109,001.51 allocated, £88,022.95 spent, £20,978.56 unspent).",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Feasibility and design work to explore improvements to walking, cycling, road safety and public realm around the North Acton Gyratory (£109,001.51 allocated, £88,022.95 spent, £20,978.56 unspent). Reconciled against PDF p.27: £109,001.51 allocated less £88,022.95 spent equals £20,978.56 unspent; PDF p.33 separately lists £88,022.95 spent. The allocation table is headed 2024/25 and the date remains unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 27,
@@ -720,7 +726,7 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 361716.19,
     "arithmetic_passed": false,
     "needs_human_review": true,
@@ -728,9 +734,12 @@
       "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: Table 3.1 (p.15) reports £39,554,293.58 vs Para 3.13 (p.31) £39,916,009.77",
       "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
-      "PDF_TYPO_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed '2024/25' despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
+      "PDF_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed '2024/25' despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
       "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
-      "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)"
+      "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)",
+      "CIL_1G_ADMIN_RINGFENCED_NOT_SPENT: PDF p.7 says £3,075.17 will be ringfenced for administration; this does not establish an amount spent in year. Source: https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+      "CIL_HEADLINE_WITHHELD: PDF p.7 reports strategic £49,202.78 and Neighbourhood CIL £9,225.00 as separate components, without a standalone printed total. Source: https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+      "S106_3I_HEADLINE_WITHHELD: PDF p.15 and p.31 report different retained totals; the year-end headline is withheld pending reconciliation. Source: https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf"
     ]
   }
 }
