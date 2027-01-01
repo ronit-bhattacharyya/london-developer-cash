@@ -49,25 +49,25 @@
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": 3080815.19,
+      "amount_gbp": 3129633.19,
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
-        "page_number": 11,
-        "table_ref": "Table 2: Hackney CIL Collection Breakdown Financial Year",
-        "verbatim_row_label": "NCIL £1,488,764.63 + Strategic CIL £1,343,676.41 + Admin £248,374.15"
+        "page_number": 17,
+        "table_ref": "Section 2.4 Expenditure on Hackney CIL",
+        "verbatim_row_label": "A total of £3,129,633.19 in CIL funds were spent in the reported year"
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": 3670085.96,
+      "amount_gbp": 7100076.38,
       "reporting_basis": "cumulative",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
-        "page_number": 11,
-        "table_ref": "Table 2: Hackney CIL Collection Breakdown Financial Year",
-        "verbatim_row_label": "In-year unspent allocations: NCIL (£2,462,902.13-£1,488,764.63) + SCIL (£4,039,625.25-£1,343,676.41)"
+        "page_number": 17,
+        "table_ref": "Section 2.4 Expenditure on Hackney CIL",
+        "verbatim_row_label": "As a result, £7,100,076.38 of CIL funds collected both before and during the reported year remained unspent at year-end and have been carried forward into the next financial year to fund projects scheduled to commence in due course."
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -165,7 +165,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2990000.0,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
@@ -299,26 +299,6 @@
       }
     },
     {
-      "funding_stream": "S106",
-      "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
-      "amount_gbp": 466182.87,
-      "planning_ref": null,
-      "site_address": "Post-Dec-2024 ex-LLDC transferred area",
-      "postcode": null,
-      "ward": "Hackney Wick / ex-LLDC MDC Area",
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "[LLDC TRANSITION: post-Dec-2024 transferred to Hackney — exclude from MDC-LLDC residual totals] LLDC S106 allocated monies remaining unspent.",
-      "citation": {
-        "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
-        "page_number": 26,
-        "table_ref": "Table 6: Breakdown of S106 allocations by S106 contribution",
-        "verbatim_row_label": "LLDC S106 allocated monies"
-      }
-    },
-    {
       "funding_stream": "Borough_CIL",
       "category": "healthy_streets_public_realm",
       "status": "allocated_unspent",
@@ -326,11 +306,11 @@
       "planning_ref": null,
       "site_address": "Hoxton / Shoreditch",
       "postcode": null,
-      "ward": "Hoxton",
+      "ward": "Hoxton East & Shoreditch",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic CIL allocated in 2025/26 for Hoxton Civic Partnership Programme: Connecting Hoxton.",
+      "description": "Strategic CIL allocated in 2025/26 for Hoxton Civic Partnership Programme: Connecting Hoxton (multi-site area programme covering Hoxton Gardens Entrance, Arden Estate Community Hall/Purcell Gardens, Hoxton Hall, and Wilks Place, pp.18-19; Table 3 p.11 reports allocation only with no unspent remainder column — verify current unspent balance before citing as available).",
       "citation": {
         "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
         "page_number": 11,
@@ -357,18 +337,43 @@
         "table_ref": "Table 7: Breakdown of S106 expenditure by infrastructure type",
         "verbatim_row_label": "Transport and public realm"
       }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "amount_gbp": 9593.99,
+      "planning_ref": null,
+      "site_address": "Borough-wide (Table 6 summary)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 Travel Plan Contribution allocated between 25-06-2025 and 02-10-2025 (100% remaining unspent at year-end).",
+      "citation": {
+        "source_url": "https://drive.google.com/uc?export=download&id=1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg",
+        "page_number": 26,
+        "table_ref": "Table 6: Breakdown of S106 allocations by S106 contribution",
+        "verbatim_row_label": "Travel Plan Contribution"
+      }
     }
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "s106_retained_sum_diff_gbp": null,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
-      "LLDC_POST_DEC_2024_INCLUDED: From 1 Dec 2024 Hackney collects CIL inside ex-LLDC area ('MDC Area', p.8); LLDC receipts included in Hackney CIL figures",
+      "LLDC_POST_DEC_2024_INCLUDED: From 1 Dec 2024 Hackney collects CIL inside ex-LLDC area (\"MDC Area\", p.8); LLDC receipts included in Hackney CIL figures",
       "MCIL_STRIPPED_6513613_39: Table 1 (p.10) & p.11 (4% admin fee £260,544.58)",
       "CIL_SCIL_1L_NOT_PUBLISHED: Table 1 omits SCIL 1(l)(i..ii) retained figures; only NCIL prior retained £6,054,901.55 is printed",
-      "APPENDICES_GOOGLE_DOC_LINKED: Line-item S106 project details are linked separately via Hackney's Google Doc appendix"
+      "APPENDICES_NOT_HYPERLINKED: Sections on pp.17, 25, and 27 state \"please refer to our appendices document\" with no embedded hyperlink in the PDF (checked PDF link annotations on pp.17/25/26/27: none present; p.24 links only to s106-spd-july-2020.pdf and map2.hackney.gov.uk/maps/ifs/index.html)",
+      "CIL_PARA_1F_RESTORED_7100076_38: Replaced prior unprinted/miscalculated £3,670,085.96 (Table 2 subtraction actually equals £3,670,086.34) with explicit cumulative p.17 Section 2.4 figure £7,100,076.38 (+£3,429,990.42)",
+      "CIL_EXPENDITURE_FOUR_WAY_CONTRADICTION: p.7 headline states £3,066,252.69; p.11 Table 2 spent column sums to £3,080,815.19 (NCIL £1,488,764.63 + SCIL £1,343,676.41 + Admin £248,374.15); p.17 Section 2.4 states £3,129,633.19 (selected as explicit narrative total); p.17 Pie chart 1 sums to £3,426,825.34 (Admin £248,374.15 + SCIL £1,392,494.41 + NCIL £1,785,956.78)",
+      "S106_TABLE6_REMAINING_VS_3E_GAP_38865_85: Section 3.3 (p.25) states £2.99m of £3,239,269.08 allocated in 2025/26 was not spent (in_year basis, not cumulative), while Table 6 (p.26) Allocations Remaining sums to £3,028,865.85 (£38,865.85 higher). Rounded £28.49m year-end retained (p.27) prevents exact £0.00 reconciliation",
+      "POT_007_GEOCODE_NULLED: Removed bogus Nominatim POI coords (51.525601, -0.083665 — \"Janets Uk, 86-90 Paul Street, EC2A 4NE\") on multi-site Connecting Hoxton area programme; ward updated to Hoxton East & Shoreditch",
+      "HACKNEY_LLDC_TRANSFER_EXCLUDED_FROM_POTS_466183: Removed £466,182.87 post-Dec-2024 LLDC-transferred S106 row (formerly POT-006) from transport_and_active_travel_pots because Table 6 p.26 gives no infrastructure category; do not classify as healthy_streets_public_realm without council confirmation."
     ]
   }
 }
