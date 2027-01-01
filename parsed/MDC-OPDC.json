@@ -197,8 +197,8 @@
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 39554293.58,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -297,11 +297,11 @@
       "planning_ref": "SSP 2510",
       "site_address": "Wesley Estate / Park Royal Industrial CPZ",
       "postcode": null,
-      "ward": "Park Royal / Wesley Estate (LB Brent & LB Ealing / OPDC boundary — exclude from E09000005 & E09000009 totals)",
+      "ward": "Park Royal / Wesley Estate (OPDC; relationship to borough-held delegated funds unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-BRENT/EALING OVERLAP: E09000005, E09000009 — do not double-count] Reviewing the Wesley Estate CPZ (LB Brent) in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent).",
+      "description": "[OPDC_SSP_2510_OVERLAP_UNVERIFIED] The OPDC IFS reports £49,433.41 allocated and £0.00 spent for the Wesley Estate / Park Royal Industrial CPZ; the relationship to borough-held funds is unverified. Do not exclude borough records or assume duplication without agreement-level matching.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 26,
@@ -621,7 +621,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Developing highways and public realm design to carry out traffic modelling for the North Acton Gyratory.",
+      "description": "[OPDC-EALING OVERLAP UNVERIFIED] Developing highways and public realm design to carry out traffic modelling for the North Acton Gyratory. The SSP 2514 allocation row on p.27 lists separate spent and unspent portions; this spend row is distinct from the unspent residual and is not double-counted.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 33,
@@ -736,15 +736,16 @@
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: Table 3.1 (p.15) reports £39,554,293.58 vs Para 3.13 (p.31) £39,916,009.77",
+      "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | Table 3.1 p.15 row 'Retained at the end of 2025/26 — Total S106 funds' reports £39,554,293.58; paragraph 3.13 p.31 reports £39,916,009.77. The structured para_3i_total_retained_end_of_year amount is null/not_reported pending resolution.",
       "S106_TABLE_3_1_VS_3_5_ALLOCATIONS_GAP_8686_97: 23 itemised rows in Table 3.5 Allocations (pp.26-30, SSP 2508-2531, omitting SSP 2523) sum to £9,191,639.94 allocated and £2,044,376.58 unspent vs Table 3.1 (p.15) £9,200,326.91 and £2,053,063.55 (diff £8,686.97); SSP 2520 Spent printed as £87.96 on p.28 vs £87.69 on p.33 (unreconciled discrepancy £0.27)",
       "PARA_3E_SOURCE_PERIOD_CONFIRMED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15 | table_ref=Table 3.1: S106 Summary (reporting year 2025/26) | verbatim_row_label='Allocated (Unspent) in 2025/26'. Table 3.1 explicitly reports £2,053,063.55 for 2025/26; the separate itemised Table 3.5 prints a 2024/25 heading and its row sum differs, so the aggregate is retained as source-reported and the itemised mismatch remains unresolved.",
       "CIL_ADMIN_RINGFENCED_UNSPENT_3075_17: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=7 | table_ref=Section 2, paragraph 2.4 | verbatim_row_label='£3,075.17 (5%) will be ringfenced for administrative costs'. The amount is ringfenced, not spent; paragraph 2.7 separately states no OPDC CIL funds have been spent.",
       "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
-      "PDF_TYPO_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed 2024/25 despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
-      "OPDC_RETAINED_COMPONENTS_SEPARATELY_CITED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15 | table_ref=Table 3.1: S106 Summary (reporting year 2025/26) | verbatim_row_label='Retained at the end of 2025/26'. Under the separate columns 'S106 funds received by OPDC', 'S106 funds held by host borough under delegated authority', and 'Total S106 funds', the source reports £26,208,441.34 held by OPDC, £13,345,852.24 held by host boroughs, and £39,554,293.58 total, respectively. The retrieval index stores retained balances per LPA and does not sum them across LPAs; the host-held component is not added to the OPDC total in the index.",
-      "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Wesley Estate CPZ (SSP 2510) tagged E09000005 & E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
+      "PDF_TABLE_3_4_3_5_PERIOD_LABEL_CONFLICT: Tables 3.4 and 3.5 on pp.25-30 print 2024/25, while paragraphs 3.9-3.10 describe allocations during the reported year and Table 3.1 p.15 explicitly covers 2025/26. The detailed-table period is disputed; the aggregate uses only the 2025/26 Table 3.1 figure.",
+      "OPDC_RETAINED_HOST_BOROUGH_CUSTODY_OVERLAP_UNVERIFIED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | paras 3.2-3.4 p.14 identify Ealing and Brent as delegated authorities; Table 3.1 p.15 reports £26,208,441.34 held by OPDC, £13,345,852.24 held by host boroughs under delegated authority, and £39,554,293.58 total. Host-held funds have not been reconciled against borough IFS returns; cross-LPA additive or duplicate treatment remains unresolved.",
+      "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
+      "OPDC_SSP_2510_OVERLAP_UNVERIFIED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=26 | table_ref=Table 3.5: S106 Allocations | verbatim_row_label='SSP 2510 Controlled Parking Zone (CPZ) Review and Implementation'. OPDC reports £49,433.41 allocated and £0.00 spent. The Brent 2025/26 raw IFS has no matching SSP 2510, Wesley Estate, or amount; Ealing has no 2025/26 IFS in raw/manifest.json. Do not exclude borough records or assume duplication without agreement-level matching.",
       "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)"
     ]
   }
