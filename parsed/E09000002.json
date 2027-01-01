@@ -117,23 +117,23 @@
     "para_1l_iii_retained_in_year_ncil": {
       "amount_gbp": null,
       "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": true,
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
-        "page_number": 23,
-        "table_ref": "Section 5.1 CIL Retained 2025/26",
-        "verbatim_row_label": "CIL receipts recovered from a parish council in 2025/26 — None"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported separately",
+        "verbatim_row_label": null
       }
     },
     "para_1l_iv_retained_prior_ncil": {
       "amount_gbp": null,
       "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": true,
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
-        "page_number": 23,
-        "table_ref": "Section 5.1 CIL Retained 2025/26",
-        "verbatim_row_label": "CIL receipts recovered from a parish council in previous years — None"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported separately",
+        "verbatim_row_label": null
       }
     },
     "mayoral_cil_excluded_gbp": null,
