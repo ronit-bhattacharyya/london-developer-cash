@@ -29,6 +29,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+UNSPENT_QUERY_RE = re.compile(
+    r"\b(?:unspent|unallocated|(?:not\s+)?yet\s+(?:to\s+be\s+)?spent)\b",
+    re.IGNORECASE,
+)
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
 BOROUGH_ALIASES: dict[str, str] = {
@@ -659,6 +663,11 @@ class LCCRetrievalEngine:
         if category:
             clauses.append("category = ?")
             params.append(category)
+        if UNSPENT_QUERY_RE.search(query):
+            if re.search(r"\bunallocated\b", query, re.IGNORECASE):
+                clauses.append("status = 'unallocated'")
+            else:
+                clauses.append("status IN ('unallocated', 'allocated_unspent')")
         if status:
             clauses.append("status = ?")
             params.append(status)
