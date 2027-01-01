@@ -53,7 +53,7 @@ def main(path: Path) -> None:
             print(f"\n--- PDF page {number} ---\n{text}")
             normalized = " ".join(text.split())
             for label, amount in EXPECTED_SOURCE_ROWS.get(number, []):
-                if f"{label} {amount}" not in normalized:
+                if not re.search(re.escape(f"{label} {amount}") + r"(?![\d,]|\.\d)", normalized):
                     raise ValueError(f"Page {number} source row did not match: {label}")
             if number == 31:
                 pairs = re.findall(r"(?m)^([^\r\n£]+?)\s+£\s*([\d,]+(?:\.\d{2})?)\s*$", text)

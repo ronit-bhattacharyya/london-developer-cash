@@ -26,7 +26,7 @@ def test_rejects_pdf_with_wrong_digest(tmp_path: Path) -> None:
         evidence.main(source)
 
 
-@pytest.mark.parametrize("tamper", ["none", "swap", "page23", "page30"])
+@pytest.mark.parametrize("tamper", ["none", "swap", "page23", "page30", "page30suffix"])
 def test_extracts_selected_pages_and_checks_fixture_label_amount_pairs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tamper: str
 ) -> None:
@@ -49,6 +49,8 @@ def test_extracts_selected_pages_and_checks_fixture_label_amount_pairs(
             lines = [f"{label} \\243{amount[1:]}" for label, amount in evidence.EXPECTED_SOURCE_ROWS[number]]
             if tamper == f"page{number}":
                 lines[0] = lines[0].replace("\\243", "\\2439", 1)
+            if tamper == f"page{number}suffix":
+                lines[0] += "0"
         operators = [f"({line}) Tj 0 -18 Td" for line in lines]
         stream = DecodedStreamObject()
         stream.set_data(("BT /F1 4 Tf 72 750 Td " + " ".join(operators) + " ET").encode("ascii"))

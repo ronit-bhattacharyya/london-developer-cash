@@ -233,46 +233,16 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
 
 
-def test_synthetic_host_and_unverified_opdc_status_filtering(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Status filters exclude OPDC candidates; fund attribution still needs reconciliation."""
+def test_opdc_disputed_period_balances_remain_withheld(client: TestClient) -> None:
     record = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     assert record["reconciliation_checks"]["needs_human_review"] is True
-    refs = {"SSP 2530", "SSP 2514", "SSP 2510"}
-    overlap = [pot for pot in record["transport_and_active_travel_pots"]
-               if "fund holder and possible overlap not reconciled" in pot["description"]]
-    assert {pot["planning_ref"] for pot in overlap} == refs
-    assert all(pot["status"] == "unverified" for pot in overlap)
-    record["reconciliation_checks"]["needs_human_review"] = False
-    # This deliberately duplicated host row tests filtering, not real fund attribution.
-    host = copy.deepcopy(record)
-    host["lpa_code"] = "E09000009"
-    host["lpa_name"] = "Ealing"
-    host["transport_and_active_travel_pots"] = [copy.deepcopy(overlap[0])]
-    host["transport_and_active_travel_pots"][0]["status"] = "allocated_unspent"
-    parsed_dir = tmp_path / "parsed"
-    parsed_dir.mkdir()
-    (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(record), encoding="utf-8")
-    (parsed_dir / "E09000009.json").write_text(json.dumps(host), encoding="utf-8")
-    db_path = tmp_path / "index.db"
-    build_index(parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
-                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path)
-    monkeypatch.setattr(api_main, "DB_PATH", db_path)
-    with TestClient(api_main.app) as client:
-        boroughs = client.get("/api/boroughs").json()["boroughs"]
-        opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
-        ealing = next(b for b in boroughs if b["lpa_code"] == "E09000009")
-        assert opdc["quarantined"] is False
-        assert opdc["indexed_unspent_transport_gbp"] == 0
-        assert ealing["indexed_unspent_transport_gbp"] == overlap[0]["amount_gbp"]
-        search = client.post("/api/search", json={"query": "North Acton Station Contribution", "top_k": 25}).json()
-        assert any(result["lpa_code"] == "MDC-OPDC" and result["status"] == "secured_not_received"
-                   for result in search["results"])
-        assert all(result["status"] != "unverified" for result in search["results"])
-        review = client.post("/api/search", json={"query": "OPDC North Acton Park Royal Victoria Road",
-                                                   "borough": "OPDC", "status": "unverified", "top_k": 25}).json()
-        assert {result["planning_ref"] for result in review["results"]} == refs
+    disputed = {"SSP 2530", "SSP 2514", "SSP 2510"}
+    assert not any(pot.get("planning_ref") in disputed and pot.get("status") != "spent_in_year"
+                   for pot in record["transport_and_active_travel_pots"])
+    result = client.post("/api/search", json={"query": "North Acton", "borough": "OPDC",
+                                               "status": "unverified"}).json()
+    assert result["quarantined"] is True
+    assert result["results"] == []
 
 
 def test_councillor_question_draft_spent_secured_and_distance_rounding(status_client: TestClient) -> None:
