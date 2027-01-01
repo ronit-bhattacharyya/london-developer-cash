@@ -8,7 +8,6 @@ on:
     branches: [main]
   schedule:
     - cron: "0 6 * * *"
-  workflow_dispatch:
 
 permissions:
   actions: read
@@ -87,8 +86,9 @@ jobs:
                   if len(batch) < 100:
                       return sorted(result, key=lambda pr: pr["number"])
                   page += 1
-          def write_status(sha, state, total):
-              description = f"{total} Git-reported text lines (limit {max_lines})"
+          def write_status(sha, state, total=None):
+              description = (f"{total} Git-reported text lines (limit {max_lines})"
+                             if total is not None else "Size measurement could not be verified")
               statuses = gh(f"/commits/{sha}/status").get("statuses", [])
               existing = next((entry for entry in statuses if entry.get("context") == context), None)
               if existing and existing.get("state") == state and existing.get("description") == description:
@@ -106,7 +106,6 @@ jobs:
                           return
               gh(f"/statuses/{sha}", "POST", {"state": state, "context": context,
                  "description": description, "target_url": run_url})
-          diff_root = None
           def limit_file(size):
               resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
 
@@ -114,22 +113,20 @@ jobs:
               stats = dict(line.split(": ", 1) for line in subprocess.check_output(["git", "-C", path, "count-objects", "-v"], text=True, timeout=10).splitlines())
               return 1024 * sum(int(stats[key]) for key in ("size", "size-pack"))
           def diff_counts(base, head, number):
-              global diff_root
               auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
               env = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
                          GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {auth}", GIT_TERMINAL_PROMPT="0")
-              if diff_root is None:
-                  root = tempfile.TemporaryDirectory()
-                  path = os.path.join(root.name, "repo.git")
-                  subprocess.run(["git", "init", "--bare", path], check=True, capture_output=True)
-                  remote = f"https://github.com/{repo}.git"
-                  subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", remote,
-                                  "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env,
-                                 timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
-                  diff_root = root
-              path = os.path.join(diff_root.name, "repo.git")
+              with tempfile.TemporaryDirectory() as path:
+                  return measure_diff(path, base, head, number, env)
+
+          def measure_diff(path, base, head, number, env):
+              subprocess.run(["git", "init", "--bare", path], check=True, capture_output=True, timeout=10)
+              remote = f"https://github.com/{repo}.git"
+              subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", remote,
+                              "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env,
+                             timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
               if repo_bytes(path) > 1024 * 1024 * 1024:
-                  raise RuntimeError("Diff object cache exceeded 1 GiB.")
+                  raise RuntimeError("Base objects exceed 1 GiB.")
               if subprocess.check_output(["git", "-C", path, "rev-parse", "refs/guard/base"], text=True).strip() != base:
                   raise UnverifiedCandidate("main changed during the diff sweep.")
               head_ref = f"refs/guard/pr/{number}"
@@ -137,7 +134,7 @@ jobs:
                               f"+refs/pull/{number}/head:{head_ref}"], check=True, capture_output=True, env=env,
                              timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
               if repo_bytes(path) > 1024 * 1024 * 1024:
-                  raise RuntimeError("Diff object cache exceeded 1 GiB.")
+                  raise RuntimeError("Candidate objects exceed 1 GiB.")
               if subprocess.check_output(["git", "-C", path, "rev-parse", head_ref], text=True).strip() != head:
                   raise UnverifiedCandidate(f"PR #{number} head changed during diff fetch.")
               merge_bases = subprocess.check_output(["git", "-C", path, "merge-base", "--all", base, head_ref], text=True, timeout=30).splitlines()
@@ -173,7 +170,7 @@ jobs:
               return tuple(totals)
           class UnverifiedCandidate(RuntimeError):
               pass
-          def evaluate(candidate, pr_number):
+          def verify_candidate(candidate, pr_number):
               base, head = candidate[:2]
               for attempt in range(6):
                   pr = gh(f"/pulls/{pr_number}")
@@ -194,12 +191,12 @@ jobs:
                       time.sleep(5)
               else:
                   raise UnverifiedCandidate(f"PR #{pr_number} merge candidate is still pending or stale.")
-              base, head = candidate[:2]
-              counts = diff_counts(base, head, pr_number)
+              return candidate
+
+          def verify_unchanged(candidate, pr_number):
               final = gh(f"/pulls/{pr_number}")
               if final.get("state") != "open" or (final.get("base") or {}).get("ref") != "main" or revision(final) != candidate:
                   raise UnverifiedCandidate(f"PR #{pr_number} changed while it was measured.")
-              return candidate[2], sum(counts)
           expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
           if not expected_base:
               raise RuntimeError("Could not resolve the current main branch SHA.")
@@ -210,7 +207,15 @@ jobs:
               try:
                   if candidate[0] != expected_base:
                       raise UnverifiedCandidate(f"PR #{number} has a stale base.")
-                  sha, total = evaluate(candidate, number)
+                  candidate = verify_candidate(candidate, number)
+                  base, head, sha = candidate
+                  try:
+                      total = sum(diff_counts(base, head, number))
+                  except Exception:
+                      verify_unchanged(candidate, number)
+                      write_status(sha, "error")
+                      raise
+                  verify_unchanged(candidate, number)
                   passed = total <= max_lines
                   write_status(sha, "success" if passed else "failure", total)
                   print(f"PR #{number}: {total} Git-reported text lines (limit {max_lines}).")
