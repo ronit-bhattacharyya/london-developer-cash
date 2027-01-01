@@ -737,7 +737,7 @@
     "needs_human_review": true,
     "flags": [
       "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: Table 3.1 (p.15) reports £39,554,293.58 vs Para 3.13 (p.31) £39,916,009.77",
-      "S106_TABLE_3_1_VS_3_5_ALLOCATIONS_GAP_8686_97: 23 itemised rows in Table 3.5 Allocations (pp.26-30, SSP 2508-2531, omitting SSP 2523) sum to £9,191,639.94 allocated and £2,044,376.58 unspent vs Table 3.1 (p.15) £9,200,326.91 and £2,053,063.55 (diff £8,686.97); SSP 2520 Spent printed as £87.96 on p.28 vs £87.69 on p.33 (typo diff £0.27)",
+      "S106_TABLE_3_1_VS_3_5_ALLOCATIONS_GAP_8686_97: 23 itemised rows in Table 3.5 Allocations (pp.26-30, SSP 2508-2531, omitting SSP 2523) sum to £9,191,639.94 allocated and £2,044,376.58 unspent vs Table 3.1 (p.15) £9,200,326.91 and £2,053,063.55 (diff £8,686.97); SSP 2520 Spent printed as £87.96 on p.28 vs £87.69 on p.33 (unreconciled discrepancy £0.27)",
       "CIL_ADMIN_RINGFENCED_UNSPENT_3075_17: Para 2.4 (p.7) ringfences £3,075.17 (5% of £61,503.48) for administrative costs, but Para 2.7 (p.7) confirms no OPDC CIL funds have been spent yet (para_1g_iii = £0.00)",
       "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
