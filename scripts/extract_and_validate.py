@@ -54,17 +54,25 @@ MCIL_FORBIDDEN_KEYWORDS = (
     "tfl pass through",
 )
 
+# Normalized dash variants for TfL pass-through remittance wording (leaves generic "TfL" allowed)
+DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
+TFL_PASSTHROUGH_RE = re.compile(
+    r"\b(?:tfl\s+pass-?\s*through|pass-?\s*through\s+(?:to|for)\s+tfl)\b",
+    re.IGNORECASE,
+)
+
 # Positive inclusion/combination wording that contradicts excludes_mayoral_cil=true on a CIL row
 MCIL_INCLUSION_RE = re.compile(
-    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|incl\.?|plus)\b|\+)\s*[^.;:()]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail|elizabeth\s+line\s+cil|tfl\s+pass[- ]?through)\b",
+    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)\s*[^.;:()]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass-?\s*through)|elizabeth\s+line\s+cil|tfl\s+pass-?\s*through|pass-?\s*through\s+(?:to|for)\s+tfl)\b",
     re.IGNORECASE,
 )
 
 
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
-    for m in MCIL_INCLUSION_RE.finditer(label):
-        window = label[max(0, m.start() - 35) : m.start()]
-        clause_prefix = re.split(r"[.;:,()]", window)[-1]
+    norm = DASH_VARIANTS_RE.sub("-", label)
+    for m in MCIL_INCLUSION_RE.finditer(norm):
+        window = norm[max(0, m.start() - 35) : m.start()]
+        clause_prefix = re.split(r"[.;:,()]|\b(?:but|however|except)\b", window, flags=re.IGNORECASE)[-1]
         if not re.search(r"\b(?:not|never|without|exclud\w*|excl\.?|no)\b", clause_prefix, re.IGNORECASE):
             return True
     return False
@@ -281,18 +289,23 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 candidates.add(f"£{formatted_m} m")
                 candidates.add(f"{formatted_m}m")
 
-    compact_text = re.sub(r"\s+", " ", low).replace("\u2212", "-")
+    compact_text = DASH_VARIANTS_RE.sub("-", re.sub(r"\s+", " ", low))
     for cand in candidates:
         c_low = cand.lower()
         is_scaled = c_low.endswith("m")
         for m in re.finditer(rf"(?<![\d,.]){re.escape(c_low)}(?!\d|[.,]\d)", compact_text):
-            if not is_scaled and re.match(r"^\s*(?:k|m|bn|b|million|billion|thousand)\b", compact_text[m.end() :]):
+            after = compact_text[m.end() :]
+            if is_scaled:
+                m_ill = re.match(r"^(?:illion|n)\b", after)
+                if m_ill:
+                    after = after[m_ill.end() :]
+            elif re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
                 continue
             if amount > 0:
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-"):
+                if left.endswith("-") or after.lstrip().startswith("-"):
                     continue
-                if left.endswith("(") and compact_text[m.end() :].lstrip().startswith(")"):
+                if left.endswith("(") and after.lstrip().startswith(")"):
                     continue
             return True
     return False
@@ -375,14 +388,19 @@ def validate_record(
                 return False
             if not (isinstance(url, str) and isinstance(sha, str) and isinstance(lp, str)):
                 return False
-            parsed_url = urlparse(url)
-            lp_norm = lp.replace("\\", "/")
+            try:
+                parsed_url = urlparse(url)
+                hostname = parsed_url.hostname
+            except ValueError:
+                return False
+            parts = lp.replace("\\", "/").split("/")
             return (
                 parsed_url.scheme in ("http", "https")
-                and bool(parsed_url.netloc)
+                and bool(hostname)
                 and bool(re.fullmatch(r"[0-9a-fA-F]{64}", sha))
-                and lp_norm.startswith("raw/")
-                and ".." not in lp_norm.split("/")
+                and len(parts) >= 2
+                and parts[0] == "raw"
+                and all(p not in ("", ".", "..") for p in parts[1:])
             )
 
         if not isinstance(docs, list) or any(not _valid_support_doc(d) for d in docs):
@@ -598,10 +616,12 @@ def validate_record(
         if lbl and EDITORIAL_LABEL_RE.search(lbl):
             emit_audit(f"[H1.2] pot[{idx}]: verbatim_row_label contains editorial commentary ('{lbl}')")
 
-        text_blob = f"{pot.get('description', '')} {lbl}".lower()
+        text_blob = DASH_VARIANTS_RE.sub("-", f"{pot.get('description', '')} {lbl}".lower())
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
+        if TFL_PASSTHROUGH_RE.search(text_blob):
+            errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
 
         p_status = str(pot.get("status") or "")
         p_stream = str(pot.get("funding_stream") or "")
