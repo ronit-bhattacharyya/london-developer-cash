@@ -58,45 +58,45 @@ MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
 TFL_PASSTHROUGH_RE = re.compile(
     r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl"
-    r"|cil\s+(?:remitted|paid|passed)\s+to\s+tfl)\b",
+    r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
 
-# Clause-scoped polarity scanner for contradictions with excludes_mayoral_cil=true
-_MCIL_TERM_PAT = (
+# Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
+_MCIL_TERM_RE = re.compile(
     r"(?<!non-)(?<!non\s)\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)"
     r"|elizabeth\s+line\s+cil|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl"
-    r"|cil\s+(?:remitted|paid|passed)\s+to\s+tfl)\b"
-)
-_MCIL_SCAN_RE = re.compile(
-    rf"(?P<sep>;|\.\s+)"
-    rf"|(?P<excl>\b(?:not|never|without|exclud\w*|exclusiv\w*|excl\.?|no)(?:\s+(?:currently|previously|yet|explicitly|separately|any|of))?(?:\s+includ\w*)?\b)"
-    rf"|(?P<incl>\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)"
-    rf"|(?P<coord>\bborough(?:\s+cil)?\s+(?:and|&|\+)\s+(?:mayoral\s+cil|mcil\d?)\b)"
-    rf"|(?P<term>{_MCIL_TERM_PAT})",
+    r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
+_COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+cil|mcil\d?)\b", re.IGNORECASE)
+_UNAMB_NEG_BEFORE_RE = re.compile(
+    r"(?:^|[\s.;:,()])(?:does\s+not\s+(?:currently\s+)?include|not\s+including|without(?:\s+any)?|exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|excl\.?(?:\s+(?:all|any|the))?)\s*$",
+    re.IGNORECASE,
+)
+_UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
+
+
+def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
+    prefix = text[max(0, start - 45) : start]
+    if re.search(r"\b(?:partially|partly|not)\s+exclud\w*\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b", prefix, re.IGNORECASE):
+        return False
+    if _UNAMB_NEG_BEFORE_RE.search(prefix):
+        return True
+    tail = text[end:]
+    if _UNAMB_NEG_AFTER_RE.search(tail) and not re.match(r"^\s*(?:is\s+)?not\s+excluded\b", tail, re.IGNORECASE):
+        return True
+    return False
 
 
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
-    polarity: str | None = None
-    for m in _MCIL_SCAN_RE.finditer(norm):
-        if m.group("sep"):
-            polarity = None
-        elif m.group("excl"):
-            polarity = "exclude"
-        elif m.group("incl"):
-            polarity = "include"
-        elif m.group("coord") and polarity != "exclude":
+    if _COORD_BCIL_MCIL_RE.search(norm):
+        return True
+    for m in _MCIL_TERM_RE.finditer(norm):
+        if not _is_unambiguously_excluded(norm, m.start(), m.end()):
             return True
-        elif m.group("term"):
-            tail = norm[m.end() :]
-            if re.match(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", tail, re.IGNORECASE):
-                continue
-            if polarity == "include" or (polarity != "exclude" and re.match(r"^\s*(?:is\s+)?(?:included|incl\.?)\b", tail, re.IGNORECASE)):
-                return True
     return False
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
@@ -322,15 +322,20 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 if not m_ill:
                     continue
                 after = after[m_ill.end() :]
-            elif re.match(r"^[a-z0-9_]", after) or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
+            elif (
+                re.match(r"^[a-z0-9_]", after)
+                or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
+                or re.match(r"^\s\d{3}(?:[.,]|$|\s\d{3})", after)
+            ):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
                 continue
             if re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()]) and re.match(r"^\d{3}(?:[.,]|$)", c_low):
                 continue
             if amount > 0:
+                raw_left = re.sub(r"\s+", " ", low)[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or after.startswith("-"):
+                if left.endswith("-") or raw_left.endswith("\u2013") or after.startswith("-") or re.match(r"^\s+\u2212", re.sub(r"\s+", " ", low)[m.end() :]):
                     continue
                 if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
@@ -424,11 +429,9 @@ def validate_record(
             parts = lp.replace("\\", "/").split("/")
             return (
                 parsed_url.scheme in ("http", "https")
-                and bool(hostname)
+                and isinstance(hostname, str) and bool(hostname) and not re.search(r"\s", hostname)
                 and bool(re.fullmatch(r"[0-9a-fA-F]{64}", sha))
-                and len(parts) >= 2
-                and parts[0] == "raw"
-                and all(p not in ("", ".", "..") for p in parts[1:])
+                and len(parts) >= 2 and parts[0] == "raw" and all(p not in ("", ".", "..") for p in parts[1:])
             )
 
         if not isinstance(docs, list) or any(not _valid_support_doc(d) for d in docs):
@@ -649,8 +652,7 @@ def validate_record(
             if bad in text_blob:
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
         for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
-            pref = text_blob[max(0, m_tfl.start() - 25) : m_tfl.start()]
-            if not re.search(r"\b(?:exclud\w*|excl\.?|without|not)\s+(?:any\s+)?$", pref):
+            if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
                 break
 

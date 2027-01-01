@@ -40,6 +40,7 @@ def test_missing_2025_26_publication_metadata_consistency() -> None:
         [{"url": "http://[bad", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
         [{"url": "http://:8000/x.csv", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
         [{"url": "https://example.org:notaport/x.csv", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
+        [{"url": "https://bad host/x.csv", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
         [{"url": URL, "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/", "doc_role": "mhclg_csv"}],
         [{"url": URL, "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/../etc/passwd", "doc_role": "mhclg_csv"}],
     ):
@@ -85,7 +86,7 @@ def test_missing_2025_26_single_field_mutation_isolation(path: tuple[str, ...], 
     assert not ok and any("para_1b_receipts_in_year" in e for e in errs)
 
 
-@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "TfL CIL pass-through", "pass-through to TfL", "Pass-through payment to TfL", "CIL remitted to TfL", "Elizabeth Line CIL"])
+@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "TfL CIL pass-through", "pass-through to TfL", "Pass-through payment to TfL", "CIL remitted to TfL", "CIL remittance to TfL", "Partially excluded TfL pass-through", "Does not exclude TfL pass-through", "Elizabeth Line CIL"])
 @pytest.mark.parametrize("stream", ["Borough_CIL", "S106"])
 def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, stream: str) -> None:
     rec = _rec()
@@ -104,13 +105,17 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("TfL cycleway", "Total CIL receipts including interest, Mayoral CIL excluded"),
         ("TfL cycleway", "Total receipts including non-Mayoral CIL"),
         ("Borough cycling allocation (excluding TfL pass-through)", "Total CIL receipts including interest; Mayoral CIL is not part of this total"),
+        ("Borough cycling allocation (excluding all TfL pass-through)", "Total CIL receipts (TfL pass-through excluded)"),
+        ("Borough cycling allocation (TfL pass-through excluded)", "Total CIL receipts excluding Mayoral CIL"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
         assert validate_record(clean, audit_strict=True) == (True, [], [])
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2",
-        "Total CIL receipts (Mayoral CIL included)",
+        "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
+        "Total receipts include not only Borough CIL but also Mayoral CIL",
+        "Total unspent Borough CIL/MCIL2",
         "Total CIL receipts including (Mayoral CIL)", "Total CIL receipts including: Mayoral CIL",
         "Total CIL receipts including Borough CIL, Mayoral CIL and interest",
         "Combined Borough and Mayoral CIL receipts",
@@ -131,19 +136,13 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
 @pytest.mark.parametrize(
     "amount,text,expected",
     [
-        (1234.56, "Row £1,234.56 end", True), (1234.56, "Row £1,234.56. end", True),
-        (1234.56, "Row £1,234.55 end", False), (1234.56, "Row £1,234.57 end", False),
-        (1234.56, "Row £1,235 end", False), (1234.56, "Row £1,234.6 end", False),
-        (1234.0, "Row £1,234.56 end", False), (1234.0, "Row £1,234,567 end", False),
-        (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False),
-        (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
-        (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False),
-        (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
-        (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False),
-        (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False),
-        (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
-        (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True),
-        (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
+        (1234.56, "Row £1,234.56 end", True), (1234.56, "Row £1,234.56. end", True), (1234.56, "Row £1,234.55 end", False), (1234.56, "Row £1,234.57 end", False),
+        (1234.56, "Row £1,235 end", False), (1234.56, "Row £1,234.6 end", False), (1234.0, "Row £1,234.56 end", False), (1234.0, "Row £1,234,567 end", False),
+        (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False), (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
+        (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False), (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
+        (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row £123.45 \u2212 end", False),
+        (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False), (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
+        (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True), (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
     ],
 )
 def test_amount_appears_on_page_near_miss_and_embedded(amount: float, text: str, expected: bool) -> None:
