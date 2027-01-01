@@ -238,7 +238,7 @@ def test_opdc_overlap_rows_do_not_count_as_spendable_if_quarantine_is_cleared(
 ) -> None:
     """Even after an accidental quarantine change, overlap candidates are not spendable."""
     record = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
-    refs = {"SSP 2530", "SSP 2514", "SSP 2526", "SSP 2527", "SSP 2510", "SSP 2515", "SSP 2518"}
+    refs = {"SSP 2530", "SSP 2514", "SSP 2526", "SSP 2527", "SSP 2510", "SSP 2515"}
     overlap = [pot for pot in record["transport_and_active_travel_pots"]
                if "fund holder and possible overlap not reconciled" in pot["description"]]
     assert {pot["planning_ref"] for pot in overlap} == refs
@@ -256,8 +256,13 @@ def test_opdc_overlap_rows_do_not_count_as_spendable_if_quarantine_is_cleared(
         opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
         assert opdc["quarantined"] is False
         assert opdc["indexed_unspent_transport_gbp"] == 0
-        search = client.post("/api/search", json={"query": "North Acton transport"}).json()
+        search = client.post("/api/search", json={"query": "North Acton Station Contribution", "top_k": 25}).json()
+        assert any(result["lpa_code"] == "MDC-OPDC" and result["status"] == "secured_not_received"
+                   for result in search["results"])
         assert all(result["status"] != "unverified" for result in search["results"])
+        review = client.post("/api/search", json={"query": "OPDC North Acton Park Royal Victoria Road",
+                                                   "borough": "OPDC", "status": "unverified", "top_k": 25}).json()
+        assert {result["planning_ref"] for result in review["results"]} == refs
 
 
 def test_councillor_question_draft_spent_secured_and_distance_rounding(status_client: TestClient) -> None:
