@@ -408,6 +408,31 @@ def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClien
     boroughs = client.get("/api/boroughs").json()["boroughs"]
     opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
     assert opdc["indexed_unspent_transport_gbp"] == 0.0
+def test_opdc_overlap_rows_do_not_count_as_spendable_if_quarantine_is_cleared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even after an accidental quarantine change, overlap candidates are not spendable."""
+    record = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    refs = {"SSP 2530", "SSP 2514", "SSP 2526", "SSP 2527", "SSP 2510", "SSP 2515", "SSP 2518"}
+    overlap = [pot for pot in record["transport_and_active_travel_pots"]
+               if "fund holder and possible overlap not reconciled" in pot["description"]]
+    assert {pot["planning_ref"] for pot in overlap} == refs
+    assert all(pot["status"] == "unverified" for pot in overlap)
+    record["reconciliation_checks"]["needs_human_review"] = False
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "index.db"
+    build_index(parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
+                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path)
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    with TestClient(api_main.app) as client:
+        boroughs = client.get("/api/boroughs").json()["boroughs"]
+        opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
+        assert opdc["quarantined"] is False
+        assert opdc["indexed_unspent_transport_gbp"] == 0
+        search = client.post("/api/search", json={"query": "North Acton transport"}).json()
+        assert all(result["status"] != "unverified" for result in search["results"])
 
 
 def test_councillor_question_draft_spent_secured_and_distance_rounding(status_client: TestClient) -> None:
