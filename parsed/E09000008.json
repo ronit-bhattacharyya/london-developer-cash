@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 6584481.13,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
@@ -337,7 +337,8 @@
     "needs_human_review": true,
     "flags": [
       "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 prints \u00a30.00 retained despite Item c) p.11 reporting \u00a313,008,436.17 unallocated and Table 4 \u00a33,452,312.55 allocated-unspent \u2014 quarantined for human check",
-      "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3"
+      "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

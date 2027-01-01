@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 9756795.39,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Kingston Neighbourhood CIL (4 neighbourhoods; £1.34m retained, p.15-16)"
   },
   "s106_schedule_2_para_3": {
@@ -337,7 +337,8 @@
     "needs_human_review": true,
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
-      "REG_61_ADMIN_CAP_EXCEEDED"
+      "REG_61_ADMIN_CAP_EXCEEDED",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

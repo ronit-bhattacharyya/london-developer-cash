@@ -136,8 +136,8 @@
         "verbatim_row_label": "(iv) Reg 59E/59F prior retained — £0.00"
       }
     },
-    "mayoral_cil_excluded_gbp": 430208.98,
-    "total_unspent_borough_cil_gbp": 7424710.14,
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
@@ -377,7 +377,9 @@
     "needs_human_review": false,
     "flags": [
       "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints £7,424,710.14 cumulative as 'previous years'; derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)",
-      "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)"
+      "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

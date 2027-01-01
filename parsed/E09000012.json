@@ -125,7 +125,7 @@
         "verbatim_row_label": "NCIL receipts from previous years retained at the end of the reported year"
       }
     },
-    "mayoral_cil_excluded_gbp": 6513613.39,
+    "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Hackney Community Fund (Round 2 allocated £662,902 across 15 projects, Table 4 p.13)"
   },
@@ -368,7 +368,8 @@
       "LLDC_POST_DEC_2024_INCLUDED: From 1 Dec 2024 Hackney collects CIL inside ex-LLDC area ('MDC Area', p.8); LLDC receipts included in Hackney CIL figures",
       "MCIL_STRIPPED_6513613_39: Table 1 (p.10) & p.11 (4% admin fee £260,544.58)",
       "CIL_SCIL_1L_NOT_PUBLISHED: Table 1 omits SCIL 1(l)(i..ii) retained figures; only NCIL prior retained £6,054,901.55 is printed",
-      "APPENDICES_GOOGLE_DOC_LINKED: Line-item S106 project details are linked separately via Hackney's Google Doc appendix"
+      "APPENDICES_GOOGLE_DOC_LINKED: Line-item S106 project details are linked separately via Hackney's Google Doc appendix",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation"
     ]
   }
 }

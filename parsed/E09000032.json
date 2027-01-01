@@ -126,7 +126,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 97646563.79,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Wandsworth Local Fund (NCIL retained: £12,537,898.63; unallocated £281,608.83, Table 2 p.2)"
   },
   "s106_schedule_2_para_3": {
@@ -230,7 +230,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Neighbourhood CIL (North Battersea Local Fund) allocated in 2025/26 to Wandsworth Bridge Cycleways.",
+      "description": "Neighbourhood CIL (North Battersea Local Fund) allocated in 2025/26 to Wandsworth Bridge Cycleways",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -311,7 +311,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Tooting Neighbourhood CIL allocated in 2025/26 to enable better use of space by improving access to Tooting Triangle.",
+      "description": "Tooting Neighbourhood CIL allocated in 2025/26 to enable better use of space by improving access to Tooting Triangle",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -450,7 +450,8 @@
     "needs_human_review": false,
     "flags": [
       "MAYORAL_CIL_NOT_REPORTED_IN_APPENDIX_1",
-      "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) £97,646,563.82 vs Table 1 balance £97,646,563.79"
+      "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) £97,646,563.82 vs Table 1 balance £97,646,563.79",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

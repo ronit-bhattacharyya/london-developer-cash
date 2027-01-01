@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 41184269.21,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Southwark Neighbourhood CIL Tranche 4 allocated Nov 2025 (£3,485,116.40 unspent; p.9)"
   },
   "s106_schedule_2_para_3": {
@@ -418,7 +418,8 @@
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.9 prints £353,687.49 admin CIL collected on behalf of other charging authorities (NOT total MCIL); also notes £4,422,451.28 spent on collecting for other authorities (likely data entry anomaly in Southwark IFS)",
       "NCIL_RETAINED_NOTE_P15: Reg 59E/59F printed £0.00 in 1(l)(iii..iv) while Section 1(f) p.2 reports £17,277,248.79 NCIL remaining unspent (allocated to neighbourhood zones under 59A)",
-      "EXPLICIT_CLAWBACK_DATES_NOT_PUBLISHED_IN_SUMMARY_PDF"
+      "EXPLICIT_CLAWBACK_DATES_NOT_PUBLISHED_IN_SUMMARY_PDF",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

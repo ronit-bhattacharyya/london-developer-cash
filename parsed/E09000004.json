@@ -136,8 +136,8 @@
         "verbatim_row_label": null
       }
     },
-    "mayoral_cil_excluded_gbp": 930886.0,
-    "total_unspent_borough_cil_gbp": 2656119.0,
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
@@ -339,7 +339,9 @@
       "HTML_MULTI_PAGE_IFS_2025_26",
       "MCIL_STRIPPED_930886: Table 7 £893,245 + £37,641 admin",
       "PRIOR_RETAINED_BCIL_NCIL_NOT_SPLIT",
-      "REG_61_ADMIN_CAP_EXCEEDED"
+      "REG_61_ADMIN_CAP_EXCEEDED",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

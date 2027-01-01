@@ -136,8 +136,8 @@
         "verbatim_row_label": "Regulation 59F (Neighbourhood CIL) retained from previous years: £1.187m"
       }
     },
-    "mayoral_cil_excluded_gbp": 1182549.77,
-    "total_unspent_borough_cil_gbp": 9202000.0,
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Redbridge Borough-wide NCIL (£1.387m retained, pp.2.4.6-2.4.7)"
   },
   "s106_schedule_2_para_3": {
@@ -280,7 +280,9 @@
       "HTML_IFS_2025_26",
       "MCIL_STRIPPED_1182549_77: Section 2.4.3 (£47,302 admin fee 4.00%)",
       "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL",
-      "DEMAND_NOTICES_INCL_MCIL"
+      "DEMAND_NOTICES_INCL_MCIL",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

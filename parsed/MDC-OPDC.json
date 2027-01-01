@@ -125,8 +125,8 @@
         "verbatim_row_label": "no OPDC CIL was collected prior to the reporting period"
       }
     },
-    "mayoral_cil_excluded_gbp": 121728.97,
-    "total_unspent_borough_cil_gbp": 58427.78,
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Opens once OPDC holds £500,000 in NCIL (current balance: £9,225.00; Para 2.11, p.10)"
   },
   "s106_schedule_2_para_3": {
@@ -730,7 +730,9 @@
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
       "PDF_TYPO_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed '2024/25' despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
       "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
-      "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)"
+      "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

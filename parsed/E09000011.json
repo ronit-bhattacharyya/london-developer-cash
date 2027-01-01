@@ -136,8 +136,8 @@
         "verbatim_row_label": "(l)(iv) CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year"
       }
     },
-    "mayoral_cil_excluded_gbp": 1922765.0,
-    "total_unspent_borough_cil_gbp": 16486980.0,
+    "mayoral_cil_excluded_gbp": null,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Greenwich Neighbourhood Growth Fund (GNGF): next funding round proposed at £1.5m (plans being agreed; £1.64m NCIL retained, PDF pp.5-6 / doc pp.9-10)"
   },
   "s106_schedule_2_para_3": {
@@ -465,7 +465,9 @@
       "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i) (PDF p.23 / doc p.45) prints 'None' (commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
       "GREENWICH_NCIL_500_TYPO: PDF p.5 prose prints prior NCIL carried forward £876,494 (total £1,640,116) vs Appendix 6 1(l)(iv) £876,994 (total £1,640,616); Appendix 6 1(j)(i) prints £773,622 vs Table 6 & 1(l)(iii) £763,622",
       "GREENWICH_HEADLINE_YEAR_TYPO: PDF p.2 prints heading 'Key headlines (2024/25)' above verified 2025/26 figures",
-      "MCIL_STRIPPED_1922765_00: FY2025/26 MCIL £1,922,765 (MCIL1 £183,795 + MCIL2 £1,738,970, Table 8 PDF p.6 / doc p.11)"
+      "MCIL_STRIPPED_1922765_00: FY2025/26 MCIL £1,922,765 (MCIL1 £183,795 + MCIL2 £1,738,970, Table 8 PDF p.6 / doc p.11)",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

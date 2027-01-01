@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 12947455.83,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Waltham Forest NCIL (15% of receipts; p.9)"
   },
   "s106_schedule_2_para_3": {
@@ -438,7 +438,8 @@
     "flags": [
       "LLDC_POST_DEC_2024_TRANSFER_AREA_NOTE: Planning powers returned 1 Dec 2024",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED_IN_SUMMARY",
-      "CIL_1L_IN_YEAR_VS_PRIOR_SPLIT_NOT_PUBLISHED"
+      "CIL_1L_IN_YEAR_VS_PRIOR_SPLIT_NOT_PUBLISHED",
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
 }

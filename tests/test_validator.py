@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.extract_and_validate import extract_docx_pages_with_table_breaks, validate_record
+from scripts.extract_and_validate import (
+    _amount_appears_on_page,
+    _citation_row_contains,
+    extract_docx_pages_with_table_breaks,
+    validate_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
@@ -175,6 +180,28 @@ def test_h1_2_strict_requires_field_level_citations_for_headline_amounts() -> No
     assert ok is False
     assert any("total_unspent_borough_cil_gbp" in error and "field-level citation" in error for error in errors)
 
+    ok_default, default_errors, _ = validate_record(rec, SCHEMA, audit_strict=False)
+    assert ok_default is False
+    assert any("field-level citation" in error for error in default_errors)
+
+
+def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
+    assert _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £1,500.00")
+    assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £11,500.00")
+    assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £1,500.01")
+
+    for non_zero_evidence in ("n/a", "no", "no contribution", "—", "-", "not available"):
+        assert not _amount_appears_on_page(0.0, non_zero_evidence)
+    assert _amount_appears_on_page(0.0, "Balance £0.00")
+    assert _amount_appears_on_page(0.0, "Nil")
+
+    assert _citation_row_contains("Cycleways", 1500.0, "North Battersea — Wandsworth Bridge Cycleways £1,500.00")
+    assert not _citation_row_contains(
+        "Cycleways",
+        1500.0,
+        "North Battersea — Wandsworth Bridge Cycleways\nStatus: allocated\nOther unrelated row £1,500.00",
+    )
+
 
 @pytest.mark.parametrize(
     "mutator,expected_substring",
@@ -263,7 +290,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     fab["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["amount_gbp"] = 3_670_085.96
     ok_fab, errs_fab, _ = validate_record(fab, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_fab is False
-    assert any("3,670,085.96" in e and "not found verbatim" in e for e in errs_fab)
+    assert any("3,670,085.96" in e and "not found together" in e for e in errs_fab)
 
     # A derived amount must not bypass raw verification with a note lacking arithmetic.
     fab["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["is_derived"] = True
