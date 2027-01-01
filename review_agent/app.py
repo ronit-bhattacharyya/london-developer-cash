@@ -173,8 +173,8 @@ def _build_user_prompt(req: ReviewRequest, max_diff_chars: int) -> tuple[str, bo
 
 _VERDICT_RE = re.compile(r"Verdict: (PASS_WITH_NO_BLOCKERS|CONCERNS_FOUND|DO_NOT_MERGE)")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-_CONFLICTING_VERDICT_RE = re.compile(r"^\s*Verdict:\s*(?:CONCERNS_FOUND|DO_NOT_MERGE)\b")
-_BLOCKER_HEADING_RE = re.compile(r"^\s*#{1,6}\s*P[01]\b")
+_CONFLICTING_VERDICT_RE = re.compile(r"^\s*(?:(?:\*\*|__)|`)?Verdict:\s*(?:CONCERNS_FOUND|DO_NOT_MERGE)\b", re.IGNORECASE)
+_BLOCKER_HEADING_RE = re.compile(r"^\s*#{1,6}\s*(?:(?:\*\*|__))?P[01]\b", re.IGNORECASE)
 _BLOCKER_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)?\s*(?:\*\*|__)?P[01]\b(?:\s*\([^)]*\))?(?:\*\*|__)?\s*[:—–-]")
 _SENSITIVE_PREFIXES = (".github/", "review_agent/", "eval/", "config/ifs_schema.json")
 REQUIRED_CHECKS = ("lint-typecheck-test", "docker-build", "stage2-validate-index-and-eval")
@@ -195,13 +195,11 @@ def _has_contradictory_blocker_body(markdown: str) -> bool:
     lines = markdown.splitlines()
     start = next((i + 1 for i, ln in enumerate(lines) if ln.strip()), len(lines))
     body = lines[start:]
-    for i, ln in enumerate(body):
+    for ln in body:
         if _CONFLICTING_VERDICT_RE.match(ln) or _BLOCKER_ITEM_RE.match(ln):
             return True
         if _BLOCKER_HEADING_RE.match(ln):
-            nxt = next((x.strip().lower() for x in body[i + 1 :] if x.strip()), "")
-            if nxt not in ("none", "- none"):
-                return True
+            return True
     return False
 
 
@@ -246,7 +244,12 @@ def _decide_review_action(
         return ("DO_NOT_MERGE", "REQUEST_CHANGES", True, [*check_notes, "Diff or file list is incomplete; a clean review cannot be established."])
     sensitive = [f for f in req.changed_files if _is_sensitive_path(f)]
     if sensitive:
-        notes.append(f"PR modifies protected control files ({', '.join(sensitive[:5])}); approval downgraded to COMMENT.")
+        return (
+            "DO_NOT_MERGE",
+            "REQUEST_CHANGES",
+            True,
+            [*check_notes, f"PR modifies protected control files ({', '.join(sensitive[:5])}); requires independent review."],
+        )
     # The model is an advisor: it can never create a GitHub approval. The trusted
     # caller may publish a successful status only for a complete, clean review.
     return ("PASS_WITH_NO_BLOCKERS", "COMMENT", False, notes) if notes else ("PASS_WITH_NO_BLOCKERS", "COMMENT", False, [])
@@ -259,7 +262,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "model": _model(),
         "reasoning_effort": _reasoning_effort(),
-        "verdict_policy": "approve_clean_pass_block_do_not_merge",
+        "verdict_policy": "block_on_findings_or_incomplete_evidence",
         "never_commits_fixes": True,
         "required_checks": list(REQUIRED_CHECKS),
         "openai_key_configured": bool(key and key != PLACEHOLDER_KEY),
@@ -311,7 +314,14 @@ async def review_pr(request: Request) -> dict[str, Any]:
         )
         raise HTTPException(status_code=502, detail=f"Upstream review provider returned HTTP {resp.status_code}.")
 
-    payload = resp.json()
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        logger.warning("OpenAI returned invalid JSON for PR #%s", req.pr_number)
+        raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response.") from exc
+    if not isinstance(payload, dict):
+        logger.warning("OpenAI returned a non-object response for PR #%s", req.pr_number)
+        raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response.")
     details = payload.get("incomplete_details")
     if payload.get("status") != "completed" or details is not None:
         logger.warning(
