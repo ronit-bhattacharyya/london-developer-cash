@@ -458,6 +458,16 @@ class LCCRetrievalEngine:
         row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
         self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
 
+    @classmethod
+    def from_snapshot(cls, conn: sqlite3.Connection, db_path: Path | str) -> LCCRetrievalEngine:
+        """Borrow a caller-owned read transaction for gates on the published snapshot."""
+        engine = cls.__new__(cls)
+        engine.db_path = Path(db_path)
+        engine.conn = conn
+        row = conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+        engine.idf = json.loads(row["value"]) if row else {}
+        return engine
+
     def close(self) -> None:
         self.conn.close()
 

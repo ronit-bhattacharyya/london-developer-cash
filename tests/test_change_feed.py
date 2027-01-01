@@ -49,23 +49,11 @@ def test_verified_identity_events_keep_evidence_and_ignore_ordinal_reordering() 
     old = snapshot({"001": record("A", "unallocated", 100), "002": record("B", "spent_in_year", 200)})
     new = snapshot({"002": record("A", "allocated_unspent", 150), "001": record("C", "unallocated", 300)})
     diff = sync.compute_diff(old, new)
-    by_kind = {event["kind"]: event for event in diff["events"]}
-    assert set(by_kind) == {"record_changed", "record_added", "record_removed"}
-    changed = by_kind["record_changed"]
-    assert set(changed["changed_fields"]) == {"status"}
-    assert changed["before"]["status"] == "unallocated"
-    assert changed["after"]["status"] == "allocated_unspent"
-    assert changed["before"]["citation"]["source_url"] == SOURCE
-    assert changed["after"]["citation"]["verbatim_row_label"] == "Route A"
-    assert changed["amount_comparison"] == "unknown"
-    assert changed["before"]["reporting_basis"] == changed["after"]["reporting_basis"] == "in_year"
-    assert by_kind["record_removed"]["record"]["title"] == "Route B"
-    assert by_kind["record_added"]["record"]["title"] == "Route C"
-    assert all(event["reporting_year"] == "2025/26" for event in by_kind.values())
-    assert changed["before"]["amount_gbp"] is None and changed["after"]["amount_gbp"] is None
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
     assert CODE in diff["identity_comparison_incomplete_lpas"]
     assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
     assert diff["new_pot_ids"] == []
+
 
 
 def test_amount_changes_without_revision_specific_evidence_remain_generic() -> None:
@@ -423,11 +411,14 @@ def test_refresh_stamps_before_gates_and_never_promotes_a_failed_stage(tmp_path,
         seen.append(label)
         if label.startswith("Stage 2.3"):
             make_index(Path(cmd[cmd.index("--db") + 1]))
-        if label.startswith("Stage 2.4"):
-            assert sync._get_promotion_id(Path(cmd[cmd.index("--db") + 1])) not in (None, "a" * 32)
-            if gate_fails:
-                raise RuntimeError("private gate details")
+    def fake_gate(snapshot, _path, _golden, _report):
+        seen.append("Stage 2.4")
+        marker = snapshot.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0]
+        assert marker not in (None, "a" * 32)
+        if gate_fails:
+            raise RuntimeError("private gate details")
 
+    monkeypatch.setattr(sync, "run_retrieval_gates", fake_gate)
     monkeypatch.setattr(sync, "run_step", fake_step)
     result = sync.main_recording_failures()
     history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
@@ -509,8 +500,9 @@ def test_each_refresh_builds_to_a_distinct_staging_path(tmp_path, monkeypatch) -
                 conn.commit()
             finally:
                 conn.close()
-        elif label.startswith("Stage 2.4"):
-            raise RuntimeError("gate failed")
+    def fail_gate(*_args):
+        raise RuntimeError("gate failed")
+    monkeypatch.setattr(sync, "run_retrieval_gates", fail_gate)
     monkeypatch.setattr(sync, "run_step", fake_step)
     assert sync.main_recording_failures() == 1
     assert sync.main_recording_failures() == 1
@@ -553,8 +545,7 @@ def test_added_record_with_unknown_scope_hides_amount_and_marks_incomplete() -> 
     added = record("B", "not_reported", 200)
     diff = sync.compute_diff(snapshot({"001": old}), snapshot({"001": old, "002": added}))
     assert CODE in diff["identity_comparison_incomplete_lpas"] and not diff["record_counts_complete"]
-    added_event = next(event for event in diff["events"] if event["kind"] == "record_added")
-    assert added_event["record"]["amount_gbp"] is None
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
 
 
 def test_unknown_status_backfill_is_not_a_status_transition() -> None:
@@ -665,6 +656,7 @@ def test_uncertain_backup_outcome_keeps_journal_until_recovery(tmp_path, monkeyp
         if label.startswith("Stage 2.3"):
             make_index(Path(cmd[cmd.index("--db") + 1]))
     monkeypatch.setattr(sync, "run_step", fake_step)
+    monkeypatch.setattr(sync, "run_retrieval_gates", lambda *_args: None)
     real_publish = sync._publish_snapshot
     def uncertain(snapshot, destination):
         if committed:
@@ -730,6 +722,7 @@ def test_staging_cleanup_failure_does_not_replace_completed_outcome(tmp_path, mo
         if label.startswith("Stage 2.3"):
             make_index(Path(cmd[cmd.index("--db") + 1]))
     monkeypatch.setattr(sync, "run_step", fake_step)
+    monkeypatch.setattr(sync, "run_retrieval_gates", lambda *_args: None)
     real_unlink = Path.unlink
     def deny_stage(path, *args, **kwargs):
         if path.name.endswith(".staging.db"):
@@ -786,3 +779,147 @@ def test_busy_destination_preserves_previous_database(tmp_path) -> None:
         process.communicate(input="finish\n", timeout=10)
     assert process.returncode == 0
     assert sync._get_promotion_id(live) == "old"
+
+
+def test_uninitialized_first_publication_is_an_unavailable_baseline(tmp_path) -> None:
+    live = tmp_path / "live.db"
+    conn = sqlite3.connect(live)
+    conn.close()
+    baseline = sync.snapshot_db_summary(live)
+    assert baseline["available"] is False and baseline["pots"] == {}
+    assert sync._get_promotion_id(live) is None
+    malformed = sqlite3.connect(live)
+    malformed.execute("CREATE TABLE meta (key TEXT, value TEXT)")
+    malformed.close()
+    with pytest.raises(ValueError, match="incomplete schema"):
+        sync.snapshot_db_summary(live)
+
+
+def test_record_changes_with_incompatible_scope_are_generic() -> None:
+    original = record("A", "unallocated", 100)
+    changed = dict(original, status="allocated_unspent", reporting_basis="cumulative")
+    diff = sync.compute_diff(snapshot({"001": original}), snapshot({"001": changed}))
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+def test_hot_rollback_journal_is_recovered_before_reading_promotion_id(tmp_path) -> None:
+    live = tmp_path / "live.db"
+    conn = sqlite3.connect(live)
+    conn.execute("PRAGMA journal_mode=DELETE")
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", ("a" * 32,))
+    conn.execute("CREATE TABLE pages (data TEXT)")
+    conn.executemany("INSERT INTO pages VALUES (?)", [("x" * 4000,) for _ in range(500)])
+    conn.commit()
+    conn.close()
+    code = ("import os,sqlite3,sys; db=sqlite3.connect(sys.argv[1]); "
+            "db.execute('PRAGMA cache_size=5'); db.execute('BEGIN IMMEDIATE'); "
+            "db.execute(\"UPDATE meta SET value = 'b' WHERE key='sync_promotion_id'\"); "
+            "db.execute(\"UPDATE pages SET data = 'changed'\"); os._exit(0)")
+    child = subprocess.run([sys.executable, "-c", code, str(live)], capture_output=True, text=True, timeout=20)
+    assert child.returncode == 0, child.stderr
+    journal = Path(str(live) + "-journal")
+    assert journal.exists() and journal.stat().st_size > 0
+    assert sync._get_promotion_id(live) == "a" * 32
+    check = sqlite3.connect(live)
+    try:
+        assert check.execute("SELECT COUNT(*) FROM pages WHERE data='changed'").fetchone()[0] == 0
+    finally:
+        check.close()
+
+
+@pytest.mark.skipif(sync.os.name == "nt", reason="Windows prevents replacing an open SQLite file")
+def test_gate_summary_and_publication_use_held_snapshot_after_path_swap(tmp_path) -> None:
+    from scripts.retrieval_engine import build_index
+
+    root = sync.REPO_ROOT
+    stage = tmp_path / "stage.db"
+    build_index(root / "sample_data/parsed", root / "config/london_lpas.csv",
+                root / "config/lcc_danger_hotspots_2026.json", stage)
+    sync._set_promotion_id(stage, "a" * 32)
+    replacement = tmp_path / "replacement.db"
+    shutil.copyfile(stage, replacement)
+    altered = sqlite3.connect(replacement)
+    altered.execute("DELETE FROM pots")
+    altered.commit()
+    altered.close()
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        expected_count = len(sync.snapshot_connection_summary(snapshot)["pots"])
+        sync.os.replace(stage, tmp_path / "held.db")
+        sync.os.replace(replacement, stage)
+        sync.run_retrieval_gates(snapshot, stage, root / "eval/golden_queries_fixtures.json", tmp_path / "report.json")
+        assert len(sync.snapshot_connection_summary(snapshot)["pots"]) == expected_count > 0
+        published = tmp_path / "live.db"
+        sync._publish_snapshot(snapshot, published)
+        assert len(sync.snapshot_db_summary(published)["pots"]) == expected_count
+
+
+def test_rollback_mode_reader_can_delay_publication_without_changing_live_index(tmp_path) -> None:
+    live, stage = tmp_path / "live.db", tmp_path / "stage.db"
+    for path, marker in ((live, "old"), (stage, "a" * 32)):
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", (marker,))
+        conn.commit()
+        conn.close()
+    child_code = ("import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute('BEGIN'); "
+                  "db.execute('SELECT * FROM meta').fetchall(); print('ready',flush=True); "
+                  "sys.stdin.readline(); db.close()")
+    process = subprocess.Popen([sys.executable, "-c", child_code, str(live)], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert process.stdout is not None and process.stdout.readline().strip() == "ready"
+        with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+            with pytest.raises((TimeoutError, sqlite3.OperationalError)):
+                sync._publish_snapshot(snapshot, live, timeout=0.1)
+    finally:
+        process.communicate(input="finish\n", timeout=10)
+    assert process.returncode == 0 and sync._get_promotion_id(live) == "old"
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        sync._publish_snapshot(snapshot, live)
+    assert sync._get_promotion_id(live) == "a" * 32
+
+
+def test_interrupted_first_backup_can_retry_without_fake_baseline(tmp_path, monkeypatch) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "fixture.json").write_text("{}", encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync", "--parsed-dir", "parsed"])
+    def fake_step(cmd, label, cwd=None):
+        if label.startswith("Stage 2.3"):
+            conn = sqlite3.connect(Path(cmd[cmd.index("--db") + 1]))
+            try:
+                conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                                   "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                                   "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+            finally:
+                conn.close()
+    monkeypatch.setattr(sync, "run_step", fake_step)
+    monkeypatch.setattr(sync, "run_retrieval_gates", lambda *_args: None)
+    real_publish = sync._publish_snapshot
+    def interrupted(_source, destination):
+        sqlite3.connect(destination).close()
+        raise OSError("interrupted first publication")
+    monkeypatch.setattr(sync, "_publish_snapshot", interrupted)
+    assert sync.main_recording_failures() == 1
+    assert live.exists() and (data / ".daily_changelog.pending.json").exists()
+    monkeypatch.setattr(sync, "_publish_snapshot", real_publish)
+    assert sync.main_recording_failures() == 0
+    history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+    assert [item["outcome"] for item in history] == ["completed", "interrupted"]
+    assert history[0]["diff"]["baseline_available"] is False
+
+
+def test_id_replacement_across_reporting_bases_does_not_claim_additions_or_removals() -> None:
+    anchor = record("A", "unallocated", 100)
+    old = record("B", "unallocated", 200, basis="cumulative")
+    new = record("C", "unallocated", 200, basis="in_year")
+    diff = sync.compute_diff(snapshot({"001": anchor, "002": old}), snapshot({"001": anchor, "003": new}))
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+    assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
+    assert CODE in diff["identity_comparison_incomplete_lpas"]

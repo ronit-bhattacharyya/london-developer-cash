@@ -38,9 +38,11 @@ GATES = {
 }
 
 
-def evaluate(db_path: Path, golden_path: Path) -> dict:
+def evaluate(db_path: Path, golden_path: Path, *, engine: LCCRetrievalEngine | None = None) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
-    engine = LCCRetrievalEngine(db_path)
+    owns_engine = engine is None
+    if engine is None:
+        engine = LCCRetrievalEngine(db_path)
 
     isolation_total = 0
     isolation_pass = 0
@@ -140,7 +142,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                     }
                 )
     finally:
-        engine.close()
+        if owns_engine:
+            engine.close()
 
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0
