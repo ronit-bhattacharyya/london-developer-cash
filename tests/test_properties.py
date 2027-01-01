@@ -129,7 +129,7 @@ def test_prop_editorial_brackets_in_label_always_flagged(note: str) -> None:
 
 
 @settings(max_examples=30, deadline=None)
-@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.total_str", "cil.bad_sec", "cil.bad_basis", "cil.unknown_citation", "cil.extra_row_key", "cil.bad_window", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
+@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.total_str", "cil.bad_sec", "cil.bad_basis", "cil.unknown_citation", "cil.extra_row_key", "cil.bad_window", "cil.active_window", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
 def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: float) -> None:
     clean = _missing_rec()
     assert validate_record(clean, audit_strict=True)[0] is True
@@ -138,8 +138,11 @@ def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: fl
         bad["transport_and_active_travel_pots"] = [_rec()["transport_and_active_travel_pots"][0]]
     elif target == "cil.bad_sec":
         bad["cil_schedule_2_para_1"] = ["malformed"]
-    elif target in ("cil.unknown_citation", "cil.extra_row_key", "cil.bad_window"):
-        {"cil.unknown_citation": bad["cil_schedule_2_para_1"], "cil.bad_window": bad["cil_schedule_2_para_1"], "cil.extra_row_key": bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]}[target][{"cil.unknown_citation": "extra_citation", "cil.bad_window": "ncil_open_bidding_window", "cil.extra_row_key": "hidden_amount"}[target]] = amount if target == "cil.extra_row_key" else {"amount_gbp": amount}
+    elif target in ("cil.unknown_citation", "cil.extra_row_key", "cil.bad_window", "cil.active_window"):
+        if target == "cil.active_window":
+            bad["cil_schedule_2_para_1"]["ncil_open_bidding_window"] = "open"
+        else:
+            {"cil.unknown_citation": bad["cil_schedule_2_para_1"], "cil.bad_window": bad["cil_schedule_2_para_1"], "cil.extra_row_key": bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]}[target][{"cil.unknown_citation": "extra_citation", "cil.bad_window": "ncil_open_bidding_window", "cil.extra_row_key": "hidden_amount"}[target]] = amount if target == "cil.extra_row_key" else {"amount_gbp": amount}
     else:
         sec_key, fld = target.split(".")
         sec = "cil_schedule_2_para_1" if sec_key == "cil" else "s106_schedule_2_para_3"
@@ -167,6 +170,7 @@ def test_missing_2025_26_requires_pots_to_be_an_empty_list(value: object) -> Non
         {"amount_gbp": None, "reporting_basis": "not_reported", "is_derived": True, "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
         {"amount_gbp": None, "reporting_basis": "not_reported", "derivation_note": "estimated from prior year", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
         {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": {"number": 4}, "verbatim_row_label": None}},
+        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": URL, "page_number": 4, "verbatim_row_label": "Unlisted source row"}},
         {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None, "amount_gbp": 123.45}},
     ],
 )
