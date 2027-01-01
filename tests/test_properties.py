@@ -91,9 +91,8 @@ def test_prop_reg61_5pct_admin_cap_always_enforced(p1b: float, excess: float) ->
 @given(p1b=GBP_POS, mcil=st.floats(1000.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)))
 def test_prop_blended_mcil_4pct_admin_coincidence_always_caught(p1b: float, mcil: float) -> None:
     rec = _rec()
-    cil, p1g = rec["cil_schedule_2_para_1"], round(0.05 * p1b + 0.04 * mcil, 2)
-    cil["para_1b_receipts_in_year"]["amount_gbp"], cil["mayoral_cil_excluded_gbp"], cil["para_1e_expenditure_in_year"]["amount_gbp"] = p1b, mcil, p1g + 1000.0
-    cil["para_1g_iii_admin_expenses"].update({"amount_gbp": p1g, "excludes_mayoral_cil": True})
+    cil, p1g, rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["excludes_mayoral_cil"] = rec["cil_schedule_2_para_1"], round(0.05 * p1b + 0.04 * mcil, 2), True
+    cil["para_1b_receipts_in_year"]["amount_gbp"], cil["mayoral_cil_excluded_gbp"], cil["para_1e_expenditure_in_year"]["amount_gbp"], cil["para_1g_iii_admin_expenses"]["amount_gbp"] = p1b, mcil, p1g + 1000.0, p1g
     ok, errs, _ = validate_record(rec, audit_strict=True)
     assert not ok and any("5% BCIL + 4% MCIL" in e for e in errs)
 
@@ -136,25 +135,26 @@ def test_prop_mcil_included_in_borough_total_rejected(mcil_amt: float, field: st
 @given(note=st.text(alphabet=st.characters(whitelist_categories=["L", "Nd", "Zs"], blacklist_characters="[]"), min_size=1, max_size=30))
 def test_prop_editorial_brackets_in_label_always_flagged(note: str) -> None:
     rec = _rec()
-    rec["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["verbatim_row_label"] = f"Demand [{note}]"
+    rec["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["verbatim_row_label"], ok = f"Demand [{note}]", False
     ok, errs, _ = validate_record(rec, audit_strict=True)
     assert not ok and any("[H1.2]" in e and "editorial commentary" in e for e in errs)
 
 
 @settings(max_examples=30, deadline=None)
-@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
+@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.total_str", "cil.bad_sec", "cil.bad_basis", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
 def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: float) -> None:
     clean = _missing_rec()
     assert validate_record(clean, audit_strict=True)[0] is True
     bad = copy.deepcopy(clean)
     if target == "pots":
         bad["transport_and_active_travel_pots"] = [_rec()["transport_and_active_travel_pots"][0]]
+    elif target == "cil.bad_sec":
+        bad["cil_schedule_2_para_1"] = ["malformed"]
     else:
         sec_key, fld = target.split(".")
         sec = "cil_schedule_2_para_1" if sec_key == "cil" else "s106_schedule_2_para_3"
-        bad[sec][fld] = _m(amount, excl=None) if isinstance(clean[sec][fld], dict) else amount
-    ok, errs, _ = validate_record(bad, audit_strict=True)
-    assert not ok and any("must not contain fabricated" in e for e in errs)
+        bad[sec][{"total_str": "total_unspent_borough_cil_gbp", "bad_basis": "para_1b_receipts_in_year"}.get(fld, fld)] = str(amount) if fld == "total_str" else (_m(None, excl=None) | {"reporting_basis": "in_year"} if fld == "bad_basis" else (_m(amount, excl=None) if isinstance(clean[sec][fld], dict) else amount))
+    assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA" in e for e in validate_record(bad, audit_strict=True)[1])
 
 
 @settings(max_examples=60, deadline=None)
@@ -215,8 +215,7 @@ def test_prop_nominatim_intra_borough_ambiguity_threshold(d_lat: float) -> None:
     assume(abs(spread - geocoder.MAX_INTRA_BOROUGH_SPREAD_M) > 10.0)
     def fake_http(url: str, timeout: int = 12) -> Any:
         return [{"lat": str(lat1), "lon": str(lon1), "class": "highway", "type": "residential", "display_name": "A"}, {"lat": str(lat2), "lon": str(lon1), "class": "highway", "type": "residential", "display_name": "B"}] if urllib.parse.urlparse(url).hostname == "nominatim.openstreetmap.org" else {"status": 200, "result": [{"admin_district": "Southwark", "admin_ward": "Faraday", "postcode": "SE17 1AA"}]}
-    orig, cache = geocoder._http_get_json, dict[str, Any]()
-    geocoder._http_get_json = fake_http
+    orig, cache, geocoder._http_get_json = geocoder._http_get_json, dict[str, Any](), fake_http
     try:
         assert (geocoder._lookup_nominatim(f"Test St {d_lat:.6f}", "E09000028", "Southwark", cache, sleep_seconds=0) is None) == (spread > geocoder.MAX_INTRA_BOROUGH_SPREAD_M)
     finally:
@@ -276,8 +275,7 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **kw: _Resp())
     daily_sync.check_remote_headers(lpas, mp)
     u = json.loads(mp.read_text(encoding="utf-8"))["E09000028"]
-    assert u["sha256"] == sha and u["local_path"] == "raw/E09000028/ifs.pdf" and u["bytes_written"] == size
-    assert u["etag"] == '"old"' and u["last_modified"] == "Mon, 01 Dec 2026 00:00:00 GMT" and u["remote_etag"] == etag and u["remote_last_modified"] == "Fri, 01 Jan 2027 00:00:00 GMT"
+    assert u["sha256"] == sha and u["local_path"] == "raw/E09000028/ifs.pdf" and u["bytes_written"] == size and u["etag"] == '"old"' and u["last_modified"] == "Mon, 01 Dec 2026 00:00:00 GMT" and u["remote_etag"] == etag and u["remote_last_modified"] == "Fri, 01 Jan 2027 00:00:00 GMT"
 
 
 @settings(max_examples=40, deadline=None)
