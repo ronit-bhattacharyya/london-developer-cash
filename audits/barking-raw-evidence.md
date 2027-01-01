@@ -1,0 +1,27 @@
+# Barking and Dagenham raw evidence
+
+Source: [Council AMR and IFS 2025/26](https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf). The downloaded PDF has SHA-256 `b8fc0b1959558dc784fce53992254da4f85a3c7b05fa1738332b0f2c719bb9a0`. The source is not checked into this repository.
+
+With `pypdfium2==5.16.1`, run:
+
+```text
+python audits/extract_barking_cited_pages.py raw/E09000002/ifs_2025_26.pdf
+```
+
+The script verifies the hash before opening the same in-memory bytes, then extracts physical PDF pages 23, 30 and 31. In the local run, page 23 reported CIL receipts of £1,771,608.71 including Mayoral CIL and £1,040,978.03 excluding it; CIL expenditure excluding administration of £1,413,489.04; administrative expenses of £81,274.14; and retained amounts of £832,782.42 and £7,507,018.15. The retained amounts were not split into strategic and neighbourhood balances.
+
+Page 30 reported £5,528,068.59 allocated but not spent during 2025/26. The 15 category amounts on page 31 sum to £5,528,068.59. The document describes the reporting period on page 29. This evidence does not prove why the administration figure exceeds the borough-only cap.
+
+Using the three changed records, the schema, and the downloaded source directory with `--audit-strict`, the local validator reported:
+
+```text
+[PASS] E09000001 (City of London) — 23 transport pots
+   WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
+[PASS] E09000002 (Barking and Dagenham) — 8 transport pots
+   WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
+[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 26 transport pots
+   WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
+Validated 3 LPA files: 3 passed, 0 failed.
+```
+
+This is a local record-level check, not a passing audit of all 35 authorities.

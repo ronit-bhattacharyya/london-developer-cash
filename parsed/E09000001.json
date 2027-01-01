@@ -175,8 +175,8 @@
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 54507483.19,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
@@ -682,7 +682,8 @@
       "S106_TABLE6_EXCLUSION_NOTE: Two spent Moorgate urban integration rows containing the word 'Crossrail' (£12,796.34 + £4,762.67, pp.27-28) omitted from transport_and_active_travel_pots to avoid MCIL keyword false positives",
       "CIL_HEADLINE_WITHHELD: The four Table 1 1(l) component figures on PDF p.12 sum to £38,075,026.97; the statement does not print that sum as a standalone total, so the uncited scalar is withheld. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
       "CIL_1L_REPORTED_YEAR_COMPONENT_MISMATCH_444340_35: PDF p.12 prints £10,928,557.66 for 1(l)(i), while 1(l)(ii) £8,844,933.66 plus 1(l)(iv) £1,639,283.65 sum to £10,484,217.31. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-      "S106_3I_DATE_AND_BALANCE_UNRESOLVED: PDF p.25 labels £54,507,483.19 as retained at 31/05/2026, while the reported year ends 31/03/2026. The same amount appears in 3(e) and Table 5, despite £4,133,963.38 of prior unallocated receipts in 3(c). The year-end total is withheld pending clarification. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf"
+      "S106_3I_DATE_AND_BALANCE_UNRESOLVED: PDF p.25 labels £54,507,483.19 as retained at 31/05/2026, while the reported year ends 31/03/2026. The same amount appears in 3(e) and Table 5, despite £4,133,963.38 of prior unallocated receipts in 3(c). The year-end total is withheld pending clarification. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+      "S106_3E_BASIS_WITHHELD: source_url=https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf | page_number=23, 25 | table_ref=Tables 4 and 5 | verbatim_row_label='3(e)', 'Total'. Table 4 reports £54,507,483.19 against the statutory wording; Table 5 repeats that figure under an unspent allocation column dated 31/05/2026 despite its 31 March caption. The allocation period is unresolved, so the structured amount and basis are withheld."
     ]
   }
 }
