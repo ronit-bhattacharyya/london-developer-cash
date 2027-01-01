@@ -13,3 +13,5 @@ The changelog can contain older runs alongside `event_schema_version: 2`. Consum
 A live WAL-mode database and the staged database must use the same SQLite page size. If they differ, publication stops with an actionable error; rebuild the stage with the live page size or safely migrate the live database before retrying.
 
 The live database and its SQLite sidecars must be regular files with one hard link; symbolic links and hard-linked files are rejected before publication. Keep the containing directory under the deployment account's control so another process cannot replace paths during refresh.
+
+The refresh account needs write permission on both the live database and its containing directory. The command checks that SQLite can start and roll back a write before recording a pending publication; a read-only index must be made writable before retrying. Specific preflight failures are written to operator logs while the public changelog remains generic.

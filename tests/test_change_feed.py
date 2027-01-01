@@ -1053,3 +1053,90 @@ def test_recovery_refuses_hardlinked_live_database_before_opening_it(tmp_path) -
         sync.recover_pending_changelog(alias, tmp_path / "history.json", pending)
     assert pending.exists() and not (tmp_path / "history.json").exists()
     assert sync._get_promotion_id(original) == "a" * 32
+
+
+def test_identical_invalid_authority_sources_do_not_prove_complete_comparison() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    for snap in (old, new):
+        snap["lpas"][CODE]["source_url"] = "https://example.test:notaport/report.pdf"
+    diff = sync.compute_diff(old, new)
+    assert not diff["record_counts_complete"]
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+def test_known_coverage_metadata_is_reported_without_claiming_funding_change() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    old["lpas"][CODE]["source_url"] = None
+    new = copy.deepcopy(old)
+    new["lpas"][CODE]["source_url"] = SOURCE
+    diff = sync.compute_diff(old, new)
+    assert any(event["kind"] == "coverage_metadata_available" and "source_url" in event["changed_fields"] for event in diff["events"])
+    assert not any(event["kind"] == "coverage_changed" for event in diff["events"])
+
+
+def test_readonly_live_index_fails_before_pending_publication(tmp_path, monkeypatch, capsys) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+    conn = sqlite3.connect(live)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.commit()
+    conn.close()
+    live.chmod(0o444)
+    try:
+        monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(sync.sys, "argv", ["daily_sync"])
+        assert sync.main_recording_failures() == 1
+        assert not (data / ".daily_changelog.pending.json").exists()
+        assert "must be writable" in capsys.readouterr().err
+        history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+        assert history[0]["outcome"] == "failed" and "must be writable" not in json.dumps(history)
+    finally:
+        live.chmod(0o666)
+
+
+def test_preflight_error_detail_is_written_only_to_operator_logs(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    def fail():
+        raise sync.PromotionFailedError("a" * 32, "WAL page size mismatch; rebuild with matching page sizes")
+    monkeypatch.setattr(sync, "_run_daily_refresh", fail)
+    assert sync.main_recording_failures() == 1
+    assert "page size mismatch" in capsys.readouterr().err
+    history = json.loads((tmp_path / "data/daily_changelog.json").read_text(encoding="utf-8"))
+    assert history[0]["gates_passed"] is True and "page size mismatch" not in json.dumps(history)
+
+
+def test_cli_preserves_page_size_diagnosis_without_public_error_details(tmp_path, monkeypatch, capsys) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "fixture.json").write_text("{}", encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+    def make_index(path, page_size):
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute(f"PRAGMA page_size={page_size}")
+            conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                               "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                               "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+            conn.commit()
+            if page_size == 8192:
+                conn.execute("PRAGMA journal_mode=WAL")
+        finally:
+            conn.close()
+    make_index(live, 8192)
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync", "--parsed-dir", "parsed"])
+    def fake_step(cmd, label, cwd=None):
+        if label.startswith("Stage 2.3"):
+            make_index(Path(cmd[cmd.index("--db") + 1]), 4096)
+    monkeypatch.setattr(sync, "run_step", fake_step)
+    monkeypatch.setattr(sync, "run_retrieval_gates", lambda *_args: None)
+    assert sync.main_recording_failures() == 1
+    logs = capsys.readouterr().err
+    assert "page size is 8192" in logs and "matching page sizes" in logs
+    history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+    assert history[0]["gates_passed"] is True and "8192" not in json.dumps(history)
+    assert not (data / ".daily_changelog.pending.json").exists()
