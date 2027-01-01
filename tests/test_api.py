@@ -221,6 +221,9 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
     lldc = client.post("/api/search", json={"query": "cycling S106", "borough": "LLDC"}).json()
     assert lldc["lpa_code"] == "MDC-LLDC"
     assert lldc["compliance_status"] == "legacy_transition"
+    assert lldc["quarantined"] is True
+    assert lldc["abstained"] is True
+    assert "legacy transition" in lldc["message"]
     assert lldc["results"] == []
 
     city = client.post("/api/search", json={"query": "New Bridge Street cycling", "borough": "city"}).json()

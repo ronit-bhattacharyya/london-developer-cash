@@ -190,7 +190,7 @@
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": true,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
       "LLDC_PLANNING_POWERS_RETURNED_1_DEC_2024: LLDC says its local planning authority functions ceased on 1 December 2024. Source: https://www.queenelizabetholympicpark.co.uk/transfer-planning-powers",
       "REVERTED_TO_HACKNEY_NEWHAM_TOWER_HAMLETS_WALTHAM_FOREST: LLDC identifies the four successor boroughs and links their statutory transfer schemes. Source: https://www.queenelizabetholympicpark.co.uk/transfer-planning-powers",
