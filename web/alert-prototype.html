@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Funding change alerts — design prototype</title>
+  <style>
+    body { font: 16px/1.5 system-ui,sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #14213d; }
+    fieldset, article { border: 1px solid #cbd5e1; border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+    button, select { font: inherit; padding: .5rem; margin: .25rem; }
+    label { display: block; margin: .4rem 0; }
+    button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+    .note { background: #eff6ff; padding: 1rem; }
+  </style>
+  <script src="alert-prototype.js" defer></script>
+</head>
+<body>
+  <h1>Follow funding changes</h1>
+  <p class="note"><strong>Design prototype only.</strong> The examples are fictional. No subscription is created, no contact details are collected and no messages are sent.</p>
+  <p>A future service could send a daily email digest when verified changes match your choices. It would need an email address and your explicit consent; unsubscribe and retention rules must be agreed before launch.</p>
+  <fieldset>
+    <legend>Choose what to follow</legend>
+    <label for="borough">Borough</label>
+    <select id="borough"><option>Southwark</option><option>Wandsworth</option></select>
+    <label><input type="checkbox" name="type" value="report" checked> New report</label>
+    <label><input type="checkbox" name="type" value="correction" checked> Tracker correction or withdrawal</label>
+    <button type="button" id="follow">Follow in this demo</button>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="stop">Stop following</button>
+    <button type="button" id="simulate">Preview example changes</button>
+    <p id="state" role="status" aria-live="polite">Not following.</p>
+  </fieldset>
+  <article aria-labelledby="preview-title">
+    <h2 id="preview-title">Sample alert</h2>
+    <div id="preview">Follow a borough and preview example changes to see a sample.</div>
+  </article>
+  <p>Routine checks and failed imports do not create alerts. A reported balance is not necessarily available for cycling; deadlines require evidence from the source.</p>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const source = 'https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf';
+      const wandsworthSource = 'https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf';
+      const fictional = [
+        {id:'demo-1', borough:'Southwark', date:'2027-01-01', type:'report', material:true, sourceUrl:source},
+        {id:'demo-1', borough:'Southwark', date:'2027-01-01', type:'report', material:true, sourceUrl:source},
+        {id:'demo-2', borough:'Southwark', date:'2027-01-01', type:'report', material:false, sourceUrl:source},
+        {id:'demo-3', borough:'Southwark', date:'2027-01-01', type:'report', material:true, failed:true, sourceUrl:source},
+        {id:'demo-4', borough:'Wandsworth', date:'2027-01-01', type:'correction', material:true, sourceUrl:wandsworthSource}
+      ];
+      const seen = new Set();
+      let following = false, paused = false;
+      const state = document.getElementById('state');
+      const preview = document.getElementById('preview');
+      const say = () => { state.textContent = following ? (paused ? 'Following paused.' : 'Following in this demo.') : 'Not following.'; };
+      document.getElementById('follow').addEventListener('click', () => { following = true; paused = false; say(); });
+      document.getElementById('pause').addEventListener('click', () => { if (following) paused = !paused; say(); });
+      document.getElementById('stop').addEventListener('click', () => { following = false; paused = false; preview.textContent = 'Following stopped; no further alerts will be shown.'; say(); });
+      document.getElementById('simulate').addEventListener('click', () => {
+        const borough = document.getElementById('borough').value;
+        const types = [...document.querySelectorAll('input[name=type]:checked')].map(el => el.value);
+        const events = window.alertPrototype.eligibleEvents(fictional, {borough, types, following, paused}, seen);
+        preview.replaceChildren();
+        if (!events.length) { preview.textContent = 'No new matching sample alerts.'; return; }
+        events.forEach(event => {
+          const p = document.createElement('p');
+          p.textContent = `${event.borough} · ${event.date} · Illustrative ${event.type === 'report' ? 'new report' : 'tracker correction'} (2025/26). This is a fictional example, not an actual change. `;
+          const a = document.createElement('a'); a.href = event.sourceUrl; a.textContent = 'Example evidence';
+          p.appendChild(a); preview.appendChild(p);
+        });
+      });
+    });
+  </script>
+</body>
+</html>
