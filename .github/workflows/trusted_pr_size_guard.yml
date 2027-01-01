@@ -23,7 +23,7 @@ permissions:
   statuses: write
 
 concurrency:
-  group: pr-size-guard
+  group: pr-size-guard-${{ github.event.inputs.after_pr_number || '0' }}
   cancel-in-progress: false
 
 jobs:
@@ -92,6 +92,9 @@ jobs:
               publisher = urlparse(str(latest.get("avatar_url") or "")).path
               if publisher != "/in/15368" or not str(latest.get("description") or "").startswith(policy_marker):
                   return None
+              run_id = str(latest.get("target_url") or "").rstrip("/").rsplit("/", 1)[-1]
+              if not run_id.isdigit() or gh(f"/actions/runs/{run_id}").get("path") != ".github/workflows/trusted_pr_size_guard.yml":
+                  return None
               return latest
           def revision(pr):
               return tuple(str((pr.get(key) or {}).get("sha") or "") for key in ("base", "head")) + (str(pr.get("merge_commit_sha") or ""),)
@@ -113,6 +116,7 @@ jobs:
                   if attempt < 5:
                       time.sleep(5)
                       result = load()
+              result.sort(key=lambda pr: int(pr["number"]))
               return result
           def write_status(sha, state, detail):
               existing = current_status(sha)
@@ -226,9 +230,15 @@ jobs:
                   raise UnverifiedCandidate(f"PR #{pr['number']} changed before status reuse or evaluation.")
               existing = current_status(candidate[2]) if candidate[2] else None
               if existing:
-                  passed = existing.get("state") == "success"
-                  print(f"PR #{pr['number']}: reusing current {existing.get('state')} size status for unchanged candidate.")
-                  return candidate, passed
+                  try:
+                      parents = [p.get("sha") for p in gh(f"/commits/{candidate[2]}").get("parents", [])]
+                  except urllib.error.HTTPError as exc:
+                      if exc.code != 404: raise
+                      parents = []
+                  if parents == list(candidate[:2]):
+                      passed = existing.get("state") == "success"
+                      print(f"PR #{pr['number']}: reusing current {existing.get('state')} size status for verified candidate.")
+                      return candidate, passed
               candidate, (additions, deletions) = evaluate(candidate, pr["number"])
               total = additions + deletions
               state = "success" if total <= max_lines else "failure"
@@ -247,16 +257,6 @@ jobs:
           prs = pending_prs[:page_size]
           has_more = len(pending_prs) > len(prs)
           all_passed = True
-          if has_more and prs:
-              try:
-                  dispatch_continuation(int(prs[-1]["number"]))
-                  print(f"Queued the next PR size sweep page after PR #{prs[-1]['number']}.")
-              except RateLimitDeferred as exc:
-                  print(f"::error::{exc}")
-                  sys.exit(1)
-              except Exception as exc:
-                  print(f"::error::Could not queue the next PR size sweep page: {exc}")
-                  all_passed = False
           for pr in prs:
               candidate = revision(pr)
               number, head = pr["number"], candidate[1]
@@ -276,6 +276,16 @@ jobs:
                   print(f"::error::PR #{number} failed: {exc}")
                   passed = False
               all_passed = passed and all_passed
+          if has_more and prs:
+              try:
+                  dispatch_continuation(int(prs[-1]["number"]))
+                  print(f"Queued the next PR size sweep page after PR #{prs[-1]['number']}.")
+              except RateLimitDeferred as exc:
+                  print(f"::error::{exc}")
+                  sys.exit(1)
+              except Exception as exc:
+                  print(f"::error::Could not queue the next PR size sweep page: {exc}")
+                  all_passed = False
           if not all_passed:
               sys.exit(1)
           PY
