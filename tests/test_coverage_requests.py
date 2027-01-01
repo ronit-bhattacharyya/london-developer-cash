@@ -27,7 +27,7 @@ def client(tmp_path_factory):
     [
         ("E09000009", "Ealing", "Infrastructure Funding Statement"),
         ("E09000008", "Croydon", "figures identified by the tracker as under review"),
-        ("E09000021", "Kingston upon Thames", "Borough CIL"),
+        ("E09000021", "Kingston upon Thames", "figures identified by the tracker as under review"),
         ("MDC-LLDC", "London Legacy Development Corporation", "Responsible current authority"),
     ],
 )
@@ -45,13 +45,12 @@ def test_request_names_the_authority_year_and_relevant_evidence(client, code, au
         assert "identify the authority responsible" in draft
 
 
-def test_missing_review_and_partial_coverage_remain_distinct(client):
+def test_missing_and_under_review_coverage_remain_distinct(client):
     missing = client.post("/api/search", json={"query": "cycling", "borough": "Ealing"}).json()
     assert missing["abstained"] and missing["compliance_status"] == "missing_2025_26"
     assert "has not published" not in missing["message"].lower()
     review = client.post("/api/search", json={"query": "cycling", "borough": "Croydon"}).json()
     assert review["abstained"] and review["quarantined"]
-    partial = client.post("/api/search", json={"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames"}).json()
-    assert not partial["abstained"]
-    assert partial["withheld_funding_streams"]
-    assert partial["results"] and all(result["funding_stream"] == "S106" for result in partial["results"])
+    reviewed = client.post("/api/search", json={"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames"}).json()
+    assert reviewed["abstained"] and reviewed["quarantined"]
+    assert reviewed["results"] == []

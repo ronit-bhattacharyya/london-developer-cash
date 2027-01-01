@@ -213,14 +213,15 @@ def list_boroughs():
                 b["quarantined_funding_streams"] = []
             b["quarantined"] = bool(b.get("needs_human_review"))
             if b["quarantined"]:
+                b["quarantined_funding_streams"] = []
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
             st = (
                 {"pot_count": 0, "unspent_transport_gbp": None}
-                if period_ineligible
+                if period_ineligible or b["quarantined"]
                 else stored_transport_stats
             )
             b["indexed_transport_pots"] = st["pot_count"]
-            global_quarantine = b["quarantined"] and not b["quarantined_funding_streams"]
+            global_quarantine = b["quarantined"]
             borough_cil_quarantined = global_quarantine or "Borough_CIL" in b["quarantined_funding_streams"]
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
@@ -423,7 +424,7 @@ def get_shared_finding(identity: str, revision: str, authority: str, stream: str
             withheld = []
         if not isinstance(withheld, list):
             withheld = []
-        if (lpa.get("needs_human_review") and not withheld) or stream in withheld:
+        if lpa.get("needs_human_review") or stream in withheld:
             raise HTTPException(status_code=410, detail="This finding's figures are withheld while under review.")
         columns = {row["name"] for row in eng.conn.execute("PRAGMA table_info(pots)").fetchall()}
         if "reporting_year" not in columns:
@@ -509,27 +510,11 @@ Yours faithfully,
 def map_data(include_unverified: bool = False):
     eng = _get_engine()
     try:
-        quarantine_column = (
-            "quarantined_funding_streams_json"
-            if eng._has_quarantine_column
-            else "'[]' AS quarantined_funding_streams_json"
-        )
-        joined_quarantine_column = (
-            "l.quarantined_funding_streams_json"
-            if eng._has_quarantine_column
-            else "'[]' AS quarantined_funding_streams_json"
-        )
-        lpa_rows = eng.conn.execute(
-            f"SELECT lpa_code, needs_human_review, {quarantine_column} FROM lpas"
-        ).fetchall()
-        withheld_by_lpa: dict[str, list[str]] = {}
-        for row in lpa_rows:
-            try:
-                streams = json.loads(row["quarantined_funding_streams_json"] or "[]")
-            except (TypeError, json.JSONDecodeError):
-                streams = []
-            if int(row["needs_human_review"] or 0) == 1:
-                withheld_by_lpa[row["lpa_code"]] = streams or ["ALL_FUNDING_STREAMS"]
+        lpa_rows = eng.conn.execute("SELECT lpa_code, needs_human_review FROM lpas").fetchall()
+        withheld_by_lpa = {
+            row["lpa_code"]: ["ALL_FUNDING_STREAMS"]
+            for row in lpa_rows if int(row["needs_human_review"] or 0) == 1
+        }
 
         pot_columns = {column[1] for column in eng.conn.execute("PRAGMA table_info(pots)")}
         reporting_year_column = "p.reporting_year" if "reporting_year" in pot_columns else "NULL AS reporting_year"
@@ -540,7 +525,7 @@ def map_data(include_unverified: bool = False):
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
                    p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
-                   l.needs_human_review, {joined_quarantine_column}, l.compliance_status
+                   l.needs_human_review, l.compliance_status
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
             ORDER BY p.amount_gbp DESC

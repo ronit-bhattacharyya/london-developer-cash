@@ -97,3 +97,16 @@ def test_older_index_without_reporting_year_handles_blank_and_specific_year(inde
     unavailable = client.get(url, params=query)
     assert unavailable.status_code == 410
     assert "does not record reporting years" in unavailable.json()["detail"]
+
+
+def test_stale_scoped_quarantine_blocks_search_map_and_shared_findings(index):
+    client, db = index
+    hit = client.post("/api/search", json={"query": "", "borough": "Southwark"}).json()["results"][0]
+    url, query = link(hit)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE lpas SET needs_human_review = 1, quarantined_funding_streams_json = ? WHERE lpa_code = ?", (json.dumps(["Borough_CIL"]), hit["lpa_code"]))
+    assert client.post("/api/search", json={"query": "cycling", "borough": "Southwark"}).json()["abstained"]
+    assert client.get(url, params=query).status_code == 410
+    assert not any(row["lpa_code"] == hit["lpa_code"] for row in client.get("/api/map?include_unverified=true").json()["records"])
+    summary = next(row for row in client.get("/api/boroughs").json()["boroughs"] if row["lpa_code"] == hit["lpa_code"])
+    assert summary["indexed_transport_pots"] == 0 and summary["indexed_unspent_transport_gbp"] is None

@@ -947,17 +947,10 @@ class LCCRetrievalEngine:
             except (TypeError, json.JSONDecodeError):
                 quarantine_streams = []
         else:
-            quarantine_column = "quarantined_funding_streams_json" if self._has_quarantine_column else "'[]' AS quarantined_funding_streams_json"
-            for row in self.conn.execute(
-                f"SELECT lpa_code, needs_human_review, {quarantine_column} FROM lpas"
-            ).fetchall():
-                try:
-                    streams = json.loads(row["quarantined_funding_streams_json"] or "[]")
-                except (TypeError, json.JSONDecodeError):
-                    streams = []
+            for row in self.conn.execute("SELECT lpa_code, needs_human_review FROM lpas").fetchall():
                 if int(row["needs_human_review"] or 0) == 1:
-                    withheld_by_lpa[row["lpa_code"]] = streams or ["ALL_FUNDING_STREAMS"]
-        if lpa and int(lpa.get("needs_human_review") or 0) == 1 and not quarantine_streams:
+                    withheld_by_lpa[row["lpa_code"]] = ["ALL_FUNDING_STREAMS"]
+        if lpa and int(lpa.get("needs_human_review") or 0) == 1:
             flags = self._extract_reconciliation_flags(lpa)
             flag_note = "; ".join(flags[:3]) if flags else "Statutory arithmetic/reconciliation discrepancy flagged for human review."
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
