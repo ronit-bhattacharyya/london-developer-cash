@@ -156,6 +156,10 @@ def build_stage2_validation_commands(
     require_raw_audit: bool = False,
 ) -> list[tuple[list[str], str]]:
     """Construct Stage 2.2 validation & provenance commands (H5.2)."""
+    raw_files_available = has_downloaded_raw_files(raw_dir)
+    if require_raw_audit and not is_fixture_run and not raw_files_available:
+        raise RuntimeError("Live promotion requires a strict raw-source audit, but no downloaded raw files are available")
+
     val_cmd = [
         sys.executable,
         "scripts/extract_and_validate.py",
@@ -164,7 +168,7 @@ def build_stage2_validation_commands(
         "--schema",
         "config/ifs_schema.json",
     ]
-    if not is_fixture_run and has_downloaded_raw_files(raw_dir):
+    if not is_fixture_run and raw_files_available:
         val_cmd.extend(["--raw-dir", str(raw_dir)])
         if require_raw_audit:
             val_cmd.append("--audit-strict")

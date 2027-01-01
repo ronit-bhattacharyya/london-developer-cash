@@ -246,6 +246,39 @@ def test_live_promotion_fails_when_one_batch_record_has_missing_raw_document(
     assert production.read_bytes() == b"production database marker"
 
 
+def test_live_promotion_aborts_if_raw_files_disappear_before_strict_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / "parsed").mkdir(parents=True)
+    (repo / "parsed" / "live.json").write_text("{}", encoding="utf-8")
+    data_dir = repo / "data"
+    data_dir.mkdir()
+    (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
+    production = data_dir / "lcc_search.db"
+    production.write_bytes(b"production database marker")
+
+    availability = iter([True, False])
+    checks = 0
+
+    def raw_files_available(_: Path) -> bool:
+        nonlocal checks
+        checks += 1
+        return next(availability)
+
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
+    monkeypatch.setattr(daily_sync, "has_downloaded_raw_files", raw_files_available)
+    monkeypatch.setattr(daily_sync, "run_step", lambda *a, **k: pytest.fail("No stage may run without strict raw audit"))
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
+
+    with pytest.raises(RuntimeError, match="requires a strict raw-source audit"):
+        daily_sync.main()
+
+    assert checks == 2
+    assert production.read_bytes() == b"production database marker"
+
+
 def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
