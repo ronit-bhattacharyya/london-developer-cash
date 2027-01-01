@@ -71,9 +71,9 @@
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": 705235.1,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 4,
@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 9756795.39,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Kingston Neighbourhood CIL (4 neighbourhoods; £1.34m retained, p.15-16)"
   },
   "s106_schedule_2_para_3": {
@@ -176,13 +176,13 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2355598.12,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 28,
         "table_ref": "S106 Report e)",
-        "verbatim_row_label": "Of this amount £2,355,598.12 was not spent"
+        "verbatim_row_label": "The total amount of money from planning obligations allocated towards infrastructure during the reported year was £2,547,513.99. Of this amount £2,355,598.12 was not spent during the reported year."
       }
     },
     "para_3f_spent_in_year": {
@@ -353,7 +353,7 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
@@ -364,7 +364,10 @@
       "KINGSTON_ADMIN_CIL_COLLECTION_SCOPE_UNRECONCILED: The p.10 source says “Of this amount” when reporting administration CIL allocated and spent on behalf of other authorities, although those reported amounts exceed the preceding collection statement. The source does not reconcile the scope or explain the difference; see cited evidence rows 29–31.",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
       "KINGSTON_NCIL_REPORTING_BASES_NOT_RECONCILED: p.15 Regulation 59F and p.16 Neighbourhood CIL collections are separately reported measures. The source does not state that their scopes should reconcile; preserve them separately without asserting a variance or cause. See cited evidence rows 27–28.",
-      "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | official_pdf_sha256=900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf (same downloaded report checked against p.28 and pp.29–31) | S106 Report h)(i), printed pp.29-31, all 26 rows in source order: p.29 [1 CPP - Canbury Gardens Masterplan (S106) £47,796.59; 2-4 Fishponds Park Pathway Completion (s106) - Part of CPP £12,800.00, £12,792.67, £3,007.33; 5 Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation £97,887.00; 6-7 NW 5 Cambridge Road/Kingston Road Gocycle (S106) £53,075.52, £15,000.00; 8 Pedestrian Crossing Coombe Lane West £10,350.00; 9 Skills, Employment, Business and Training initiatives £37,284.38]; p.30 [10-18 Skills, Employment, Business and Training initiatives £5,594.05, £4,209.15, £10,620.63, £60,000.00, £10,552.83, £28,000.00, £25,000.00, £51,287.88, £10,893.24; 19-20 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,824.57, £2,500.00]; p.31 [21-23 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,500.00, £421.48, £19,173.87; 24-26 Travel Plan Monitoring (S106) £1,000.00, £1,000.00, £1,247.75]. Exact-pence sum = £536,818.94, matching the separately cited Schedule 2 paragraph 3(f) source sentence on p.28 (verbatim label: 'f) The total amount of money from planning obligations spent during the reported year was £536,818.94.')."
+      "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | official_pdf_sha256=900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf (same downloaded report checked against p.28 and pp.29–31) | S106 Report h)(i), printed pp.29-31, all 26 rows in source order: p.29 [1 CPP - Canbury Gardens Masterplan (S106) £47,796.59; 2-4 Fishponds Park Pathway Completion (s106) - Part of CPP £12,800.00, £12,792.67, £3,007.33; 5 Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation £97,887.00; 6-7 NW 5 Cambridge Road/Kingston Road Gocycle (S106) £53,075.52, £15,000.00; 8 Pedestrian Crossing Coombe Lane West £10,350.00; 9 Skills, Employment, Business and Training initiatives £37,284.38]; p.30 [10-18 Skills, Employment, Business and Training initiatives £5,594.05, £4,209.15, £10,620.63, £60,000.00, £10,552.83, £28,000.00, £25,000.00, £51,287.88, £10,893.24; 19-20 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,824.57, £2,500.00]; p.31 [21-23 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,500.00, £421.48, £19,173.87; 24-26 Travel Plan Monitoring (S106) £1,000.00, £1,000.00, £1,247.75]. Exact-pence sum = £536,818.94, matching the separately cited Schedule 2 paragraph 3(f) source sentence on p.28 (verbatim label: 'f) The total amount of money from planning obligations spent during the reported year was £536,818.94.').",
+      "KINGSTON_CIL_1F_WITHHELD: PDF p.4 reports separate Neighbourhood CIL and Other CIL Cash remaining amounts. The £705,235.10 sum is not printed as a single amount and the allocation cohort is not independently established.",
+      "KINGSTON_COMBINED_CIL_HEADLINE_WITHHELD: The structured borough total was a sum of separate retained components rather than a directly reported total.",
+      "KINGSTON_S106_3E_IN_YEAR: PDF p.28 explicitly identifies £2,355,598.12 as the unspent part of allocations made during the reporting year."
     ],
     "evidence_rows": [
       {
