@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import shutil
 import sqlite3
@@ -32,6 +33,38 @@ def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
         yield TestClient(api_main.app)
     finally:
         api_main.DB_PATH = orig_db_path
+
+
+@pytest.fixture
+def status_client(tmp_path: Path) -> TestClient:
+    """Exercise status-specific drafts with synthetic pots, independent of live quarantine."""
+    record = json.loads((REPO_ROOT / "sample_data" / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    template = record["transport_and_active_travel_pots"][0]
+    pots = []
+    for status, label in (
+        ("spent_in_year", "Example spent project"),
+        ("secured_not_received", "Example secured project"),
+    ):
+        pot = copy.deepcopy(template)
+        pot.update(status=status, site_address=label, description=label)
+        pot["citation"]["verbatim_row_label"] = label
+        pots.append(pot)
+    record["transport_and_active_travel_pots"] = pots
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    tmp_db = tmp_path / "status.db"
+    build_index(
+        parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_db,
+    )
+    orig_db_path = api_main.DB_PATH
+    api_main.DB_PATH = tmp_db
+    try:
+        yield TestClient(api_main.app)
+    finally:
+        api_main.DB_PATH = orig_db_path
+
 
 
 def test_standalone_ui_and_security_headers(client: TestClient) -> None:
@@ -240,9 +273,11 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
     assert unknown["results"] == []
 
 
-def test_quarantine_abstention_croydon_and_opdc(client: TestClient) -> None:
+def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None:
     """#81 / #139: Quarantined LPAs abstain explicitly with reconciliation flags."""
-    for borough, expected_code in (("Croydon", "E09000008"), ("MDC-OPDC", "MDC-OPDC")):
+    for borough, expected_code in (
+        ("Croydon", "E09000008"), ("MDC-OPDC", "MDC-OPDC"), ("City of London", "E09000001")
+    ):
         resp = client.post("/api/search", json={"query": "unspent S106 transport", "borough": borough})
         assert resp.status_code == 200
         body = resp.json()
@@ -252,7 +287,6 @@ def test_quarantine_abstention_croydon_and_opdc(client: TestClient) -> None:
         assert body["results"] == []
         assert len(body.get("reconciliation_flags") or []) >= 1
         assert "quarantined" in body["message"].lower()
-
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
@@ -376,21 +410,21 @@ def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClien
     assert opdc["indexed_unspent_transport_gbp"] == 0.0
 
 
-def test_councillor_question_draft_spent_secured_and_distance_rounding(client: TestClient) -> None:
+def test_councillor_question_draft_spent_secured_and_distance_rounding(status_client: TestClient) -> None:
     """#82 / #140: Spent/secured pots must not ask Cabinet to allocate; distances round consistently."""
-    spent = client.post(
+    spent = status_client.post(
         "/api/search",
-        json={"query": "Aldgate Square highways CIL", "borough": "City of London", "status": "spent_in_year"},
+        json={"query": "Example spent project", "borough": "City of London", "status": "spent_in_year"},
     ).json()
     assert len(spent["results"]) >= 1
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
     spent_draft = spent["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
-    assert "was reported as spent" in spent_draft
+    assert "spent in 2025/26" in spent_draft
 
-    secured = client.post(
+    secured = status_client.post(
         "/api/search",
-        json={"query": "Fleet Street cycle parking S106", "borough": "City of London", "status": "secured_not_received"},
+        json={"query": "Example secured project", "borough": "City of London", "status": "secured_not_received"},
     ).json()
     assert len(secured["results"]) >= 1
     secured_draft = secured["councillor_question_draft"]
