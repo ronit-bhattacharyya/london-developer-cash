@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -340,6 +341,126 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
         "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
     ]
     assert production.read_bytes() == b"production database marker"
+
+
+def test_verified_live_promotion_replaces_production_only_after_all_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    parsed_dir = repo / "parsed"
+    raw_lpa_dir = repo / "raw" / "E09000028"
+    data_dir = repo / "data"
+    parsed_dir.mkdir(parents=True)
+    raw_lpa_dir.mkdir(parents=True)
+    data_dir.mkdir(parents=True)
+
+    source_url = "https://example.test/southwark-ifs.html"
+    raw_file = raw_lpa_dir / "ifs.html"
+    raw_file.write_text("<html><body>Approved cycleway works £100.00.</body></html>", encoding="utf-8")
+    digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
+    record = _promotion_record(
+        "E09000028", "raw/E09000028/ifs.html", source_url, digest, template_code="E09000028"
+    )
+    record["cil_schedule_2_para_1"].update(
+        {
+            "total_unspent_borough_cil_gbp": 100.0,
+            "total_unspent_borough_cil_gbp_citation": {
+                "source_url": source_url,
+                "page_number": 1,
+                "table_ref": "Table 1",
+                "verbatim_row_label": "Approved cycleway works £100.00",
+            },
+        }
+    )
+    record["reconciliation_checks"]["flags"].append("para_1l breakdown not reported; headline scalar is directly cited")
+    record["transport_and_active_travel_pots"] = [
+        {
+            "funding_stream": "Borough_CIL",
+            "category": "healthy_streets_public_realm",
+            "status": "allocated_unspent",
+            "amount_gbp": 100.0,
+            "planning_ref": None,
+            "site_address": "Old Kent Road",
+            "postcode": "SE15 5GG",
+            "ward": None,
+            "lat": 51.4912,
+            "lon": -0.0785,
+            "clawback_expiry_date": None,
+            "description": "Approved cycleway works.",
+            "citation": {
+                "source_url": source_url,
+                "page_number": 1,
+                "table_ref": "Table 1",
+                "verbatim_row_label": "Approved cycleway works £100.00",
+            },
+        }
+    ]
+    (parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
+
+    cache_path = data_dir / "geocode_cache.json"
+    cache_path.write_text(
+        json.dumps({"pc:SE155GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Southwark"}}),
+        encoding="utf-8",
+    )
+    golden_path = tmp_path / "positive-golden.json"
+    golden_path.write_text(
+        json.dumps(
+            {
+                "version": "positive-promotion-control",
+                "cases": [
+                    {
+                        "id": "verified_southwark_cycleway",
+                        "query": "Approved cycleway works",
+                        "borough": "Southwark",
+                        "expected_lpa_code": "E09000028",
+                        "expected_pot_ids": ["E09000028-POT-001"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    production = data_dir / "lcc_search.db"
+    conn = sqlite3.connect(production)
+    conn.execute("CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, amount_gbp REAL, status TEXT)")
+    conn.execute("INSERT INTO pots VALUES ('old-pot', 'E09000001', 1.0, 'allocated_unspent')")
+    conn.execute("CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT)")
+    conn.execute("INSERT INTO lpas VALUES ('E09000001', 'published_on_time')")
+    conn.commit()
+    conn.close()
+    old_bytes = production.read_bytes()
+
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--golden", str(golden_path)])
+    completed_stages: list[str] = []
+    promoted: list[tuple[Path, Path]] = []
+
+    def execute_real_stage(cmd: list[str], label: str) -> None:
+        _run_real_daily_sync_command(cmd, label)
+        completed_stages.append(label)
+
+    real_replace = daily_sync.os.replace
+
+    def promote_after_gates(src: str | Path, dst: str | Path) -> None:
+        assert completed_stages == [
+            "Stage 2.2a Schema & Reconciliation",
+            "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
+            "Stage 2.3 Build Staging Hybrid Index",
+            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+        ]
+        promoted.append((Path(src), Path(dst)))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(daily_sync, "run_step", execute_real_stage)
+    monkeypatch.setattr(daily_sync.os, "replace", promote_after_gates)
+
+    assert daily_sync.main() == 0
+    assert len(promoted) == 1
+    assert promoted[0][1] == production
+    assert production.read_bytes() != old_bytes
+    with sqlite3.connect(production) as conn:
+        assert conn.execute("SELECT pot_id, amount_gbp FROM pots").fetchone() == ("E09000028-POT-001", 100.0)
 
 
 def test_live_sync_requires_raw_verification_before_promotion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

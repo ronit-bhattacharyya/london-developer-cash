@@ -15,6 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Clear stale evaluation report
+        run: rm -f data/last_eval_report.json
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
@@ -32,6 +35,31 @@ jobs:
             --enforce-gates \
             --report-out data/last_eval_report.json
 
+      - name: Write early-failure diagnostic if evaluation was not reached
+        if: failure()
+        run: |
+          if [ ! -f data/last_eval_report.json ]; then
+            python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          Path("data").mkdir(exist_ok=True)
+          Path("data/last_eval_report.json").write_text(
+              json.dumps(
+                  {
+                      "evaluation_completed": False,
+                      "status": "refresh_failed_before_evaluation",
+                      "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
+                      "commit_sha": os.environ.get("GITHUB_SHA"),
+                  },
+                  indent=2,
+              ),
+              encoding="utf-8",
+          )
+          PY
+          fi
+
       - name: Upload Passing Staging Index
         if: success()
         uses: actions/upload-artifact@v7
@@ -46,3 +74,4 @@ jobs:
         with:
           name: lcc-daily-tracker-evaluation-report
           path: data/last_eval_report.json
+          if-no-files-found: error
