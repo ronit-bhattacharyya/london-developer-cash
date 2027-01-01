@@ -186,12 +186,12 @@ def _validate_kingston_3f_source_rows(
         errors.append("Kingston S106 paragraph 3(f) evidence must contain exactly all 26 verified source rows")
 
     for row_index, (expected_page, expected_pence, expected_label) in _KINGSTON_3F_EXPECTED_ROWS.items():
-        row = rows_by_index.get(row_index)
-        if row is None:
+        expected_row = rows_by_index.get(row_index)
+        if expected_row is None:
             continue
-        citation = row.get("citation") or {}
+        citation = expected_row.get("citation") or {}
         try:
-            amount_pence = _exact_pence(row.get("amount_gbp"))
+            amount_pence = _exact_pence(expected_row.get("amount_gbp"))
         except (InvalidOperation, ValueError, TypeError):
             continue
         if (
