@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json as jsonlib
-import re
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +15,7 @@ from review_agent import app as review_app
 
 SECRET = "test-hmac-secret-123"
 REPO_ROOT = Path(__file__).resolve().parents[1]
+CLEAN_ANALYSIS = jsonlib.dumps({"findings": []})
 SAMPLE_PAYLOAD: dict[str, Any] = {
     "repo": "ronit-bhattacharyya/london-developer-cash",
     "pr_number": 42,
@@ -38,23 +38,21 @@ def _sign(raw: bytes, secret: str = SECRET) -> str:
     return "sha256=" + hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
 
 
-def _fixture_analysis(review_text: str) -> dict[str, Any]:
-    """Translate legacy table cases into the provider's structured finding schema."""
-    lines = review_text.splitlines()
-    first = next((line for line in lines if line.strip()), "")
-    body = "\n".join(lines[lines.index(first) + 1 :]) if first in lines else ""
-    has_finding = (
-        first != "Verdict: PASS_WITH_NO_BLOCKERS"
-        or re.search(r"\bP[01]\b|Verdict:\s*(?:CONCERNS_FOUND|DO_NOT_MERGE)", body, re.IGNORECASE) is not None
-    )
-    findings = []
-    if has_finding:
-        findings.append({"severity": "P1", "path": "reviewed/change.py", "title": "Fixture finding", "evidence": "Fixture evidence", "reason": "Fixture reason"})
-    return {"findings": findings}
+def _finding(severity: str, path: str = "parsed/E09000028.json") -> dict[str, str]:
+    return {"severity": severity, "path": path, "title": "Fixture finding", "evidence": "Changed value", "reason": "The source cannot be verified."}
 
 
 def _diff_for_paths(paths: list[str]) -> str:
     return "".join(f"diff --git a/{path} b/{path}\n@@ -0,0 +1 @@\n+fixture change\n" for path in paths)
+
+
+@pytest.mark.parametrize("path,header", [
+    ("folder/name with spaces.txt", "diff --git a/folder/name with spaces.txt b/folder/name with spaces.txt"),
+    ("folder/name with spaces.txt", r'diff --git "a/folder/name\040with\040spaces.txt" "b/folder/name\040with\040spaces.txt"'),
+])
+def test_git_diff_headers_match_manifest_paths(path: str, header: str) -> None:
+    patch = f"{header}\n@@ -0,0 +1 @@\n+new content\n"
+    assert review_app._diff_paths(patch, {path}) == {path}
 
 
 def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -131,7 +129,7 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
                 200,
                 json={
                     "status": "completed",
-                    "output_text": jsonlib.dumps(_fixture_analysis("Verdict: CONCERNS_FOUND\n\n- **P1:** Missing citation check.")),
+                    "output_text": jsonlib.dumps({"findings": [_finding("P1")]}),
                     "usage": {"input_tokens": 100, "output_tokens": 25},
                 },
             )
@@ -153,7 +151,7 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
     assert data["blocking"] is True
     assert data["model"] == "gpt-6.2-sol"
     assert data["diff_truncated"] is True
-    assert "P1 —" in data["markdown"]
+    assert "**P1**" in data["markdown"]
     assert captured["url"] == review_app.OPENAI_RESPONSES_URL
     assert captured["json"]["model"] == "gpt-6.2-sol"
     assert captured["json"]["reasoning"] == {"effort": "high"}
@@ -165,11 +163,12 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.parametrize(
     ("status_code", "payload_body"),
     [
-        (200, {"status": "incomplete", "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
-        (200, {"status": "completed", "incomplete_details": {"reason": "max_output_tokens"}, "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
-        (200, {"status": "completed", "incomplete_details": {}, "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
+        (200, {"status": "incomplete", "output_text": CLEAN_ANALYSIS}),
+        (200, {"status": "completed", "incomplete_details": {"reason": "max_output_tokens"}, "output_text": CLEAN_ANALYSIS}),
+        (200, {"status": "completed", "incomplete_details": {}, "output_text": CLEAN_ANALYSIS}),
         (200, {"status": "completed", "output_text": "{}"}),
         (200, {"status": "completed", "output_text": '{"findings":[],"extra":"rejected"}'}),
+        (200, {"status": "completed", "output_text": jsonlib.dumps({"findings": [{**_finding("P1"), "unexpected": True}]})}),
         (200, {"status": "completed", "output": 42}),
         (500, {"error": {"type": "server_error", "message": "secret-upstream-detail"}}),
     ],
@@ -200,61 +199,21 @@ def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPat
     assert "secret-upstream-detail" not in resp.text
 
 
-@pytest.mark.parametrize(
-    ("output", "overrides", "max_diff", "exp_verdict", "exp_event", "exp_block", "exp_notes"),
-    [
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, False),
-        ("\nVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, False),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nTrunc.", {"diff": "x" * 200}, 50, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nUpTrunc.", {"diff_truncated": True}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoChecks.", {"sandbox_checks": []}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nPartial.", {"sandbox_checks": [{"name": "lint-typecheck-test", "exit_code": 0}]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nFail.", {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "stage2-validate-index-and-eval" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: CONCERNS_FOUND\nFail.", {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "docker-build" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nWF.", {"changed_files": [".github/workflows/ci.yml"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nDotWF.", {"changed_files": ["./.github/workflows/ci.yml"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nAct.", {"changed_files": [".github/actions/x/action.yml"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nEval.", {"changed_files": ["eval/eval_retrieval.py"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nGolden.", {"changed_files": ["eval/golden_queries.json"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nSchema.", {"changed_files": ["config/ifs_schema.json"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nTrav.", {"changed_files": ["../review_agent/app.py"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nAgent.", {"changed_files": ["review_agent/app.py"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: CONCERNS_FOUND\n- P1.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: DO_NOT_MERGE\n- P0 MCIL.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("**Verdict: PASS_WITH_NO_BLOCKERS**\nBold.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("`Verdict: PASS_WITH_NO_BLOCKERS`\nTick.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Looks great, ship it!", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS but P0", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: MAYBE_OK", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Intro first\nVerdict: PASS_WITH_NO_BLOCKERS", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nMismatchedManifest.", {"changed_files": ["parsed/another.json"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nMissingHunk.", {"diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n"}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\nBlankFile.", {"changed_files": ["parsed/E09000028.json", "   "]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n### P1 (Material)\n1. Bug.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n### **P1 (Material)**\n1. Bug.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n**Verdict: DO_NOT_MERGE**", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n- **P0:** MCIL.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\nNo blocking findings.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, False),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\nP1 - Inline blocker.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n| Severity | Finding |\n| --- | --- |\n| P1 | Nested table finding |", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n| Verdict: DO_NOT_MERGE |", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("    Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-        ("\tVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
-    ],
-)
-def test_review_verdict_policy(
-    monkeypatch: pytest.MonkeyPatch,
-    output: str,
-    overrides: dict[str, Any],
-    max_diff: int,
-    exp_verdict: str,
-    exp_event: str,
-    exp_block: bool,
-    exp_notes: bool,
-) -> None:
+@pytest.mark.parametrize(("findings", "overrides", "blocked"), [
+    ([], {}, False), ([_finding("P2")], {}, False), ([_finding("P0")], {}, True), ([_finding("P1")], {}, True),
+    ([], {"diff_truncated": True}, True), ([], {"sandbox_checks": []}, True),
+    ([], {"sandbox_checks": [{"name": "lint-typecheck-test", "exit_code": 0}]}, True),
+    ([], {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "docker-build" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, True),
+    ([], {"changed_files": [".github/workflows/ci.yml"]}, True), ([], {"changed_files": ["./.github/workflows/ci.yml"]}, True),
+    ([], {"changed_files": [".github/actions/x/action.yml"]}, True), ([], {"changed_files": ["eval/eval_retrieval.py"]}, True),
+    ([], {"changed_files": ["eval/golden_queries.json"]}, True), ([], {"changed_files": ["config/ifs_schema.json"]}, True),
+    ([], {"changed_files": ["../review_agent/app.py"]}, True), ([], {"changed_files": ["review_agent/app.py"]}, True),
+    ([], {"changed_files": ["parsed/another.json"]}, True), ([], {"diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n"}, True),
+    ([], {"changed_files": ["parsed/E09000028.json", "   "]}, True),
+])
+def test_structured_review_policy(monkeypatch: pytest.MonkeyPatch, findings: list[dict[str, str]], overrides: dict[str, Any], blocked: bool) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
-    monkeypatch.setenv("MAX_DIFF_CHARS", str(max_diff))
 
     class _FakeAsyncClient:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -267,11 +226,11 @@ def test_review_verdict_policy(
             pass
 
         async def post(self, *args: Any, **kwargs: Any) -> httpx.Response:
-            return httpx.Response(200, json={"status": "completed", "incomplete_details": None, "output_text": jsonlib.dumps(_fixture_analysis(output)), "usage": {}})
+            return httpx.Response(200, json={"status": "completed", "incomplete_details": None, "output_text": jsonlib.dumps({"findings": findings}), "usage": {}})
 
     monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
     test_payload = {**SAMPLE_PAYLOAD, **overrides}
-    if "changed_files" in overrides and overrides["changed_files"] and "MismatchedManifest" not in output:
+    if "changed_files" in overrides and overrides["changed_files"] and "parsed/another.json" not in overrides["changed_files"]:
         test_payload["diff"] = _diff_for_paths(overrides["changed_files"])
     raw = jsonlib.dumps(test_payload).encode("utf-8")
     resp = TestClient(review_app.app).post(
@@ -279,11 +238,24 @@ def test_review_verdict_policy(
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert (data["verdict"], data["review_event"], data["blocking"], bool(data["guardrail_notes"])) == (
-        exp_verdict, exp_event, exp_block, exp_notes
-    )
+    assert data["blocking"] is blocked
+    assert data["review_event"] == ("REQUEST_CHANGES" if blocked else "COMMENT")
+    assert data["verdict"] == ("DO_NOT_MERGE" if blocked else "PASS_WITH_NO_BLOCKERS")
     if any(review_app._is_sensitive_path(path) for path in test_payload["changed_files"]):
         assert any("requires independent review" in note for note in data["guardrail_notes"])
+    if not test_payload["sandbox_checks"]:
+        assert "Missing required checks" in data["markdown"]
+
+
+def test_model_findings_render_as_literal_markdown() -> None:
+    finding = review_app.ReviewFinding(
+        severity="P2", path="docs/<script>.md", title="# P1 [click](https://bad.example) @here",
+        evidence="` ``` <img src=x> ", reason="second line\n### Verdict: DO_NOT_MERGE",
+    )
+    rendered = review_app._render_review([finding], "PASS_WITH_NO_BLOCKERS", [])
+    assert "` # P1 [click](https://bad.example) @here `" in rendered
+    assert "` docs/&lt;script&gt;.md `" in rendered
+    assert "P2 Findings" in rendered
 
 
 def test_trusted_caller_supplies_revision_bound_context_and_fails_closed() -> None:

@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import html
 import logging
 import os
 import re
-import shlex
 from typing import Any, Literal
 
 import httpx
@@ -223,6 +223,13 @@ REVIEW_OUTPUT_SCHEMA = {
 }
 
 
+def _markdown_literal(value: str) -> str:
+    text = " ".join(value.split())
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    return f"{fence} {html.escape(text, quote=True)} {fence}"
+
+
 def _render_review(findings: list[ReviewFinding], verdict: str, guardrail_notes: list[str]) -> str:
     sections = [f"Verdict: {verdict}"]
     blockers = [f for f in findings if f.severity in ("P0", "P1")]
@@ -234,14 +241,14 @@ def _render_review(findings: list[ReviewFinding], verdict: str, guardrail_notes:
     else:
         sections.append("No material findings were identified.")
     if guardrail_notes:
-        sections.append("### Policy Guardrails\n" + "\n".join(f"- {note}" for note in guardrail_notes))
+        sections.append("### Policy Guardrails\n" + "\n".join(f"- {_markdown_literal(note)}" for note in guardrail_notes))
     for severity, group in (("P0/P1", blockers), ("P2", minors)):
         if not group:
             continue
         sections.append(f"### {severity} Findings")
         sections.extend(
-            f"- **{finding.severity} — `{finding.path}` — {finding.title}**\n"
-            f"  - Evidence: {finding.evidence}\n  - Why: {finding.reason}"
+            f"- **{finding.severity}** {_markdown_literal(finding.path)} {_markdown_literal(finding.title)}\n"
+            f"  - Evidence: {_markdown_literal(finding.evidence)}\n  - Why: {_markdown_literal(finding.reason)}"
             for finding in group
         )
     return "\n\n".join(sections)
@@ -254,7 +261,68 @@ def _is_sensitive_path(path: str) -> bool:
     return ".." in norm.split("/") or norm.lower().startswith(_SENSITIVE_PREFIXES)
 
 
-def _diff_paths(diff: str) -> set[str] | None:
+def _read_diff_token(line: str, index: int) -> tuple[str, int] | None:
+    while index < len(line) and line[index] == " ":
+        index += 1
+    if index >= len(line):
+        return None
+    if line[index] != '"':
+        end = line.find(" ", index)
+        return (line[index:] if end < 0 else line[index:end], len(line) if end < 0 else end)
+    index += 1
+    value = bytearray()
+    escapes = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+    while index < len(line):
+        char = line[index]
+        index += 1
+        if char == '"':
+            try:
+                return value.decode("utf-8"), index
+            except UnicodeDecodeError:
+                return None
+        if char == "\\":
+            if index >= len(line):
+                return None
+            esc = line[index]
+            index += 1
+            if esc in "01234567":
+                digits = esc
+                while index < len(line) and len(digits) < 3 and line[index] in "01234567":
+                    digits += line[index]
+                    index += 1
+                value.append(int(digits, 8))
+            elif esc in escapes:
+                value.append(escapes[esc])
+            else:
+                return None
+        else:
+            value.extend(char.encode("utf-8"))
+    return None
+
+
+def _parse_diff_header(header: str, expected_paths: set[str]) -> tuple[str, str] | None:
+    rest = header[len("diff --git "):]
+    # Matching against the trusted manifest also handles unquoted paths with spaces.
+    for old_path in expected_paths:
+        prefix = f"a/{old_path} "
+        if not rest.startswith(prefix):
+            continue
+        new_path = rest[len(prefix):]
+        if new_path.startswith("b/") and new_path[2:] in expected_paths:
+            return old_path, new_path[2:]
+    first = _read_diff_token(rest, 0)
+    if first is None:
+        return None
+    second = _read_diff_token(rest, first[1])
+    if second is None or second[1] != len(rest):
+        return None
+    left, right = first[0], second[0]
+    if left.startswith("a/") and right.startswith("b/"):
+        return left[2:], right[2:]
+    return None
+
+
+def _diff_paths(diff: str, expected_paths: set[str]) -> set[str] | None:
     """Extract both sides of every GitHub diff header; None means malformed or absent headers."""
     paths: set[str] = set()
     section: list[str] = []
@@ -273,16 +341,12 @@ def _diff_paths(diff: str) -> set[str] | None:
     if not sections:
         return None
     for section in sections:
-        try:
-            parts = shlex.split(section[0][len("diff --git "):])
-        except ValueError:
-            return None
-        if len(parts) != 2 or not parts[0].startswith("a/") or not parts[1].startswith("b/"):
+        pair = _parse_diff_header(section[0], expected_paths)
+        if pair is None:
             return None
         lines = section[1:]
         hunks = [(index, line) for index, line in enumerate(lines) if line.startswith("@@ ")]
-        metadata = any(line.startswith(("Binary files ", "new file mode ", "deleted file mode ", "old mode ", "new mode ", "rename from ", "rename to ", "similarity index ", "copy from ", "copy to ")) for line in lines)
-        if not hunks and not metadata:
+        if not hunks and not any(line.startswith("Binary files ") for line in lines):
             return None
         for hunk_index, header in hunks:
             match = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", header)
@@ -301,7 +365,7 @@ def _diff_paths(diff: str) -> set[str] | None:
             new_actual = sum(line.startswith((" ", "+")) for line in hunk_lines)
             if (old_actual, new_actual) != (old_expected, new_expected):
                 return None
-        for path in (parts[0][2:], parts[1][2:]):
+        for path in pair:
             while path.startswith("./"):
                 path = path[2:]
             paths.add(path)
@@ -329,7 +393,6 @@ def _decide_review_action(
     notes: list[str] = []
     if any(not f.strip() for f in req.changed_files):
         notes.append("Changed-file manifest contains blank entries.")
-    diff_paths = _diff_paths(req.diff)
     manifest_paths = set()
     for filename in req.changed_files:
         normalized = filename.replace("\\", "/")
@@ -337,6 +400,7 @@ def _decide_review_action(
             normalized = normalized[2:]
         if normalized.strip():
             manifest_paths.add(normalized)
+    diff_paths = _diff_paths(req.diff, manifest_paths)
     if diff_paths is None or diff_paths != manifest_paths:
         notes.append("Diff file headers do not match the complete changed-file manifest.")
     if notes:
