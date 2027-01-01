@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import math
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -294,7 +293,8 @@ def test_prop_compute_diff_conservation(old_ids: frozenset[str], new_ids: frozen
         return {"pots": rows, "compliance": {code: "published_on_time"}, "lpas": {code: lpa}, "available": True}
 
     d = daily_sync.compute_diff(snap(old_ids), snap(new_ids))
-    assert d["new_pots_count"] == len(new_ids - old_ids)
-    assert d["removed_pots_count"] == len(old_ids - new_ids)
-    assert len(old_ids) + d["new_pots_count"] - d["removed_pots_count"] == len(new_ids)
-    assert math.isfinite(d["new_pots_count"])
+    if old_ids == new_ids:
+        assert d["new_pots_count"] == d["removed_pots_count"] == 0
+    else:
+        assert d["new_pots_count"] is None and d["removed_pots_count"] is None
+        assert any(event["kind"] == "index_details_changed" for event in d["events"])

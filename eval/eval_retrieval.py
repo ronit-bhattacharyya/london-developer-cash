@@ -40,7 +40,7 @@ GATES = {
 }
 
 
-def evaluate(db_path: Path, golden_path: Path) -> dict:
+def evaluate(db_path: Path, golden_path: Path, *, engine: LCCRetrievalEngine | None = None) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     cases = golden.get("cases")
     if not isinstance(cases, list):
@@ -50,7 +50,9 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
             raise ValueError(f"Golden case {case.get('id')} cannot expect both no results and abstention")
         if case.get("expect_no_results") and case.get("expected_pot_ids"):
             raise ValueError(f"Golden case {case.get('id')} cannot pair expect_no_results with expected_pot_ids")
-    engine = LCCRetrievalEngine(db_path)
+    owns_engine = engine is None
+    if engine is None:
+        engine = LCCRetrievalEngine(db_path)
 
     isolation_total = 0
     isolation_pass = 0
@@ -169,7 +171,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                     }
                 )
     finally:
-        engine.close()
+        if owns_engine:
+            engine.close()
 
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0

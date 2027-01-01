@@ -12,7 +12,7 @@ Workflow:
   3. Rebuilds a uniquely named staging hybrid index.
   4. Runs blocking CI quality gates against a locked SQLite snapshot.
   5. ONLY if gates exit 0, publishes the snapshot transactionally and appends
-     diffs (new pots, compliance transitions, expiring clawbacks) to data/daily_changelog.json.
+     coverage and conservative index diffs to data/daily_changelog.json.
 """
 from __future__ import annotations
 
@@ -126,22 +126,31 @@ def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
     if not db_path.exists():
         return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
     conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
     try:
-        pot_columns = {row[1] for row in conn.execute("PRAGMA table_info(pots)")}
-        wanted = (
-            "pot_id", "lpa_code", "lpa_name", "reporting_year", "funding_stream", "category",
-            "status", "amount_gbp", "planning_ref", "site_address", "description", "source_url",
-            "page_number", "table_ref", "verbatim_row_label", "reporting_basis", "stable_source_id",
-            "source_identity_verified",
-        )
-        fields = [field for field in wanted if field in pot_columns]
-        pots = {row["pot_id"]: dict(row) for row in conn.execute(f"SELECT {', '.join(fields)} FROM pots")}
-        lpas = {row["lpa_code"]: dict(row) for row in conn.execute("SELECT * FROM lpas")}
-        comp = {code: info["compliance_status"] for code, info in lpas.items()}
-        return {"pots": pots, "compliance": comp, "lpas": lpas, "available": True}
+        return snapshot_connection_summary(conn)
     finally:
         conn.close()
+
+
+def snapshot_connection_summary(conn: sqlite3.Connection) -> dict[str, Any]:
+    conn.row_factory = sqlite3.Row
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+    if not tables:
+        return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
+    if not {"pots", "lpas"}.issubset(tables):
+        raise ValueError("Production index has incomplete schema")
+    pot_columns = {row[1] for row in conn.execute("PRAGMA table_info(pots)")}
+    wanted = (
+        "pot_id", "lpa_code", "lpa_name", "reporting_year", "funding_stream", "category",
+        "status", "amount_gbp", "planning_ref", "site_address", "description", "source_url",
+        "page_number", "table_ref", "verbatim_row_label", "reporting_basis", "stable_source_id",
+        "source_identity_verified",
+    )
+    fields = [field for field in wanted if field in pot_columns]
+    pots = {row["pot_id"]: dict(row) for row in conn.execute(f"SELECT {', '.join(fields)} FROM pots")}
+    lpas = {row["lpa_code"]: dict(row) for row in conn.execute("SELECT * FROM lpas")}
+    comp = {code: info["compliance_status"] for code, info in lpas.items()}
+    return {"pots": pots, "compliance": comp, "lpas": lpas, "available": True}
 
 
 def _valid_amount(value: Any) -> bool:
@@ -319,86 +328,28 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             incomplete.append(code)
             continue
         old_ids, new_ids = _verified_ids(previous), _verified_ids(current)
-        for stable_id in old_ids.keys() & new_ids.keys():
-            if len(old_ids[stable_id]) != 1 or len(new_ids[stable_id]) != 1:
-                continue
-            old_record, new_record = old_ids[stable_id][0], new_ids[stable_id][0]
-            changed = []
-            old_status, new_status = old_record.get("status"), new_record.get("status")
-            status_backfilled = old_status != new_status and (old_status not in KNOWN_STATUSES or new_status not in KNOWN_STATUSES)
-            if old_status != new_status:
-                if old_status in KNOWN_STATUSES and new_status in KNOWN_STATUSES:
-                    changed.append("status")
-                else:
-                    incomplete.append(code)
-            context_fields = ("funding_stream", "category", "planning_ref", "site_address", "description",
-                              "source_url", "page_number", "table_ref", "verbatim_row_label")
-            context_changed = any(old_record.get(field) != new_record.get(field) for field in context_fields)
-            basis = old_record.get("reporting_basis")
-            same_amount_scope = bool(
-                not context_changed
-                and old_record.get("funding_stream") in KNOWN_STREAMS
-                and old_record.get("funding_stream") == new_record.get("funding_stream")
-                and old_record.get("status") in KNOWN_STATUSES
-                and old_record.get("status") == new_record.get("status")
-                and basis in {"in_year", "cumulative"}
-                and basis == new_record.get("reporting_basis")
-            )
-            # A URL/page can be overwritten; we do not retain separately verified
-            # historical source revisions, so monetary changes are not provable.
-            citations_usable = _has_complete_row_citation(old_record) and _has_complete_row_citation(new_record)
-            amount_changed = old_record.get("amount_gbp") != new_record.get("amount_gbp")
-            basis_changed = old_record.get("reporting_basis") != new_record.get("reporting_basis")
-            amount_comparable = (same_amount_scope and citations_usable and not amount_changed
-                                 and _valid_amount(old_record.get("amount_gbp"))
-                                 and _valid_amount(new_record.get("amount_gbp")))
-            unknown_comparison = (amount_changed or basis_changed) and not amount_comparable
-            if not amount_comparable or context_changed:
-                incomplete.append(code)
-            if changed and citations_usable:
-                before, after = _record_evidence(old_record), _record_evidence(new_record)
-                # The historical source revision is not independently available.
-                before["amount_gbp"] = after["amount_gbp"] = None
-                events.append({**common, "kind": "record_changed", "changed_fields": changed,
-                               "amount_comparison": "unknown",
-                               "before": before, "after": after})
-            elif changed or unknown_comparison or context_changed or status_backfilled:
-                incomplete.append(code)
-                events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
         complete_ids = (
             sum(len(rows) for rows in old_ids.values()) == len(previous)
             and sum(len(rows) for rows in new_ids.values()) == len(current)
             and all(len(rows) == 1 for rows in list(old_ids.values()) + list(new_ids.values()))
         )
-        if complete_ids:
-            for stable_id in sorted(new_ids.keys() - old_ids.keys()):
-                record = new_ids[stable_id][0]
-                if _has_complete_row_citation(record):
-                    if not _has_monetary_scope(record):
-                        incomplete.append(code)
-                    events.append({**common, "kind": "record_added", "record": _record_evidence(record)})
-                else:
-                    incomplete.append(code)
-            for stable_id in sorted(old_ids.keys() - new_ids.keys()):
-                record = old_ids[stable_id][0]
-                if _has_complete_row_citation(record):
-                    if not _has_monetary_scope(record):
-                        incomplete.append(code)
-                    events.append({**common, "kind": "record_removed", "record": _record_evidence(record)})
-                else:
-                    incomplete.append(code)
-        else:
+        if not complete_ids:
             incomplete.append(code)
-            matched_ids = {key for key in old_ids.keys() & new_ids.keys()
-                           if len(old_ids[key]) == 1 and len(new_ids[key]) == 1}
-            unmatched_old = [record for record in previous if not (
-                record.get("source_identity_verified") == 1 and record.get("stable_source_id") in matched_ids
-            )]
-            unmatched_new = [record for record in current if not (
-                record.get("source_identity_verified") == 1 and record.get("stable_source_id") in matched_ids
-            )]
-            if Counter(map(_record_fingerprint, unmatched_old)) != Counter(map(_record_fingerprint, unmatched_new)):
-                events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
+        if any(not _has_complete_row_citation(row) or not _has_monetary_scope(row)
+               for row in previous + current):
+            incomplete.append(code)
+        if complete_ids:
+            # Identity alone does not establish comparable scope or preserve the
+            # historical source revision. Report only an index-level change.
+            details_changed = old_ids.keys() != new_ids.keys() or any(
+                _record_fingerprint(old_ids[identity][0]) != _record_fingerprint(new_ids[identity][0])
+                for identity in old_ids.keys() & new_ids.keys()
+            )
+        else:
+            details_changed = Counter(map(_record_fingerprint, previous)) != Counter(map(_record_fingerprint, current))
+        if details_changed:
+            incomplete.append(code)
+            events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
 
     counts_known = baseline_available and set(old_lpas) == set(new_lpas) and not incomplete
     return {
@@ -621,7 +572,7 @@ def _set_promotion_id(db_path: Path, promotion_id: str) -> None:
 def _get_promotion_id(db_path: Path) -> str | None:
     if not db_path.exists():
         return None
-    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=rw", uri=True)
     try:
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone():
             return None
@@ -634,7 +585,7 @@ def _get_promotion_id(db_path: Path) -> str | None:
 
 @contextmanager
 def _verified_staging_snapshot(db_path: Path, promotion_id: str):
-    """Freeze a rollback-mode staged database across gates and publication."""
+    """Freeze and retain the exact SQLite connection used for gates and publication."""
     conn = sqlite3.connect(str(db_path), timeout=1)
     try:
         mode = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
@@ -645,18 +596,34 @@ def _verified_staging_snapshot(db_path: Path, promotion_id: str):
         mode = str(conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0]).lower()
         if mode != "delete":
             raise RuntimeError("Staged database cannot be frozen in rollback mode")
-    finally:
-        conn.close()
-    snapshot = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=1)
-    try:
-        snapshot.execute("BEGIN")
-        row = snapshot.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
         if not row or row[0] != promotion_id:
             raise RuntimeError("Staged database marker changed before evaluation")
-        yield snapshot
+        yield conn
     finally:
-        snapshot.close()
+        conn.close()
 
+
+
+def run_retrieval_gates(snapshot: sqlite3.Connection, db_path: Path, golden_path: Path, report_path: Path) -> None:
+    """Run the normal retrieval evaluator against the already-held source transaction."""
+    evaluator_dir = str(Path(__file__).resolve().parent.parent / "eval")
+    if evaluator_dir not in sys.path:
+        sys.path.insert(0, evaluator_dir)
+    from eval_retrieval import evaluate
+    from retrieval_engine import LCCRetrievalEngine
+
+    engine = LCCRetrievalEngine.from_snapshot(snapshot, db_path)
+    report = evaluate(db_path, golden_path, engine=engine)
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("\n>>> [Stage 2.4 Retrieval CI Gates (--enforce-gates)]")
+    for name, gate in report["gates"].items():
+        print(f"  [{'PASS' if gate['passed'] else 'FAIL'}] {name}: {gate['value']} ({gate['rule']})")
+    if not report["all_gates_passed"]:
+        raise RuntimeError("Retrieval CI gates failed")
 
 def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeout: float = 30.0) -> None:
     """Commit a consistent source snapshot using SQLite's transactional backup API."""
@@ -818,24 +785,12 @@ def _run_daily_refresh() -> int:
         _set_promotion_id(staging_db, promotion_id)
 
         with _verified_staging_snapshot(staging_db, promotion_id) as staged_snapshot:
-            # Stage 2.4: Enforce blocking CI retrieval gates
-            run_step(
-                [
-                    sys.executable,
-                    "eval/eval_retrieval.py",
-                    "--db",
-                    str(staging_db),
-                    "--golden",
-                    golden_path,
-                    "--enforce-gates",
-                    "--report-out",
-                    "data/last_eval_report.json",
-                ],
-                "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-            )
+            # Gates, diff and backup all read the same retained SQLite snapshot.
+            run_retrieval_gates(staged_snapshot, staging_db, REPO_ROOT / golden_path,
+                                REPO_ROOT / "data" / "last_eval_report.json")
 
             # Stage 2.5: Transactional publication ONLY after --enforce-gates passes
-            new_snap = snapshot_db_summary(staging_db)
+            new_snap = snapshot_connection_summary(staged_snapshot)
             diff = compute_diff(old_snap, new_snap)
             entry = {
                 "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
