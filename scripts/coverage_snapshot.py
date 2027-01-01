@@ -13,9 +13,17 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_LPAS_CSV = Path(__file__).resolve().parent.parent / "config" / "london_lpas.csv"
+ALLOWED_STATUSES = {"published_on_time", "missing_2025_26", "legacy_transition"}
+LEGACY_ONLY_CODES = {"MDC-LLDC"}
 
 
-def summarize(db: Path, lpas_csv: Path | None = None) -> dict[str, Any]:
+def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
+    if not lpas_csv.exists():
+        raise FileNotFoundError(f"Required LPA manifest not found: {lpas_csv}")
+
+    with lpas_csv.open(encoding="utf-8", newline="") as fh:
+        csv_codes = {row["lpa_code"].strip() for row in csv.DictReader(fh) if row.get("lpa_code", "").strip()}
+
     conn = sqlite3.connect(f"file:{db.resolve().as_posix()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
@@ -42,12 +50,19 @@ def summarize(db: Path, lpas_csv: Path | None = None) -> dict[str, Any]:
         ]
         eligible_published_codes = published_codes - {r["lpa_code"] for r in quarantined_published}
         missing = [r for r in register if r["compliance_status"] == "missing_2025_26"]
-
+        unknown_statuses = sorted(set(statuses.keys()) - ALLOWED_STATUSES)
+        misclassified_legacy = [
+            code for code in LEGACY_ONLY_CODES
+            if code in register_by_code and register_by_code[code]["compliance_status"] != "legacy_transition"
+        ]
         invalid_pot_owners = {
             code: count for code, count in pots.items() if count and code not in eligible_published_codes
         }
 
         checks: dict[str, bool] = {
+            "register_matches_lpas_csv": set(register_by_code.keys()) == csv_codes,
+            "all_statuses_allowed": not unknown_statuses,
+            "legacy_codes_classified_legacy": not misclassified_legacy,
             "statuses_cover_register": sum(statuses.values()) == len(register),
             "pot_count_matches_metadata": total_pots == int(meta.get("pot_count", -1)),
             "all_pots_owned_by_eligible_published": not invalid_pot_owners,
@@ -56,17 +71,17 @@ def summarize(db: Path, lpas_csv: Path | None = None) -> dict[str, Any]:
             "missing_absent_from_index": all(not pots.get(r["lpa_code"], 0) for r in missing),
         }
 
-        if lpas_csv is not None and lpas_csv.exists():
-            with lpas_csv.open(encoding="utf-8", newline="") as fh:
-                csv_codes = {row["lpa_code"].strip() for row in csv.DictReader(fh) if row.get("lpa_code", "").strip()}
-            checks["register_matches_lpas_csv"] = set(register_by_code.keys()) == csv_codes
-
         if not all(checks.values()):
             raise ValueError(
                 f"Coverage snapshot checks failed: {checks} "
-                f"(invalid_pot_owners={invalid_pot_owners}, "
+                f"(unknown_statuses={unknown_statuses}, "
+                f"misclassified_legacy={misclassified_legacy}, "
+                f"invalid_pot_owners={invalid_pot_owners}, "
                 f"non_published_flagged={[r['lpa_code'] for r in non_published_flagged]})"
             )
+
+        raw_skipped_mcil = meta.get("skipped_mcil")
+        skipped_mcil = int(raw_skipped_mcil) if raw_skipped_mcil is not None else None
 
         event_path = os.environ.get("GITHUB_EVENT_PATH")
         event = json.loads(Path(event_path).read_text(encoding="utf-8")) if event_path else {}
@@ -85,15 +100,16 @@ def summarize(db: Path, lpas_csv: Path | None = None) -> dict[str, Any]:
                 "legacy_transition_entries": statuses.get("legacy_transition", 0),
                 "authorities_with_indexed_pots": len([c for c, n in pots.items() if n > 0]),
                 "indexed_transport_pots": total_pots,
-                "matching_mcil_rows_skipped": int(meta.get("skipped_mcil", 0)),
+                "matching_mcil_rows_skipped": skipped_mcil,
             },
             "quarantined_authorities": [
                 {"lpa_code": r["lpa_code"], "lpa_name": r["lpa_name"]} for r in quarantined_published
             ],
             "checks": checks,
             "scope_note": (
-                "Counts, pot ownership against eligible published non-quarantined entries, "
-                "and quarantine exclusion are checked; source classifications and every "
+                "Manifest reconciliation, allowed statuses, LLDC legacy classification, "
+                "pot ownership against eligible published non-quarantined entries, and "
+                "quarantine exclusion are checked; source classifications and every "
                 "Mayoral CIL pass-through label are not independently verified."
             ),
         }
@@ -108,8 +124,8 @@ def main() -> None:
     parser.add_argument(
         "--lpas-csv",
         type=Path,
-        default=DEFAULT_LPAS_CSV if DEFAULT_LPAS_CSV.exists() else None,
-        help="Optional path to config/london_lpas.csv for register reconciliation",
+        default=DEFAULT_LPAS_CSV,
+        help="Path to config/london_lpas.csv for required register reconciliation",
     )
     args = parser.parse_args()
     snapshot = summarize(args.db, lpas_csv=args.lpas_csv)

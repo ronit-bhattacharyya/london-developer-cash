@@ -34,7 +34,7 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     resp = client.get("/")
     assert resp.status_code == 200
     assert "London IFS Tracker" in resp.text
-    assert "londonifs.org.uk" in resp.text
+    assert "<code>londonifs.org.uk</code>" in resp.text
     assert "Reg 121A" in resp.text
     assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
@@ -91,6 +91,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert qb["needs_human_review"] == 1
         assert len(qb["reconciliation_flags"]) >= 1
         assert "Quarantined" in qb.get("quarantine_caveat", "")
+        assert qb["indexed_unspent_transport_gbp"] == 0.0
 
 
 def test_map_endpoint(client: TestClient) -> None:
