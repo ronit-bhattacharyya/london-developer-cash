@@ -561,10 +561,15 @@ def test_map_data_reads_readonly_legacy_index_without_quarantine_column(
     readonly_engine = LCCRetrievalEngine(db_path, readonly=True)
     assert readonly_engine._has_quarantine_column is False
     readonly_engine.close()
-    monkeypatch.setattr(api_main, "_get_engine", lambda: LCCRetrievalEngine(db_path, readonly=True))
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
     result = api_main.map_data()
     assert result["counts"]["geocoded_pots"] >= 0
     assert isinstance(result["pots"], list)
+    check = sqlite3.connect(db_path)
+    try:
+        assert "quarantined_funding_streams_json" not in {row[1] for row in check.execute("PRAGMA table_info(lpas)")}
+    finally:
+        check.close()
 
 
 def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
