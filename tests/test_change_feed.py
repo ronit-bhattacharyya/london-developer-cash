@@ -659,9 +659,9 @@ def test_uncertain_backup_outcome_keeps_journal_until_recovery(tmp_path, monkeyp
     monkeypatch.setattr(sync, "run_step", fake_step)
     monkeypatch.setattr(sync, "run_retrieval_gates", lambda *_args: None)
     real_publish = sync._publish_snapshot
-    def uncertain(snapshot, destination):
+    def uncertain(snapshot, destination, **kwargs):
         if committed:
-            real_publish(snapshot, destination)
+            real_publish(snapshot, destination, **kwargs)
         raise OSError("simulated interrupted publication")
     monkeypatch.setattr(sync, "_publish_snapshot", uncertain)
     assert sync.main_recording_failures() == 1
@@ -903,8 +903,9 @@ def test_interrupted_first_backup_can_retry_without_fake_baseline(tmp_path, monk
     monkeypatch.setattr(sync, "run_step", fake_step)
     monkeypatch.setattr(sync, "run_retrieval_gates", lambda *_args: None)
     real_publish = sync._publish_snapshot
-    def interrupted(_source, destination):
-        sqlite3.connect(destination).close()
+    def interrupted(_source, destination, **_kwargs):
+        # The locked destination exists but no backup has committed.
+        assert destination.exists()
         raise OSError("interrupted first publication")
     monkeypatch.setattr(sync, "_publish_snapshot", interrupted)
     assert sync.main_recording_failures() == 1
@@ -1166,3 +1167,58 @@ def test_empty_authority_rosters_do_not_claim_complete_zero_counts() -> None:
     diff = sync.compute_diff(empty, empty)
     assert not diff["record_counts_complete"]
     assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
+
+
+@pytest.mark.parametrize("journal_mode", ["DELETE", "WAL"])
+def test_live_lock_binds_baseline_to_publication_and_blocks_other_writers(tmp_path, journal_mode) -> None:
+    live, stage = tmp_path / "live.db", tmp_path / "stage.db"
+    def make_index(path, marker):
+        conn = sqlite3.connect(path)
+        conn.execute(f"PRAGMA journal_mode={journal_mode}")
+        conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                           "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                           "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+        conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", (marker,))
+        conn.commit()
+        conn.close()
+    make_index(live, "old")
+    make_index(stage, "a" * 32)
+    writer = sqlite3.connect(live)
+    writer.execute("INSERT INTO lpas VALUES ('LATE', 'published_on_time')")
+    writer.commit()
+    writer.close()
+    child_code = ("import sqlite3,sys; db=sqlite3.connect(sys.argv[1],timeout=.2); "
+                  "db.execute(\"INSERT INTO lpas VALUES ('OTHER','published_on_time')\"); db.commit()")
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        with sync._locked_live_target(live, timeout=1) as (target, baseline):
+            assert "LATE" in baseline["lpas"]
+            child = subprocess.run([sys.executable, "-c", child_code, str(live)], capture_output=True, text=True, timeout=5)
+            assert child.returncode != 0 and "locked" in child.stderr.lower()
+            sync._publish_snapshot(snapshot, live, target=target)
+    assert sync._get_promotion_id(live) == "a" * 32
+
+
+@pytest.mark.parametrize("journal_mode", ["DELETE", "WAL"])
+def test_live_lock_waits_for_existing_readers_without_changing_index(tmp_path, journal_mode) -> None:
+    live = tmp_path / "live.db"
+    conn = sqlite3.connect(live)
+    conn.execute(f"PRAGMA journal_mode={journal_mode}")
+    conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                       "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                       "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+    conn.execute("INSERT INTO meta VALUES ('sync_promotion_id','old')")
+    conn.commit()
+    conn.close()
+    child_code = ("import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute('BEGIN'); "
+                  "db.execute('SELECT * FROM meta').fetchall(); print('ready',flush=True); "
+                  "sys.stdin.readline(); db.close()")
+    process = subprocess.Popen([sys.executable, "-c", child_code, str(live)], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        assert process.stdout is not None and process.stdout.readline().strip() == "ready"
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            with sync._locked_live_target(live, timeout=0.1):
+                pass
+    finally:
+        process.communicate(input="finish\n", timeout=10)
+    assert process.returncode == 0 and sync._get_promotion_id(live) == "old"

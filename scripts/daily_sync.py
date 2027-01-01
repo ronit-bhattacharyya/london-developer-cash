@@ -693,14 +693,35 @@ def _check_live_writable(destination: Path) -> None:
     except sqlite3.DatabaseError as exc:
         raise PublicationPreflightError(f"Live index is not writable or is busy; check permissions and retry: {exc}") from exc
 
-def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeout: float = 30.0) -> None:
+
+@contextmanager
+def _locked_live_target(destination: Path, *, timeout: float = 30.0):
+    """Hold SQLite's destination lock from the baseline read through publication."""
+    _validate_live_files(destination)
+    target = sqlite3.connect(str(destination), timeout=timeout)
+    try:
+        target.execute("PRAGMA synchronous=FULL")
+        mode = str(target.execute("PRAGMA locking_mode=EXCLUSIVE").fetchone()[0]).lower()
+        if mode != "exclusive":
+            raise PublicationPreflightError("Could not exclusively lock the live index")
+        target.execute("BEGIN EXCLUSIVE")
+        baseline = snapshot_connection_summary(target)
+        target.commit()
+        yield target, baseline
+    finally:
+        target.close()
+
+def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeout: float = 30.0,
+                      target: sqlite3.Connection | None = None) -> None:
     """Commit a consistent source snapshot using SQLite's transactional backup API."""
     _validate_live_files(destination)
     deadline = time.monotonic() + timeout
     def progress(status: int, _remaining: int, _total: int) -> None:
         if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= deadline:
             raise TimeoutError("Production database remained locked during publication")
-    target = sqlite3.connect(str(destination), timeout=1)
+    owns_target = target is None
+    if target is None:
+        target = sqlite3.connect(str(destination), timeout=1)
     try:
         target.execute("PRAGMA synchronous=FULL")
         destination_mode = str(target.execute("PRAGMA journal_mode").fetchone()[0]).lower()
@@ -713,7 +734,8 @@ def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeou
             )
         snapshot.backup(target, pages=128, progress=progress, sleep=0.1)
     finally:
-        target.close()
+        if owns_target:
+            target.close()
 
 def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path: Path) -> None:
     if not pending_path.exists():
@@ -824,7 +846,6 @@ def _run_daily_refresh() -> int:
     recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
     _check_live_writable(prod_db)
     _read_changelog_history(changelog_path)
-    old_snap = snapshot_db_summary(prod_db)
 
     remote_events = []
     if args.check_remote:
@@ -871,40 +892,42 @@ def _run_daily_refresh() -> int:
 
             # Stage 2.5: Transactional publication ONLY after --enforce-gates passes
             new_snap = snapshot_connection_summary(staged_snapshot)
-            diff = compute_diff(old_snap, new_snap)
-            entry = {
-                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "sync_run_id": promotion_id,
-                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-                "gates_passed": True,
-                "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
-                "event_schema_version": 2,
-                "remote_events": remote_events,
-                "diff": diff,
-            }
-            try:
-                _validate_live_files(prod_db)
-                _check_live_writable(prod_db)
-                _atomic_write_json(
-                    pending_changelog_path,
-                    {"promotion_id": promotion_id, "entry": entry},
-                )
-            except Exception as exc:
-                raise PromotionFailedError(promotion_id, str(exc)) from exc
-            try:
-                _publish_snapshot(staged_snapshot, prod_db)
-                _sync_directory(prod_db.parent)
-                append_changelog(changelog_path, entry)
-                pending_changelog_path.unlink(missing_ok=True)
-                _sync_directory(pending_changelog_path.parent)
-            except PublicationPreflightError as exc:
-                raise PromotionFailedError(promotion_id, str(exc)) from exc
-            except Exception as exc:
-                raise ProductionPublicationPendingError(
-                    f"Production publication may have committed; changelog recovery is pending: {exc}"
-                ) from exc
-            print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
-            return 0
+            _validate_live_files(prod_db)
+            _check_live_writable(prod_db)
+            with _locked_live_target(prod_db) as (live_target, old_snap):
+                diff = compute_diff(old_snap, new_snap)
+                entry = {
+                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "sync_run_id": promotion_id,
+                    "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                    "gates_passed": True,
+                    "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
+                    "event_schema_version": 2,
+                    "remote_events": remote_events,
+                    "diff": diff,
+                }
+                try:
+                    _validate_live_files(prod_db)
+                    _atomic_write_json(
+                        pending_changelog_path,
+                        {"promotion_id": promotion_id, "entry": entry},
+                    )
+                except Exception as exc:
+                    raise PromotionFailedError(promotion_id, str(exc)) from exc
+                try:
+                    _publish_snapshot(staged_snapshot, prod_db, target=live_target)
+                    _sync_directory(prod_db.parent)
+                    append_changelog(changelog_path, entry)
+                    pending_changelog_path.unlink(missing_ok=True)
+                    _sync_directory(pending_changelog_path.parent)
+                except PublicationPreflightError as exc:
+                    raise PromotionFailedError(promotion_id, str(exc)) from exc
+                except Exception as exc:
+                    raise ProductionPublicationPendingError(
+                        f"Production publication may have committed; changelog recovery is pending: {exc}"
+                    ) from exc
+                print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
+                return 0
     finally:
         if _cleanup_staging_files(staging_db):
             try:
