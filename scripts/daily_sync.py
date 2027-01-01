@@ -227,13 +227,52 @@ def verify_lpa_inventory(parsed_dir: Path, lpas_csv: Path) -> None:
 
 
 def reject_redirected_input(path: Path) -> None:
-    """Reject symlinks in a canonical input and all its repository-relative parents."""
-    relative = path.relative_to(REPO_ROOT)
-    current = REPO_ROOT
-    for part in relative.parts:
+    """Reject symlinks in an input path and all its repository-relative or absolute ancestors."""
+    try:
+        relative = path.relative_to(REPO_ROOT)
+        current = REPO_ROOT
+        parts = relative.parts
+    except ValueError:
+        current = Path(path.anchor)
+        parts = path.parts[1:] if path.anchor else path.parts
+    for part in parts:
         current /= part
         if current.is_symlink():
             raise RuntimeError(f"Canonical production input is a symlink: {current}")
+
+
+def reject_destination_sidecars(db_path: Path) -> None:
+    """Refuse to replace a SQLite destination while WAL/SHM/journal sidecars exist."""
+    present = [suffix for suffix in ("-wal", "-shm", "-journal") if Path(str(db_path) + suffix).exists()]
+    if present:
+        raise RuntimeError(
+            f"Destination database {db_path.name} has SQLite sidecar file(s) ({', '.join(present)}); "
+            "close writers/checkpoint before replacing."
+        )
+
+
+def replace_with_rollback(pairs: list[tuple[Path, Path]], backup_dir: Path) -> None:
+    """Replace a group of output files, rolling back prior swaps if any replacement fails."""
+    backups: list[tuple[Path, Path | None]] = []
+    for idx, (_src, dst) in enumerate(pairs):
+        if dst.exists():
+            bak = backup_dir / f"rollback_{idx}_{dst.name}"
+            shutil.copy2(dst, bak)
+            backups.append((dst, bak))
+        else:
+            backups.append((dst, None))
+    replaced = 0
+    try:
+        for src, dst in pairs:
+            os.replace(src, dst)
+            replaced += 1
+    except Exception:
+        for dst, saved_bak in reversed(backups[:replaced]):
+            if saved_bak is not None:
+                os.replace(saved_bak, dst)
+            elif dst.exists():
+                dst.unlink()
+        raise
 
 
 def snapshot_digest(paths: list[Path], root: Path) -> str:
@@ -326,6 +365,7 @@ def main() -> int:
         if not cache_path.is_file():
             raise RuntimeError("Production promotion requires the geocode cache")
         for path in (REPO_ROOT / "parsed", REPO_ROOT / "eval" / "golden_queries.json", cache_path,
+                     raw_dir, raw_dir / "manifest.json",
                      REPO_ROOT / "config" / "ifs_schema.json", REPO_ROOT / "config" / "london_lpas.csv",
                      REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json"):
             reject_redirected_input(path)
@@ -333,8 +373,7 @@ def main() -> int:
             raise RuntimeError("Canonical parsed records must not contain symlinks")
 
     remote_events = []
-    lock = promotion_lock(data_dir) if (not args.no_promote or args.check_remote) else contextlib.nullcontext()
-    with lock, tempfile.TemporaryDirectory(prefix=".lcc-stage-", dir=data_dir) as temp_dir:
+    with promotion_lock(data_dir), tempfile.TemporaryDirectory(prefix=".lcc-stage-", dir=data_dir) as temp_dir:
         if args.check_remote:
             remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
         snapshot = Path(temp_dir)
@@ -414,8 +453,11 @@ def main() -> int:
             raise RuntimeError("Retrieval evaluation did not produce a report")
 
         if args.no_promote:
-            os.replace(staging_db, staging_artifact)
-            os.replace(staging_report, data_dir / "staging_eval_report.json")
+            reject_destination_sidecars(staging_artifact)
+            replace_with_rollback(
+                [(staging_db, staging_artifact), (staging_report, data_dir / "staging_eval_report.json")],
+                snapshot,
+            )
             print(f"\nSUCCESS: Evaluated staging index at {staging_artifact}; production unchanged.")
             return 0
 
@@ -434,9 +476,15 @@ def main() -> int:
         )
         staged_changelog = snapshot / "changelog.json"
         staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-        os.replace(staging_db, prod_db)
-        os.replace(staged_changelog, changelog_path)
-        os.replace(staging_report, data_dir / "last_eval_report.json")
+        reject_destination_sidecars(prod_db)
+        replace_with_rollback(
+            [
+                (staging_db, prod_db),
+                (staged_changelog, changelog_path),
+                (staging_report, data_dir / "last_eval_report.json"),
+            ],
+            snapshot,
+        )
         print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 
