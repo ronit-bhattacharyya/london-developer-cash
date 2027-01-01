@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -108,3 +109,81 @@ def test_h5_2_stage2_validation_commands_auto_wire_raw_dir_and_verify_cache(tmp_
     fix_steps = daily_sync.build_stage2_validation_commands(parsed_dir, raw_dir, cache_path, is_fixture_run=True)
     assert len(fix_steps) == 1
     assert "--raw-dir" not in fix_steps[0][0]
+
+
+def _promotion_repo(tmp_path: Path) -> None:
+    for folder in ("parsed", "raw/E09000001", "config", "eval", "data"):
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+    (tmp_path / "parsed/E09000001.json").write_text('{"lpa_code":"E09000001"}', encoding="utf-8")
+    (tmp_path / "raw/E09000001/ifs.pdf").write_bytes(b"source")
+    (tmp_path / "raw/manifest.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "config/london_lpas.csv").write_text("lpa_code\nE09000001\n", encoding="utf-8")
+    for path in ("config/ifs_schema.json", "config/lcc_danger_hotspots_2026.json",
+                 "eval/golden_queries.json", "data/geocode_cache.json"):
+        (tmp_path / path).write_text("{}", encoding="utf-8")
+    (tmp_path / "data/lcc_search.db").write_bytes(b"original")
+
+
+@pytest.mark.parametrize("failed_stage", ["Schema", "Geocode", "Build", "Retrieval", "mutation", None])
+def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_stage: str | None
+) -> None:
+    _promotion_repo(tmp_path)
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda path: {"pots": {}, "compliance": {}})
+    seen: list[list[str]] = []
+
+    def fake_step(cmd: list[str], label: str) -> None:
+        seen.append(cmd)
+        if failed_stage and failed_stage in label:
+            raise RuntimeError("gate failed")
+        if "Schema" in label:
+            assert "--audit-strict" in cmd and "--raw-dir" in cmd
+            captured = Path(cmd[cmd.index("--parsed-dir") + 1]) / "E09000001.json"
+            # Subsequent changes to working data cannot change the validated snapshot.
+            (tmp_path / "parsed/E09000001.json").write_text("changed", encoding="utf-8")
+            assert json.loads(captured.read_text(encoding="utf-8"))["lpa_code"] == "E09000001"
+        if "Build" in label:
+            Path(cmd[cmd.index("--db") + 1]).write_bytes(b"evaluated")
+        if "Retrieval" in label:
+            assert "--enforce-gates" in cmd
+            Path(cmd[cmd.index("--report-out") + 1]).write_text("{}", encoding="utf-8")
+            if failed_stage == "mutation":
+                Path(cmd[cmd.index("--db") + 1]).write_bytes(b"changed")
+
+    monkeypatch.setattr(daily_sync, "run_step", fake_step)
+    if failed_stage is None:
+        assert daily_sync.main() == 0
+        assert (tmp_path / "data/lcc_search.db").read_bytes() == b"evaluated"
+        assert any("--verify-cache" in cmd for cmd in seen)
+    else:
+        with pytest.raises(RuntimeError):
+            daily_sync.main()
+        assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+    assert not (tmp_path / "data/.lcc-promotion.lock").exists()
+
+
+@pytest.mark.parametrize("condition", ["raw", "cache", "golden", "parsed", "lock", "inventory"])
+def test_production_rejects_missing_or_untrusted_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, condition: str
+) -> None:
+    _promotion_repo(tmp_path)
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    args = ["daily_sync.py"]
+    if condition == "raw":
+        (tmp_path / "raw/manifest.json").unlink()
+    elif condition == "cache":
+        (tmp_path / "data/geocode_cache.json").unlink()
+    elif condition == "golden":
+        args += ["--golden", "eval/other.json"]
+    elif condition == "parsed":
+        args += ["--parsed-dir", "sample_data/parsed"]
+    elif condition == "lock":
+        (tmp_path / "data/.lcc-promotion.lock").mkdir()
+    else:
+        (tmp_path / "config/london_lpas.csv").write_text("lpa_code\nE09000002\n", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(RuntimeError):
+        daily_sync.main()
+    assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
