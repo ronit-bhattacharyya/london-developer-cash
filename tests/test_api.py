@@ -77,8 +77,8 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
     for b in data["boroughs"]:
         assert isinstance(b.get("reconciliation_flags"), list)
         assert isinstance(b.get("quarantined"), bool)
-    assert by_code["E09000001"]["unspent_borough_cil_gbp"] is None
-    assert by_code["E09000001"]["unspent_borough_cil_withheld"] is True
+    assert by_code["E09000002"]["unspent_borough_cil_gbp"] is None
+    assert set(by_code["E09000002"]["quarantined_funding_streams"]) == {"Borough_CIL", "Neighbourhood_CIL"}
 
     # #81 / #139: Croydon & OPDC must expose quarantine status, flags, and caveat
     for q_code in ("E09000008", "MDC-OPDC"):
