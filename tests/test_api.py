@@ -11,7 +11,11 @@ client = TestClient(app)
 def test_standalone_ui_and_security_headers() -> None:
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "LCC Borough Developer Cash Search" in resp.text
+    assert "London IFS Tracker" in resp.text
+    assert "londonifs.org.uk" in resp.text
+    assert "Reg 121A" in resp.text
+    assert "https://www.met.police.uk/" in resp.text
+    assert "Not an incident-reporting tool" in resp.text
     assert "/favicon.ico" in resp.text
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("x-frame-options") == "DENY"

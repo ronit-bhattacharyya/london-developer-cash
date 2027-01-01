@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
-  <title>LCC Borough Developer Cash Search &amp; Daily Tracker</title>
+  <title>London IFS Tracker — Searchable Developer Funding Across London</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -68,6 +68,39 @@
     .pill.amber { background: #fef3c7; color: #92400e; }
     .pill.indigo { background: var(--indigo-bg); color: var(--indigo-text); }
     .pill.red { background: #fee2e2; color: var(--red-text); }
+    .hero-card {
+      margin-top: 18px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow);
+    }
+    .hero-card h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -0.015em; }
+    .hero-lead { margin: 0; font-size: 14px; color: var(--muted); max-width: 78ch; }
+    .legal-details { margin-top: 12px; }
+    .legal-details summary {
+      cursor: pointer; font-size: 13px; font-weight: 600; color: var(--brand);
+      list-style: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .legal-details summary::-webkit-details-marker { display: none; }
+    .legal-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px; margin-top: 12px;
+    }
+    .legal-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 11px 13px; font-size: 12.5px; color: var(--muted);
+    }
+    .legal-item strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 3px; }
+    .notice-bar {
+      margin-top: 14px; padding: 11px 14px; border-radius: 10px; font-size: 12.5px;
+      background: var(--brand-soft); border: 1px solid #bfdbfe; color: #1e3a8a;
+    }
+    .notice-bar a { color: var(--brand); font-weight: 600; }
+    footer.site-footer {
+      margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--subtle); display: flex; flex-wrap: wrap;
+      justify-content: space-between; gap: 10px;
+    }
+    footer.site-footer a { color: var(--brand); text-decoration: none; font-weight: 500; }
+    footer.site-footer a:hover { text-decoration: underline; }
     .tabs {
       display: flex; gap: 8px; margin-top: 20px; border-bottom: 1px solid var(--border);
     }
@@ -178,14 +211,45 @@
   <div class="container">
     <header>
       <div>
-        <span class="badge-top">Daily Updated Tracker &bull; CIL Reg 121A (2025/26)</span>
-        <h1>LCC Borough Developer Cash Search</h1>
-        <p class="subtitle">Audit-grade, citation-backed S106, Borough CIL &amp; NCIL search joined to 2026 LCC Danger Hotspots.</p>
+        <span class="badge-top">londonifs.org.uk &bull; Daily Updated &bull; 2025/26</span>
+        <h1>London IFS Tracker</h1>
+        <p class="subtitle">Track the money property developers owe your London neighbourhood — verified against official council documents.</p>
       </div>
       <div class="health-box" id="healthBox">
         <div>Loading index status&hellip;</div>
       </div>
     </header>
+
+    <section class="hero-card" aria-label="What this is">
+      <h2>What this is</h2>
+      <p class="hero-lead">
+        When property developers build in London, councils can require them to fund local improvements — from safer junctions and cycle parking to parks, walking routes, schools, and affordable housing. This free, independent tracker turns statutory annual council reports into searchable, citation-backed records so residents and local groups can spot unspent funds, track expiry deadlines, and press councils to unlock them.
+      </p>
+      <details class="legal-details" open>
+        <summary>Key legal provisions (plain-English guide) &#9662;</summary>
+        <div class="legal-grid">
+          <div class="legal-item">
+            <strong>Infrastructure Funding Statements (IFS)</strong>
+            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, every London planning authority must publish an annual statement (by 31 December) showing developer money agreed, received, allocated, spent, and unspent.
+          </div>
+          <div class="legal-item">
+            <strong>Section 106 (S106)</strong>
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, legally binding planning obligations require developers to fund specific local mitigations. Many agreements carry expiry dates — unspent money can face <strong>clawback</strong> back to the developer.
+          </div>
+          <div class="legal-item">
+            <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
+            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, typically 15% or 25% with a neighbourhood plan) must be spent in consultation with local communities.
+          </div>
+          <div class="legal-item">
+            <strong>Mayoral CIL (Excluded)</strong>
+            Mayoral CIL (MCIL1/MCIL2) is collected for Transport for London (e.g. the Elizabeth line) and is <em>not</em> spendable by boroughs. We strip it from every spendable borough total and search result.
+          </div>
+        </div>
+      </details>
+      <div class="notice-bar" role="note">
+        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, use the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police reporting portal</a> (or City of London Police / British Transport Police where relevant). In an emergency, always call <strong>999</strong>.
+      </div>
+    </section>
 
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
@@ -317,6 +381,11 @@
         <div id="changelogBody" class="status-note">Loading changelog&hellip;</div>
       </div>
     </section>
+
+    <footer class="site-footer">
+      <span><strong>London IFS Tracker</strong> (<code>londonifs.org.uk</code>) — Independent pro bono civic-data tracker. Not affiliated with the GLA or any London council.</span>
+      <span>Road safety incident? <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Report to Metropolitan Police</a> &bull; Emergency: <strong>999</strong></span>
+    </footer>
   </div>
 
   <script>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FastAPI Backend for the LCC London Developer Cash Search Engine & Daily Tracker.
+FastAPI Backend for London IFS Tracker (londonifs.org.uk).
 
 Endpoints:
   GET  /api/health                  -> Index freshness, last daily sync, LPA compliance counts
@@ -45,9 +45,9 @@ FAVICON_SVG = (
 )
 
 app = FastAPI(
-    title="LCC London Developer Cash Search & Daily Tracker API",
+    title="London IFS Tracker API",
     version="1.0.0",
-    description="Audit-grade, citation-backed borough search engine over UK 2025/26 Infrastructure Funding Statements.",
+    description="Audit-grade, citation-backed search API over London's 2025/26 Infrastructure Funding Statements (londonifs.org.uk).",
 )
 
 app.add_middleware(
