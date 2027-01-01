@@ -30,10 +30,13 @@ from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
-    r"|\bhow\s+much(?:\s+money)?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b",
+    r"|\bhow\s+much(?:\s+(?:of\s+(?:it|that|this|the\s+(?:allocation|money|funding))|money))?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b",
     re.IGNORECASE,
 )
-PLANNING_REF_QUERY_RE = re.compile(r"\b\d{2,4}\s*[/\-]\s*\d{3,}\b", re.IGNORECASE)
+PLANNING_REF_QUERY_RE = re.compile(
+    r"\b(?:\d{2,4}\s*[/\-]\s*\d{3,}(?:\s*[/\-]\s*[A-Z]{2,10})?|\d{6,}[A-Z]{2,10})\b",
+    re.IGNORECASE,
+)
 REPORTED_ALLOCATION_QUERY_RE = re.compile(
     r"\b(?:reported|disclosed|published)\b.{0,40}\ballocations?\b|\ballocations?\b.{0,40}\b(?:reported|disclosed|published)\b",
     re.IGNORECASE,
@@ -327,7 +330,7 @@ def build_index(
             cil_is_quarantined = global_quarantine or any(
                 stream in quarantined_streams for stream in ("Borough_CIL", "Neighbourhood_CIL")
             )
-            s106_is_quarantined = bool(needs_review or "S106" in quarantined_streams)
+            s106_is_quarantined = global_quarantine or "S106" in quarantined_streams
             headline_citation = cil.get("total_unspent_borough_cil_gbp_citation") or {}
             headline_citation_complete = bool(
                 headline_citation.get("source_url")
@@ -511,9 +514,13 @@ def build_index(
 class LCCRetrievalEngine:
     """Borough-scoped Hybrid Retrieval Engine (BM25 FTS5 + Cosine + RRF + Urgency Boost)."""
 
-    def __init__(self, db_path: Path | str):
+    def __init__(self, db_path: Path | str, *, readonly: bool = False):
         self.db_path = Path(db_path)
-        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        if readonly:
+            db_uri = f"file:{self.db_path.resolve().as_posix()}?mode=ro"
+            self.conn = sqlite3.connect(db_uri, uri=True, check_same_thread=False)
+        else:
+            self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         lpa_table = self.conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lpas'"

@@ -189,7 +189,7 @@ def list_boroughs():
             b["unspent_borough_cil_not_reported"] = (
                 b.get("unspent_borough_cil_gbp") is None and not b["unspent_borough_cil_withheld"]
             )
-            b["retained_s106_withheld"] = bool(b.get("needs_human_review") or s106_quarantined)
+            b["retained_s106_withheld"] = bool(s106_quarantined)
             if b["retained_s106_withheld"]:
                 b["retained_s106_gbp"] = None
             b["retained_s106_not_reported"] = b.get("retained_s106_gbp") is None and not b["retained_s106_withheld"]

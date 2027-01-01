@@ -246,6 +246,7 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
         "How much money is left for Wandsworth Bridge Cycleways?",
         "How much is left for Wandsworth Bridge Cycleways?",
         "How much money remains for Wandsworth Bridge Cycleways?",
+        "What was the reported allocation for Wandsworth Bridge Cycleways, and how much of it is left?",
     ):
         balance = client.post(
             "/api/search", json={"query": phrase, "borough": "Wandsworth"}
@@ -274,7 +275,7 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
         assert pot_id not in {result["pot_id"] for result in explicitly_reported["results"]}
 
 
-def test_kingston_ambiguous_third_party_s106_line_is_unverified_by_default(client: TestClient) -> None:
+def test_kingston_ambiguous_third_party_s106_line_is_withheld_from_structured_results(client: TestClient) -> None:
     default = client.post(
         "/api/search",
         json={
@@ -283,7 +284,7 @@ def test_kingston_ambiguous_third_party_s106_line_is_unverified_by_default(clien
             "funding_stream": "S106",
         },
     ).json()
-    assert "E09000021-POT-005" not in {result["pot_id"] for result in default["results"]}
+    assert all("gocycle" not in str(result.get("citation", {}).get("verbatim_row_label", "")).casefold() for result in default["results"])
 
     explicit = client.post(
         "/api/search",
@@ -294,8 +295,7 @@ def test_kingston_ambiguous_third_party_s106_line_is_unverified_by_default(clien
             "status": "unverified",
         },
     ).json()
-    by_id = {result["pot_id"]: result for result in explicit["results"]}
-    assert by_id["E09000021-POT-005"]["status"] == "unverified"
+    assert all("gocycle" not in str(result.get("citation", {}).get("verbatim_row_label", "")).casefold() for result in explicit["results"])
 
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
@@ -344,6 +344,9 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
     assert search["ambiguous_planning_references"] == ["22/00001/FUL"]
     assert set(search["matching_lpa_codes"]) == {"E09000001", "E09000021"}
     assert search["results"] == []
+    compact_search = TestClient(api_main.app).post("/api/search", json={"query": "2200001FUL"}).json()
+    assert compact_search["abstained"] is True
+    assert compact_search["ambiguous_planning_reference"] == "22/00001/FUL"
     with sqlite3.connect(db_path) as conn:
         owner_rows = conn.execute(
             "SELECT lpa_code FROM planning_ref_owners WHERE normalized_ref = '2200001FUL' ORDER BY lpa_code"
@@ -353,6 +356,32 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
         ).fetchone()[0]
     assert [row[0] for row in owner_rows] == ["E09000001", "E09000021"]
     assert indexed_withheld_ref == 0
+
+
+def test_legacy_index_without_reference_owners_abstains_on_compact_reference(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
+    record["transport_and_active_travel_pots"][0]["planning_ref"] = "22/00001/FUL"
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_refs.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("DROP TABLE planning_ref_owners")
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        result = engine.search(query="2200001FUL")
+        assert result["abstained"] is True
+        assert result["compliance_status"] == "planning_reference_index_unavailable"
+        assert result["results"] == []
+    finally:
+        engine.close()
 
 
 def test_existing_index_gets_quarantine_column_migration(tmp_path: Path) -> None:
@@ -402,19 +431,10 @@ def test_map_data_reads_readonly_legacy_index_without_quarantine_column(
     writable.commit()
     writable.close()
 
-    readonly = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
-    readonly.row_factory = sqlite3.Row
-
-    class ReadonlyLegacyEngine:
-        _has_quarantine_column = False
-
-        def __init__(self) -> None:
-            self.conn = readonly
-
-        def close(self) -> None:
-            self.conn.close()
-
-    monkeypatch.setattr(api_main, "_get_engine", ReadonlyLegacyEngine)
+    readonly_engine = LCCRetrievalEngine(db_path, readonly=True)
+    assert readonly_engine._has_quarantine_column is False
+    readonly_engine.close()
+    monkeypatch.setattr(api_main, "_get_engine", lambda: LCCRetrievalEngine(db_path, readonly=True))
     result = api_main.map_data()
     assert result["counts"]["geocoded_pots"] >= 0
     assert isinstance(result["pots"], list)
@@ -476,6 +496,27 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     assert rows["E09000001"]["reconciliation_flags"] == []
     assert rows["E09000021"]["retained_s106_gbp"] is None
     assert rows["E09000021"]["retained_s106_withheld"] is True
+
+
+def test_kingston_scorecard_keeps_s106_when_only_cil_streams_are_quarantined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    kingston = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    (parsed_dir / "E09000021.json").write_text(json.dumps(kingston), encoding="utf-8")
+    db_path = tmp_path / "kingston_scorecard.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000021")
+    assert row["retained_s106_gbp"] == 10_565_146.42
+    assert row["retained_s106_withheld"] is False
+    assert row["retained_s106_not_reported"] is False
 
 
 def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:

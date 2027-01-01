@@ -290,26 +290,6 @@
       }
     },
     {
-      "funding_stream": "S106",
-      "category": "cycling_active_travel",
-      "status": "unverified",
-      "amount_gbp": 53075.52,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "NW 5 Cambridge Road GoCycle is labelled S106 in the row but appears in the report's Borough CIL spending section with a third-party-spending note; funding stream is unverified.",
-      "citation": {
-        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
-        "page_number": 29,
-        "table_ref": "S106 Report h)(i)",
-        "verbatim_row_label": "NW 5 Cambridge Road Gocycle (S106)"
-      }
-    },
-    {
       "funding_stream": "Neighbourhood_CIL",
       "category": "healthy_streets_public_realm",
       "status": "spent_in_year",
@@ -331,8 +311,8 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": true,
     "needs_human_review": true,
     "quarantined_funding_streams": [
@@ -341,7 +321,9 @@
     ],
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 reports an administration fee for other charging authorities; no Mayoral CIL total is reported",
-      "REG_61_ADMIN_CAP_EXCEEDED: Borough_CIL and Neighbourhood_CIL are quarantined pending reconciliation"
+      "REG_61_ADMIN_CAP_EXCEEDED: Borough_CIL and Neighbourhood_CIL are quarantined pending reconciliation",
+      "UNVERIFIED_POT_WITHHELD: NW 5 Cambridge Road GoCycle (£53,075.52) is labeled S106 but appears in a Borough CIL spending section with third-party-spending wording; funding stream and status remain unverified",
+      "RETAINED_SUM_DIAGNOSTIC_ONLY: arithmetic_passed records reconciliation outcome; difference fields are null because they are not reported source figures"
     ]
   }
 }
