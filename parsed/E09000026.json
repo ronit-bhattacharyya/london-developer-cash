@@ -138,7 +138,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Redbridge Borough-wide NCIL (£1.387m retained, pp.2.4.6-2.4.7)"
+    "ncil_open_bidding_window": "Redbridge Borough-wide NCIL; retained amount not reported with a field-level citation"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -278,7 +278,7 @@
     "needs_human_review": false,
     "flags": [
       "HTML_IFS_2025_26",
-      "MCIL_STRIPPED_1182549_77: Section 2.4.3 (£47,302 admin fee 4.00%)",
+      "MCIL_STRIPPED: the report includes a Mayoral CIL administration component; scalar withheld pending field-level citation",
       "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL",
       "DEMAND_NOTICES_INCL_MCIL",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",

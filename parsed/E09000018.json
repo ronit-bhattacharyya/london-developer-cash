@@ -127,7 +127,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Thriving Community Fund (£445,288 available to allocate, p.12)"
+    "ncil_open_bidding_window": "Thriving Community Fund; amount withheld pending field-level citation"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -385,7 +385,7 @@
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "MCIL_STRIPPED_1652786: £1,586,675 passed to Mayor + £66,111 4% admin (p.7)",
+      "MCIL_STRIPPED: Mayoral payment and administration components are present; scalar withheld pending field-level citation",
       "S106_RETAINED_SUM_OF_PUBLISHED_PARTS_P22",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation"
     ]

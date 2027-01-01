@@ -138,7 +138,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Greenwich Neighbourhood Growth Fund (GNGF): next funding round proposed at £1.5m (plans being agreed; £1.64m NCIL retained, PDF pp.5-6 / doc pp.9-10)"
+    "ncil_open_bidding_window": "Greenwich Neighbourhood Growth Fund; funding round timing is under discussion"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -462,8 +462,8 @@
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i) (PDF p.23 / doc p.45) prints 'None' (commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
-      "GREENWICH_NCIL_500_TYPO: PDF p.5 prose prints prior NCIL carried forward £876,494 (total £1,640,116) vs Appendix 6 1(l)(iv) £876,994 (total £1,640,616); Appendix 6 1(j)(i) prints £773,622 vs Table 6 & 1(l)(iii) £763,622",
+      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 prints None for commuted sums; retained S106 total remains unreported",
+      "GREENWICH_NCIL_500_TYPO: the report contains inconsistent NCIL figures across prose and appendices; affected split withheld pending reconciliation",
       "GREENWICH_HEADLINE_YEAR_TYPO: PDF p.2 prints heading 'Key headlines (2024/25)' above verified 2025/26 figures",
       "MCIL_STRIPPED: Table 8 (PDF p.6 / doc p.11) identifies MCIL1 and MCIL2 components; scalar withheld pending field-level citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",

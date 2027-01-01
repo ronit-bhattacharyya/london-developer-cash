@@ -57,6 +57,22 @@
             "null"
           ]
         },
+        "derivation_components": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["amount_gbp", "citation"],
+            "additionalProperties": false,
+            "properties": {
+              "amount_gbp": {"type": "number"},
+              "citation": {"$ref": "#/$defs/citation"},
+              "reporting_basis": {
+                "type": "string",
+                "enum": ["in_year", "cumulative", "unknown", "not_reported"]
+              }
+            }
+          }
+        },
         "citation": {
           "$ref": "#/$defs/citation"
         }

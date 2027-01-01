@@ -104,14 +104,14 @@
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 6818702.46,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
-        "page_number": 21,
+        "page_number": null,
         "table_ref": "Schedule 2 CIL (l)(ii)",
-        "verbatim_row_label": "£7,424,710.14 cumulative printed as 'previous years' (p.21); derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)"
+        "verbatim_row_label": null
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -371,12 +371,12 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints £7,424,710.14 cumulative as 'previous years'; derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)",
+      "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: the prior-years row is labeled cumulative; prior-only amount withheld pending component-level verification",
       "MCIL_STRIPPED: p.22 identifies a 4% MCIL admin item; scalar withheld pending field-level citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"

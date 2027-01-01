@@ -92,6 +92,7 @@ FLOW_OR_GROSS_TABLE_RE = re.compile(
 )
 
 OOXML_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_TABLE_BREAK = "__TABLE_BOUNDARY__"
 
 
 def _amt(obj: Any) -> float | None:
@@ -225,28 +226,30 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
         if BeautifulSoup is not None:
             soup = BeautifulSoup(raw_html, "html.parser")
-            rows: list[str] = []
-            for row in soup.find_all("tr"):
-                cells = row.find_all(["th", "td"], recursive=False)
-                values = [cell.get_text(" ", strip=True) for cell in cells]
-                rows.append("\t".join(values) if values else row.get_text(" ", strip=True))
-
-            block_names = ["p", "li", "h1", "h2", "h3", "h4"]
-            prose_lines = []
-            for block in soup.find_all(block_names):
-                if block.find_parent("table") is None and not any(parent.name in block_names for parent in block.parents):
-                    value = block.get_text(" ", strip=True)
-                    if value:
-                        prose_lines.append(value)
-
-            prose_soup = BeautifulSoup(raw_html, "html.parser")
-            for element in prose_soup.find_all(["table", *block_names, "script", "style", "head"]):
-                element.decompose()
-            loose_text = prose_soup.get_text(" ", strip=True)
-            lines = [line for line in [*rows, *prose_lines, loose_text] if line.strip()]
+            block_names = ["p", "li", "h1", "h2", "h3", "h4", "div", "section", "article", "blockquote"]
+            lines: list[str] = []
+            for element in soup.find_all(True):
+                if element.name == "table":
+                    lines.append(_TABLE_BREAK)
+                    for row in element.find_all("tr"):
+                        if row.find_parent("table") is not element:
+                            continue
+                        cells = row.find_all(["th", "td"], recursive=False)
+                        values = [cell.get_text(" ", strip=True) for cell in cells]
+                        value = "\t".join(values) if values else row.get_text(" ", strip=True)
+                        if value.strip():
+                            lines.append(value)
+                    lines.append(_TABLE_BREAK)
+                elif element.name in block_names and element.find_parent("table") is None:
+                    if element.find(block_names + ["table"]) is None:
+                        value = element.get_text(" ", strip=True)
+                        if value:
+                            lines.append(value)
             return {"all": "\n".join(lines)}
         plain = re.sub(r"(?i)</(?:td|th)\s*>", "\t", raw_html)
         plain = re.sub(r"(?i)</(?:tr|p|li|h[1-6])\s*>", "\n", plain)
+        plain = re.sub(r"(?i)</table\s*>", f"\n{_TABLE_BREAK}\n", plain)
+        plain = re.sub(r"(?i)</(?:div|section|article|blockquote)\s*>", "\n", plain)
         return {"all": re.sub(r"<[^>]+>", " ", plain)}
 
     if ft == "csv":
@@ -300,7 +303,8 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
     for cand in candidates:
         if cand[-1:].isalpha():
             if cand.endswith("m"):
-                pattern = rf"(?<![-−+£\d,.])(?P<sign>[−-]?)\s*£?\s*{re.escape(cand.lower())}(?![\w])"
+                base = re.escape(cand[:-1].lower())
+                pattern = rf"(?<![-−+£(\d,.])(?P<sign>[−-]?)\s*£?\s*{base}\s*(?:m|million)\b"
                 for match in re.finditer(pattern, compact_text):
                     is_negative = match.group("sign") in {"-", "−"}
                     if (amount < 0 and is_negative) or (amount >= 0 and not is_negative):
@@ -309,7 +313,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 return True
             continue
         escaped = re.escape(cand.lower()).replace(r"\ ", r"\s+")
-        pattern = rf"(?<![-−+£\d,.])(?P<sign>[−-]?)\s*(?P<currency>£?)\s*{escaped}(?![\w,.])"
+        pattern = rf"(?<![-−+£(\d,.])(?P<sign>[−-]?)\s*(?P<currency>£?)\s*{escaped}(?![\w,.]|\s*(?:m|million|bn|billion)\b)"
         for match in re.finditer(pattern, compact_text):
             if not match.group("currency") and re.search(r"\d[\d,.]*$", compact_text[: match.start()].rstrip()):
                 continue
@@ -328,12 +332,25 @@ def _citation_row_contains(
     reporting_basis: str | None = None,
 ) -> bool:
     """Require exact cited label tokens and amount in one row, or a numeric-only PDF wrap."""
-    lines = ["\t".join(re.sub(r"\s+", " ", cell).strip() for cell in line.split("\t")) for line in page_text.splitlines() if line.strip()]
+    lines = [
+        _TABLE_BREAK if line.strip() == _TABLE_BREAK else "\t".join(re.sub(r"\s+", " ", cell).strip() for cell in line.split("\t"))
+        for line in page_text.splitlines()
+        if line.strip()
+    ]
     if not lines:
         lines = [re.sub(r"\s+", " ", page_text).strip()]
 
     def _amount_column_matches(row_idx: int, row: str) -> bool:
         cells = row.split("\t")
+        normalized_row = row.lower().replace("-", " ")
+        row_current = bool(re.search(r"\b(current|in year|reporting year|reporting period|2025/26)\b", normalized_row))
+        row_prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", normalized_row))
+        if row_current and row_prior and "\t" not in row:
+            return False
+        if reporting_basis == "in_year" and row_prior and not row_current:
+            return False
+        if reporting_basis == "cumulative" and row_current and not row_prior:
+            return False
         if len(cells) == 1 or reporting_basis not in {"in_year", "cumulative"}:
             return True
         amount_cells = [idx for idx, cell in enumerate(cells) if _amount_appears_on_page(amount, cell)]
@@ -341,7 +358,11 @@ def _citation_row_contains(
             return False
 
         header_cells = [""] * len(cells)
-        for prior_line in lines[max(0, row_idx - 3) : row_idx]:
+        table_start = max((idx for idx, prior_line in enumerate(lines[:row_idx]) if prior_line == _TABLE_BREAK), default=-1)
+        table_end = next((idx for idx in range(row_idx + 1, len(lines)) if lines[idx] == _TABLE_BREAK), len(lines))
+        for prior_line in lines[max(table_start + 1, row_idx - 3) : row_idx]:
+            if prior_line == _TABLE_BREAK:
+                continue
             prior_cells = prior_line.split("\t")
             if len(prior_cells) == len(cells):
                 header_cells = [f"{old} {new}" for old, new in zip(header_cells, prior_cells, strict=True)]
@@ -355,6 +376,21 @@ def _citation_row_contains(
         if expected_columns:
             return any(idx in expected_columns for idx in amount_cells)
 
+        has_explicit_basis = any(
+            re.search(r"\b(current|in year|reporting year|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", header.lower())
+            for header in header_cells
+        )
+        if has_explicit_basis:
+            return False
+        other_table_has_basis = any(
+            idx < table_start or idx > table_end
+            for idx, candidate in enumerate(lines)
+            if "\t" in candidate
+            and re.search(r"\b(current|in year|reporting year|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", candidate.lower())
+        )
+        if other_table_has_basis:
+            return False
+
         monetary_cells = [
             idx
             for idx, cell in enumerate(cells)
@@ -362,7 +398,7 @@ def _citation_row_contains(
             or re.search(r"\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+\.\d{2}\b", cell)
             or re.fullmatch(r"\s*[−-]?\s*\d[\d,]*(?:\.\d+)?m?\s*", cell, re.IGNORECASE)
         ]
-        return len(monetary_cells) <= 1
+        return len(monetary_cells) == 1
 
     for row_idx, line in enumerate(lines):
         if (
@@ -373,15 +409,29 @@ def _citation_row_contains(
             return True
     if allow_pdf_wrap:
         for idx, line in enumerate(lines):
-            if not re.search(r"[a-z]{3,}", line, re.IGNORECASE) and _amount_appears_on_page(amount, line):
+            numeric_tokens = re.findall(
+                r"(?<![\w])(?:£\s*)?[−-]?(?:\d{1,3}(?:[ ,]\d{3})+|\d+)(?:\.\d+)?(?:\s*m)?\b",
+                line,
+                re.IGNORECASE,
+            )
+            if line != _TABLE_BREAK and not re.search(r"[a-z]{3,}", line, re.IGNORECASE) and len(numeric_tokens) == 1 and _amount_appears_on_page(amount, line):
+                nearby_context = " ".join(lines[max(0, idx - 2) : idx] + lines[idx + 1 : idx + 3])
+                nearby_current = bool(re.search(r"\b(current|in year|reporting year|reporting period|2025/26)\b", nearby_context, re.IGNORECASE))
+                nearby_prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", nearby_context, re.IGNORECASE))
+                if nearby_current and nearby_prior:
+                    continue
                 for width in (1, 2):
                     prior_labels = lines[idx - width : idx] if idx >= width else []
                     next_labels = lines[idx + 1 : idx + width + 1]
                     prior_is_text = prior_labels and all(re.search(r"[a-z]{3,}", part, re.IGNORECASE) for part in prior_labels)
                     next_is_text = len(next_labels) == width and all(re.search(r"[a-z]{3,}", part, re.IGNORECASE) for part in next_labels)
-                    if prior_is_text and _label_token_overlap(label, " ".join(prior_labels)) == 1.0:
+                    prior_context = " ".join(prior_labels)
+                    next_context = " ".join(next_labels)
+                    prior_basis_ok = _TABLE_BREAK not in prior_labels and _amount_column_matches(idx, prior_context)
+                    next_basis_ok = _TABLE_BREAK not in next_labels and _amount_column_matches(idx, next_context)
+                    if prior_is_text and prior_basis_ok and _label_token_overlap(label, prior_context) == 1.0:
                         return True
-                    if next_is_text and _label_token_overlap(label, " ".join(next_labels)) == 1.0:
+                    if next_is_text and next_basis_ok and _label_token_overlap(label, next_context) == 1.0:
                         return True
     return False
 
@@ -392,6 +442,11 @@ def _label_token_overlap(label: str, page_text: str) -> float:
     if not tokens:
         return 0.0
     page_tokens = [t for t in re.findall(r"[a-z0-9]{3,}", page_text.lower()) if t not in stopwords]
+    qualifiers = {"mayoral", "mcil", "borough", "neighbourhood", "neighborhood", "ncil", "s106", "scil", "section"}
+    label_qualifiers = set(tokens) & qualifiers
+    row_qualifiers = set(page_tokens) & qualifiers
+    if row_qualifiers and not row_qualifiers.issubset(label_qualifiers):
+        return 0.0
     return 1.0 if any(page_tokens[idx : idx + len(tokens)] == tokens for idx in range(len(page_tokens) - len(tokens) + 1)) else 0.0
 
 
@@ -789,18 +844,50 @@ def validate_record(
                 operands, stated_result = formula
                 if round(stated_result, 2) != round(float(amt), 2):
                     emit_audit(f"[H1.2] {path}: derivation_note result (£{stated_result:,.2f}) does not match amount_gbp (£{float(amt):,.2f})")
-                for operand in operands:
+                components = obj.get("derivation_components")
+                if not isinstance(components, list) or len(components) != len(operands):
+                    emit_audit(f"[H1.2] {path}: every derived operand requires its own amount and field-level citation in derivation_components")
+                    return
+                for operand, component in zip(operands, components, strict=True):
+                    if not isinstance(component, dict) or not isinstance(component.get("citation"), dict):
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) is missing its own citation")
+                        continue
+                    raw_component_amount = component.get("amount_gbp")
+                    if not isinstance(raw_component_amount, (int, float)):
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) has no numeric component amount")
+                        continue
+                    component_amount = float(raw_component_amount)
+                    if round(component_amount, 2) != round(operand, 2):
+                        emit_audit(f"[H1.2] {path}: derivation component amount (£{component_amount:,.2f}) does not match formula operand (£{operand:,.2f})")
+                        continue
+                    component_cit = component["citation"]
+                    component_url = str(component_cit.get("source_url") or "")
+                    component_label = str(component_cit.get("verbatim_row_label") or "")
+                    component_page = component_cit.get("page_number")
+                    component_doc = pages_by_url.get(component_url)
+                    if not component_url or component_page in (None, "") or not component_label or component_doc is None:
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) citation must resolve to a verified source URL, page, and row label")
+                        continue
+                    component_ft, component_map = component_doc
+                    if "all" in component_map:
+                        component_texts = [str(component_map["all"])]
+                    else:
+                        component_pages = _parse_cited_page_numbers(component_page)
+                        if not component_pages or any(page not in component_map for page in component_pages):
+                            emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) cites an unavailable page {component_page}")
+                            continue
+                        component_texts = [str(component_map[page]) for page in component_pages]
                     if not any(
                         _citation_row_contains(
-                            lbl,
+                            component_label,
                             operand,
-                            page_text,
-                            allow_pdf_wrap=ft == "pdf",
-                            reporting_basis=str(obj.get("reporting_basis") or "") or None,
+                            component_text,
+                            allow_pdf_wrap=component_ft == "pdf",
+                            reporting_basis=str(component.get("reporting_basis") or "") or None,
                         )
-                        for page_text in page_texts
+                        for component_text in component_texts
                     ):
-                        emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) and cited row label not found together on cited page {pnum}")
+                        emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found with its own cited row label on cited page {component_page}")
             elif not any(
                 _citation_row_contains(
                     lbl,
