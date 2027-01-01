@@ -56,7 +56,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 3,
         "table_ref": "CIL Report d)",
-        "verbatim_row_label": "d) prior receipts allocated in the reported period"
+        "verbatim_row_label": "d) The total amount of CIL collected prior to the reported period allocated in the reported period in relation to cash received is £22,741,578.59"
       }
     },
     "para_1e_expenditure_in_year": {
@@ -72,13 +72,15 @@
     },
     "para_1f_allocated_not_spent": {
       "amount_gbp": 705235.1,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
+      "is_derived": true,
+      "derivation_note": "169650.21 + 535584.89 = 705235.10 (Neighbourhood CIL Remaining £169,650.21 + Other CIL Cash Remaining £535,584.89 on p.4)",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 4,
         "table_ref": "CIL Report f)",
-        "verbatim_row_label": "NCIL Remaining £169,650.21 + Other CIL Cash Remaining £535,584.89"
+        "verbatim_row_label": "f) The total amount of CIL allocated and not spent during the reported period is as follows"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -100,7 +102,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 14,
         "table_ref": "CIL Report m)(i)",
-        "verbatim_row_label": "m) i) CIL collected, not assigned for NCIL/Admin, for the reported year unspent"
+        "verbatim_row_label": "m) i) The amount of CIL collected, not assigned for Neighbourhood CIL or CIL Administration, for the reported year and that had not been spent is £1,932,042.81."
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -111,7 +113,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 15,
         "table_ref": "CIL Report m)(ii)",
-        "verbatim_row_label": "ii) CIL collected, not assigned for NCIL/Admin, prior to reported year unspent"
+        "verbatim_row_label": "ii) The amount of CIL collected, not assigned for Neighbourhood CIL or CIL Administration, from 01 November 2015 to the start of the reported year that had not been spent is £6,481,863.20."
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -133,11 +135,11 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 15,
         "table_ref": "CIL Report m)(iv)",
-        "verbatim_row_label": "Regulation 59F — Retained (prior years)"
+        "verbatim_row_label": "iv) The amount of CIL collected from 01 November 2015 to the start of the reported year under Regulations 59E and 59F that has not been spent is as follows: Regulation 59F £990,138.13"
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 9756795.39,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Kingston Neighbourhood CIL (4 neighbourhoods; £1.34m retained, p.15-16)"
   },
   "s106_schedule_2_para_3": {
@@ -176,13 +178,13 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2355598.12,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 28,
         "table_ref": "S106 Report e)",
-        "verbatim_row_label": "Of this amount £2,355,598.12 was not spent"
+        "verbatim_row_label": "e) The total amount of money from planning obligations allocated towards infrastructure during the reported year was £2,547,513.99. Of this amount £2,355,598.12 was not spent during the reported year."
       }
     },
     "para_3f_spent_in_year": {
@@ -193,7 +195,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 28,
         "table_ref": "S106 Report f)",
-        "verbatim_row_label": "f) spent during the reported year"
+        "verbatim_row_label": "f) The total amount of money from planning obligations spent during the reported year was £536,818.94."
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -241,12 +243,12 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 allocated unspent for Kingston Town Centre Highways Regeneration (Part 1).",
+      "description": "S106 allocated unspent (£32,113.00 remaining of £130,000.00 allocated 13 October 2025) for Kingston Town Centre Highways Regeneration (Part 1) - Hostile Vehicle Mitigation.",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 28,
         "table_ref": "S106 Report g)",
-        "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1)"
+        "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"
       }
     },
     {
@@ -301,12 +303,12 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 drawdown in 2025/26 for NW 5 Cambridge Road GoCycle.",
+      "description": "S106 drawdown in 2025/26 for NW 5 Cambridge Road/Kingston Road GoCycle; source spend description: 'Drawdown for Capital Project*Third Party spending'.",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 29,
-        "table_ref": "S106 Report h)(i)",
-        "verbatim_row_label": "NW 5 Cambridge Road Gocycle (S106)"
+        "table_ref": "S106 Report h)(i), data row 6, column 'Spent'",
+        "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
       }
     },
     {
@@ -328,6 +330,26 @@
         "table_ref": "CIL Report g)(i)",
         "verbatim_row_label": "Fishponds Pathway Project (NCIL)"
       }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 15000.0,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 drawdown in 2025/26 for NW 5 Cambridge Road/Kingston Road GoCycle; source spend description: 'Drawdown for Capital Project*Third Party spending'.",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 29,
+        "table_ref": "S106 Report h)(i), data row 7, column 'Spent'",
+        "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
+      }
     }
   ],
   "reconciliation_checks": {
@@ -336,8 +358,12 @@
     "arithmetic_passed": true,
     "needs_human_review": true,
     "flags": [
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
-      "REG_61_ADMIN_CAP_EXCEEDED"
+      "REG_61_ADMIN_CAP_EXCEEDED",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | p.10 verbatim source text: 'During the reported year £79,777.98 was collected as administration CIL on behalf of other charging authorities.' This amount is not a total Mayoral CIL figure.",
+      "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
+      "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json).",
+      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_PRINTED: Kingston IFS pp.14-15 prints the four para 1(l) components individually (£1,932,042.81, £6,481,863.20, £352,751.25, £990,138.13) without a single combined headline total, so total_unspent_borough_cil_gbp is null.",
+      "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | official_pdf_sha256=900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf (same downloaded report checked against p.28 and pp.29–31) | S106 Report h)(i), printed pp.29-31, all 26 rows in source order: p.29 [1 CPP - Canbury Gardens Masterplan (S106) £47,796.59; 2-4 Fishponds Park Pathway Completion (s106) - Part of CPP £12,800.00, £12,792.67, £3,007.33; 5 Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation £97,887.00; 6-7 NW 5 Cambridge Road/Kingston Road Gocycle (S106) £53,075.52, £15,000.00; 8 Pedestrian Crossing Coombe Lane West £10,350.00; 9 Skills, Employment, Business and Training initiatives £37,284.38]; p.30 [10-18 Skills, Employment, Business and Training initiatives £5,594.05, £4,209.15, £10,620.63, £60,000.00, £10,552.83, £28,000.00, £25,000.00, £51,287.88, £10,893.24; 19-20 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,824.57, £2,500.00]; p.31 [21-23 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,500.00, £421.48, £19,173.87; 24-26 Travel Plan Monitoring (S106) £1,000.00, £1,000.00, £1,247.75]. Exact-pence sum = £536,818.94, matching the separately cited Schedule 2 paragraph 3(f) source sentence on p.28 (verbatim label: 'f) The total amount of money from planning obligations spent during the reported year was £536,818.94.')."
     ]
   }
 }
