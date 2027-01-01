@@ -86,7 +86,7 @@ def test_missing_2025_26_single_field_mutation_isolation(path: tuple[str, ...], 
     assert not ok and any("para_1b_receipts_in_year" in e for e in errs)
 
 
-@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "TfL CIL pass-through", "pass-through to TfL", "Pass-through payment to TfL", "pass-through remittance from TfL", "CIL remitted to TfL", "CIL remittance to TfL", "Partially excluded TfL pass-through", "Does not exclude TfL pass-through", "TfL pass-through excluded in part", "Elizabeth Line CIL", "Elizabeth Line levy"])
+@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "TfL CIL pass-through", "pass-through to TfL", "Pass-through payment to TfL", "pass-through remittance from TfL", "CIL remitted to TfL", "CIL remittance to TfL", "Partially excluded TfL pass-through", "Does not exclude TfL pass-through", "TfL pass-through excluded in part", "TfL pass-through excluded from Borough CIL totals", "Elizabeth Line CIL", "Elizabeth Line levy"])
 @pytest.mark.parametrize("stream", ["Borough_CIL", "S106"])
 def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, stream: str) -> None:
     rec = _rec()
@@ -114,7 +114,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2", "Total receipts including Mayoral Community Infrastructure Levy",
         "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
-        "Mayoral CIL excluded in part", "Total receipts not fully excluding Mayoral CIL", "Total receipts include not only Borough CIL but also Mayoral CIL",
+        "Mayoral CIL excluded in part", "Total CIL receipts excluding Mayoral CIL only in part", "Total receipts not fully excluding Mayoral CIL", "Total receipts include not only Borough CIL but also Mayoral CIL",
         "Total unspent Borough CIL/MCIL2", "Total receipts including pass-through remittance from TfL", "Total CIL receipts including (Mayoral CIL)",
         "Total CIL receipts including Borough CIL, Mayoral CIL and interest",
         "Combined Borough and Mayoral CIL receipts",
@@ -139,7 +139,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (1234.56, "Row £1,235 end", False), (1234.56, "Row £1,234.6 end", False), (1234.0, "Row £1,234.56 end", False), (1234.0, "Row £1,234,567 end", False),
         (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False), (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
         (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False), (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
-        (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row £123.45 \u2212 end", False),
+        (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.0, "Row £123 456 end", False), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row \u2014£123.45 end", False), (123.45, "Row £123.45\u2013 end", False), (123.45, "Row £123.45 \u2212 end", False),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False), (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
         (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True), (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
     ],

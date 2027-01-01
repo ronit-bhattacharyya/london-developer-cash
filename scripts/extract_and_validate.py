@@ -79,15 +79,14 @@ _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:in
 
 
 def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
-    prefix = text[max(0, start - 45) : start]
+    prefix, tail = text[max(0, start - 45) : start], text[end:]
     if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+exclud\w*\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b", prefix, re.IGNORECASE):
+        return False
+    if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
         return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
         return True
-    tail = text[end:]
-    if _UNAMB_NEG_AFTER_RE.search(tail) and not re.match(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?)\s+(?:in\s+part|partially|partly))\b", tail, re.IGNORECASE):
-        return True
-    return False
+    return bool(_UNAMB_NEG_AFTER_RE.search(tail) and not re.match(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?)\s+(?:in\s+part|partially|partly|from\s+(?!this\s+pot\b)))\b", tail, re.IGNORECASE))
 
 
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
@@ -326,7 +325,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             elif (
                 re.match(r"^[a-z0-9_]", after)
                 or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
-                or re.match(r"^\s\d{3}(?:[.,]|$|\s\d{3})", after)
+                or re.match(r"^\s\d{3}(?!\d)", after)
             ):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
@@ -336,7 +335,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or raw_left.endswith("\u2013") or after.startswith("-") or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
+                if left.endswith("-") or raw_left.endswith(("\u2013", "\u2014", "\u2015")) or after.startswith(("-", "\u2013", "\u2014", "\u2015")) or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
                     continue
                 if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
