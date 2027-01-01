@@ -248,27 +248,6 @@
     },
     {
       "funding_stream": "S106",
-      "category": "healthy_streets_public_realm",
-      "status": "unverified",
-      "amount_gbp": 81879.0,
-      "planning_ref": "SSP 2526",
-      "site_address": "Park Royal underpass and Masons Green Lane",
-      "postcode": null,
-      "ward": "Park Royal / North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Public realm improvements to the Park Royal underpass area and along Masons Green Lane, including public artwork and enhanced CCTV (£130,000 allocated, £48,121 spent, £81,879 unspent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
-      "citation": {
-        "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
-        "page_number": 29,
-        "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
-        "verbatim_row_label": "SSP 2526 Park Royal Underpass and CCTV"
-      },
-      "source_table_type": "remaining_balance"
-    },
-    {
-      "funding_stream": "S106",
       "category": "highways_junctions",
       "status": "unverified",
       "amount_gbp": 49433.41,
@@ -684,10 +663,11 @@
       "CIL_1G_ADMIN_RINGFENCED_NOT_SPENT: PDF p.7 says £3,075.17 will be ringfenced for administration; this does not establish an amount spent in year. Source: https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
       "CIL_HEADLINE_WITHHELD: PDF p.7 reports strategic £49,202.78 and Neighbourhood CIL £9,225.00 as separate components, without a standalone printed total. Source: https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
       "S106_3I_HEADLINE_WITHHELD: PDF p.15 and p.31 report different retained totals; the year-end headline is withheld pending reconciliation. Source: https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
-      "DELEGATED_S106_TOTALS_WITHHELD: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=14-15 | table_ref=Tables 3.1 and 3.2 | verbatim_row_label='Allocated (Unspent) in 2025/26'. The source divides OPDC-held and host-borough-held funds; its £2,053,063.55 total includes £1,370,161.11 held by host boroughs and £682,902.44 held by OPDC. Combined S106 fields are withheld until cross-authority aggregation is reconciled.",
+      "DELEGATED_S106_TOTALS_WITHHELD: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15 | table_ref=Table 3.1 | verbatim_row_label=Allocated (Unspent) in 2025/26. The £2,053,063.55 total includes £1,370,161.11 held by host boroughs and £682,902.44 received by OPDC. Table 3.1 separately reports secured, received, spent and retained amounts; Table 3.2 reports receipts prior to 2025/26 remaining unallocated. Combined structured S106 values are withheld until cross-authority aggregation is reconciled.",
       "SSP_2518_EXCLUDED_FROM_TRANSPORT_INVENTORY: Table 3.5 (PDF p.28) describes boater facilities, utility connections and public seating at Harlesden Canalside; no transport component is established.",
       "SSP_2515_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF p.27 describes CCTV for general safety and security without establishing a transport-specific purpose.",
-      "SSP_2527_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.30 and 33 combine cemetery footpaths with planting, playground and sports-pitch works without allocating the balance to transport."
+      "SSP_2527_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.30 and 33 combine cemetery footpaths with planting, playground and sports-pitch works without allocating the balance to transport.",
+      "SSP_2526_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.29 and 33 describe a mixed public-realm, artwork and CCTV project without identifying the transport-specific share of the remaining balance."
     ]
   }
 }

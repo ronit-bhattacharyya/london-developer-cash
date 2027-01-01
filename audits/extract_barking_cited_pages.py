@@ -11,6 +11,14 @@ from pathlib import Path
 import pypdfium2
 
 EXPECTED_SHA256 = "b8fc0b1959558dc784fce53992254da4f85a3c7b05fa1738332b0f2c719bb9a0"
+EXPECTED_CATEGORIES = {
+    "Air Quality Monitoring": "100631.82", "Car clubs": "47337.58", "Carbon Offset": "1561758.95",
+    "CCTV": "5000", "Education": "444501.90", "Electric Vehicle Infrastructure": "14738",
+    "Employment and skills": "84876.97", "Environmental Improvements": "424690.80",
+    "Food sector": "547219.70", "Highways": "592180.01", "Parking": "43771.34",
+    "Parks": "663099.61", "Public transport": "703608.25", "TfL Highways": "167853.66",
+    "Travel Plans": "126800",
+}
 
 
 def main(path: Path) -> None:
@@ -33,11 +41,13 @@ def main(path: Path) -> None:
                 page.close()
             print(f"\n--- PDF page {number} ---\n{text}")
             if number == 31:
-                amounts = re.findall(r"£\s*([\d,]+(?:\.\d{2})?)", text)
-                total = sum((Decimal(value.replace(",", "")) for value in amounts), Decimal("0"))
-                print(f"Page 31 currency tokens: {len(amounts)}; sum: £{total:,.2f}")
-                if len(amounts) != 15 or total != Decimal("5528068.59"):
-                    raise ValueError("Page 31 token extraction does not match the recorded evidence")
+                pairs = re.findall(r"(?m)^([^\r\n£]+?)\s+£\s*([\d,]+(?:\.\d{2})?)\s*$", text)
+                actual = [(label.strip(), Decimal(value.replace(",", ""))) for label, value in pairs]
+                expected = [(label, Decimal(value)) for label, value in EXPECTED_CATEGORIES.items()]
+                if actual != expected:
+                    raise ValueError("Page 31 label–amount pairs do not match the recorded evidence")
+                total = sum((amount for _, amount in actual), Decimal("0"))
+                print(f"Page 31 label–amount pairs: {len(actual)}; sum: £{total:,.2f}")
     finally:
         document.close()
 

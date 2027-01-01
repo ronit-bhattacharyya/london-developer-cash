@@ -10,7 +10,7 @@ python -X utf8 audits/extract_barking_cited_pages.py raw/E09000002/ifs_2025_26.p
 
 The script verifies the hash before opening the same in-memory bytes, then extracts physical PDF pages 23, 30 and 31. In the local run, page 23 reported CIL receipts of £1,771,608.71 including Mayoral CIL and £1,040,978.03 excluding it; CIL expenditure excluding administration of £1,413,489.04; administrative expenses of £81,274.14; and retained amounts of £832,782.42 and £7,507,018.15. The retained amounts were not split into strategic and neighbourhood balances.
 
-Page 30 reported £5,528,068.59 allocated but not spent during 2025/26. The source's page 31 lists the allocation categories and values below. The script checks the count and sum of currency tokens across the page; it does not independently identify table rows or verify label–amount pairing. The document describes the reporting period on page 29, but does not clearly establish the allocation cohort; the structured 3(e) amount and basis are withheld. This evidence does not prove why the administration figure exceeds the borough-only cap.
+Page 30 reported £5,528,068.59 allocated but not spent during 2025/26. The source's page 31 lists the allocation categories and values below. The script compares the extracted page 31 label–amount pairs with this table after checking the PDF's pinned hash. This is a local check; independent reviewer access is still required. The document describes the reporting period on page 29, but does not clearly establish the allocation cohort; the structured 3(e) amount and basis are withheld. This evidence does not prove why the administration figure exceeds the borough-only cap.
 
 | Page 31 category | Amount (£) |
 | --- | ---: |
@@ -45,7 +45,7 @@ The local validator reported:
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 [PASS] E09000002 (Barking and Dagenham) — 8 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
-[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 23 transport pots
+[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 22 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 Validated 3 LPA files: 3 passed, 0 failed.
 ```
