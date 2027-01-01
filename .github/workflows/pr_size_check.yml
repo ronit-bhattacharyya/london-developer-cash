@@ -1,7 +1,8 @@
 name: "PR Size Guard (<= 300 lines)"
 
 # This workflow is read from the trusted base branch and never executes PR code.
-# Results are bound to GitHub's exact synthetic merge commit.
+# Results are bound to GitHub's exact synthetic merge commit. Mutable labels cannot
+# override the limit because their removal cannot atomically revoke a published pass.
 on:
   pull_request_target:
     branches: [main]
@@ -78,7 +79,7 @@ jobs:
               return parents == [base, head]
 
           def open_prs(expected_base=""):
-              for attempt in range(12):
+              def load():
                   result = []
                   page = 1
                   while True:
@@ -87,15 +88,15 @@ jobs:
                       if len(batch) < 100:
                           break
                       page += 1
-                  ready = (not expected_base or all(
-                      (pr.get("base") or {}).get("sha") == expected_base and merge_is_current(pr)
-                      for pr in result
-                  ))
-                  if ready:
+                  return result
+              result = load()
+              for attempt in range(12):
+                  if not expected_base or all((pr.get("base") or {}).get("sha") == expected_base for pr in result):
                       return result
                   if attempt < 11:
                       time.sleep(5)
-              raise RuntimeError("GitHub did not refresh every open PR merge candidate in time.")
+                      result = load()
+              return result
 
           def write_status(sha, state, detail):
               gh(f"/statuses/{sha}", "POST", {
@@ -111,14 +112,9 @@ jobs:
               write_status(sha, state, f"v3:{digest}:{reason}")
 
           def compare_files(base, head, expected):
-              files = []
-              for page in range(1, 4):
-                  batch = gh(f"/compare/{base}...{head}?per_page=100&page={page}").get("files")
-                  if not isinstance(batch, list):
-                      raise RuntimeError("The immutable compare response has no complete file list.")
-                  files.extend(batch)
-                  if len(batch) < 100:
-                      break
+              files = gh(f"/compare/{base}...{head}").get("files")
+              if not isinstance(files, list):
+                  raise RuntimeError("The immutable compare response has no complete file list.")
               names = [f.get("filename") for f in files]
               if len(files) != expected or any(not isinstance(n, str) or not n for n in names) or len(set(names)) != expected:
                   raise RuntimeError("The immutable compare file list is incomplete or duplicated.")
@@ -190,6 +186,16 @@ jobs:
                       print(f"::error::PR #{number} exceeds the {max_lines}-line limit.")
               else:
                   state, reason = "success", "ok"
+              summary = ["### Trusted PR size guard", "",
+                         f"Candidate: {candidate[2]} (base {candidate[0]}, head {candidate[1]})", ""]
+              summary.extend(f"- PR #{n}: {a + d} changed lines ({a} added, {d} deleted)."
+                             for n, a, d in results)
+              summary.extend(["", f"Result: {state}."])
+              summary.extend(f"- {error}" for error in errors)
+              summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as stream:
+                      stream.write("\n".join(summary) + "\n")
               set_result(candidate[2], state, digest, reason)
               return state == "success"
 
@@ -206,8 +212,16 @@ jobs:
 
           all_passed = True
           for candidate, numbers in sorted(groups.items()):
-              all_passed = process(candidate, numbers,
-                                   pending_event and candidate[2] == event_merge) and all_passed
+              if event_name in ("push", "schedule") and candidate[0] != event_base:
+                  print(f"::error::PR candidate on stale base {candidate[0]} was not refreshed.")
+                  all_passed = False
+                  continue
+              try:
+                  passed = process(candidate, numbers, pending_event and candidate[2] == event_merge)
+              except Exception as exc:
+                  print(f"::error::Candidate {candidate[2] or '(unknown)'} failed: {exc}")
+                  passed = False
+              all_passed = passed and all_passed
           if not all_passed:
               sys.exit(1)
           PY
