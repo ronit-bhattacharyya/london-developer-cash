@@ -21,7 +21,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 try:
     import jsonschema
@@ -261,13 +261,43 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
         if BeautifulSoup is not None:
             soup = BeautifulSoup(raw_html, "html.parser")
-            return {"all": soup.get_text(" ", strip=True)}
-        return {"all": re.sub(r"<[^>]+>", " ", raw_html)}
+            text = soup.get_text(" ", strip=True)
+        else:
+            text = re.sub(r"<[^>]+>", " ", raw_html)
+        return {"all": text, "html": raw_html}
 
     if ft == "csv":
         return {"all": file_path.read_text(encoding="utf-8", errors="replace")}
 
     return {}
+
+
+def _html_bundle_pages(raw_html: str, bundle_url: str) -> dict[str, str]:
+    """Map marked, same-authority bundled pages to their own canonical HTML."""
+    if not raw_html.lstrip().startswith("<!-- PAGE:"):
+        return {}
+    if BeautifulSoup is None:
+        raise ValueError("HTML bundle verification requires Beautiful Soup")
+    marker = re.compile(r"<!--\s*PAGE:\s*[^\s()]+\s*\((https?://[^)]+)\)\s*-->", re.IGNORECASE)
+    matches = list(marker.finditer(raw_html))
+    if not matches or raw_html[:matches[0].start()].strip():
+        raise ValueError("HTML bundle markers are invalid")
+    origin = urlsplit(bundle_url)
+    if origin.scheme.lower() != "https" or not origin.hostname:
+        raise ValueError("HTML bundle source must be HTTPS")
+    pages: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        url = match.group(1)
+        parsed = urlsplit(url)
+        if parsed.scheme.lower() != "https" or parsed.hostname != origin.hostname or url in pages:
+            raise ValueError("HTML bundle contains a duplicate or cross-authority page")
+        segment = raw_html[match.end():matches[index + 1].start() if index + 1 < len(matches) else len(raw_html)]
+        soup = BeautifulSoup(segment, "html.parser")
+        canonicals = soup.find_all("link", rel="canonical")
+        if len(canonicals) != 1 or canonicals[0].get("href") != url:
+            raise ValueError("HTML bundle page does not match its canonical URL")
+        pages[url] = segment
+    return pages
 
 
 def _parse_cited_page_numbers(page_number: Any) -> list[int]:
@@ -790,6 +820,27 @@ def validate_record(
             entry = (file_type.lower(), extracted_pages)
             if doc_url:
                 pages_by_url[doc_url] = entry
+            if file_type.lower() == "html":
+                try:
+                    bundled_pages = _html_bundle_pages(extracted_pages.get("html", ""), doc_url)
+                    if bundled_pages:
+                        bundle_manifest = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+                        if (
+                            not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha)
+                            or actual_sha.lower() != expected_sha.lower()
+                            or not isinstance(bundle_manifest, dict)
+                            or str(bundle_manifest.get("sha256") or "").lower() != actual_sha.lower()
+                            or bundle_manifest.get("url") != doc_url
+                            or _resolve_raw_path(str(bundle_manifest.get("local_path") or ""), raw_dir) != resolved
+                        ):
+                            raise ValueError("HTML bundle requires matching source and manifest provenance")
+                    for page_url, html in bundled_pages.items():
+                        if page_url in pages_by_url:
+                            raise ValueError("HTML bundle page collides with another source URL")
+                        text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+                        pages_by_url[page_url] = ("html", {"all": text, "html": html})
+                except ValueError as exc:
+                    emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")

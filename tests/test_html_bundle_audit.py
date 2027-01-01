@@ -1,0 +1,67 @@
+"""Bundled HTML pages must remain bound to their own canonical URLs."""
+import copy
+import hashlib
+from pathlib import Path
+
+import pytest
+from bs4 import BeautifulSoup
+from scripts.extract_and_validate import _html_bundle_pages, validate_record
+
+ROOT = "https://council.example/ifs"
+A = "https://council.example/ifs/income"
+B = "https://council.example/ifs/retained"
+
+
+def _page(url: str, text: str) -> str:
+    return f'<html><head><link rel="canonical" href="{url}"></head><body>{text}</body></html>'
+
+
+def _bundle() -> str:
+    return f"<!-- PAGE: income ({A}) -->" + _page(A, "income £111") + f"<!-- PAGE: retained ({B}) -->" + _page(B, "retained £222")
+
+
+def test_bundle_returns_only_the_page_for_each_url() -> None:
+    pages = _html_bundle_pages(_bundle(), ROOT)
+    assert set(pages) == {A, B}
+    assert "£111" in BeautifulSoup(pages[A], "html.parser").get_text()
+    assert "£222" not in BeautifulSoup(pages[A], "html.parser").get_text()
+    assert "£222" in BeautifulSoup(pages[B], "html.parser").get_text()
+    assert _html_bundle_pages(_page(ROOT, "ordinary page"), ROOT) == {}
+
+
+@pytest.mark.parametrize("broken", [
+    _bundle().replace(f'href="{A}"', f'href="{B}"', 1),
+    _bundle().replace(f"retained ({B})", f"retained ({A})"),
+    _bundle().replace(B, "https://other.example/ifs/retained"),
+    _bundle().replace(f'href="{A}"', f'href="{A}" /><link rel="canonical" href="{A}"', 1),
+])
+def test_bundle_rejects_wrong_canonical_duplicate_or_other_authority(broken: str) -> None:
+    with pytest.raises(ValueError):
+        _html_bundle_pages(broken, ROOT)
+
+
+def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: Path) -> None:
+    raw = tmp_path / "raw"
+    (raw / "E09000099").mkdir(parents=True)
+    content = _bundle().encode("utf-8")
+    (raw / "E09000099" / "bundle.html").write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    source = {"url": ROOT, "sha256": digest, "file_type": "html", "local_path": "raw/E09000099/bundle.html"}
+    record = {
+        "lpa_code": "E09000099", "reporting_year": "2025/26", "compliance_status": "published_on_time",
+        "source_documents": [source], "reconciliation_checks": {}, "s106_schedule_2_para_3": {},
+        "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": {
+            "amount_gbp": 111, "reporting_basis": "in_year", "excludes_mayoral_cil": True,
+            "citation": {"source_url": A, "page_number": "income", "verbatim_row_label": "income"},
+        }}, "transport_and_active_travel_pots": [],
+    }
+    manifest = {"E09000099": dict(source)}
+    ok, errors, _ = validate_record(record, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert ok, errors
+    wrong_page = copy.deepcopy(record)
+    wrong_page["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = B
+    ok, errors, _ = validate_record(wrong_page, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert not ok and any("not found verbatim" in error for error in errors)
+    for bad_manifest in (None, {"E09000099": dict(source, sha256="0" * 64)}):
+        ok, errors, _ = validate_record(record, raw_dir=raw, manifest=bad_manifest, audit_strict=True)
+        assert not ok and any("HTML bundle requires matching source and manifest provenance" in error for error in errors)
