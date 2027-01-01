@@ -58,42 +58,38 @@ MCIL_FORBIDDEN_KEYWORDS = (
 DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
 MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
 TFL_PASSTHROUGH_RE = re.compile(
-    r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b",
+    r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl)\b",
     re.IGNORECASE,
 )
 
-# Positive inclusion/combination wording that contradicts excludes_mayoral_cil=true on a CIL row
-MCIL_INCLUSION_RE = re.compile(
-    r"(?:"
-    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)\s*[^.;]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)|elizabeth\s+line\s+cil|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b"
-    r"|"
-    r"\bborough(?:\s+cil)?\s+(?:and|&|\+)\s+(?:mayoral\s+cil|mcil\d?)\b"
-    r")",
+# Clause-independent polarity scanner for contradictions with excludes_mayoral_cil=true
+_MCIL_TERM_PAT = (
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)"
+    r"|elizabeth\s+line\s+cil|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl)\b"
+)
+_MCIL_SCAN_RE = re.compile(
+    rf"(?P<excl>\b(?:not|never|without|exclud\w*|exclusiv\w*|excl\.?|no)(?:\s+(?:currently|previously|yet|explicitly|separately|any|of))?(?:\s+includ\w*)?\b)"
+    rf"|(?P<incl>\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)"
+    rf"|(?P<coord>\bborough(?:\s+cil)?\s+(?:and|&|\+)\s+(?:mayoral\s+cil|mcil\d?)\b)"
+    rf"|(?P<term>{_MCIL_TERM_PAT})",
     re.IGNORECASE,
 )
 
 
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
-    clauses = re.split(
-        r"[,;]+|\b(?:but|however)\b|\band\s+(?=(?:includ\w*|exclud\w*|excl\.?|not\s+includ\w*|plus)\b)",
-        norm,
-        flags=re.IGNORECASE,
-    )
-    for clause in clauses:
-        for m in MCIL_INCLUSION_RE.finditer(clause):
-            if re.search(r"\b(?:exclud\w*|exclusiv\w*|excl\.?|without|not\s+includ\w*)\b", m.group(0), re.IGNORECASE):
-                continue
-            prefix = clause[max(0, m.start() - 30) : m.start()]
-            if re.search(
-                r"\b(?:not|never|without|exclud\w*|excl\.?|no)(?:\s+(?:currently|previously|yet|explicitly|separately|any))?(?:\s+does)?\s*$",
-                prefix,
-                re.IGNORECASE,
-            ):
-                continue
-            if re.match(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+included)\b", clause[m.end() :], re.IGNORECASE):
-                continue
+    polarity: str | None = None
+    for m in _MCIL_SCAN_RE.finditer(norm):
+        if m.group("excl"):
+            polarity = "exclude"
+        elif m.group("incl"):
+            polarity = "include"
+        elif m.group("coord") and polarity != "exclude":
             return True
+        elif m.group("term") and polarity == "include":
+            if not re.match(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+included)\b", norm[m.end() :], re.IGNORECASE):
+                return True
     return False
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
@@ -319,7 +315,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 if not m_ill:
                     continue
                 after = after[m_ill.end() :]
-            elif re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
+            elif re.match(r"^[a-z0-9_]", after) or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
                 continue
