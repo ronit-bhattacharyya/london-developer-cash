@@ -1226,3 +1226,26 @@ def test_changes_endpoint_matches_ui_keys(client: TestClient) -> None:
         assert "gates_passed" in top
         assert "diff" in top
         assert "new_pots_count" in top["diff"]
+
+
+def test_request_engines_are_closed_on_success_and_error(client, monkeypatch):
+    real_get_engine = api_main._get_engine
+    created = []
+    def tracked_engine():
+        engine = real_get_engine()
+        assert engine.conn.in_transaction
+        closed = []
+        real_close = engine.close
+        def close():
+            closed.append(True)
+            real_close()
+        engine.close = close
+        created.append(closed)
+        return engine
+    monkeypatch.setattr(api_main, "_get_engine", tracked_engine)
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/boroughs").status_code == 200
+    assert client.get("/api/map").status_code == 200
+    assert client.post("/api/search", json={"query": "cycling", "borough": "Southwark"}).status_code == 200
+    assert client.get("/api/boroughs/UNKNOWN/foi").status_code == 404
+    assert len(created) == 5 and all(row == [True] for row in created)

@@ -735,7 +735,7 @@ def build_index(
 class LCCRetrievalEngine:
     """Borough-scoped Hybrid Retrieval Engine (BM25 FTS5 + Cosine + RRF + Urgency Boost)."""
 
-    def __init__(self, db_path: Path | str, *, readonly: bool = False):
+    def __init__(self, db_path: Path | str, *, readonly: bool = False, consistent_snapshot: bool = False):
         self.db_path = Path(db_path)
         if readonly:
             db_uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
@@ -776,11 +776,12 @@ class LCCRetrievalEngine:
             self._has_quarantine_column = "quarantined_funding_streams_json" in columns
         else:
             self._has_quarantine_column = False
-        # Read every field used by this engine from one SQLite revision.
-        self.conn.execute("PRAGMA query_only=ON")
-        self.conn.execute("BEGIN")
-        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
-        self._has_quarantine_column = "quarantined_funding_streams_json" in columns
+        if consistent_snapshot:
+            # Request-scoped callers close the engine after using this snapshot.
+            self.conn.execute("PRAGMA query_only=ON")
+            self.conn.execute("BEGIN")
+            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+            self._has_quarantine_column = "quarantined_funding_streams_json" in columns
         row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
         self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
 

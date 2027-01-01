@@ -127,6 +127,7 @@ def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
         return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
     conn = sqlite3.connect(str(db_path))
     try:
+        conn.execute("BEGIN")
         return snapshot_connection_summary(conn)
     finally:
         conn.close()
@@ -240,7 +241,8 @@ def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict
         and review_clear(old) and review_clear(new)
         and old.get("source_url") and old.get("source_url") == new.get("source_url")
         and old.get("reporting_year") and old.get("reporting_year") == new.get("reporting_year")
-        and _years(previous) == _years(current) == {str(old["reporting_year"])}
+        and _years(previous).issubset({str(old["reporting_year"])})
+        and _years(current).issubset({str(old["reporting_year"])})
         and all(record.get("reporting_year") for record in previous + current)
     )
 
@@ -327,6 +329,9 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
         if not _is_comparable(old_lpa, current_lpa, previous, current):
             incomplete.append(code)
             continue
+        if not previous or not current:
+            # An empty extract cannot establish complete record-level coverage.
+            incomplete.append(code)
         old_ids, new_ids = _verified_ids(previous), _verified_ids(current)
         complete_ids = (
             sum(len(rows) for rows in old_ids.values()) == len(previous)
