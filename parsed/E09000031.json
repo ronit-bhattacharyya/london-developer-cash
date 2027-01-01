@@ -22,7 +22,7 @@
       "citation": {
         "source_url": "",
         "page_number": null,
-        "table_ref": "See Appendix 1 / not in Table 1",
+        "table_ref": "Not reported (Section 2.2 / Table 1, p.8)",
         "verbatim_row_label": null
       }
     },
@@ -33,8 +33,8 @@
       "citation": {
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 7,
-        "table_ref": "Executive Summary / Table 1",
-        "verbatim_row_label": "CIL receipts collected — £1,321,524.33"
+        "table_ref": "Section 2.1 Headline figures for 2025/26 (also Table 1, p.8)",
+        "verbatim_row_label": "CIL receipts collected"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -49,14 +49,14 @@
       }
     },
     "para_1d_prior_receipts_allocated_in_year": {
-      "amount_gbp": 1120000.0,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
-        "page_number": 7,
-        "table_ref": "Executive Summary (p.7)",
-        "verbatim_row_label": "CIL allocated during 2025/26 — £1,120,000.00"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not separately stated by receipt vintage (Section 2.3 / Appendix 1)",
+        "verbatim_row_label": null
       }
     },
     "para_1e_expenditure_in_year": {
@@ -67,7 +67,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 13,
         "table_ref": "Table 2: CIL expenditure by project type",
-        "verbatim_row_label": "Total — £4,262,129.18"
+        "verbatim_row_label": "Total"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -78,7 +78,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 37,
         "table_ref": "Appendix 2: CIL allocated but not spent at 31 March 2026",
-        "verbatim_row_label": "Total — £12,947,455.83"
+        "verbatim_row_label": "Total"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -89,7 +89,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 8,
         "table_ref": "Section 2.2 (p.8)",
-        "verbatim_row_label": "Five per cent of the CIL receipts collected in 2025/26 equates to £66,076.22"
+        "verbatim_row_label": "Five per cent of the CIL receipts collected in 2025/26 equates to £66,076.22 for administration."
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 12947455.83,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Waltham Forest NCIL (15% of receipts; p.9)"
   },
   "s106_schedule_2_para_3": {
@@ -149,7 +149,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 62,
         "table_ref": "Appendix 6.1 S106 annual summary",
-        "verbatim_row_label": "Grand Total — £3,899,704.10"
+        "verbatim_row_label": "Grand Total"
       }
     },
     "para_3b_received_in_year": {
@@ -160,7 +160,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 19,
         "table_ref": "Table 3: S106 receipts by covenant type in 2025/26",
-        "verbatim_row_label": "Total — £6,023,463.86"
+        "verbatim_row_label": "Total"
       }
     },
     "para_3c_prior_received_unallocated": {
@@ -182,7 +182,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 43,
         "table_ref": "Appendix 4: S106 allocated but not spent at 31 March 2026",
-        "verbatim_row_label": "Total — £13,895,680.69"
+        "verbatim_row_label": "Total"
       }
     },
     "para_3f_spent_in_year": {
@@ -193,18 +193,18 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 44,
         "table_ref": "Appendix 5: S106 expenditure in 2025/26",
-        "verbatim_row_label": "Total — £2,547,993.48"
+        "verbatim_row_label": "Total"
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 13895680.69,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
-        "page_number": 20,
-        "table_ref": "Section 3.3 Allocation of S106",
-        "verbatim_row_label": "At 31 March 2026, £13,895,680.69 of S106 funding was allocated but not spent"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not published (Section 3.3 / Appendix 4 report allocated-unspent only)",
+        "verbatim_row_label": null
       }
     }
   },
@@ -341,32 +341,12 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Allocated unspent S106 Sustainable Transport funding for walking, cycling and Mini-Holland network (E17) & Lea Bridge corridor.",
+      "description": "Allocated unspent S106 Sustainable Transport funding for walking, cycling and Mini-Holland network (E17) & Lea Bridge corridor. Note: narrative project example Leyton-Blackhorse walking and cycling (£152,766 allocated, p.21; year-end unspent balance not separately confirmed) is funded from Appendix 4 S106 allocations and excluded as a separate pot to avoid double-counting.",
       "citation": {
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 41,
         "table_ref": "Appendix 4: S106 allocated unspent",
         "verbatim_row_label": "Sustainable Transport"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "cycling_active_travel",
-      "status": "allocated_unspent",
-      "amount_gbp": 152766.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Allocated unspent S106 funding for Leyton-Blackhorse walking and cycling corridor (Healthy Streets).",
-      "citation": {
-        "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
-        "page_number": 21,
-        "table_ref": "Section 3.3 S106 Allocations (p.21)",
-        "verbatim_row_label": "Leyton-Blackhorse walking and cycling"
       }
     },
     {
@@ -386,7 +366,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 60,
         "table_ref": "Appendix 6: New S106 agreements",
-        "verbatim_row_label": "Lea Bridge Gas Works — Sustainable Transport Contribution £280,500.00"
+        "verbatim_row_label": "Sustainable Transport Contribution"
       }
     },
     {
@@ -406,7 +386,7 @@
         "source_url": "https://www.walthamforest.gov.uk/sites/default/files/2026-12/Waltham_Forest_IFS_2025-26_Final%20Published%20Copy_0.pdf",
         "page_number": 60,
         "table_ref": "Appendix 6: New S106 agreements",
-        "verbatim_row_label": "Lea Bridge Gas Works — Cycling Contribution £20,000.00"
+        "verbatim_row_label": "Cycling Contribution"
       }
     },
     {
@@ -432,13 +412,18 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": true,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
-      "LLDC_POST_DEC_2024_TRANSFER_AREA_NOTE: Planning powers returned 1 Dec 2024",
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED_IN_SUMMARY",
-      "CIL_1L_IN_YEAR_VS_PRIOR_SPLIT_NOT_PUBLISHED"
+      "CIL_1C_AND_1L_TOTAL_RETAINED_NOT_PUBLISHED: Waltham Forest omits Reg 121A Sch 2 para 1(c) (prior unallocated) and para 1(l) (total retained); £12,947,455.83 (pp.7, 9, 13, 37) is allocated-but-unspent only (para 1(f), verified sum of 65 Appendix 2 rows) and omits any unallocated CIL balance, so total_unspent_borough_cil_gbp is nulled.",
+      "CIL_1D_ALL_2025_26_ALLOCATIONS_VINTAGE_UNSTATED: Section 2.1 (p.7), Section 2.3 (p.9), and Appendix 1 (pp.28-29) report £1,120,000.00 total CIL allocated during 2025/26 without confirming whether funds derive strictly from prior-year receipts (Reg 121A Sch 2 para 1(d)) vs in-year receipts (£1,321,524.33); para_1d is nulled.",
+      "S106_3C_AND_3I_TOTAL_RETAINED_NOT_PUBLISHED: Waltham Forest omits S106 para 3(c) (prior unallocated) and para 3(i) (total retained); £13,895,680.69 (pp.18-20, 23, 41-43) is allocated-but-unspent only (para 3(e), verified sum of Appendix 4 including £85,546.82 Epping Forest SAMMS), so para_3i and s106_retained_sum_diff_gbp are nulled.",
+      "S106_LEYTON_BLACKHORSE_152766_NOT_ADDED_SEPARATELY: Narrative example on p.21 (£152,766 allocated) is excluded from additive transport_and_active_travel_pots to avoid double-counting against Appendix 4 covenant totals (Highways £1,789,709.33 and Sustainable Transport £750,756.02); p.21 also does not confirm year-end unspent balance.",
+      "CIL_1A_DEMAND_NOTICES_NOT_REPORTED: Section 2.2 / Table 1 (p.8) discusses demand notices qualitatively but omits the total value issued in 2025/26.",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED_IN_SUMMARY: Mayoral CIL is referenced conceptually on p.5 and linked on p.8, with no GBP totals published.",
+      "LLDC_NOT_MENTIONED_IN_2025_26_IFS: Zero mentions of LLDC or legacy development corporation transfer balances across all 65 pages (planning powers returned 1 Dec 2024).",
+      "CIL_1E_ADMIN_NOTE: Table 2 (p.13) CIL expenditure (£4,262,129.18) covers project spend only; Section 2.2 (p.8) states 5% of 2025/26 CIL receipts equals £66,076.22 for administration."
     ]
   }
 }
