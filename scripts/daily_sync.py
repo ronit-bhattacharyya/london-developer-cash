@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import errno
 import json
 import math
 import os
@@ -27,6 +28,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import uuid
 from collections import Counter, defaultdict
@@ -171,7 +173,7 @@ def _safe_source_url(value: Any) -> str | None:
 def _has_complete_row_citation(record: dict[str, Any]) -> bool:
     page = record.get("page_number")
     page_text = str(page).strip() if not isinstance(page, bool) and page is not None else ""
-    match = re.fullmatch(r"([1-9]\d*)(?:\s*[-–—]\s*([1-9]\d*))?", page_text)
+    match = re.fullmatch(r"([1-9]\d{0,5})(?:\s*[-–—]\s*([1-9]\d{0,5}))?", page_text) if len(page_text) <= 32 else None
     valid_page = bool(match and (not match.group(2) or 0 <= int(match.group(2)) - int(match.group(1)) <= 10))
     return bool(_safe_source_url(record.get("source_url")) and valid_page
                 and isinstance(record.get("verbatim_row_label"), str) and record["verbatim_row_label"].strip())
@@ -292,7 +294,10 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                            "previous_status": old_lpa.get("compliance_status"),
                            "current_status": current_lpa.get("compliance_status"), "changed_fields": changed_metadata,
                            "before": before_coverage, "after": after_coverage})
-        if old_lpa.get("needs_human_review") != current_lpa.get("needs_human_review"):
+        old_review, new_review = old_lpa.get("needs_human_review"), current_lpa.get("needs_human_review")
+        if old_review not in (0, 1, False, True) or new_review not in (0, 1, False, True):
+            incomplete.append(code)
+        elif old_review != new_review:
             events.append({**common, "kind": "review_scope_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "needs_review": current_lpa.get("needs_human_review")})
         if not _is_comparable(old_lpa, current_lpa, previous, current):
@@ -308,7 +313,9 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 changed.append("status")
             basis = old_record.get("reporting_basis")
             same_amount_scope = bool(
-                old_record.get("funding_stream") == new_record.get("funding_stream")
+                old_record.get("funding_stream") in {"S106", "Borough_CIL", "Neighbourhood_CIL", "S278"}
+                and old_record.get("funding_stream") == new_record.get("funding_stream")
+                and old_record.get("status") in {"unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"}
                 and old_record.get("status") == new_record.get("status")
                 and basis in {"in_year", "cumulative"}
                 and basis == new_record.get("reporting_basis")
@@ -409,7 +416,7 @@ def append_changelog(path: Path, entry: dict[str, Any]) -> None:
             successes += 1
         if (is_failure and failures <= 30) or (not is_failure and successes <= 90):
             retained.append(item)
-    _atomic_write_json(path, retained)
+    _atomic_write_json(path, retained, preserve_mode=True)
 
 
 def _read_changelog_history(path: Path) -> list[Any]:
@@ -430,9 +437,12 @@ def _sync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def _atomic_write_json(path: Path, value: Any) -> None:
+def _atomic_write_json(path: Path, value: Any, *, preserve_mode: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    mode = (path.stat().st_mode & 0o777) if preserve_mode and path.exists() else 0o644
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    if preserve_mode and os.name != "nt":
+        os.chmod(temp_name, mode)
     temp_path = Path(temp_name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as temp_file:
@@ -458,7 +468,14 @@ def _exclusive_refresh_lock(path: Path):
                 lock_file.write(b"0")
                 lock_file.flush()
             lock_file.seek(0)
-            msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            while True:
+                try:
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK) and getattr(exc, "winerror", None) not in (33, 36):
+                        raise
+                    time.sleep(0.1)
             try:
                 yield
             finally:
@@ -483,6 +500,12 @@ def _serialize_daily_refresh(func):
     return wrapped
 
 
+class PromotionFailedError(RuntimeError):
+    def __init__(self, promotion_id: str):
+        super().__init__("Staged index promotion failed")
+        self.promotion_id = promotion_id
+
+
 class ProductionPublicationPendingError(RuntimeError):
     """The new production index is live and its pending changelog entry needs recovery."""
 
@@ -499,15 +522,12 @@ def _set_promotion_id(db_path: Path, promotion_id: str) -> None:
 def _get_promotion_id(db_path: Path) -> str | None:
     if not db_path.exists():
         return None
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     try:
-        conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
-        try:
-            row = conn.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
-            return str(row[0]) if row else None
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        return None
+        row = conn.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
+        return str(row[0]) if row else None
+    finally:
+        conn.close()
 
 
 def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path: Path) -> None:
@@ -607,7 +627,8 @@ def _run_daily_refresh() -> int:
 
     raw_dir = REPO_ROOT / args.raw_dir
     cache_path = REPO_ROOT / args.cache
-    staging_db = REPO_ROOT / "data" / "lcc_search.staging.db"
+    promotion_id = uuid.uuid4().hex
+    staging_db = REPO_ROOT / "data" / f"lcc_search.{promotion_id}.staging.db"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
     pending_changelog_path = REPO_ROOT / "data" / ".daily_changelog.pending.json"
@@ -649,7 +670,6 @@ def _run_daily_refresh() -> int:
 
     # Stamp this exact staged database before evaluation so recovery can prove
     # promotion even when the previous index had otherwise identical bytes.
-    promotion_id = uuid.uuid4().hex
     _set_promotion_id(staging_db, promotion_id)
 
     # Stage 2.4: Enforce blocking CI retrieval gates
@@ -695,7 +715,7 @@ def _run_daily_refresh() -> int:
         _sync_directory(pending_changelog_path.parent)
     except Exception as exc:
         if not production_promoted:
-            raise
+            raise PromotionFailedError(promotion_id) from exc
         raise ProductionPublicationPendingError(
             f"Production index was promoted; changelog publication is pending recovery: {exc}"
         ) from exc
@@ -724,6 +744,7 @@ def main_recording_failures() -> int:
                     "parsed_source": None,
                     "gates_passed": None,
                     "outcome": "failed",
+                    "sync_run_id": exc.promotion_id if isinstance(exc, PromotionFailedError) else None,
                     "production_promoted": False,
                     "event_schema_version": 2,
                     "error": "Refresh did not complete; see operator logs.",
@@ -731,6 +752,10 @@ def main_recording_failures() -> int:
                     "diff": {},
                 },
             )
+            if isinstance(exc, PromotionFailedError):
+                pending_path = REPO_ROOT / "data" / ".daily_changelog.pending.json"
+                pending_path.unlink(missing_ok=True)
+                _sync_directory(pending_path.parent)
         except Exception as log_exc:
             print(f"Could not record failed refresh: {log_exc}", file=sys.stderr)
         print(f"Refresh did not complete: {exc}", file=sys.stderr)
