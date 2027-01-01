@@ -71,14 +71,14 @@
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
-        "page_number": "6-7",
-        "table_ref": "Chapter 3, Table 9",
-        "verbatim_row_label": "Other CIL Cash"
+        "page_number": null,
+        "table_ref": "Chapter 3, Table 9 (Other CIL Cash category; not an authority-wide total)",
+        "verbatim_row_label": null
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -191,9 +191,9 @@
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
-        "page_number": 11,
+        "page_number": "10-11",
         "table_ref": "Chapter 3, Section 106 Matters",
-        "verbatim_row_label": "The total amount of money from planning obligations spent during the reported year was £7,732,470. Of this amount £0 was spent by a third party on behalf of London Borough of Bromley CIL. However, £7,732,470 includes £330,422.53 which was collected by Bromley for TfL and this amount was transferred to TfL."
+        "verbatim_row_label": "The total amount of money from planning obligations spent during the reported year was £7,732,470."
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -410,8 +410,8 @@
       }
     },
     {
-      "funding_stream": "Neighbourhood_CIL",
-      "category": "ward_ncil_general",
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
       "status": "spent_in_year",
       "amount_gbp": 476382.28,
       "planning_ref": null,
@@ -421,7 +421,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "First Bromley Neighbourhood CIL (Reg 59F) allocation/spend — Kelsey Park replacement footbridge repair/replacement at Public Park.",
+      "description": "Bromley retained Borough CIL under Regulation 59F spent on the Kelsey Park replacement footbridge.",
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
         "page_number": 9,
@@ -480,7 +480,7 @@
       "BROMLEY_1L_II_IV_CUMULATIVE_WORDING: cited retained CIL rows provide cumulative totals only; prior-only amounts are not reported",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: the statement reports administration for other charging authorities, not a Mayoral CIL total",
       "DOCX_TYPO_TABLE_9: Table 9 contains a numeric formatting discrepancy; affected figure is omitted from parsed output",
-      "S106_3F_ROUNDING_NOTE: Para 3(f) spend differs from the Table 29 sum plus TfL transfer; no reconciliation residual is published",
+      "DOCX_TABLE_9_NOT_AUTHORITY_TOTAL: Other CIL Cash is a category row and its malformed spend figure is omitted; no statutory allocated-not-spent total is published from this row",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
