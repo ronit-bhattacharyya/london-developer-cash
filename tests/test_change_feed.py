@@ -7,6 +7,7 @@ import json
 import shutil
 import sqlite3
 import threading
+from pathlib import Path
 
 import pytest
 import scripts.daily_sync as sync
@@ -418,9 +419,9 @@ def test_refresh_stamps_before_gates_and_never_promotes_a_failed_stage(tmp_path,
     def fake_step(cmd, label, cwd=None):
         seen.append(label)
         if label.startswith("Stage 2.3"):
-            make_index(data / "lcc_search.staging.db")
+            make_index(Path(cmd[cmd.index("--db") + 1]))
         if label.startswith("Stage 2.4"):
-            assert sync._get_promotion_id(data / "lcc_search.staging.db") not in (None, "a" * 32)
+            assert sync._get_promotion_id(Path(cmd[cmd.index("--db") + 1])) not in (None, "a" * 32)
             if gate_fails:
                 raise RuntimeError("private gate details")
 
@@ -452,3 +453,93 @@ def test_old_index_without_identity_or_reporting_year_remains_readable(tmp_path)
     assert result["pots"]["001"]["status"] == "unallocated"
     assert "stable_source_id" not in result["pots"]["001"]
     assert sync.compute_diff(result, result)["events"] == []
+
+
+def test_recovery_preserves_pending_on_temporary_database_error(tmp_path, monkeypatch) -> None:
+    pending = tmp_path / "pending.json"
+    marker = "b" * 32
+    entry = {"run_at_utc": "new", "sync_run_id": marker, "gates_passed": True,
+             "outcome": "completed", "diff": {}}
+    sync._atomic_write_json(pending, {"promotion_id": marker, "entry": entry})
+    def unreadable(_):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(sync, "_get_promotion_id", unreadable)
+    with pytest.raises(sqlite3.OperationalError):
+        sync.recover_pending_changelog(tmp_path / "live.db", tmp_path / "history.json", pending)
+    assert pending.exists() and not (tmp_path / "history.json").exists()
+
+
+@pytest.mark.parametrize("field,value", [("status", None), ("status", "unverified"), ("status", "not_reported"),
+                                          ("funding_stream", None), ("funding_stream", "unknown")])
+def test_unknown_scope_cannot_create_comparable_amount_change(field, value) -> None:
+    old = record("A", "unallocated", 100)
+    new = dict(old, amount_gbp=200)
+    old[field] = new[field] = value
+    diff = sync.compute_diff(snapshot({"001": old}), snapshot({"001": new}))
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+    assert not any(event.get("amount_comparison") == "comparable" for event in diff["events"])
+    assert not any("amount_gbp" in event.get("changed_fields", []) for event in diff["events"])
+
+
+def test_unknown_previous_review_flag_does_not_claim_scope_change() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = snapshot({"001": record("A", "unallocated", 100)})
+    old["lpas"][CODE]["needs_human_review"] = None
+    diff = sync.compute_diff(old, new)
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+    assert not any(event["kind"] == "review_scope_changed" for event in diff["events"])
+
+
+def test_extremely_long_page_range_is_not_a_citation() -> None:
+    row = record("A", "unallocated", 100)
+    row["page_number"] = "1-" + "9" * 5000
+    assert not sync._has_complete_row_citation(row)
+
+
+@pytest.mark.skipif(sync.os.name == "nt", reason="POSIX mode bits")
+def test_changelog_preserves_reader_permissions(tmp_path) -> None:
+    path = tmp_path / "history.json"
+    path.write_text("[]", encoding="utf-8")
+    path.chmod(0o640)
+    sync.append_changelog(path, {"outcome": "completed"})
+    assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_each_refresh_builds_to_a_distinct_staging_path(tmp_path, monkeypatch) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "fixture.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "data").mkdir()
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync", "--parsed-dir", "parsed"])
+    paths = []
+    def fake_step(cmd, label, cwd=None):
+        if label.startswith("Stage 2.3"):
+            path = Path(cmd[cmd.index("--db") + 1])
+            paths.append(path)
+            with sqlite3.connect(path) as conn:
+                conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        elif label.startswith("Stage 2.4"):
+            raise RuntimeError("gate failed")
+    monkeypatch.setattr(sync, "run_step", fake_step)
+    assert sync.main_recording_failures() == 1
+    assert sync.main_recording_failures() == 1
+    assert len(paths) == 2 and paths[0] != paths[1]
+    assert all(path.name.endswith(".staging.db") for path in paths)
+
+
+def test_failed_promotion_records_one_outcome_and_retires_journal(tmp_path, monkeypatch) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    marker = "a" * 32
+    pending = data / ".daily_changelog.pending.json"
+    sync._atomic_write_json(pending, {"promotion_id": marker, "entry": {
+        "run_at_utc": "attempt", "sync_run_id": marker, "gates_passed": True, "outcome": "completed", "diff": {}}})
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    def fail_promotion():
+        raise sync.PromotionFailedError(marker)
+    monkeypatch.setattr(sync, "_run_daily_refresh", fail_promotion)
+    assert sync.main_recording_failures() == 1
+    history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+    assert len(history) == 1 and history[0]["sync_run_id"] == marker and history[0]["outcome"] == "failed"
+    assert not pending.exists()
