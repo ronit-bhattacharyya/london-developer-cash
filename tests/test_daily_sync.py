@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import urllib.request
 from pathlib import Path
@@ -9,6 +10,8 @@ from typing import Any
 
 import pytest
 import scripts.daily_sync as daily_sync
+import scripts.extract_and_validate as validator
+import scripts.geocode_pots as geocoder
 
 
 class _DummyHeadResponse:
@@ -130,6 +133,108 @@ def test_fixture_sync_never_replaces_production_database(tmp_path: Path, monkeyp
 
     assert daily_sync.main() == 0
     assert promoted == []
+
+
+def test_live_no_promote_success_keeps_production_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / "parsed").mkdir(parents=True)
+    (repo / "data").mkdir()
+    production = repo / "data" / "lcc_search.db"
+    production.write_bytes(b"production database marker")
+    (repo / "parsed" / "live.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
+    monkeypatch.setattr(daily_sync, "build_stage2_validation_commands", lambda *a, **k: [])
+    monkeypatch.setattr(daily_sync, "run_step", lambda *a, **k: None)
+    promoted: list[tuple[Path, Path]] = []
+    monkeypatch.setattr(daily_sync.os, "replace", lambda src, dst: promoted.append((src, dst)))
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--no-promote"])
+
+    assert daily_sync.main() == 0
+    assert production.read_bytes() == b"production database marker"
+    assert promoted == []
+
+
+def test_live_promotion_fails_when_cited_raw_row_is_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    parsed_dir = repo / "parsed"
+    raw_dir = repo / "raw" / "E09000001"
+    data_dir = repo / "data"
+    parsed_dir.mkdir(parents=True)
+    raw_dir.mkdir(parents=True)
+    data_dir.mkdir(parents=True)
+    raw_file = raw_dir / "ifs_2025_26.html"
+    raw_file.write_text("<html><body>Source loaded, cited rows unavailable.</body></html>", encoding="utf-8")
+    digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
+    record = json.loads((daily_sync.REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    for source in record["source_documents"]:
+        source["file_type"] = "html"
+        source["local_path"] = "raw/E09000001/ifs_2025_26.html"
+        source["sha256"] = digest
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    (repo / "raw" / "manifest.json").write_text(
+        json.dumps({"E09000001": {"sha256": digest, "local_path": "raw/E09000001/ifs_2025_26.html"}}),
+        encoding="utf-8",
+    )
+    (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
+    production = data_dir / "lcc_search.db"
+    production.write_bytes(b"production database marker")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed"])
+
+    def execute_validator(cmd: list[str], label: str, cwd: Path = repo) -> None:
+        if label != "Stage 2.2a Schema & Reconciliation":
+            pytest.fail(f"Unexpected stage ran after raw verification failure: {label}")
+        assert "--raw-dir" in cmd
+        data = json.loads((parsed_dir / "E09000001.json").read_text(encoding="utf-8"))
+        schema_path = Path(__file__).resolve().parent.parent / "config" / "ifs_schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        manifest = json.loads((repo / "raw" / "manifest.json").read_text(encoding="utf-8"))
+        ok, errors, _ = validator.validate_record(data, schema, audit_strict=True, raw_dir=repo / "raw", manifest=manifest)
+        assert ok is False and errors
+        raise RuntimeError("raw source row verification rejected promotion")
+
+    monkeypatch.setattr(daily_sync, "run_step", execute_validator)
+    with pytest.raises(RuntimeError, match="raw source row verification rejected promotion"):
+        daily_sync.main()
+    assert production.read_bytes() == b"production database marker"
+
+
+def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    parsed_dir = repo / "parsed"
+    data_dir = repo / "data"
+    parsed_dir.mkdir(parents=True)
+    data_dir.mkdir(parents=True)
+    record = json.loads((daily_sync.REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    pot = record["transport_and_active_travel_pots"][0]
+    pot["lat"] = 51.5
+    pot["lon"] = -0.1
+    pot["postcode"] = None
+    pot["site_address"] = "High Road London"
+    record["transport_and_active_travel_pots"] = [pot]
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    cache_path = data_dir / "geocode_cache.json"
+    cache_path.write_text("{}", encoding="utf-8")
+    production = data_dir / "lcc_search.db"
+    production.write_bytes(b"production database marker")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--no-promote"])
+
+    def execute_cache_check(cmd: list[str], label: str, cwd: Path = repo) -> None:
+        if label == "Stage 2.2b Geocode Cache Provenance (--verify-cache)":
+            ok, errors, checked = geocoder.verify_cache_provenance(parsed_dir, cache_path)
+            assert checked == 1 and not ok and errors
+            raise RuntimeError("geocode provenance verification rejected staging")
+
+    monkeypatch.setattr(daily_sync, "run_step", execute_cache_check)
+    with pytest.raises(RuntimeError, match="geocode provenance verification rejected staging"):
+        daily_sync.main()
+    assert production.read_bytes() == b"production database marker"
 
 
 def test_live_sync_requires_raw_verification_before_promotion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

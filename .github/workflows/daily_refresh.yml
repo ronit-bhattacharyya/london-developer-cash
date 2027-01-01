@@ -32,7 +32,7 @@ jobs:
             --enforce-gates \
             --report-out data/last_eval_report.json
 
-      - name: Upload Evaluation & Changelog Artifacts
+      - name: Upload Staging Index & Evaluation Artifacts
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -40,4 +40,3 @@ jobs:
           path: |
             data/lcc_search.staging.db
             data/last_eval_report.json
-            data/daily_changelog.json
