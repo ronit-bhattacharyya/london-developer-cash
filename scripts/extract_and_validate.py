@@ -242,8 +242,8 @@ def _html_section_proves_rounded_millions(
     normalized_label = " ".join(label.split())
     try:
         expected = Decimal(str(amount))
-        if normalized_label.casefold() in text.casefold():
-            tokens = re.findall(r"£\s*(\d+(?:\.\d+)?)\s*m\b", text, re.IGNORECASE)
+        if "£" in normalized_label and text.casefold().count(normalized_label.casefold()) == 1:
+            tokens = re.findall(r"£\s*(\d+(?:\.\d+)?)\s*m\b", normalized_label, re.IGNORECASE)
             if len(tokens) == 1 and Decimal(tokens[0]) * 1_000_000 == expected:
                 return True
         table = paragraph.find_next_sibling()

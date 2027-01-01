@@ -23,6 +23,8 @@ def test_rounded_values_are_accepted_only_from_the_cited_section_and_row() -> No
     assert not check(HTML, "Section 3.3.1", "Total", 1_509_000, "2025/26")
     assert not check(HTML, "Section 3.1.2", "Total", 1_509_000, "2025/26")
     assert not check(HTML, "Section 3.1.1", "Total", 1_509_000, "2026/27")
+    assert not check("<p>2.4.6 Total was unrelated; a separate amount was £0.200m</p>",
+                     "Section 2.4.6", "Total", 200_000, "2025/26")
     assert not check(HTML.replace("2025/26 £m", "2025/26 £"), "Section 3.1.1", "Total", 1_509_000, "2025/26")
 
 
