@@ -56,14 +56,19 @@ MCIL_FORBIDDEN_KEYWORDS = (
 
 # Normalized dash variants for TfL pass-through remittance wording (leaves generic "TfL" allowed)
 DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
+MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
 TFL_PASSTHROUGH_RE = re.compile(
-    r"\b(?:tfl\s+pass-?\s*through|pass-?\s*through\s+(?:to|for)\s+tfl)\b",
+    r"\b(?:tfl\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b",
     re.IGNORECASE,
 )
 
 # Positive inclusion/combination wording that contradicts excludes_mayoral_cil=true on a CIL row
 MCIL_INCLUSION_RE = re.compile(
-    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)\s*[^.;:()]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass-?\s*through)|elizabeth\s+line\s+cil|tfl\s+pass-?\s*through|pass-?\s*through\s+(?:to|for)\s+tfl)\b",
+    r"(?:"
+    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)\s*[^.;:()]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)|elizabeth\s+line\s+cil|tfl\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b"
+    r"|"
+    r"\bborough(?:\s+cil)?\s+(?:and|&|\+)\s+(?:mayoral\s+cil|mcil\d?)\b"
+    r")",
     re.IGNORECASE,
 )
 
@@ -71,10 +76,16 @@ MCIL_INCLUSION_RE = re.compile(
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
     for m in MCIL_INCLUSION_RE.finditer(norm):
-        window = norm[max(0, m.start() - 35) : m.start()]
-        clause_prefix = re.split(r"[.;:,()]|\b(?:but|however|except)\b", window, flags=re.IGNORECASE)[-1]
-        if not re.search(r"\b(?:not|never|without|exclud\w*|excl\.?|no)\b", clause_prefix, re.IGNORECASE):
-            return True
+        if re.search(r"\b(?:exclud\w*|excl\.?|without|not\s+includ\w*)\b", m.group(0), re.IGNORECASE):
+            continue
+        prefix = norm[max(0, m.start() - 30) : m.start()]
+        if re.search(
+            r"\b(?:not|never|without|exclud\w*|excl\.?|no)(?:\s+(?:currently|previously|yet|explicitly|separately|any))?(?:\s+does)?\s*$",
+            prefix,
+            re.IGNORECASE,
+        ):
+            continue
+        return True
     return False
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
@@ -289,21 +300,22 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 candidates.add(f"£{formatted_m} m")
                 candidates.add(f"{formatted_m}m")
 
-    compact_text = DASH_VARIANTS_RE.sub("-", re.sub(r"\s+", " ", low))
+    compact_text = MATH_MINUS_RE.sub("-", re.sub(r"\s+", " ", low))
     for cand in candidates:
         c_low = cand.lower()
         is_scaled = c_low.endswith("m")
         for m in re.finditer(rf"(?<![\d,.]){re.escape(c_low)}(?!\d|[.,]\d)", compact_text):
             after = compact_text[m.end() :]
             if is_scaled:
-                m_ill = re.match(r"^(?:illion|n)\b", after)
-                if m_ill:
-                    after = after[m_ill.end() :]
+                m_ill = re.match(r"^(?:illion|n)?(?![a-z0-9])", after)
+                if not m_ill:
+                    continue
+                after = after[m_ill.end() :]
             elif re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
                 continue
             if amount > 0:
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or after.lstrip().startswith("-"):
+                if left.endswith("-") or after.startswith("-"):
                     continue
                 if left.endswith("(") and after.lstrip().startswith(")"):
                     continue
@@ -391,6 +403,7 @@ def validate_record(
             try:
                 parsed_url = urlparse(url)
                 hostname = parsed_url.hostname
+                _ = parsed_url.port
             except ValueError:
                 return False
             parts = lp.replace("\\", "/").split("/")

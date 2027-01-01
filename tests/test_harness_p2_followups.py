@@ -39,6 +39,7 @@ def test_missing_2025_26_publication_metadata_consistency() -> None:
         [{"url": URL, "file_type": "csv", "sha256": "not-a-sha", "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
         [{"url": "http://[bad", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
         [{"url": "http://:8000/x.csv", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
+        [{"url": "https://example.org:notaport/x.csv", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
         [{"url": URL, "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/", "doc_role": "mhclg_csv"}],
         [{"url": URL, "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/../etc/passwd", "doc_role": "mhclg_csv"}],
     ):
@@ -84,7 +85,7 @@ def test_missing_2025_26_single_field_mutation_isolation(path: tuple[str, ...], 
     assert not ok and any("para_1b_receipts_in_year" in e for e in errs)
 
 
-@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "pass-through to TfL", "Elizabeth Line CIL"])
+@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "pass-through to TfL", "Elizabeth Line CIL"])
 @pytest.mark.parametrize("stream", ["Borough_CIL", "S106"])
 def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, stream: str) -> None:
     rec = _rec()
@@ -99,6 +100,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("Elizabeth Line station cycle parking", "Total CIL receipts not including Mayoral CIL"),
         ("TfL healthy streets scheme", "Total receipts (does not currently include Mayoral CIL)"),
         ("TfL station access", "Borough CIL expenditure including Crossrail station cycle parking"),
+        ("TfL cycleway", "Total CIL receipts including interest and excluding Mayoral CIL"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
@@ -106,7 +108,8 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2",
         "Combined Borough and Mayoral CIL receipts",
-        "Total CIL receipts excluding refunds but including Mayoral CIL", "Total Borough CIL plus MCIL2",
+        "Total CIL receipts excluding refunds and including Mayoral CIL",
+        "Total unspent CIL (Borough CIL and MCIL2)", "Total Borough CIL plus MCIL2",
     ):
         bad = _rec()
         bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["excludes_mayoral_cil"], bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = True, bad_lbl
@@ -129,6 +132,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False),
         (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
+        (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True),
         (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
     ],
 )
