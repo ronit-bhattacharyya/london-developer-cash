@@ -55,7 +55,7 @@ jobs:
               )
               if data is not None:
                   req.add_header("Content-Type", "application/json")
-              for attempt in range(4):
+              for attempt in range(3):
                   try:
                       with urllib.request.urlopen(req, timeout=30) as response:
                           return json.loads(response.read().decode())
@@ -64,11 +64,13 @@ jobs:
                       limited = exc.code == 429 or (exc.code == 403 and (
                           exc.headers.get("X-RateLimit-Remaining") == "0" or exc.headers.get("Retry-After") or
                           "rate limit" in body or "abuse detection" in body))
-                      if not limited or attempt == 3:
+                      if not limited or attempt == 2:
                           raise
-                      wait = int(exc.headers.get("Retry-After") or "0")
-                      reset = int(exc.headers.get("X-RateLimit-Reset") or "0")
-                      time.sleep(max(wait, reset - int(time.time()), 60 * 2 ** attempt))
+                      wait = max(int(exc.headers.get("Retry-After") or "0"),
+                                 int(exc.headers.get("X-RateLimit-Reset") or "0") - int(time.time()), 15 * 2 ** attempt)
+                      if wait > 30:
+                          raise
+                      time.sleep(wait)
 
           def valid_count(value):
               return isinstance(value, int) and not isinstance(value, bool) and value >= 0
@@ -90,10 +92,10 @@ jobs:
                       page += 1
                   return result
               result = load()
-              for attempt in range(12):
+              for attempt in range(6):
                   if not expected_base or all((pr.get("base") or {}).get("sha") == expected_base for pr in result):
                       return result
-                  if attempt < 11:
+                  if attempt < 5:
                       time.sleep(5)
                       result = load()
               return result
@@ -119,7 +121,7 @@ jobs:
           def evaluate(candidate, rows):
               base, head = candidate[:2]
               pr_number = rows[0]["number"]
-              for attempt in range(12):
+              for attempt in range(6):
                   pr = gh(f"/pulls/{pr_number}")
                   fresh = revision(pr)
                   if fresh[:2] != (base, head):
@@ -127,16 +129,18 @@ jobs:
                   if fresh[2]:
                       try:
                           parents = [p.get("sha") for p in gh(f"/commits/{fresh[2]}").get("parents", [])]
-                      except Exception:
+                      except urllib.error.HTTPError as exc:
+                          if exc.code != 404:
+                              raise
                           parents = []
                       if parents == [base, head]:
                           candidate = fresh
                           break
-                  if attempt < 11:
+                  if attempt < 5:
                       time.sleep(5)
               else:
                   raise UnverifiedCandidate(f"PR #{pr_number} merge candidate is still pending or stale.")
-              base, head, merge = candidate
+              base, head = candidate[:2]
               if any(revision(row)[:2] != candidate[:2] for row in rows):
                   raise UnverifiedCandidate("Listed PR revisions changed before evaluation.")
 
@@ -145,7 +149,7 @@ jobs:
                   raise RuntimeError("PR has invalid line or file counts.")
               # Compare returns at most 300 files; the PR count proves an exact 300-file response.
               if changed > 300:
-                  raise RuntimeError("PR has too many files for a complete compare response.")
+                  raise RuntimeError("Cannot verify more than 300 changed files with GitHub's compare API.")
 
               files = compare_files(base, head, changed)
               for file in files:
@@ -169,7 +173,7 @@ jobs:
                   for pr in rows:
                       print(f"::error::PR #{pr['number']} exceeds the {max_lines}-line limit.")
               write_status(candidate[2], state, f"PR size guard {state}: {'ok' if state == 'success' else 'limit'}")
-              return state == "success"
+              return candidate, state == "success"
 
           if event_name == "pull_request_target":
               if os.environ.get("EVENT_PR_STATE") != "open":
@@ -181,7 +185,7 @@ jobs:
               if (pr.get("base") or {}).get("ref") != "main":
                   sys.exit(0)
               try:
-                  passed = process(revision(pr), [pr])
+                  _, passed = process(revision(pr), [pr])
               except UnverifiedCandidate as exc:
                   print(f"::error::Candidate is not ready: {exc}")
                   sys.exit(1)
@@ -191,30 +195,26 @@ jobs:
           if not expected_base:
               raise RuntimeError("Could not resolve the current main branch SHA.")
           prs = open_prs(expected_base)
-          initial_revisions = {pr["number"]: revision(pr)[:2] for pr in prs}
-          groups = {}
-          for pr in prs:
-              groups.setdefault(revision(pr)[:2], []).append(pr)
-
+          verified = {pr["number"]: revision(pr) for pr in prs}
           all_passed = True
-          for base, head in sorted(groups):
-              candidate, rows = (base, head, ""), groups[(base, head)]
-              if base != expected_base:
-                  print(f"::error::PR candidate on stale base {base} was not refreshed.")
+          for pr in prs:
+              candidate = revision(pr)
+              number, head = pr["number"], candidate[1]
+              if candidate[0] != expected_base:
+                  print(f"::error::PR #{number} is on stale base {candidate[0]}.")
                   all_passed = False
                   continue
               try:
-                  passed = process(candidate, rows)
+                  verified[number], passed = process(candidate, [pr])
               except UnverifiedCandidate as exc:
-                  print(f"::error::Candidate {head} is not ready: {exc}")
+                  print(f"::error::PR #{number} is not ready: {exc}")
                   passed = False
               except Exception as exc:
-                  print(f"::error::Candidate {head} failed: {exc}")
+                  print(f"::error::PR #{number} failed: {exc}")
                   passed = False
               all_passed = passed and all_passed
-          latest_revisions = {pr["number"]: revision(pr)[:2] for pr in open_prs()}
-          if any(latest_revisions.get(number) != rev for number, rev in initial_revisions.items()
-                 if number in latest_revisions) or set(latest_revisions) - set(initial_revisions):
+          latest_revisions = {pr["number"]: revision(pr) for pr in open_prs()}
+          if latest_revisions != verified:
               print("::error::At least one open PR changed revisions during the sweep.")
               all_passed = False
           if not all_passed:
