@@ -1,7 +1,7 @@
 name: "PR Size Guard (<= 300 lines)"
 
 # This workflow is read from the trusted base branch and never executes PR code.
-# Count the merge-base-to-head PR diff; bind status to the synthetic merge commit.
+# Count Git-reported text changes from merge base to head; bind status to merge commit.
 on:
   pull_request_target:
     branches: [main]
@@ -16,7 +16,11 @@ permissions:
   pull-requests: read
   statuses: write
 
-# PR events validate only that PR; main sweeps validate every current candidate.
+concurrency:
+  group: pr-size-guard
+  cancel-in-progress: false
+
+# Every trigger sweeps all open PRs so a queued replacement run covers all candidates.
 
 jobs:
   pr-size-check:
@@ -27,9 +31,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
-          EVENT_PR_STATE: ${{ github.event.pull_request.state || '' }}
           MAX_LINES: "300"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -37,7 +38,6 @@ jobs:
           import base64, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
           repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
-          event_name = os.environ["EVENT_NAME"]
           max_lines = int(os.environ["MAX_LINES"])
           run_url = os.environ["RUN_URL"]
           api = f"https://api.github.com/repos/{repo}"
@@ -113,10 +113,10 @@ jobs:
                   root = tempfile.TemporaryDirectory()
                   path = os.path.join(root.name, "repo.git")
                   subprocess.run(["git", "init", "--bare", path], check=True, capture_output=True)
-                  diff_root = root
                   remote = f"https://github.com/{repo}.git"
                   subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", remote,
                                   "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env, timeout=30)
+                  diff_root = root
                   diff_root = root
               path = os.path.join(diff_root.name, "repo.git")
               if subprocess.check_output(["git", "-C", path, "rev-parse", "refs/guard/base"], text=True).strip() != base:
@@ -160,17 +160,10 @@ jobs:
               if any(revision(row)[:2] != candidate[:2] for row in rows):
                   raise UnverifiedCandidate("Listed PR revisions changed before evaluation.")
 
-              try:
-                  counts = diff_counts(base, head, pr_number)
-                  if revision(gh(f"/pulls/{pr_number}")) != candidate:
-                      raise UnverifiedCandidate(f"PR #{pr_number} changed while it was measured.")
-                  return candidate, counts
-              except Exception:
-                  try:
-                      write_status(candidate[2], "failure", "PR size guard could not verify diff")
-                  except Exception as status_error:
-                      print(f"::error::Could not publish verification failure: {status_error}")
-                  raise
+              counts = diff_counts(base, head, pr_number)
+              if revision(gh(f"/pulls/{pr_number}")) != candidate:
+                  raise UnverifiedCandidate(f"PR #{pr_number} changed while it was measured.")
+              return candidate, counts
 
           def process(candidate, rows):
               candidate, (additions, deletions) = evaluate(candidate, rows)
@@ -183,22 +176,6 @@ jobs:
                       print(f"::error::PR #{pr['number']} exceeds the {max_lines}-line limit.")
               write_status(candidate[2], state, f"PR size guard {state}: {'ok' if state == 'success' else 'limit'}")
               return candidate, state == "success"
-
-          if event_name == "pull_request_target":
-              if os.environ.get("EVENT_PR_STATE") != "open":
-                  sys.exit(0)
-              pr_number = os.environ.get("EVENT_PR_NUMBER", "").strip()
-              if not pr_number:
-                  raise RuntimeError("Pull request event is missing its PR number.")
-              pr = gh(f"/pulls/{pr_number}")
-              if (pr.get("base") or {}).get("ref") != "main":
-                  sys.exit(0)
-              try:
-                  _, passed = process(revision(pr), [pr])
-              except UnverifiedCandidate as exc:
-                  print(f"::error::Candidate is not ready: {exc}")
-                  sys.exit(1)
-              sys.exit(0 if passed else 1)
 
           expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
           if not expected_base:
