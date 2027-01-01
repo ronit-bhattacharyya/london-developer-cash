@@ -1,6 +1,6 @@
 # London IFS Tracker (`londonifs.org.uk`)
 
-An independent, audit-grade, citation-backed search engine and tracker over London's statutory **Infrastructure Funding Statements (IFS)** — tracking **34 current London Local Planning Authorities (LPAs)** plus **1 legacy transition entry** (LLDC, whose planning powers returned to boroughs in December 2024) for **2025/26** (see the coverage snapshot below for published, missing, and quarantined authorities). **Cycling & transport pots are indexed today** (joined to **2026 LCC Danger Hotspots**); wider categories (housing, parks, walking, schools, air quality) and a versioned public API are planned roadmap work (see [#153](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/153) and [#154](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/154)).
+An independent, citation-backed tracker and search engine for London's statutory **Infrastructure Funding Statements (IFS)**. Its coverage register has **34 current London Local Planning Authorities (LPAs)** and **1 legacy transition entry** (LLDC, whose planning powers returned to boroughs in December 2024); this is a register count, not a claim that every authority has a published or indexed statement. The snapshot below separates published, missing, and quarantined records. **Cycling & transport pots are indexed today** (joined to **2026 LCC Danger Hotspots**); wider categories (housing, parks, walking, schools, air quality) and a versioned public API are planned roadmap work (see [#153](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/153) and [#154](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/154)).
 
 > **Not an incident-reporting tool:** London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the [Metropolitan Police website](https://www.met.police.uk/) (or City of London Police / British Transport Police where relevant), or call **101** for non-emergencies. In an emergency, always call **999**.
 
@@ -8,14 +8,14 @@ An independent, audit-grade, citation-backed search engine and tracker over Lond
 
 | Metric | Value |
 | --- | --- |
-| **London LPAs audited** | **35 / 35** (`0` unparseable) |
+| **Coverage register** | **34 current LPAs + 1 legacy LLDC entry** |
 | **Published 2025/26 IFS** | **18** (`151` indexed transport pots; `2` quarantined pending human review: `E09000008` Croydon, `MDC-OPDC`) |
 | **Missing 2025/26 IFS** | **16** (zero fabricated figures; clean abstention + FOIA/EIR drafts in `data/foi_drafts/`) |
-| **Legacy transition** | **1** (`MDC-LLDC`, planning powers returned Dec 2024) |
+| **Legacy transition** | **1** (`MDC-LLDC`, planning powers returned Dec 2024; not a current LPA) |
 | **Mayoral CIL stripped** | **100%** (`0` MCIL rows in search index) |
 | **Blocking CI gates** | **7 / 7 passing** (`eval/eval_retrieval.py --enforce-gates`) |
 
-Every monetary figure in `parsed/{lpa_code}.json` and every search result carries a verified `source_url`, `page_number`, and `verbatim_row_label`. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
+Each indexed monetary record is intended to carry a `source_url`, `page_number`, and `verbatim_row_label`; quarantined records are excluded pending review, and missing statements are not indexed. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
 
 ## Quickstart (Local — No Node.js Required)
 
