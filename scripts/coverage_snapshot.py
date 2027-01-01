@@ -56,10 +56,9 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
         eligible_published_codes = published_codes - {r["lpa_code"] for r in quarantined_published}
         missing = [r for r in register if r["compliance_status"] == "missing_2025_26"]
         unknown_statuses = sorted(set(statuses.keys()) - ALLOWED_STATUSES)
-        misclassified_legacy = [
-            code for code in LEGACY_ONLY_CODES
-            if code in register_by_code and register_by_code[code]["compliance_status"] != "legacy_transition"
-        ]
+        legacy_codes_in_db = {
+            r["lpa_code"] for r in register if r["compliance_status"] == "legacy_transition"
+        }
         invalid_pot_owners = {
             code: count for code, count in pots.items() if count and code not in eligible_published_codes
         }
@@ -69,7 +68,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             "register_authority_codes_unique": not duplicate_register_codes,
             "register_matches_lpas_csv": set(register_by_code.keys()) == csv_codes,
             "all_statuses_allowed": not unknown_statuses,
-            "legacy_codes_classified_legacy": not misclassified_legacy,
+            "legacy_codes_match_expected": legacy_codes_in_db == LEGACY_ONLY_CODES,
             "statuses_cover_register": sum(statuses.values()) == len(register),
             "pot_count_matches_metadata": total_pots == int(meta.get("pot_count", -1)),
             "all_pots_owned_by_eligible_published": not invalid_pot_owners,
@@ -84,7 +83,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
                 f"(unknown_statuses={unknown_statuses}, "
                 f"duplicate_manifest_codes={duplicate_manifest_codes}, "
                 f"duplicate_register_codes={duplicate_register_codes}, "
-                f"misclassified_legacy={misclassified_legacy}, "
+                f"legacy_codes_in_db={sorted(legacy_codes_in_db)}, "
                 f"invalid_pot_owners={invalid_pot_owners}, "
                 f"non_published_flagged={[r['lpa_code'] for r in non_published_flagged]})"
             )
@@ -97,7 +96,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
         head_sha = ((event.get("pull_request") or {}).get("head") or {}).get("sha")
         return {
             "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "checked_out_sha": os.environ.get("GITHUB_SHA"),
+            "workflow_event_sha": os.environ.get("GITHUB_SHA"),
             "pull_request_head_sha": head_sha,
             "database_built_at_utc": meta.get("built_at_utc"),
             "counts": {
@@ -106,10 +105,10 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
                 "published_but_quarantined": len(quarantined_published),
                 "published_not_quarantined": len(eligible_published_codes),
                 "missing_current_authorities": len(missing),
-                "legacy_transition_entries": statuses.get("legacy_transition", 0),
+                "legacy_transition_entries": len(legacy_codes_in_db),
                 "authorities_with_indexed_pots": len([c for c, n in pots.items() if n > 0]),
-                "indexed_transport_pots": total_pots,
-                "matching_mcil_rows_skipped": skipped_mcil,
+                "indexed_pot_rows": total_pots,
+                "builder_reported_skipped_mcil": skipped_mcil,
             },
             "quarantined_authorities": [
                 {"lpa_code": r["lpa_code"], "lpa_name": r["lpa_name"]} for r in quarantined_published
