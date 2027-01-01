@@ -55,7 +55,7 @@ FAVICON_SVG = (
 app = FastAPI(
     title="London IFS Tracker API",
     version="1.0.0",
-    description="Citation-backed search API over published London 2025/26 Infrastructure Funding Statements (londonifs.org.uk). Coverage is currently limited to cycling and transport pots; missing and quarantined authorities are disclosed via /api/boroughs.",
+    description="Search API for indexed records from published London 2025/26 Infrastructure Funding Statements (londonifs.org.uk). The coverage register includes current authorities and a legacy LLDC transition entry; only a subset has published data, and the indexed categories currently focus on cycling and transport. Borough coverage statuses are returned by /api/boroughs.",
 )
 
 app.add_middleware(
