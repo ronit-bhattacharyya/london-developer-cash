@@ -247,6 +247,31 @@ def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict
     )
 
 
+
+def _stable_scoped_review(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Allow a generic index-change notice when review scope is known and unchanged."""
+    try:
+        old_streams = json.loads(old.get("quarantined_funding_streams_json") or "null")
+        new_streams = json.loads(new.get("quarantined_funding_streams_json") or "null")
+    except (TypeError, json.JSONDecodeError):
+        return False
+    return bool(
+        isinstance(old_streams, list) and old_streams and all(isinstance(item, str) and item for item in old_streams)
+        and isinstance(new_streams, list) and all(isinstance(item, str) and item for item in new_streams)
+        and set(old_streams) == set(new_streams)
+        and old.get("needs_human_review") in (0, 1, False, True)
+        and old.get("needs_human_review") == new.get("needs_human_review")
+        and old.get("compliance_status") in {"published_on_time", "published_late"}
+        and new.get("compliance_status") in {"published_on_time", "published_late"}
+        and old.get("reporting_year") and old.get("reporting_year") == new.get("reporting_year")
+        and old.get("source_url") and old.get("source_url") == new.get("source_url")
+    )
+
+
+def _unavailable_diff() -> dict[str, Any]:
+    return {"new_pots_count": None, "new_pot_ids": [], "removed_pots_count": None,
+            "record_counts_complete": False, "baseline_available": None, "events": []}
+
 def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str, Any]:
     status_changes = [
         {"lpa_code": code, "from": old_snap["compliance"].get(code), "to": status}
@@ -328,6 +353,9 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                            "needs_review": current_lpa.get("needs_human_review")})
         if not _is_comparable(old_lpa, current_lpa, previous, current):
             incomplete.append(code)
+            if (_stable_scoped_review(old_lpa, current_lpa)
+                    and Counter(map(_record_fingerprint, previous)) != Counter(map(_record_fingerprint, current))):
+                events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
             continue
         if not previous or not current:
             # An empty extract cannot establish complete record-level coverage.
@@ -639,6 +667,14 @@ def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeou
     target = sqlite3.connect(str(destination), timeout=1)
     try:
         target.execute("PRAGMA synchronous=FULL")
+        destination_mode = str(target.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        source_page_size = int(snapshot.execute("PRAGMA page_size").fetchone()[0])
+        destination_page_size = int(target.execute("PRAGMA page_size").fetchone()[0])
+        if destination_mode == "wal" and source_page_size != destination_page_size:
+            raise RuntimeError(
+                f"WAL index page size is {destination_page_size} bytes but the staged index uses {source_page_size}; "
+                "rebuild with matching page sizes or safely migrate the live index before retrying."
+            )
         snapshot.backup(target, pages=128, progress=progress, sleep=0.1)
     finally:
         target.close()
@@ -667,7 +703,7 @@ def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path:
         else:
             append_changelog(changelog_path, {"run_at_utc": timestamp, "sync_run_id": recovery_id, "outcome": "interrupted",
                              "production_promoted": None, "gates_passed": None, "event_schema_version": 2,
-                             "error": "Refresh interrupted; promotion could not be confirmed.", "remote_events": [], "diff": {}})
+                             "error": "Refresh interrupted; promotion could not be confirmed.", "remote_events": [], "diff": _unavailable_diff()})
     pending_path.unlink()
     _sync_directory(pending_path.parent)
 
@@ -860,7 +896,7 @@ def main_recording_failures() -> int:
                     "event_schema_version": 2,
                     "error": "Refresh did not complete; see operator logs.",
                     "remote_events": [],
-                    "diff": {},
+                    "diff": _unavailable_diff(),
                 },
             )
             if isinstance(exc, PromotionFailedError):

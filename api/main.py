@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -76,7 +77,10 @@ def _get_engine() -> LCCRetrievalEngine:
             status_code=503,
             detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
         )
-    return LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
+    try:
+        return LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
+    except sqlite3.DatabaseError as exc:
+        raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
 
 
 class SearchRequest(BaseModel):

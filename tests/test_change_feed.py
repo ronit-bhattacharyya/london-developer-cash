@@ -307,7 +307,7 @@ def test_recovery_never_infers_promotion_from_identical_old_contents(tmp_path) -
     sync.recover_pending_changelog(production, history, pending)
     actual = json.loads(history.read_text(encoding="utf-8"))
     assert len(actual) == 1 and actual[0]["outcome"] == "interrupted"
-    assert actual[0]["production_promoted"] is None and actual[0]["diff"] == {}
+    assert actual[0]["production_promoted"] is None and actual[0]["diff"]["new_pots_count"] is None
     assert sync._get_promotion_id(production) == "a" * 32
 
 
@@ -934,3 +934,35 @@ def test_empty_to_populated_index_emits_only_generic_change(old_has_row, new_has
     assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
     assert CODE in diff["identity_comparison_incomplete_lpas"]
     assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
+
+
+def test_stable_scoped_review_reports_generic_index_change_without_amounts() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = snapshot({"001": record("A", "unallocated", 200)})
+    for snap in (old, new):
+        snap["lpas"][CODE]["needs_human_review"] = 1
+        snap["lpas"][CODE]["quarantined_funding_streams_json"] = '["Borough_CIL"]'
+    diff = sync.compute_diff(old, new)
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+    assert "amount_gbp" not in json.dumps(diff["events"])
+    assert diff["new_pots_count"] is None
+
+
+def test_wal_page_size_mismatch_fails_with_actionable_error(tmp_path) -> None:
+    live, stage = tmp_path / "live.db", tmp_path / "stage.db"
+    conn = sqlite3.connect(live)
+    conn.execute("PRAGMA page_size=8192")
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', 'old')")
+    conn.commit()
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.close()
+    conn = sqlite3.connect(stage)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", ("a" * 32,))
+    conn.commit()
+    conn.close()
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        with pytest.raises(RuntimeError, match="page size.*matching"):
+            sync._publish_snapshot(snapshot, live)
+    assert sync._get_promotion_id(live) == "old"
