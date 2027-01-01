@@ -193,7 +193,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 28,
         "table_ref": "S106 Report f)",
-        "verbatim_row_label": "f) spent during the reported year"
+        "verbatim_row_label": "f) The total amount of money from planning obligations spent during the reported year was £536,818.94."
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -360,7 +360,7 @@
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
       "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json).",
-      "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | pp.29-30 'S106 Report h)(i)' — all 26 drawdown rows (including p.29 data row 6 £53,075.52 and data row 7 £15,000.00 for 'NW 5 Cambridge Road/Kingston Road Gocycle (S106)') sum to £536,818.94 exact, matching para_3f_spent_in_year (£536,818.94)."
+      "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | S106 Report h)(i), printed pp.29-31, all 26 rows in source order: p.29 [1 CPP - Canbury Gardens Masterplan (S106) £47,796.59; 2-4 Fishponds Park Pathway Completion (s106) - Part of CPP £12,800.00, £12,792.67, £3,007.33; 5 Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation £97,887.00; 6-7 NW 5 Cambridge Road/Kingston Road Gocycle (S106) £53,075.52, £15,000.00; 8 Pedestrian Crossing Coombe Lane West £10,350.00; 9 Skills, Employment, Business and Training initiatives £37,284.38]; p.30 [10-18 Skills, Employment, Business and Training initiatives £5,594.05, £4,209.15, £10,620.63, £60,000.00, £10,552.83, £28,000.00, £25,000.00, £51,287.88, £10,893.24; 19-20 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,824.57, £2,500.00]; p.31 [21-23 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,500.00, £421.48, £19,173.87; 24-26 Travel Plan Monitoring (S106) £1,000.00, £1,000.00, £1,247.75]. Exact-pence sum = £536,818.94, matching the separately cited Schedule 2 paragraph 3(f) source sentence on p.28 (verbatim label: 'f) The total amount of money from planning obligations spent during the reported year was £536,818.94.')."
     ]
   }
 }
