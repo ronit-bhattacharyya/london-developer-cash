@@ -57,20 +57,20 @@ DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
 MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
 TFL_PASSTHROUGH_RE = re.compile(
     r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
-    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
 
 # Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
 _MCIL_TERM_RE = re.compile(
-    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)"
-    r"|elizabeth\s+line\s+cil|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
-    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl"
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)"
+    r"|elizabeth\s+line\s+(?:cil|levy)|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
-_COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+cil|mcil\d?)\b", re.IGNORECASE)
+_COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?)\b", re.IGNORECASE)
 _UNAMB_NEG_BEFORE_RE = re.compile(
     r"(?:^|[\s.;:,()])(?:does\s+not\s+(?:currently\s+)?include|not\s+including|without(?:\s+any)?|exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|excl\.?(?:\s+(?:all|any|the))?)\s*$",
     re.IGNORECASE,
@@ -80,12 +80,12 @@ _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:in
 
 def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
     prefix = text[max(0, start - 45) : start]
-    if re.search(r"\b(?:partially|partly|not)\s+exclud\w*\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b", prefix, re.IGNORECASE):
+    if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+exclud\w*\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b", prefix, re.IGNORECASE):
         return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
         return True
     tail = text[end:]
-    if _UNAMB_NEG_AFTER_RE.search(tail) and not re.match(r"^\s*(?:is\s+)?not\s+excluded\b", tail, re.IGNORECASE):
+    if _UNAMB_NEG_AFTER_RE.search(tail) and not re.match(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?)\s+(?:in\s+part|partially|partly))\b", tail, re.IGNORECASE):
         return True
     return False
 
@@ -311,17 +311,18 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 candidates.add(f"£{formatted_m} m")
                 candidates.add(f"{formatted_m}m")
 
-    compact_text = MATH_MINUS_RE.sub("-", re.sub(r"\s+", " ", low))
+    space_text = re.sub(r"\s+", " ", low)
+    compact_text = MATH_MINUS_RE.sub("-", space_text)
     for cand in candidates:
         c_low = cand.lower()
         is_scaled = c_low.endswith("m")
         for m in re.finditer(rf"(?<![\w,.]){re.escape(c_low)}(?!\d|[.,]\d)", compact_text):
-            after = compact_text[m.end() :]
+            after = compact_text[m.end() : m.end() + 40]
             if is_scaled:
                 m_ill = re.match(r"^(?:illion|n)?(?![a-z0-9])", after)
                 if not m_ill:
                     continue
-                after = after[m_ill.end() :]
+                after = compact_text[m.end() + m_ill.end() : m.end() + m_ill.end() + 40]
             elif (
                 re.match(r"^[a-z0-9_]", after)
                 or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
@@ -333,9 +334,9 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()]) and re.match(r"^\d{3}(?:[.,]|$)", c_low):
                 continue
             if amount > 0:
-                raw_left = re.sub(r"\s+", " ", low)[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
+                raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or raw_left.endswith("\u2013") or after.startswith("-") or re.match(r"^\s+\u2212", re.sub(r"\s+", " ", low)[m.end() :]):
+                if left.endswith("-") or raw_left.endswith("\u2013") or after.startswith("-") or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
                     continue
                 if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
@@ -655,6 +656,8 @@ def validate_record(
             if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
                 break
+        if any(k in text_blob for k in ("mayoral community infrastructure levy", "elizabeth line levy")):
+            errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('mayoral levy')")
 
         p_status = str(pot.get("status") or "")
         p_stream = str(pot.get("funding_stream") or "")

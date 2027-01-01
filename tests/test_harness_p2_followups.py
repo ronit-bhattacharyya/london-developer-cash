@@ -86,7 +86,7 @@ def test_missing_2025_26_single_field_mutation_isolation(path: tuple[str, ...], 
     assert not ok and any("para_1b_receipts_in_year" in e for e in errs)
 
 
-@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "TfL CIL pass-through", "pass-through to TfL", "Pass-through payment to TfL", "CIL remitted to TfL", "CIL remittance to TfL", "Partially excluded TfL pass-through", "Does not exclude TfL pass-through", "Elizabeth Line CIL"])
+@pytest.mark.parametrize("phrase", ["TfL pass-through", "TfL pass\u2011through", "TfL pass \u2013 through", "TfL CIL pass-through", "pass-through to TfL", "Pass-through payment to TfL", "pass-through remittance from TfL", "CIL remitted to TfL", "CIL remittance to TfL", "Partially excluded TfL pass-through", "Does not exclude TfL pass-through", "TfL pass-through excluded in part", "Elizabeth Line CIL", "Elizabeth Line levy"])
 @pytest.mark.parametrize("stream", ["Borough_CIL", "S106"])
 def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, stream: str) -> None:
     rec = _rec()
@@ -112,11 +112,10 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
         assert validate_record(clean, audit_strict=True) == (True, [], [])
     for bad_lbl in (
-        "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2",
-        "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
-        "Total receipts include not only Borough CIL but also Mayoral CIL",
-        "Total unspent Borough CIL/MCIL2",
-        "Total CIL receipts including (Mayoral CIL)", "Total CIL receipts including: Mayoral CIL",
+        "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2", "Total receipts including Mayoral Community Infrastructure Levy",
+        "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
+        "Mayoral CIL excluded in part", "Total receipts not fully excluding Mayoral CIL", "Total receipts include not only Borough CIL but also Mayoral CIL",
+        "Total unspent Borough CIL/MCIL2", "Total receipts including pass-through remittance from TfL", "Total CIL receipts including (Mayoral CIL)",
         "Total CIL receipts including Borough CIL, Mayoral CIL and interest",
         "Combined Borough and Mayoral CIL receipts",
         "Total CIL receipts including fees, excluding VAT, plus MCIL2",
