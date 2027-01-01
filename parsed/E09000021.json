@@ -335,9 +335,13 @@
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
+    "quarantined_funding_streams": [
+      "Borough_CIL",
+      "Neighbourhood_CIL"
+    ],
     "flags": [
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
-      "REG_61_ADMIN_CAP_EXCEEDED"
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 reports an administration fee for other charging authorities; no Mayoral CIL total is reported",
+      "REG_61_ADMIN_CAP_EXCEEDED: Borough_CIL and Neighbourhood_CIL are quarantined pending reconciliation"
     ]
   }
 }

@@ -103,12 +103,13 @@ def test_map_endpoint(client: TestClient) -> None:
     assert data["counts"]["geocoded_pots"] > 0
     for pot in data["pots"]:
         assert pot["status"] != "unverified"
-        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"}
+        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "MDC-OPDC"}
+        assert not (pot["lpa_code"] == "E09000021" and pot["funding_stream"] in {"Borough_CIL", "Neighbourhood_CIL"})
         cit = pot["citation"]
         assert cit["source_url"]
         assert cit["page_number"] not in (None, "")
         assert cit["verbatim_row_label"]
-    assert data["withheld_funding_streams_by_lpa"]["E09000021"] == ["ALL_FUNDING_STREAMS"]
+    assert data["withheld_funding_streams_by_lpa"]["E09000021"] == ["Borough_CIL", "Neighbourhood_CIL"]
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
@@ -188,12 +189,7 @@ def test_stream_scoped_quarantine_preserves_only_independently_verified_s106(
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     scoped = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
-    scoped["reconciliation_checks"].update(
-        {"needs_human_review": True, "quarantined_funding_streams": ["Borough_CIL", "Neighbourhood_CIL"]}
-    )
-    scoped["transport_and_active_travel_pots"] = [
-        pot for pot in scoped["transport_and_active_travel_pots"] if pot.get("funding_stream") == "S106"
-    ][:1]
+    assert scoped["reconciliation_checks"]["quarantined_funding_streams"] == ["Borough_CIL", "Neighbourhood_CIL"]
     (parsed_dir / "E09000021.json").write_text(json.dumps(scoped), encoding="utf-8")
     db_path = tmp_path / "stream_scoped.db"
     build_index(
@@ -254,6 +250,11 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
         json={"query": "Wandsworth Bridge Cycleways funding still to spend", "borough": "Wandsworth"},
     ).json()
     assert "E09000032-POT-002" not in {result["pot_id"] for result in still_to_spend["results"]}
+    money_left = client.post(
+        "/api/search",
+        json={"query": "How much money is left for Wandsworth Bridge Cycleways?", "borough": "Wandsworth"},
+    ).json()
+    assert "E09000032-POT-002" not in {result["pot_id"] for result in money_left["results"]}
 
     for phrase, pot_id in (
         ("unspent Wandsworth Bridge Cycleways", "E09000032-POT-002"),
@@ -279,15 +280,16 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
 ) -> None:
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
-    for code in ("E09000001", "E09000002"):
+    refs = {"E09000001": "23/00002/FUL", "E09000002": "22/00001/FUL", "E09000004": "22-00001-FUL"}
+    for code, planning_ref in refs.items():
         record = json.loads((REPO_ROOT / "parsed" / f"{code}.json").read_text(encoding="utf-8"))
         record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
         pot = dict(record["transport_and_active_travel_pots"][0])
-        pot["planning_ref"] = "22/00001/FUL"
+        pot["planning_ref"] = planning_ref
         record["transport_and_active_travel_pots"] = [pot]
         (parsed_dir / f"{code}.json").write_text(json.dumps(record), encoding="utf-8")
 
-    db_path = tmp_path / "same_ref_is_allowed.db"
+    db_path = tmp_path / "ambiguous_refs.db"
     result = build_index(
         parsed_dir=parsed_dir,
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
@@ -297,11 +299,12 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
     assert result["lpas_total"] == 35
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     search = TestClient(api_main.app).post(
-        "/api/search", json={"query": "planning reference 22/00001/FUL"}
+        "/api/search", json={"query": "23/00002/FUL then 22/00001/FUL"}
     ).json()
     assert search["abstained"] is True
     assert search["ambiguous_planning_reference"] == "22/00001/FUL"
-    assert set(search["matching_lpa_codes"]) == {"E09000001", "E09000002"}
+    assert search["ambiguous_planning_references"] == ["22/00001/FUL"]
+    assert set(search["matching_lpa_codes"]) == {"E09000002", "E09000004"}
     assert search["results"] == []
 
 
@@ -323,6 +326,12 @@ def test_existing_index_gets_quarantine_column_migration(tmp_path: Path) -> None
         assert row[0] == "[]"
     finally:
         engine.close()
+
+    second_engine = LCCRetrievalEngine(db_path)
+    try:
+        assert second_engine.conn.execute("SELECT quarantined_funding_streams_json FROM lpas").fetchone()[0] == "[]"
+    finally:
+        second_engine.close()
 
 
 def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -369,6 +378,7 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     assert rows["E09000021"]["unspent_borough_cil_withheld"] is False
     assert rows["E09000021"]["retained_s106_gbp"] is None
     assert rows["E09000021"]["retained_s106_withheld"] is True
+    assert rows["E09000021"]["retained_s106_not_reported"] is False
     assert rows["E09000004"]["unspent_borough_cil_gbp"] is None
     assert rows["E09000004"]["unspent_borough_cil_withheld"] is True
     assert rows["E09000004"]["retained_s106_gbp"] is None

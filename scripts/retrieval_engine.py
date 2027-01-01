@@ -29,10 +29,21 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+left|cash\s+left)\b",
+    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|money\s+(?:is\s+)?left)\b",
     re.IGNORECASE,
 )
-PLANNING_REF_QUERY_RE = re.compile(r"\b[A-Z0-9-]+(?:/\d{2,}){1,2}/[A-Z0-9-]+\b", re.IGNORECASE)
+
+
+def _normalize_planning_ref(value: Any) -> str:
+    return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+
+
+def _planning_ref_appears(ref: str, query: str) -> bool:
+    normalized = _normalize_planning_ref(ref)
+    if len(normalized) < 5:
+        return False
+    pattern = r"(?<![A-Z0-9])" + r"[^A-Z0-9]*".join(re.escape(char) for char in normalized) + r"(?![A-Z0-9])"
+    return bool(re.search(pattern, query, re.IGNORECASE))
 
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
@@ -477,10 +488,19 @@ class LCCRetrievalEngine:
         if lpa_table:
             columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
             if "quarantined_funding_streams_json" not in columns:
-                self.conn.execute(
-                    "ALTER TABLE lpas ADD COLUMN quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]'"
-                )
-                self.conn.commit()
+                try:
+                    self.conn.execute(
+                        "ALTER TABLE lpas ADD COLUMN quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]'"
+                    )
+                    self.conn.commit()
+                    columns.add("quarantined_funding_streams_json")
+                except sqlite3.OperationalError as exc:
+                    columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+                    if "quarantined_funding_streams_json" not in columns and "readonly" not in str(exc).lower():
+                        raise
+            self._has_quarantine_column = "quarantined_funding_streams_json" in columns
+        else:
+            self._has_quarantine_column = False
         row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
         self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
 
@@ -580,17 +600,26 @@ class LCCRetrievalEngine:
 
         lpa_code = lpa["lpa_code"] if lpa else None
 
-        planning_match = PLANNING_REF_QUERY_RE.search(query)
-        if planning_match and lpa is None:
-            requested_ref = re.sub(r"\s+", " ", planning_match.group(0).strip()).upper()
-            matching_lpas = {
-                row["lpa_code"]
-                for row in self.conn.execute(
-                    "SELECT lpa_code, planning_ref FROM pots WHERE planning_ref IS NOT NULL"
-                ).fetchall()
-                if re.sub(r"\s+", " ", str(row["planning_ref"]).strip()).upper() == requested_ref
-            }
-            if len(matching_lpas) > 1:
+        if lpa is None:
+            ref_owners: dict[str, set[str]] = {}
+            ref_labels: dict[str, str] = {}
+            for row in self.conn.execute(
+                "SELECT lpa_code, planning_ref FROM pots WHERE planning_ref IS NOT NULL"
+            ).fetchall():
+                ref = str(row["planning_ref"] or "").strip()
+                normalized_ref = _normalize_planning_ref(ref)
+                if len(normalized_ref) < 5:
+                    continue
+                ref_owners.setdefault(normalized_ref, set()).add(str(row["lpa_code"]))
+                ref_labels.setdefault(normalized_ref, ref)
+            ambiguous_refs = sorted(
+                normalized_ref
+                for normalized_ref, owners in ref_owners.items()
+                if len(owners) > 1 and _planning_ref_appears(ref_labels[normalized_ref], query)
+            )
+            if ambiguous_refs:
+                matching_lpas = set().union(*(ref_owners[ref] for ref in ambiguous_refs))
+                requested_refs = [ref_labels[ref] for ref in ambiguous_refs]
                 elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                 return {
                     "query": query,
@@ -599,7 +628,8 @@ class LCCRetrievalEngine:
                     "compliance_status": "ambiguous_planning_reference",
                     "abstained": True,
                     "foi_recommended": False,
-                    "ambiguous_planning_reference": requested_ref,
+                    "ambiguous_planning_reference": requested_refs[0],
+                    "ambiguous_planning_references": requested_refs,
                     "matching_lpa_codes": sorted(matching_lpas),
                     "message": "This planning reference appears in more than one authority. Select an LPA to review each cited record without assigning the contribution automatically.",
                     "results": [],
@@ -637,8 +667,9 @@ class LCCRetrievalEngine:
             except (TypeError, json.JSONDecodeError):
                 quarantine_streams = []
         else:
+            quarantine_column = "quarantined_funding_streams_json" if self._has_quarantine_column else "'[]' AS quarantined_funding_streams_json"
             for row in self.conn.execute(
-                "SELECT lpa_code, needs_human_review, quarantined_funding_streams_json FROM lpas"
+                f"SELECT lpa_code, needs_human_review, {quarantine_column} FROM lpas"
             ).fetchall():
                 try:
                     streams = json.loads(row["quarantined_funding_streams_json"] or "[]")
