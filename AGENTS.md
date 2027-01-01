@@ -108,7 +108,7 @@ Local LCC coordinators must be able to search their borough in natural language 
    ```bash
    python scripts/extract_and_validate.py --parsed-dir sample_data/parsed --schema config/ifs_schema.json
    python scripts/retrieval_engine.py build --parsed-dir sample_data/parsed --lpas config/london_lpas.csv --hotspots config/lcc_danger_hotspots_2026.json --db data/lcc_search.staging.db
-   python eval/eval_retrieval.py --db data/lcc_search.staging.db --golden eval/golden_queries.json --enforce-gates
+   python eval/eval_retrieval.py --db data/lcc_search.staging.db --golden eval/golden_queries_fixtures.json --enforce-gates
    ```
 2. **Verify Live 4-LPA Smoke Test (`E09000001`, `E09000006`, `E09000011`, `MDC-OPDC`):**
    Run Stage 1 + Stage 2 on the 4 pre-seeded live 2025/26 URLs in `config/london_lpas.csv`, pass `--enforce-gates`, then fan out to all 35 LPAs.
