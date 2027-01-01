@@ -160,7 +160,7 @@ def test_publication_repeated_unchanged_and_missing_scope() -> None:
     missing = snapshot({}, "missing_2025_26")
     published = snapshot({"001": record("A", "unallocated", 100, verified=False)})
     event = sync.compute_diff(missing, published)["events"]
-    assert len(event) == 1 and event[0]["kind"] == "report_recorded"
+    assert [item["kind"] for item in event] == ["report_recorded", "index_details_changed"]
     assert event[0]["lpa_name"] == "Southwark" and event[0]["source_url"] == SOURCE
 
     reordered = copy.deepcopy(published)
@@ -184,7 +184,7 @@ def test_publication_repeated_unchanged_and_missing_scope() -> None:
 
     unavailable = snapshot({}, "missing_2025_26")
     result = sync.compute_diff(published, unavailable)
-    assert [event["kind"] for event in result["events"]] == ["coverage_changed"]
+    assert [event["kind"] for event in result["events"]] == ["coverage_changed", "index_details_changed"]
     assert CODE in result["identity_comparison_incomplete_lpas"]
     assert not any(event["kind"] == "record_removed" for event in result["events"])
 
@@ -267,7 +267,7 @@ def test_a_pot_year_must_match_its_authority_report_year() -> None:
     now = record("A", "unallocated", 150)
     now["reporting_year"] = "2024/25"
     diff = sync.compute_diff(snapshot({"001": past}), snapshot({"001": now}))
-    assert diff["events"] == []
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
     assert CODE in diff["identity_comparison_incomplete_lpas"]
 
 
@@ -380,6 +380,7 @@ def test_unknown_or_reordered_coverage_metadata_is_not_fabricated_as_a_change() 
     new["lpas"][CODE]["quarantined_funding_streams_json"] = None
     diff = sync.compute_diff(old, new)
     assert not any(event["kind"] == "coverage_changed" for event in diff["events"])
+    assert any(event["kind"] == "coverage_metadata_unknown" and "quarantined_funding_streams" in event["changed_fields"] for event in diff["events"])
     assert CODE in diff["identity_comparison_incomplete_lpas"]
 
 
@@ -983,3 +984,72 @@ def test_wal_page_size_mismatch_fails_with_actionable_error(tmp_path) -> None:
         with pytest.raises(RuntimeError, match="page size.*matching"):
             sync._publish_snapshot(snapshot, live)
     assert sync._get_promotion_id(live) == "old"
+
+
+def test_incompatible_period_record_edit_still_emits_generic_index_change() -> None:
+    old_row = record("A", "unallocated", 100)
+    new_row = dict(old_row, amount_gbp=150, reporting_year="2024/25")
+    old_row["reporting_year"] = "2024/25"
+    diff = sync.compute_diff(snapshot({"001": old_row}), snapshot({"001": new_row}))
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+    assert "amount_gbp" not in json.dumps(diff["events"])
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+@pytest.mark.parametrize("link_kind", ["hardlink", "symlink"])
+def test_transactional_publication_refuses_linked_live_database(tmp_path, link_kind) -> None:
+    original, alias, stage = tmp_path / "original.db", tmp_path / "live.db", tmp_path / "stage.db"
+    for path, marker in ((original, "old"), (stage, "a" * 32)):
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", (marker,))
+        conn.commit()
+        conn.close()
+    if link_kind == "hardlink":
+        sync.os.link(original, alias)
+    else:
+        try:
+            alias.symlink_to(original)
+        except OSError:
+            pytest.skip("symbolic links unavailable")
+    with sync._verified_staging_snapshot(stage, "a" * 32) as snapshot:
+        with pytest.raises(sync.UnsafeDestinationError, match="linked"):
+            sync._publish_snapshot(snapshot, alias)
+    assert sync._get_promotion_id(original) == "old"
+
+
+def test_unavailable_source_metadata_is_reported_without_claiming_withdrawal() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    new["lpas"][CODE]["source_url"] = None
+    diff = sync.compute_diff(old, new)
+    assert any(event["kind"] == "coverage_metadata_unknown" and "source_url" in event["changed_fields"] for event in diff["events"])
+    assert not any(event["kind"] == "coverage_changed" for event in diff["events"])
+
+
+def test_failed_gate_is_recorded_as_failed_gate(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    def fail():
+        raise sync.GateFailureError("gate failed")
+    monkeypatch.setattr(sync, "_run_daily_refresh", fail)
+    assert sync.main_recording_failures() == 1
+    history = json.loads((tmp_path / "data/daily_changelog.json").read_text(encoding="utf-8"))
+    assert history[0]["outcome"] == "failed" and history[0]["gates_passed"] is False
+
+
+def test_recovery_refuses_hardlinked_live_database_before_opening_it(tmp_path) -> None:
+    original = tmp_path / "original.db"
+    alias = tmp_path / "live.db"
+    conn = sqlite3.connect(original)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", ("a" * 32,))
+    conn.commit()
+    conn.close()
+    sync.os.link(original, alias)
+    pending = tmp_path / "pending.json"
+    sync._atomic_write_json(pending, {"promotion_id": "b" * 32, "entry": {
+        "run_at_utc": "attempt", "sync_run_id": "b" * 32, "outcome": "completed", "gates_passed": True, "diff": {}}})
+    with pytest.raises(sync.UnsafeDestinationError):
+        sync.recover_pending_changelog(alias, tmp_path / "history.json", pending)
+    assert pending.exists() and not (tmp_path / "history.json").exists()
+    assert sync._get_promotion_id(original) == "a" * 32

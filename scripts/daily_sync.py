@@ -25,6 +25,7 @@ import math
 import os
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -248,26 +249,6 @@ def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict
 
 
 
-def _stable_scoped_review(old: dict[str, Any], new: dict[str, Any]) -> bool:
-    """Allow a generic index-change notice when review scope is known and unchanged."""
-    try:
-        old_streams = json.loads(old.get("quarantined_funding_streams_json") or "null")
-        new_streams = json.loads(new.get("quarantined_funding_streams_json") or "null")
-    except (TypeError, json.JSONDecodeError):
-        return False
-    return bool(
-        isinstance(old_streams, list) and old_streams and all(isinstance(item, str) and item for item in old_streams)
-        and isinstance(new_streams, list) and all(isinstance(item, str) and item for item in new_streams)
-        and set(old_streams) == set(new_streams)
-        and old.get("needs_human_review") in (0, 1, False, True)
-        and old.get("needs_human_review") == new.get("needs_human_review")
-        and old.get("compliance_status") in {"published_on_time", "published_late"}
-        and new.get("compliance_status") in {"published_on_time", "published_late"}
-        and old.get("reporting_year") and old.get("reporting_year") == new.get("reporting_year")
-        and old.get("source_url") and old.get("source_url") == new.get("source_url")
-    )
-
-
 def _unavailable_diff() -> dict[str, Any]:
     return {"new_pots_count": None, "new_pot_ids": [], "removed_pots_count": None,
             "record_counts_complete": False, "baseline_available": None, "events": []}
@@ -338,8 +319,12 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
         before_coverage, after_coverage = coverage_details(old_lpa), coverage_details(current_lpa)
         changed_metadata = [field for field in before_coverage if before_coverage[field] is not None
                             and after_coverage[field] is not None and before_coverage[field] != after_coverage[field]]
+        became_unknown = [field for field in before_coverage if before_coverage[field] is not None and after_coverage[field] is None]
         if any((before_coverage[field] is None) != (after_coverage[field] is None) for field in before_coverage):
             incomplete.append(code)
+        if became_unknown:
+            events.append({**common, "kind": "coverage_metadata_unknown", "changed_fields": became_unknown,
+                           "source_url": _safe_source_url(current_lpa.get("source_url"))})
         if changed_metadata:
             events.append({**common, "kind": "coverage_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "previous_status": old_lpa.get("compliance_status"),
@@ -353,8 +338,7 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                            "needs_review": current_lpa.get("needs_human_review")})
         if not _is_comparable(old_lpa, current_lpa, previous, current):
             incomplete.append(code)
-            if (_stable_scoped_review(old_lpa, current_lpa)
-                    and Counter(map(_record_fingerprint, previous)) != Counter(map(_record_fingerprint, current))):
+            if Counter(map(_record_fingerprint, previous)) != Counter(map(_record_fingerprint, current)):
                 events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
             continue
         if not previous or not current:
@@ -583,6 +567,10 @@ def _serialize_daily_refresh(func):
     return wrapped
 
 
+class GateFailureError(RuntimeError):
+    """The evaluated snapshot did not pass the retrieval gates."""
+
+
 class PromotionFailedError(RuntimeError):
     def __init__(self, promotion_id: str):
         super().__init__("Staged index promotion failed")
@@ -656,10 +644,31 @@ def run_retrieval_gates(snapshot: sqlite3.Connection, db_path: Path, golden_path
     for name, gate in report["gates"].items():
         print(f"  [{'PASS' if gate['passed'] else 'FAIL'}] {name}: {gate['value']} ({gate['rule']})")
     if not report["all_gates_passed"]:
-        raise RuntimeError("Retrieval CI gates failed")
+        raise GateFailureError("Retrieval CI gates failed")
+
+
+class PublicationPreflightError(RuntimeError):
+    """Publication could not start because the live index is unsuitable."""
+
+
+class UnsafeDestinationError(PublicationPreflightError):
+    """A linked or non-regular live file cannot safely be updated in place."""
+
+
+def _validate_live_files(destination: Path) -> None:
+    # In-place SQLite backup must never follow links into another database.
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        path = Path(str(destination) + suffix)
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise UnsafeDestinationError(f"Live SQLite file {path.name} is linked or not a regular file")
 
 def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeout: float = 30.0) -> None:
     """Commit a consistent source snapshot using SQLite's transactional backup API."""
+    _validate_live_files(destination)
     deadline = time.monotonic() + timeout
     def progress(status: int, _remaining: int, _total: int) -> None:
         if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= deadline:
@@ -671,7 +680,7 @@ def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeou
         source_page_size = int(snapshot.execute("PRAGMA page_size").fetchone()[0])
         destination_page_size = int(target.execute("PRAGMA page_size").fetchone()[0])
         if destination_mode == "wal" and source_page_size != destination_page_size:
-            raise RuntimeError(
+            raise PublicationPreflightError(
                 f"WAL index page size is {destination_page_size} bytes but the staged index uses {source_page_size}; "
                 "rebuild with matching page sizes or safely migrate the live index before retrying."
             )
@@ -682,6 +691,7 @@ def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeou
 def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path: Path) -> None:
     if not pending_path.exists():
         return
+    _validate_live_files(prod_db)
     pending = json.loads(pending_path.read_text(encoding="utf-8"))
     if not isinstance(pending, dict) or not isinstance(pending.get("entry"), dict):
         raise ValueError(f"Pending changelog record at {pending_path} is invalid")
@@ -787,6 +797,7 @@ def _run_daily_refresh() -> int:
     if args.check_remote:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
 
+    _validate_live_files(prod_db)
     recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
     _read_changelog_history(changelog_path)
     old_snap = snapshot_db_summary(prod_db)
@@ -844,6 +855,7 @@ def _run_daily_refresh() -> int:
                 "diff": diff,
             }
             try:
+                _validate_live_files(prod_db)
                 _atomic_write_json(
                     pending_changelog_path,
                     {"promotion_id": promotion_id, "entry": entry},
@@ -856,6 +868,8 @@ def _run_daily_refresh() -> int:
                 append_changelog(changelog_path, entry)
                 pending_changelog_path.unlink(missing_ok=True)
                 _sync_directory(pending_changelog_path.parent)
+            except PublicationPreflightError as exc:
+                raise PromotionFailedError(promotion_id) from exc
             except Exception as exc:
                 raise ProductionPublicationPendingError(
                     f"Production publication may have committed; changelog recovery is pending: {exc}"
@@ -889,7 +903,7 @@ def main_recording_failures() -> int:
                 {
                     "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "parsed_source": None,
-                    "gates_passed": None,
+                    "gates_passed": False if isinstance(exc, GateFailureError) else True if isinstance(exc, PromotionFailedError) else None,
                     "outcome": "failed",
                     "sync_run_id": exc.promotion_id if isinstance(exc, PromotionFailedError) else None,
                     "production_promoted": False,

@@ -11,3 +11,5 @@ Record additions, removals, status transitions and monetary changes are reported
 The changelog can contain older runs alongside `event_schema_version: 2`. Consumers should check `outcome` before reading `diff`: failed and interrupted runs have null compatibility counts; older runs can have an empty diff. A `null` count means the comparison is incomplete or its baseline is unavailable; zero means a complete comparison found no change. `new_pot_ids` remains an empty compatibility field and must not be interpreted as proof of zero additions. A missing baseline is identified by `baseline_available: false`.
 
 A live WAL-mode database and the staged database must use the same SQLite page size. If they differ, publication stops with an actionable error; rebuild the stage with the live page size or safely migrate the live database before retrying.
+
+The live database and its SQLite sidecars must be regular files with one hard link; symbolic links and hard-linked files are rejected before publication. Keep the containing directory under the deployment account's control so another process cannot replace paths during refresh.
