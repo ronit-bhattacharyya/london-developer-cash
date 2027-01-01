@@ -411,9 +411,10 @@ def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClien
 def test_opdc_overlap_rows_do_not_count_as_spendable_if_quarantine_is_cleared(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Even after an accidental quarantine change, overlap candidates are not spendable."""
+    """Status filters exclude OPDC candidates; fund attribution still needs reconciliation."""
     record = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
-    refs = {"SSP 2530", "SSP 2514", "SSP 2526", "SSP 2527", "SSP 2510", "SSP 2515"}
+    assert record["reconciliation_checks"]["needs_human_review"] is True
+    refs = {"SSP 2530", "SSP 2514", "SSP 2526", "SSP 2510"}
     overlap = [pot for pot in record["transport_and_active_travel_pots"]
                if "fund holder and possible overlap not reconciled" in pot["description"]]
     assert {pot["planning_ref"] for pot in overlap} == refs

@@ -45,7 +45,7 @@ The local validator reported:
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 [PASS] E09000002 (Barking and Dagenham) — 8 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
-[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 25 transport pots
+[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 23 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 Validated 3 LPA files: 3 passed, 0 failed.
 ```
