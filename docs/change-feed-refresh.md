@@ -15,3 +15,5 @@ A live WAL-mode database and the staged database must use the same SQLite page s
 The live database and its SQLite sidecars must be regular files with one hard link; symbolic links and hard-linked files are rejected before publication. Keep the containing directory under the deployment account's control so another process cannot replace paths during refresh.
 
 The refresh account needs write permission on both the live database and its containing directory. The command checks that SQLite can start and roll back a write before recording a pending publication; a read-only index must be made writable before retrying. Specific preflight failures are written to operator logs while the public changelog remains generic.
+
+The live index requires a single-writer deployment: only the refresh account may write it, and all refreshes must take `.daily_sync.lock`. Serve the API with read-only access and prohibit independent SQLite writers. The lock does not enforce this against non-cooperating writers; until destination-side serialization is independently reviewed, an outside writer could change the live baseline between the initial read and publication.

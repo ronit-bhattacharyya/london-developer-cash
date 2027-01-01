@@ -358,3 +358,30 @@ def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypat
     conn.close()
     monkeypatch.setattr(api_main, "DB_PATH", db)
     assert TestClient(api_main.app).get("/api/health").status_code == 503
+
+
+@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "missing_idf", "null_idf"])
+def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
+    db = tmp_path / "invalid.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    conn = sqlite3.connect(db)
+    try:
+        if defect == "missing_column":
+            conn.execute("ALTER TABLE pots DROP COLUMN description")
+        elif defect == "non_fts":
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute("CREATE TABLE pots_fts (pot_id TEXT, lpa_code TEXT, lpa_name TEXT, ward TEXT, site_address TEXT, postcode TEXT, category TEXT, funding_stream TEXT, nearest_hotspot_name TEXT, description TEXT, verbatim_row_label TEXT)")
+        elif defect == "missing_idf":
+            conn.execute("DELETE FROM meta WHERE key='idf_json'")
+        else:
+            conn.execute("ALTER TABLE meta RENAME TO old_meta")
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("INSERT INTO meta SELECT key, value FROM old_meta")
+            conn.execute("UPDATE meta SET value=NULL WHERE key='idf_json'")
+            conn.execute("DROP TABLE old_meta")
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
