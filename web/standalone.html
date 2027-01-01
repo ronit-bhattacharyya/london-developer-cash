@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
-  <title>London IFS Tracker — Searchable Developer Funding Across London</title>
+  <title>London IFS Tracker — Searchable Developer Funding Records</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -211,9 +211,9 @@
   <div class="container">
     <header>
       <div>
-        <span class="badge-top">londonifs.org.uk &bull; Daily Updated &bull; 2025/26</span>
+        <span class="badge-top">londonifs.org.uk &bull; Scheduled Daily Sync &bull; 2025/26</span>
         <h1>London IFS Tracker</h1>
-        <p class="subtitle">Track the money property developers owe your London neighbourhood — verified against official council documents.</p>
+        <p class="subtitle">Track developer funding reported by London councils — cited directly to official annual documents.</p>
       </div>
       <div class="health-box" id="healthBox">
         <div>Loading index status&hellip;</div>
@@ -223,18 +223,18 @@
     <section class="hero-card" aria-label="What this is">
       <h2>What this is</h2>
       <p class="hero-lead">
-        When property developers build in London, councils can require them to fund local improvements — from safer junctions and cycle parking to parks, walking routes, schools, and affordable housing. This free, independent tracker turns statutory annual council reports into searchable, citation-backed records so residents and local groups can spot unspent funds, track expiry deadlines, and press councils to unlock them.
+        When property developers build in London, councils can require them to fund local improvements. This free, independent tracker parses statutory annual council reports across a 35-authority target (see the 35-LPA Scorecard for published, missing, and quarantined authorities) into citation-backed records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
       </p>
       <details class="legal-details" open>
         <summary>Key legal provisions (plain-English guide) &#9662;</summary>
         <div class="legal-grid">
           <div class="legal-item">
             <strong>Infrastructure Funding Statements (IFS)</strong>
-            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, every London planning authority must publish an annual statement (by 31 December) showing developer money agreed, received, allocated, spent, and unspent.
+            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Not every authority has published 2025/26 data; missing statements are flagged rather than estimated.
           </div>
           <div class="legal-item">
             <strong>Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, legally binding planning obligations require developers to fund specific local mitigations. Many agreements carry expiry dates — unspent money can face <strong>clawback</strong> back to the developer.
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, legally binding planning obligations require developers to fund specific local mitigations. Deadlines and spending restrictions depend on each agreement — unspent money past an agreement&rsquo;s expiry date may face <strong>clawback</strong> back to the developer.
           </div>
           <div class="legal-item">
             <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
@@ -242,12 +242,12 @@
           </div>
           <div class="legal-item">
             <strong>Mayoral CIL (Excluded)</strong>
-            Mayoral CIL (MCIL1/MCIL2) is collected for Transport for London (e.g. the Elizabeth line) and is <em>not</em> spendable by boroughs. We strip it from every spendable borough total and search result.
+            Mayoral CIL (MCIL1/MCIL2) is collected for Transport for London (e.g. the Elizabeth line) and is <em>not</em> spendable by boroughs. Our pipeline excludes MCIL entries from indexed transport pots and blocks promotion via CI checks (<code>eval/eval_retrieval.py --enforce-gates</code>).
           </div>
         </div>
       </details>
       <div class="notice-bar" role="note">
-        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, use the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police reporting portal</a> (or City of London Police / British Transport Police where relevant). In an emergency, always call <strong>999</strong>.
+        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
       </div>
     </section>
 
@@ -386,7 +386,7 @@
 
     <footer class="site-footer">
       <span><strong>London IFS Tracker</strong> (<code>londonifs.org.uk</code>) — Independent pro bono civic-data tracker. Not affiliated with the GLA or any London council.</span>
-      <span>Road safety incident? <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Report to Metropolitan Police</a> &bull; Emergency: <strong>999</strong></span>
+      <span>Road safety incident? <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> &bull; Non-emergency: <strong>101</strong> &bull; Emergency: <strong>999</strong></span>
     </footer>
   </div>
 

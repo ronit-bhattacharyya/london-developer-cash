@@ -1,8 +1,8 @@
 # London IFS Tracker (`londonifs.org.uk`)
 
-An independent, audit-grade, citation-backed search engine and daily tracker over London's statutory **Infrastructure Funding Statements (IFS)** — covering **Borough CIL**, **Neighbourhood CIL (NCIL)**, and **Section 106 (S106)** developer contributions across all **35 London Local Planning Authorities (LPAs)** (2025/26). Currently focused on cycling & street-safety advocacy (joined to **2026 LCC Danger Hotspots**), with roadmap widening for housing, parks, walking, schools, air quality, and a public API (see [#153](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/153) and [#154](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/154)).
+An independent, audit-grade, citation-backed search engine and tracker over London's statutory **Infrastructure Funding Statements (IFS)** — targeting all **35 London Local Planning Authorities (LPAs)** for **2025/26** (see the coverage snapshot below for published, missing, and quarantined authorities). **Cycling & transport pots are indexed today** (joined to **2026 LCC Danger Hotspots**); wider categories (housing, parks, walking, schools, air quality) and a versioned public API are planned roadmap work (see [#153](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/153) and [#154](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/154)).
 
-> **Not an incident-reporting tool:** London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, use the [Metropolitan Police reporting portal](https://www.met.police.uk/) (or City of London Police / British Transport Police where relevant). In an emergency, always call **999**.
+> **Not an incident-reporting tool:** London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the [Metropolitan Police website](https://www.met.police.uk/) (or City of London Police / British Transport Police where relevant), or call **101** for non-emergencies. In an emergency, always call **999**.
 
 ## Live 2025/26 Coverage Snapshot
 
@@ -51,11 +51,12 @@ docker run --rm -p 8000:8000 london-ifs-tracker
 ```
 
 ### Render (Blueprint)
-Connect this repository in Render and it auto-detects [`render.yaml`](render.yaml) (`runtime: docker`, `healthCheckPath: /api/health`, `plan: free`, `autoDeploy: true`).
+Connect this repository in Render and it auto-detects [`render.yaml`](render.yaml) (`runtime: docker`, `healthCheckPath: /api/health`, `plan: free`, `autoDeploy: true`). The service name in `render.yaml` is intentionally kept as `london-developer-cash` to avoid provisioning a duplicate service on existing deployments.
 
 ### Google Cloud Run
+To update an existing service, keep its current service name (`london-developer-cash`); use `london-ifs-tracker` only when provisioning a brand-new deployment:
 ```bash
-gcloud run deploy london-ifs-tracker \
+gcloud run deploy london-developer-cash \
   --source . \
   --region europe-west2 \
   --allow-unauthenticated
