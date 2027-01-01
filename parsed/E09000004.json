@@ -332,7 +332,7 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 1.0,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
@@ -344,7 +344,7 @@
       "S106_3F_EXCLUDES_MONITORING_99954: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026 | Table 14 S106 expenditure (£279,597) excludes £99,954 spent in respect of monitoring (prose below Table 14).",
       "TABLE9_UNSPLIT_BCIL_NCIL_NOTE: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Table 9 ('Bexley CIL allocation not spent') rows ('Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000) do not split BCIL vs NCIL.",
       "NEW_DISCREPANCY_CIL_TABLE10_VS_RETAINED_PROSE_39700: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Retained CIL prose states £2,656,119 retained with 'All but £344,619' allocated in Table 10 (computed implied allocation = £2,311,500), while Table 10 printed totals sum to £2,076,200 (2026/27) + £275,000 (2027/28) = £2,351,200 (row sum exact). Computed gap of £39,700 matches Table 10 'Traffic Sensors' row ('39,700', missing £ symbol, likely excluded from the council's prose subtraction). Escalated needs_human_review=true.",
-      "TABLE9_UNSPLIT_CIL_EXCLUDED_FROM_POTS_399655: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Removed 4 Table 9 ('Bexley CIL allocation not spent') rows (computed total £399,655: 'Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000) from transport_and_active_travel_pots because Table 9 does not split BCIL vs NCIL."
+      "TABLE9_UNSPLIT_CIL_EXCLUDED_FROM_POTS_399655: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Table 9 ('Bexley CIL allocation not spent') lists 4 unsplit rows (computed total £399,655: 'Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000). This PR removes the 2 Table 9 rows that were previously indexed ('Traffic and Road Safety Improvement Schemes' £50,000 and 'Townley Road Improvements' £50,000 = £100,000); the other 2 Table 9 rows were already absent."
     ]
   }
 }
