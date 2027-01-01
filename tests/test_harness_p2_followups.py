@@ -35,6 +35,11 @@ def test_missing_2025_26_publication_metadata_consistency() -> None:
         [{}],
         [{"url": URL, "file_type": "pdf", "sha256": "0" * 64, "local_path": "raw/x.pdf"}],
         [{"url": URL, "file_type": "pdf", "sha256": "0" * 64, "local_path": "raw/x.pdf", "doc_role": "unknown"}],
+        [{"url": URL, "file_type": ["pdf"], "sha256": "0" * 64, "local_path": "raw/x.pdf", "doc_role": "mhclg_csv"}],
+        [{"url": URL, "file_type": "pdf", "sha256": "0" * 64, "local_path": "raw/x.pdf", "doc_role": {"role": "mhclg_csv"}}],
+        [{"url": "ftp://bad", "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
+        [{"url": URL, "file_type": "csv", "sha256": "not-a-sha", "local_path": "raw/x.csv", "doc_role": "mhclg_csv"}],
+        [{"url": URL, "file_type": "csv", "sha256": "0" * 64, "local_path": "raw/../etc/passwd", "doc_role": "mhclg_csv"}],
     ):
         with_bad_docs = copy.deepcopy(clean)
         with_bad_docs["source_documents"] = bad_docs
@@ -116,6 +121,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for ok_desc, ok_lbl in (
         ("TfL bus priority and cycle lane", "Total CIL receipts collected excluding Mayoral CIL"),
         ("Elizabeth Line station cycle parking", "Total CIL receipts not including Mayoral CIL"),
+        ("TfL healthy streets scheme", "Total receipts (does not currently include Mayoral CIL)"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"] = ok_desc
@@ -126,12 +132,21 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Total CIL receipts (including Mayoral CIL)",
         "Total CIL receipts including the Mayoral CIL",
         "Total CIL receipts inclusive of MCIL2",
+        "Total receipts inclusive of Borough CIL and Mayoral CIL",
+        "Total Borough CIL plus MCIL2",
     ):
         bad = _rec()
         bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["excludes_mayoral_cil"] = True
         bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = bad_lbl
         ok, errs, _ = validate_record(bad, audit_strict=True)
         assert not ok and any("contradicts inclusion wording" in e for e in errs)
+
+    bad_headline = _rec()
+    bad_headline["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = (
+        "Total unspent Borough CIL plus MCIL2"
+    )
+    ok, errs, _ = validate_record(bad_headline, audit_strict=True)
+    assert not ok and any("headline total citation contradicts" in e for e in errs)
 
 
 @pytest.mark.parametrize(
@@ -146,6 +161,11 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (1234.0, "Row £1,234.56 end", False),
         (1234.0, "Row £1,234,567 end", False),
         (123.45, "Row -£123.45 end", False),
+        (123.45, "Row \u2212£123.45 end", False),
+        (123.45, "Row (£123.45) end", False),
+        (123.45, "Row (123.45) end", False),
+        (123.45, "Row £123.45m end", False),
+        (123.45, "Row £123.45 million end", False),
         (123.45, "Row £1,123.45 end", False),
         (123.45, "Row £123.450 end", False),
         (123.45, "Row 9123.45 end", False),
