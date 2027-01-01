@@ -6,8 +6,8 @@
     "mayoral_cil_contamination": 0.0,
     "abstention_accuracy": 1.0,
     "recall_at_5": 1.0,
-    "mrr": 0.8906,
-    "p95_latency_ms": 0.79
+    "mrr": 0.9375,
+    "p95_latency_ms": 0.99
   },
   "gates": {
     "borough_isolation_precision": {
@@ -36,12 +36,12 @@
       "passed": true
     },
     "mrr": {
-      "value": 0.8906,
+      "value": 0.9375,
       "rule": ">= 0.85",
       "passed": true
     },
     "p95_latency_ms": {
-      "value": 0.79,
+      "value": 0.99,
       "rule": "<= 150.0",
       "passed": true
     }
@@ -101,8 +101,8 @@
         "E09000032-POT-005",
         "E09000032-POT-006",
         "E09000032-POT-007",
-        "E09000032-POT-011",
-        "E09000032-POT-014"
+        "E09000032-POT-014",
+        "E09000032-POT-011"
       ],
       "expected_ids": [
         "E09000032-POT-005",
@@ -118,56 +118,52 @@
         "E09000032-POT-003",
         "E09000032-POT-001",
         "E09000032-POT-004",
-        "E09000032-POT-009",
-        "E09000032-POT-012"
+        "E09000032-POT-012",
+        "E09000032-POT-009"
       ],
       "expected_ids": [
         "E09000032-POT-003"
       ]
     },
     {
-      "id": "L06_city_new_bridge_hotspot_proximity",
+      "id": "L06_southwark_bakerloop_bus_s106",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000001-POT-020",
-        "E09000001-POT-023"
+        "E09000028-POT-003",
+        "E09000028-POT-004",
+        "E09000028-POT-001",
+        "E09000028-POT-005"
       ],
       "expected_ids": [
-        "E09000001-POT-020"
+        "E09000028-POT-003"
       ]
     },
     {
-      "id": "L07_city_transforming_fleet_street",
+      "id": "L07_kingston_town_centre_highways_s106",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000001-POT-001",
-        "E09000001-POT-003",
-        "E09000001-POT-005",
-        "E09000001-POT-002",
-        "E09000001-POT-006"
+        "E09000021-POT-002",
+        "E09000021-POT-003",
+        "E09000021-POT-001"
       ],
       "expected_ids": [
-        "E09000001-POT-001"
+        "E09000021-POT-002"
       ]
     },
     {
-      "id": "L08_greenwich_peninsula_s106_unallocated",
+      "id": "L08_greenwich_highways_cil_allocated",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000011-POT-003",
-        "E09000011-POT-006",
-        "E09000011-POT-007",
-        "E09000011-POT-004",
-        "E09000011-POT-005"
+        "E09000011-POT-001"
       ],
       "expected_ids": [
-        "E09000011-POT-003"
+        "E09000011-POT-001"
       ]
     },
     {
@@ -223,19 +219,19 @@
       ]
     },
     {
-      "id": "L14_city_barbican_golden_lane_healthy_streets",
+      "id": "L14_wandsworth_school_streets_cil",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000001-POT-006",
-        "E09000001-POT-003",
-        "E09000001-POT-001",
-        "E09000001-POT-005",
-        "E09000001-POT-002"
+        "E09000032-POT-004",
+        "E09000032-POT-003",
+        "E09000032-POT-005",
+        "E09000032-POT-001",
+        "E09000032-POT-009"
       ],
       "expected_ids": [
-        "E09000001-POT-006"
+        "E09000032-POT-004"
       ]
     },
     {
@@ -272,16 +268,14 @@
       "id": "L17_greenwich_liveable_neighbourhood_cycling",
       "type": "retrieval",
       "recall_at_5": 1.0,
-      "rr": 0.25,
+      "rr": 1.0,
       "returned_ids": [
-        "E09000011-POT-003",
+        "E09000011-POT-004",
         "E09000011-POT-006",
-        "E09000011-POT-007",
-        "E09000011-POT-010",
-        "E09000011-POT-004"
+        "E09000011-POT-005"
       ],
       "expected_ids": [
-        "E09000011-POT-010"
+        "E09000011-POT-004"
       ]
     },
     {

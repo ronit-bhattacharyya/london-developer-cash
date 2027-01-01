@@ -252,7 +252,7 @@
     {
       "funding_stream": "Borough_CIL",
       "category": "cycling_active_travel",
-      "status": "allocated_unspent",
+      "status": "unallocated",
       "amount_gbp": 500000.0,
       "planning_ref": null,
       "site_address": "Borough-wide (SCIL Pipeline)",
@@ -364,7 +364,8 @@
       "CIL_1E_EXCLUDES_343671_60_ADMIN: Table 2 (PDF p.10) reports para_1e £23,963,913.61 as 'SCIL & NCIL spend only', excluding £343,671.60 Brent CIL admin (5% of £6,873,432.07).",
       "CIL_1L_SPLIT_NOT_REPORTED: Table 7 (PDF pp.18-20, printed pp.16-18) reports total SCIL (£150,128,435.52) and NCIL (£16,614,126.01) without in-year vs prior split.",
       "S106_PARA_3E_IN_YEAR_ONLY_VS_TABLE_13_CUMULATIVE: Table 12 (PDF pp.31-32, printed pp.29-30) reports £2,869,285.28 allocated in 2025/26 and not spent (£10,565,743.05 - £7,696,457.77, strictly in_year); cumulative allocated-unspent S106 in Table 13 (PDF p.32, printed p.30) is £12,528,380.84 (+£9,659,095.56).",
-      "S106_ROUNDING_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05."
+      "S106_ROUNDING_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05.",
+      "BRENT_POT003_PIPELINE_SET_UNALLOCATED_500000: £500,000 Willesden Lane SCIL Pipeline pot reclassified from allocated_unspent to unallocated because it is uncommissioned."
     ]
   }
 }

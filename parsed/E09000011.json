@@ -250,126 +250,6 @@
       }
     },
     {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unallocated",
-      "amount_gbp": 1241990.0,
-      "planning_ref": null,
-      "site_address": "Greenwich Peninsula",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Transport contribution received in FY2025/26 from Greenwich Peninsula. [Appendix 4 reports gross FY2025/26 S106 receipts; year-end allocation/spend status is not reported in the IFS.]",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 19,
-        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
-        "verbatim_row_label": "Transport — Greenwich Peninsula"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unallocated",
-      "amount_gbp": 1149528.0,
-      "planning_ref": null,
-      "site_address": "Former Connaught, Morris Walk and Maryon Road & Grove Estates",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Transport contribution received in FY2025/26 from Former Connaught, Morris Walk and Maryon Road & Grove Estates. [Appendix 4 reports gross FY2025/26 S106 receipts; year-end allocation/spend status is not reported in the IFS.]",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 19,
-        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
-        "verbatim_row_label": "Transport — Former Connaught, Morris Walk and Maryon Road & Grove Estates"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unallocated",
-      "amount_gbp": 1085000.0,
-      "planning_ref": null,
-      "site_address": "Land located at Nathan Way, Pettman Crescent and Hadden Road, Plumstead",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Transport contribution received in FY2025/26 from Land located at Nathan Way, Pettman Crescent and Hadden Road, Plumstead. [Appendix 4 reports gross FY2025/26 S106 receipts; year-end allocation/spend status is not reported in the IFS.]",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 19,
-        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
-        "verbatim_row_label": "Transport — Land located at Nathan Way, Pettman Crescent and Hadden Road, Plumstead"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unallocated",
-      "amount_gbp": 385452.0,
-      "planning_ref": null,
-      "site_address": "GMV Phases 3,4 and 5 Peartree Way",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Transport contribution received in FY2025/26 from GMV Phases 3,4 and 5 Peartree Way. [Appendix 4 reports gross FY2025/26 S106 receipts; year-end allocation/spend status is not reported in the IFS.]",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 19,
-        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
-        "verbatim_row_label": "Transport — GMV Phases 3,4 and 5 Peartree Way"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unallocated",
-      "amount_gbp": 266837.0,
-      "planning_ref": null,
-      "site_address": "Love Lane Woolwich Central Phases 3 and 4",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Transport contribution received in FY2025/26 from Love Lane Woolwich Central Phases 3 and 4. [Appendix 4 reports gross FY2025/26 S106 receipts; year-end allocation/spend status is not reported in the IFS.]",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 19,
-        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
-        "verbatim_row_label": "Transport — Love Lane Woolwich Central Phases 3 and 4"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "healthy_streets_public_realm",
-      "status": "unallocated",
-      "amount_gbp": 197850.0,
-      "planning_ref": null,
-      "site_address": "Former Connaught, Morris Walk and Maryon Road & Grove Estates",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Public Realm contribution received in FY2025/26 from Former Connaught, Morris Walk and Maryon Road & Grove Estates. [Appendix 4 reports gross FY2025/26 S106 receipts; year-end allocation/spend status is not reported in the IFS.] Note: Appendix 5 (PDF p.20 / doc p.39) records £52,537 Public Realm S106 spend in FY2025/26 from Former Connaught, Morris Walk and Maryon Road & Grove Estates.",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 19,
-        "table_ref": "Appendix 4: S106 Received 2025/26 (doc p.37)",
-        "verbatim_row_label": "Public Realm — Former Connaught, Morris Walk and Maryon Road & Grove Estates"
-      }
-    },
-    {
       "funding_stream": "Borough_CIL",
       "category": "highways_junctions",
       "status": "spent_in_year",
@@ -463,7 +343,8 @@
       "GREENWICH_APPENDIX4_EXTRACTION_THRESHOLD: Extracted the 6 largest Transport & Public Realm receipts from Appendix 4 (PDF p.19 / doc p.37, £4,326,657); 14 smaller rows totalling £397,802 were omitted (10 Transport rows £264,439 + 4 Public Realm rows £133,363; full Appendix 4 totals: Transport £4,393,246, Public Realm £331,213)",
       "GREENWICH_POT002_NCIL_DERIVED_TOTAL: POT-002 (£1,640,616) is the sum of Appendix 6 1(l)(iii) £763,622 + 1(l)(iv) £876,994 (PDF p.22 / doc p.43)",
       "GREENWICH_POT010_PROSE_VS_APP5_298_GAP: Section 3.3 (PDF p.11 / doc p.21) reports £108,023 cycling spend vs Appendix 5 (PDF p.21 / doc p.41) sum £107,725 (£15,164 + £92,095 + £466); £298 variance (<= £1,000). CPZ Programme (18 rows) sums to £225,402 (exact match); prose £108,023 + £225,402 = £333,425 vs Table 10 £333,125 (£300 variance, <= £1,000)",
-      "MCIL_STRIPPED_1922765_00: FY2025/26 MCIL £1,922,765 (MCIL1 £183,795 + MCIL2 £1,738,970, Table 8 PDF p.6 / doc p.11)"
+      "MCIL_STRIPPED_1922765_00: FY2025/26 MCIL £1,922,765 (MCIL1 £183,795 + MCIL2 £1,738,970, Table 8 PDF p.6 / doc p.11)",
+      "S106_APPENDIX4_GROSS_RECEIPTS_EXCLUDED_FROM_POTS_4326657: 6 FY2025/26 Appendix 4 S106 receipt flow rows (£4,326,657 total: Greenwich Peninsula £1,241,990; Former Connaught Transport £1,149,528; Nathan Way £1,085,000; GMV Phases 3-5 £385,452; Love Lane £266,837; Former Connaught Public Realm £197,850) removed from transport_and_active_travel_pots because year-end allocation/spend status is unreported (and £52,537 of Former Connaught receipts was spent in-year)."
     ]
   }
 }

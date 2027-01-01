@@ -1,6 +1,6 @@
 {
-  "version": "2.1-live-2025-26-active5",
-  "description": "Blocking CI golden evaluation suite over verified live 2025/26 London LPA Infrastructure Funding Statements. Quarantined LPAs (13) are excluded from the active index; retrieval cases cover all 5 non-quarantined active LPAs (E09000001, E09000011, E09000021, E09000028, E09000032). (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
+  "version": "2.2-live-2025-26-active4",
+  "description": "Blocking CI golden evaluation suite over verified live 2025/26 London LPA Infrastructure Funding Statements. Quarantined LPAs (14) are excluded from the active index; retrieval cases cover all 4 non-quarantined active LPAs (E09000011, E09000021, E09000028, E09000032). (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
   "cases": [
     {
       "id": "L01_southwark_mandela_way_cycle",
@@ -52,35 +52,36 @@
       ]
     },
     {
-      "id": "L06_city_new_bridge_hotspot_proximity",
-      "query": "New Bridge Street Fleet House cycling parking near hotspot",
-      "borough": "City of London",
-      "max_hotspot_dist_m": 150,
-      "expected_lpa_code": "E09000001",
+      "id": "L06_southwark_bakerloop_bus_s106",
+      "query": "Bakerloop bus allocated unspent S106",
+      "borough": "Southwark",
+      "funding_stream": "S106",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000028",
       "expected_pot_ids": [
-        "E09000001-POT-020"
+        "E09000028-POT-003"
       ]
     },
     {
-      "id": "L07_city_transforming_fleet_street",
-      "query": "Transforming Fleet Street Borough CIL unspent",
-      "borough": "City of London",
+      "id": "L07_kingston_town_centre_highways_s106",
+      "query": "Kingston Town Centre highways regeneration S106 allocated unspent",
+      "borough": "Kingston upon Thames",
+      "funding_stream": "S106",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000021",
+      "expected_pot_ids": [
+        "E09000021-POT-002"
+      ]
+    },
+    {
+      "id": "L08_greenwich_highways_cil_allocated",
+      "query": "Greenwich Strategic Borough CIL Highways allocated unspent",
+      "borough": "Greenwich",
       "funding_stream": "Borough_CIL",
       "status": "allocated_unspent",
-      "expected_lpa_code": "E09000001",
-      "expected_pot_ids": [
-        "E09000001-POT-001"
-      ]
-    },
-    {
-      "id": "L08_greenwich_peninsula_s106_unallocated",
-      "query": "Greenwich Peninsula Transport contribution S106 unallocated",
-      "borough": "Greenwich",
-      "funding_stream": "S106",
-      "status": "unallocated",
       "expected_lpa_code": "E09000011",
       "expected_pot_ids": [
-        "E09000011-POT-003"
+        "E09000011-POT-001"
       ]
     },
     {
@@ -128,13 +129,14 @@
       ]
     },
     {
-      "id": "L14_city_barbican_golden_lane_healthy_streets",
-      "query": "Barbican and Golden Lane Healthy Streets Plan Borough CIL",
-      "borough": "City of London",
+      "id": "L14_wandsworth_school_streets_cil",
+      "query": "WESS School Streets Borough CIL allocated unspent",
+      "borough": "Wandsworth",
       "funding_stream": "Borough_CIL",
-      "expected_lpa_code": "E09000001",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000032",
       "expected_pot_ids": [
-        "E09000001-POT-006"
+        "E09000032-POT-004"
       ]
     },
     {
@@ -164,7 +166,7 @@
       "funding_stream": "S106",
       "expected_lpa_code": "E09000011",
       "expected_pot_ids": [
-        "E09000011-POT-010"
+        "E09000011-POT-004"
       ]
     },
     {

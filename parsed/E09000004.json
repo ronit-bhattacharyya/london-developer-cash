@@ -271,46 +271,6 @@
     },
     {
       "funding_stream": "Borough_CIL",
-      "category": "highways_junctions",
-      "status": "allocated_unspent",
-      "amount_gbp": 50000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Unspent CIL allocation for Traffic and Road Safety Improvement Schemes (forecast £350k spend in 2026/27 Table 10).",
-      "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
-        "page_number": "Table 9",
-        "table_ref": "Table 9: Bexley CIL allocation not spent",
-        "verbatim_row_label": "Traffic and Road Safety Improvement Schemes"
-      }
-    },
-    {
-      "funding_stream": "Borough_CIL",
-      "category": "highways_junctions",
-      "status": "allocated_unspent",
-      "amount_gbp": 50000.0,
-      "planning_ref": null,
-      "site_address": "Townley Road",
-      "postcode": null,
-      "ward": "Bexleyheath",
-      "lat": 51.45173,
-      "lon": 0.141152,
-      "clawback_expiry_date": null,
-      "description": "Unspent CIL allocation for Townley Road Improvements.",
-      "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
-        "page_number": "Table 9",
-        "table_ref": "Table 9: Bexley CIL allocation not spent",
-        "verbatim_row_label": "Townley Road Improvements"
-      }
-    },
-    {
-      "funding_stream": "Borough_CIL",
       "category": "healthy_streets_public_realm",
       "status": "spent_in_year",
       "amount_gbp": 294795.0,
@@ -350,46 +310,6 @@
       }
     },
     {
-      "funding_stream": "Borough_CIL",
-      "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
-      "amount_gbp": 268655.0,
-      "planning_ref": null,
-      "site_address": "Erith / Thames Path",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Unspent CIL allocation for Erith Regeneration Programme (Table 9; BCIL vs NCIL split not reported).",
-      "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
-        "page_number": "Table 9",
-        "table_ref": "Table 9: Bexley CIL allocation not spent",
-        "verbatim_row_label": "Erith Regeneration Programme"
-      }
-    },
-    {
-      "funding_stream": "Borough_CIL",
-      "category": "highways_junctions",
-      "status": "allocated_unspent",
-      "amount_gbp": 31000.0,
-      "planning_ref": null,
-      "site_address": "Erith",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Unspent CIL allocation for Erith Service Road (Table 9; forecast £31,500 in 2026/27 Table 10 as 'Erith Road Service Road'; BCIL vs NCIL split not reported).",
-      "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
-        "page_number": "Table 9",
-        "table_ref": "Table 9: Bexley CIL allocation not spent",
-        "verbatim_row_label": "Erith Service Road"
-      }
-    },
-    {
       "funding_stream": "Neighbourhood_CIL",
       "category": "highways_junctions",
       "status": "spent_in_year",
@@ -423,7 +343,8 @@
       "CIL_1E_EXCLUDES_ADMIN_45771: Table 8 expenditure (£781,109 = £476,602 BCIL + £304,507 NCIL) excludes £45,771 BCIL admin (Table 1). Retained CIL prose reports combined BCIL+MCIL admin of £83,413 (4.5% of total £1,840,409) vs Table 1 £45,771 + Table 7 MCIL admin £37,641 = £83,412 (£1 rounding).",
       "S106_3F_EXCLUDES_MONITORING_99954: Table 14 S106 expenditure (£279,597) excludes £99,954 spent in respect of monitoring (prose below Table 14).",
       "TABLE9_UNSPLIT_BCIL_NCIL_NOTE: Table 9 unspent allocations (Erith Regeneration Programme £268,655; Erith Service Road £31,000; Traffic and Road Safety Improvement Schemes £50,000; Townley Road Improvements £50,000) do not split BCIL vs NCIL.",
-      "NEW_DISCREPANCY_CIL_TABLE10_VS_RETAINED_PROSE_39700: Retained CIL prose states £2,656,119 retained with 'All but £344,619' allocated in Table 10 (implying £2,311,500 allocated), but Table 10 printed totals sum to £2,076,200 (2026/27) + £275,000 (2027/28) = £2,351,200 (row sum exact). Exact gap of £39,700 matches the Table 10 'Traffic Sensors' row ('39,700', missing £ symbol, likely excluded from the council's prose subtraction). Escalated needs_human_review=true."
+      "NEW_DISCREPANCY_CIL_TABLE10_VS_RETAINED_PROSE_39700: Retained CIL prose states £2,656,119 retained with 'All but £344,619' allocated in Table 10 (implying £2,311,500 allocated), but Table 10 printed totals sum to £2,076,200 (2026/27) + £275,000 (2027/28) = £2,351,200 (row sum exact). Exact gap of £39,700 matches the Table 10 'Traffic Sensors' row ('39,700', missing £ symbol, likely excluded from the council's prose subtraction). Escalated needs_human_review=true.",
+      "TABLE9_UNSPLIT_CIL_EXCLUDED_FROM_POTS_399655: Removed 4 Table 9 unspent CIL allocation rows (£399,655 total: Erith Regeneration Programme £268,655; Erith Service Road £31,000; Traffic and Road Safety Improvement Schemes £50,000; Townley Road Improvements £50,000) from transport_and_active_travel_pots because Table 9 does not split BCIL vs NCIL."
     ]
   }
 }
