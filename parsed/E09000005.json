@@ -138,7 +138,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Brent NCIL unallocated pool: £11,139,587.60 (Table 7, p.20)"
+    "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -252,6 +252,26 @@
     },
     {
       "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "unverified",
+      "amount_gbp": 500000.0,
+      "planning_ref": null,
+      "site_address": "Borough-wide (SCIL Pipeline)",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "Table 7 lists £500,000 for “Infrastructure Improvements supporting active travel” as a SCIL Pipeline entry. The source does not establish this pipeline entry as a commissioned allocation or spendable balance; it remains unverified.",
+      "citation": {
+        "source_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
+        "page_number": 19,
+        "table_ref": "Table 7: SCIL Pipeline Schemes Total",
+        "verbatim_row_label": "Infrastructure Improvements supporting active travel"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
       "category": "highways_junctions",
       "status": "allocated_unspent",
       "amount_gbp": 235000.0,
@@ -333,11 +353,11 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.3,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "OPDC_OVERLAP_BRENT_E09000005: Part of Brent lies inside MDC-OPDC; OPDC-held pots (e.g. Lakeside Drive, Harlesden Canalside) are tracked separately under MDC-OPDC to prevent double-counting",
+      "OPDC_BRENT_BOUNDARY_REQUIRES_RECONCILIATION: Geographic overlap alone does not establish whether an OPDC balance duplicates a Brent-held amount; fund holders require source-backed reconciliation.",
       "MCIL_PERIOD_UNRESOLVED: Table 4 (PDF p.11, printed p.9) is titled “Total Mayoral CIL Collected 2025/26”, but its amount column reads “Mayoral 24/25” and Q1 is labeled “Apr - June 2024”; leave the £2,918,790.24 table total unassigned to 2025/26 pending clarification.",
       "NCIL_EXPENDITURE_DISCREPANCY_292517_33: Table 2 (PDF p.10, printed p.8) reports NCIL expenditure £5,135,910.67 vs £5,428,428 printed on PDF p.8 (printed p.6) and summed across 16 rows in Appendix 1 (PDF pp.42-43, printed pp.40-41); discrepancy £292,517.33.",
       "SCIL_TABLE6_SUM_DISCREPANCY_12818_17: Table 6 (PDF pp.17-18, printed pp.15-16) 21 SCIL expenditure rows sum to £18,840,821.11 vs printed Total SCIL Expenditure £18,828,002.94 (also Table 2 PDF p.10 & rounded £18,828,003 PDF p.8); internal discrepancy £12,818.17.",
@@ -345,11 +365,13 @@
       "CIL_1E_EXCLUDES_343671_60_ADMIN: Table 2 (PDF p.10) reports para_1e £23,963,913.61 as 'SCIL & NCIL spend only', excluding £343,671.60 Brent CIL admin (5% of £6,873,432.07).",
       "CIL_1L_SPLIT_NOT_REPORTED: Table 7 (PDF pp.18-20, printed pp.16-18) reports total SCIL (£150,128,435.52) and NCIL (£16,614,126.01) without in-year vs prior split.",
       "S106_PARA_3E_IN_YEAR_ONLY_VS_TABLE_13_CUMULATIVE: Table 12 (PDF pp.31-32, printed pp.29-30) reports £2,869,285.28 allocated in 2025/26 and not spent (£10,565,743.05 - £7,696,457.77, strictly in_year); cumulative allocated-unspent S106 in Table 13 (PDF p.32, printed p.30) is £12,528,380.84 (+£9,659,095.56).",
-      "S106_ROUNDING_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05.",
-      "BRENT_PIPELINE_EXCLUDED_FROM_POTS_500000: Removed the £500,000 SCIL Pipeline entry “Infrastructure Improvements supporting active travel” (formerly POT-003, Table 7 PDF p.19) because it is uncommissioned; the separate Willesden Lane section entry is £2,000,000.",
+      "S106_COMPARISON_DIFFERENCE_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05. The cause is not established.",
+      "BRENT_PIPELINE_500000_UNVERIFIED: Table 7 (PDF p.19) reports £500,000 for “Infrastructure Improvements supporting active travel” as a SCIL Pipeline entry; it remains unverified and is not a confirmed allocation or spendable balance.",
       "TOTAL_UNSPENT_BOROUGH_CIL_WITHHELD: Table 7 (PDF p.18) reports separate SCIL and NCIL totals but no combined total; leave total_unspent_borough_cil_gbp null pending a directly citable combined figure.",
       "CIL_1F_PIPELINE_INCLUSIVE_SET_NULL: Table 7 (PDF pp.18-19) reports only a pipeline-inclusive figure (£155,602,973.93 = £93,505,773.93 formally commissioned SCIL+NCIL + £62,097,200.00 uncommissioned SCIL Pipeline). Set para_1f_allocated_not_spent to null/not_reported so uncommissioned pipeline commitments are not classified as formally allocated-unspent.",
-      "GRAND_UNION_CANAL_BRIDGE_ALLOCATION_UNVERIFIED: Table 7 (PDF p.19) lists a commissioned allocation of £6,417,476.46 and Table 6 (PDF p.17) separately lists £396,599.26 spent in 2025/26; the source does not state whether the allocation is net of the spend, so the allocation remains unverified."
+      "GRAND_UNION_CANAL_BRIDGE_ALLOCATION_UNVERIFIED: Table 7 (PDF p.19) lists a commissioned allocation of £6,417,476.46 and Table 6 (PDF p.17) separately lists £396,599.26 spent in 2025/26; the source does not state whether the allocation is net of the spend, so the allocation remains unverified.",
+      "NCIL_BIDDING_WINDOW_NOT_REPORTED: An unallocated amount is not evidence of an application window.",
+      "S106_RETAINED_SUM_NOT_CHECKED: The previously stored £0.30 variance is not an independently established retained-sum reconciliation."
     ]
   }
 }
