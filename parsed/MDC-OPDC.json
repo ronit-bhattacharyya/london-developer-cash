@@ -206,69 +206,6 @@
   "transport_and_active_travel_pots": [
     {
       "funding_stream": "S106",
-      "category": "cycling_active_travel",
-      "status": "unverified",
-      "amount_gbp": 73114.68,
-      "planning_ref": "SSP 2530",
-      "site_address": "Victoria Road and Old Oak Lane, North Acton",
-      "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Improving walking and cycling conditions on Victoria Road and Old Oak Lane as a short-to-medium term measure ahead of future Old Oak Masterplan highways improvements (£73,114.68 allocated, £0.00 spent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
-      "citation": {
-        "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
-        "page_number": 30,
-        "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
-        "verbatim_row_label": "SSP 2530 Victoria Road Old Oak Lane"
-      },
-      "source_table_type": "remaining_balance"
-    },
-    {
-      "funding_stream": "S106",
-      "category": "cycling_active_travel",
-      "status": "unverified",
-      "amount_gbp": 20978.56,
-      "planning_ref": "SSP 2514",
-      "site_address": "North Acton Gyratory",
-      "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] North Acton Gyratory Stage 2: p.27 reports allocated, spent and unspent amounts under a 2024/25 table heading. Page 33 separately reports expenditure in 2025/26; the allocation period and balance date are not confirmed.",
-      "citation": {
-        "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
-        "page_number": 27,
-        "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
-        "verbatim_row_label": "SSP 2514 North Acton Gyratory Stage 2"
-      },
-      "source_table_type": "remaining_balance"
-    },
-    {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unverified",
-      "amount_gbp": 49433.41,
-      "planning_ref": "SSP 2510",
-      "site_address": "Wesley Estate / Park Royal Industrial CPZ",
-      "postcode": null,
-      "ward": "Park Royal (LB Ealing / Brent OPDC boundary — exclude from E09000009 totals)",
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Reviewing the Wesley Estate CPZ in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
-      "citation": {
-        "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
-        "page_number": 26,
-        "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
-        "verbatim_row_label": "SSP 2510 Controlled Parking Zone (CPZ) Review and Implementation"
-      },
-      "source_table_type": "remaining_balance"
-    },
-    {
-      "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
       "status": "secured_not_received",
       "amount_gbp": 581196.0,
@@ -667,7 +604,8 @@
       "SSP_2518_EXCLUDED_FROM_TRANSPORT_INVENTORY: Table 3.5 (PDF p.28) describes boater facilities, utility connections and public seating at Harlesden Canalside; no transport component is established.",
       "SSP_2515_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF p.27 describes CCTV for general safety and security without establishing a transport-specific purpose.",
       "SSP_2527_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.30 and 33 combine cemetery footpaths with planting, playground and sports-pitch works without allocating the balance to transport.",
-      "SSP_2526_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.29 and 33 describe a mixed public-realm, artwork and CCTV project without identifying the transport-specific share of the remaining balance."
+      "SSP_2526_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.29 and 33 describe a mixed public-realm, artwork and CCTV project without identifying the transport-specific share of the remaining balance.",
+      "OPDC_DISPUTED_PERIOD_ALLOCATION_ROWS_WITHHELD: PDF pp.26, 27 and 30 print balances for SSP 2510, 2514 and 2530 under a 2024/25 allocation table heading; the values are retained as source evidence in audits/opdc-fund-holder-request.md, not as 2025/26 transport balances."
     ]
   }
 }
