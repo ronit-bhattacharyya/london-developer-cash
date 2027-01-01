@@ -19,14 +19,16 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
-import hashlib
 import json
+import math
 import os
+import re
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import urllib.request
+import uuid
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from functools import wraps
@@ -102,13 +104,14 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
                             }
                         )
             except Exception as exc:
+                print(f"Source check failed for {code}: {exc}", file=sys.stderr)
                 changes.append(
                     {
                         "lpa_code": code,
                         "lpa_name": row["lpa_name"],
                         "url": url,
                         "event": "head_check_error",
-                        "error": str(exc),
+                        "error": "Source check failed; see operator logs.",
                     }
                 )
 
@@ -139,36 +142,39 @@ def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
         conn.close()
 
 
+def _valid_amount(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def _record_evidence(record: dict[str, Any]) -> dict[str, Any]:
     citation_complete = _has_complete_row_citation(record)
     return {
         "title": record.get("site_address") or record.get("verbatim_row_label"),
         "funding_stream": record.get("funding_stream"),
         "status": record.get("status"),
-        "amount_gbp": record.get("amount_gbp") if citation_complete else None,
+        "amount_gbp": record.get("amount_gbp") if citation_complete and _valid_amount(record.get("amount_gbp")) else None,
         "reporting_basis": record.get("reporting_basis"),
         "citation": {field: record.get(field) for field in ("source_url", "page_number", "table_ref", "verbatim_row_label")},
     }
 
 
-def _has_complete_row_citation(record: dict[str, Any]) -> bool:
-    source_url = record.get("source_url")
-    page = record.get("page_number")
+def _safe_source_url(value: Any) -> str | None:
+    if not isinstance(value, str) or value != value.strip() or any(ord(char) < 33 or ord(char) == 127 for char in value):
+        return None
     try:
-        parsed_url = urlsplit(source_url) if isinstance(source_url, str) else None
+        parsed = urlsplit(value)
+        return value if parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username and not parsed.password else None
     except ValueError:
-        parsed_url = None
-    valid_page = (
-        isinstance(page, int) and not isinstance(page, bool) and page > 0
-    ) or (isinstance(page, str) and bool(page.strip()))
-    return bool(
-        parsed_url is not None
-        and parsed_url.scheme in {"http", "https"}
-        and parsed_url.hostname
-        and valid_page
-        and isinstance(record.get("verbatim_row_label"), str)
-        and record["verbatim_row_label"].strip()
-    )
+        return None
+
+
+def _has_complete_row_citation(record: dict[str, Any]) -> bool:
+    page = record.get("page_number")
+    page_text = str(page).strip() if not isinstance(page, bool) and page is not None else ""
+    match = re.fullmatch(r"([1-9]\d*)(?:\s*[-–—]\s*([1-9]\d*))?", page_text)
+    valid_page = bool(match and (not match.group(2) or 0 <= int(match.group(2)) - int(match.group(1)) <= 10))
+    return bool(_safe_source_url(record.get("source_url")) and valid_page
+                and isinstance(record.get("verbatim_row_label"), str) and record["verbatim_row_label"].strip())
 
 
 def _record_fingerprint(record: dict[str, Any]) -> tuple[Any, ...]:
@@ -212,7 +218,7 @@ def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict
         and review_clear(old) and review_clear(new)
         and old.get("source_url") and old.get("source_url") == new.get("source_url")
         and old.get("reporting_year") and old.get("reporting_year") == new.get("reporting_year")
-        and len(_years(previous)) == 1 and _years(previous) == _years(current)
+        and _years(previous) == _years(current) == {str(old["reporting_year"])}
         and all(record.get("reporting_year") for record in previous + current)
     )
 
@@ -227,6 +233,12 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
     incomplete: list[str] = []
     old_lpas = old_snap.get("lpas") or {}
     new_lpas = new_snap.get("lpas") or {}
+    baseline_available = bool(old_snap.get("available", bool(old_lpas)))
+    if not baseline_available:
+        return {"new_pots_count": None, "new_pot_ids": [], "removed_pots_count": None,
+                "compliance_transitions": [], "events": [],
+                "identity_comparison_incomplete_lpas": sorted(new_lpas),
+                "baseline_available": False, "record_counts_complete": False}
     for code in sorted(set(old_lpas) | set(new_lpas)):
         old_lpa = old_lpas.get(code)
         current_lpa = new_lpas.get(code)
@@ -235,9 +247,9 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             events.append({
                 "lpa_code": code,
                 "lpa_name": lpa.get("lpa_name") or code,
-                "reporting_year": None,
+                "reporting_year": lpa.get("reporting_year"),
                 "kind": "coverage_changed",
-                "source_url": lpa.get("source_url"),
+                "source_url": _safe_source_url(lpa.get("source_url")),
                 "previous_status": old_lpa.get("compliance_status") if old_lpa else None,
                 "current_status": current_lpa.get("compliance_status") if current_lpa else None,
             })
@@ -245,32 +257,43 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             continue
         previous = [r for r in old_snap["pots"].values() if r.get("lpa_code") == code]
         current = [r for r in new_snap["pots"].values() if r.get("lpa_code") == code]
-        years = _years(current)
         common = {"lpa_code": code, "lpa_name": current_lpa.get("lpa_name") or code,
-                  "reporting_year": next(iter(years)) if len(years) == 1 else None}
+                  "reporting_year": current_lpa.get("reporting_year")}
         published = {"published_on_time", "published_late"}
         if current_lpa.get("compliance_status") in published and old_lpa.get("compliance_status") not in published:
-            events.append({**common, "kind": "report_recorded", "source_url": current_lpa.get("source_url"),
+            events.append({**common, "kind": "report_recorded", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "previous_status": old_lpa.get("compliance_status"),
                            "current_status": current_lpa.get("compliance_status")})
         elif old_lpa.get("compliance_status") and current_lpa.get("compliance_status") and (
             old_lpa["compliance_status"] != current_lpa["compliance_status"]
         ):
-            events.append({**common, "kind": "coverage_changed", "source_url": current_lpa.get("source_url"),
+            events.append({**common, "kind": "coverage_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "previous_status": old_lpa.get("compliance_status"),
                            "current_status": current_lpa.get("compliance_status")})
-        coverage_metadata_changed = any(
-            old_lpa.get(field) != current_lpa.get(field)
-            for field in ("source_url", "reporting_year", "quarantined_funding_streams_json")
-        )
-        if coverage_metadata_changed and not (
-            current_lpa.get("compliance_status") in published and old_lpa.get("compliance_status") not in published
-        ) and old_lpa.get("compliance_status") == current_lpa.get("compliance_status"):
-            events.append({**common, "kind": "coverage_changed", "source_url": current_lpa.get("source_url"),
+        def coverage_details(lpa: dict[str, Any]) -> dict[str, Any]:
+            raw = lpa.get("quarantined_funding_streams_json")
+            try:
+                streams = json.loads(raw) if isinstance(raw, str) else None
+            except (TypeError, json.JSONDecodeError):
+                streams = None
+            if not isinstance(streams, list) or not all(isinstance(item, str) and item for item in streams):
+                streams = None
+            return {"source_url": _safe_source_url(lpa.get("source_url")),
+                    "reporting_year": lpa.get("reporting_year"),
+                    "quarantined_funding_streams": sorted(set(streams)) if streams is not None else None}
+
+        before_coverage, after_coverage = coverage_details(old_lpa), coverage_details(current_lpa)
+        changed_metadata = [field for field in before_coverage if before_coverage[field] is not None
+                            and after_coverage[field] is not None and before_coverage[field] != after_coverage[field]]
+        if any((before_coverage[field] is None) != (after_coverage[field] is None) for field in before_coverage):
+            incomplete.append(code)
+        if changed_metadata:
+            events.append({**common, "kind": "coverage_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "previous_status": old_lpa.get("compliance_status"),
-                           "current_status": current_lpa.get("compliance_status")})
+                           "current_status": current_lpa.get("compliance_status"), "changed_fields": changed_metadata,
+                           "before": before_coverage, "after": after_coverage})
         if old_lpa.get("needs_human_review") != current_lpa.get("needs_human_review"):
-            events.append({**common, "kind": "review_scope_changed", "source_url": current_lpa.get("source_url"),
+            events.append({**common, "kind": "review_scope_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "needs_review": current_lpa.get("needs_human_review")})
         if not _is_comparable(old_lpa, current_lpa, previous, current):
             incomplete.append(code)
@@ -294,18 +317,33 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 same_amount_scope
                 and _has_complete_row_citation(old_record)
                 and _has_complete_row_citation(new_record)
-                and old_record.get("amount_gbp") is not None
-                and new_record.get("amount_gbp") is not None
+                and _valid_amount(old_record.get("amount_gbp"))
+                and _valid_amount(new_record.get("amount_gbp"))
                 and old_record["amount_gbp"] != new_record["amount_gbp"]
             ):
                 changed.append("amount_gbp")
             citations_usable = _has_complete_row_citation(old_record) and _has_complete_row_citation(new_record)
+            amount_changed = old_record.get("amount_gbp") != new_record.get("amount_gbp")
+            basis_changed = old_record.get("reporting_basis") != new_record.get("reporting_basis")
+            amount_comparable = (same_amount_scope and citations_usable
+                                 and _valid_amount(old_record.get("amount_gbp"))
+                                 and _valid_amount(new_record.get("amount_gbp")))
+            unknown_comparison = (amount_changed or basis_changed) and not amount_comparable
+            context_fields = ("funding_stream", "category", "planning_ref", "site_address", "description",
+                              "source_url", "page_number", "table_ref", "verbatim_row_label")
+            context_changed = any(old_record.get(field) != new_record.get(field) for field in context_fields)
+            if not amount_comparable or context_changed:
+                incomplete.append(code)
             if changed and citations_usable:
+                before, after = _record_evidence(old_record), _record_evidence(new_record)
+                if not same_amount_scope:
+                    before["amount_gbp"] = after["amount_gbp"] = None
                 events.append({**common, "kind": "record_changed", "changed_fields": changed,
                                "amount_comparison": "comparable" if same_amount_scope else "unknown",
-                               "before": _record_evidence(old_record), "after": _record_evidence(new_record)})
-            elif changed:
+                               "before": before, "after": after})
+            elif changed or unknown_comparison or context_changed:
                 incomplete.append(code)
+                events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
         complete_ids = (
             sum(len(rows) for rows in old_ids.values()) == len(previous)
             and sum(len(rows) for rows in new_ids.values()) == len(current)
@@ -335,9 +373,8 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 record.get("source_identity_verified") == 1 and record.get("stable_source_id") in matched_ids
             )]
             if Counter(map(_record_fingerprint, unmatched_old)) != Counter(map(_record_fingerprint, unmatched_new)):
-                events.append({**common, "kind": "index_details_changed", "source_url": current_lpa.get("source_url")})
+                events.append({**common, "kind": "index_details_changed", "source_url": _safe_source_url(current_lpa.get("source_url"))})
 
-    baseline_available = bool(old_lpas) and old_snap.get("available", True)
     counts_known = baseline_available and set(old_lpas) == set(new_lpas) and not incomplete
     return {
         # Compatibility keys: counts are null when comparison is incomplete.
@@ -361,9 +398,18 @@ def run_step(cmd: list[str], label: str, cwd: Path = REPO_ROOT) -> None:
 
 
 def append_changelog(path: Path, entry: dict[str, Any]) -> None:
-    history = _read_changelog_history(path)
-    history.insert(0, entry)
-    _atomic_write_json(path, history[:90])
+    history = [entry, *_read_changelog_history(path)]
+    retained = []
+    successes = failures = 0
+    for item in history:
+        is_failure = isinstance(item, dict) and item.get("outcome") in {"failed", "interrupted"}
+        if is_failure:
+            failures += 1
+        else:
+            successes += 1
+        if (is_failure and failures <= 30) or (not is_failure and successes <= 90):
+            retained.append(item)
+    _atomic_write_json(path, retained)
 
 
 def _read_changelog_history(path: Path) -> list[Any]:
@@ -371,6 +417,17 @@ def _read_changelog_history(path: Path) -> list[Any]:
     if not isinstance(history, list):
         raise ValueError("Changelog must contain a list of sync runs")
     return history
+
+
+def _sync_directory(path: Path) -> None:
+    # Windows has no portable Python API for flushing a directory handle.
+    if os.name == "nt":
+        return
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def _atomic_write_json(path: Path, value: Any) -> None:
@@ -383,6 +440,7 @@ def _atomic_write_json(path: Path, value: Any) -> None:
             temp_file.flush()
             os.fsync(temp_file.fileno())
         os.replace(temp_path, path)
+        _sync_directory(path.parent)
     finally:
         temp_path.unlink(missing_ok=True)
 
@@ -429,12 +487,27 @@ class ProductionPublicationPendingError(RuntimeError):
     """The new production index is live and its pending changelog entry needs recovery."""
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as file:
-        while chunk := file.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _set_promotion_id(db_path: Path, promotion_id: str) -> None:
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_promotion_id', ?)", (promotion_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _get_promotion_id(db_path: Path) -> str | None:
+    if not db_path.exists():
+        return None
+    try:
+        conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            row = conn.execute("SELECT value FROM meta WHERE key = 'sync_promotion_id'").fetchone()
+            return str(row[0]) if row else None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
 
 
 def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path: Path) -> None:
@@ -443,12 +516,27 @@ def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path:
     pending = json.loads(pending_path.read_text(encoding="utf-8"))
     if not isinstance(pending, dict) or not isinstance(pending.get("entry"), dict):
         raise ValueError(f"Pending changelog record at {pending_path} is invalid")
-    if prod_db.exists() and _file_sha256(prod_db) == pending.get("promoted_db_sha256"):
-        run_id = pending["entry"].get("run_at_utc")
-        history = _read_changelog_history(changelog_path)
-        if not any(isinstance(item, dict) and item.get("run_at_utc") == run_id for item in history):
-            append_changelog(changelog_path, pending["entry"])
+    entry = pending["entry"]
+    timestamp = entry.get("run_at_utc")
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        raise ValueError(f"Pending changelog record at {pending_path} has no run time")
+    marker = pending.get("promotion_id")
+    valid_marker = isinstance(marker, str) and re.fullmatch(r"[0-9a-f]{32}", marker) is not None
+    recovery_id = marker if valid_marker else f"legacy-pending:{timestamp}"
+    promoted = (valid_marker and entry.get("sync_run_id") == marker and entry.get("gates_passed") is True
+                and entry.get("outcome") in {"completed", "completed_with_warnings"}
+                and isinstance(entry.get("diff"), dict) and _get_promotion_id(prod_db) == marker)
+    history = _read_changelog_history(changelog_path)
+    already_logged = any(isinstance(item, dict) and item.get("sync_run_id") == recovery_id for item in history)
+    if not already_logged:
+        if promoted:
+            append_changelog(changelog_path, entry)
+        else:
+            append_changelog(changelog_path, {"run_at_utc": timestamp, "sync_run_id": recovery_id, "outcome": "interrupted",
+                             "production_promoted": None, "gates_passed": None, "event_schema_version": 2,
+                             "error": "Refresh interrupted; promotion could not be confirmed.", "remote_events": [], "diff": {}})
     pending_path.unlink()
+    _sync_directory(pending_path.parent)
 
 
 def build_stage2_validation_commands(
@@ -489,8 +577,7 @@ def build_stage2_validation_commands(
     return steps
 
 
-@_serialize_daily_refresh
-def main() -> int:
+def _run_daily_refresh() -> int:
     parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
     parser.add_argument("--parsed-dir", default="parsed", type=str)
     parser.add_argument(
@@ -560,6 +647,11 @@ def main() -> int:
         "Stage 2.3 Build Staging Hybrid Index",
     )
 
+    # Stamp this exact staged database before evaluation so recovery can prove
+    # promotion even when the previous index had otherwise identical bytes.
+    promotion_id = uuid.uuid4().hex
+    _set_promotion_id(staging_db, promotion_id)
+
     # Stage 2.4: Enforce blocking CI retrieval gates
     run_step(
         [
@@ -581,6 +673,7 @@ def main() -> int:
     diff = compute_diff(old_snap, new_snap)
     entry = {
         "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "sync_run_id": promotion_id,
         "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
         "gates_passed": True,
         "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
@@ -590,14 +683,16 @@ def main() -> int:
     }
     _atomic_write_json(
         pending_changelog_path,
-        {"promoted_db_sha256": _file_sha256(staging_db), "entry": entry},
+        {"promotion_id": promotion_id, "entry": entry},
     )
     production_promoted = False
     try:
         os.replace(staging_db, prod_db)
         production_promoted = True
+        _sync_directory(prod_db.parent)
         append_changelog(changelog_path, entry)
         pending_changelog_path.unlink(missing_ok=True)
+        _sync_directory(pending_changelog_path.parent)
     except Exception as exc:
         if not production_promoted:
             raise
@@ -608,9 +703,15 @@ def main() -> int:
     return 0
 
 
+@_serialize_daily_refresh
+def main() -> int:
+    return _run_daily_refresh()
+
+
+@_serialize_daily_refresh
 def main_recording_failures() -> int:
     try:
-        return main()
+        return _run_daily_refresh()
     except Exception as exc:
         if isinstance(exc, ProductionPublicationPendingError):
             print(str(exc), file=sys.stderr)
@@ -625,7 +726,7 @@ def main_recording_failures() -> int:
                     "outcome": "failed",
                     "production_promoted": False,
                     "event_schema_version": 2,
-                    "error": str(exc),
+                    "error": "Refresh did not complete; see operator logs.",
                     "remote_events": [],
                     "diff": {},
                 },
