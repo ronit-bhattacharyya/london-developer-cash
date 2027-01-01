@@ -4,22 +4,13 @@ An independent, citation-backed tracker and search engine for London's statutory
 
 > **Not an incident-reporting tool:** London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the [Metropolitan Police website](https://www.met.police.uk/) (or City of London Police / British Transport Police where relevant), or call **101** for non-emergencies. In an emergency, always call **999**.
 
-## Repository-Reported 2025/26 Coverage Snapshot
+## 2025/26 Coverage & Status
 
-Snapshot generated from the repository index built on **2026-12-31**. The PR's `stage2-validate-index-and-eval` artifact includes `coverage_snapshot.json`, with its generation time, checked-out revision, PR head SHA (when available), authority counts, searchable pot counts, and consistency checks. CI validates these register and index counts and quarantine exclusion; it does not independently verify every source classification or Mayoral CIL pass-through label.
+For authoritative, revision-stamped counts on any commit, inspect the `coverage_snapshot.json` artifact produced by `stage2-validate-index-and-eval` or query `/api/health` and `/api/boroughs` on a running instance. This README intentionally omits hardcoded counts so numbers cannot drift out of sync with the live index.
 
-| Metric | Value |
-| --- | --- |
-| **Coverage register** | **34 current LPAs + 1 legacy LLDC entry** |
-| **Published 2025/26 IFS** | **18 authorities**, including the 2 quarantined below |
-| **Quarantined from search** | **2 published authorities** (`E09000008` Croydon, `MDC-OPDC`); both stay visible in coverage and have zero indexed pots |
-| **Published authorities represented in search** | **16**, with **151 indexed transport pots** across the register |
-| **Missing 2025/26 IFS** | **16 current authorities** (no figures are estimated; search abstains and provides FOIA/EIR request drafts in `data/foi_drafts/`) |
-| **Legacy transition** | **1** (`MDC-LLDC`, planning powers returned Dec 2024; not a current LPA) |
-| **Mayoral CIL handling** | Rows matched by the current MCIL filter are excluded from search; this snapshot does not verify all pass-through classifications or every borough total |
-| **Blocking CI gates** | See the current PR checks; this snapshot is not a live check result |
+The `coverage_snapshot.json` check `quarantined_absent_from_index` verifies that quarantined authorities have no rows in the indexed `pots` table. The separate API regression `tests/test_api.py::test_coverage_register_and_quarantined_search_exclusion` checks that `/api/search` returns no results for the Croydon and OPDC quarantine fixtures. CI also checks register consistency against `config/london_lpas.csv`, allowed `compliance_status` values, `MDC-LLDC` legacy classification, and pot ownership against eligible published non-quarantined entries. It does not independently verify every source classification or Mayoral CIL pass-through label.
 
-Project data convention: each non-null monetary figure in `parsed/*.json` is required to carry a `source_url`, `page_number`, and `verbatim_row_label`. Search results display the source citation, but this convention is not an independent audit of every classification. Quarantined authorities remain visible in the coverage register and are excluded from search; missing statements are not indexed. Missing 2025/26 LPAs abstain automatically and surface a FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
+Project data convention: each non-null monetary figure in `parsed/*.json` is required to carry a `source_url`, `page_number`, and `verbatim_row_label`. Search results display the source citation, but this convention is not an independent audit of every classification. Quarantined authorities remain visible in the coverage register and are excluded from search; missing statements are not indexed and surface a FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
 
 ## Quickstart (Local — No Node.js Required)
 
