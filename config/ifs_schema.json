@@ -47,6 +47,16 @@
             "null"
           ]
         },
+        "is_derived": {
+          "type": "boolean",
+          "default": false
+        },
+        "derivation_note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "citation": {
           "$ref": "#/$defs/citation"
         }
@@ -348,6 +358,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "source_table_type": {
+            "type": "string",
+            "enum": [
+              "remaining_balance",
+              "gross_allocation",
+              "in_year_receipts",
+              "in_year_spend",
+              "secured_agreement",
+              "narrative_example"
             ]
           },
           "description": {
