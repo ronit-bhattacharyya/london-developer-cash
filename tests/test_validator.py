@@ -131,6 +131,25 @@ def null_or_str(val: str | None) -> str | None:
     return val
 
 
+def test_published_without_known_date_is_valid_but_cannot_assert_a_date() -> None:
+    rec = _valid_base_record()
+    rec["compliance_status"] = "published_date_unknown"
+    rec["publication_date"] = None
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert ok, errors
+
+    rec["publication_date"] = "2026-12-29"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("publication_date" in error for error in errors)
+
+    rec["publication_date"] = None
+    rec["source_documents"] = []
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("source_documents" in error for error in errors)
+
+
 def test_clean_record_and_story_h2_schema_extensions() -> None:
     rec = _valid_base_record()
     rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["is_derived"] = True

@@ -336,7 +336,17 @@ def build_index(
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
         docs = rec.get("source_documents") or []
-        main_url = docs[0]["url"] if docs else None
+        if rec.get("compliance_status") == "published_date_unknown":
+            main_ifs = next(
+                (doc for doc in docs if isinstance(doc, dict) and doc.get("doc_role") == "main_ifs"
+                 and re.match(r"^https?://[^/\s]+(?:/|$)", str(doc.get("url") or ""))),
+                None,
+            )
+            if not main_ifs or rec.get("publication_date") is not None:
+                raise ValueError(f"{code}: published_date_unknown requires a main IFS URL and no publication date")
+            main_url = main_ifs["url"]
+        else:
+            main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
         if needs_review:

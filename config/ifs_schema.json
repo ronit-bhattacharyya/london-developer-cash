@@ -16,6 +16,28 @@
     "reconciliation_checks"
   ],
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {"compliance_status": {"const": "published_date_unknown"}},
+        "required": ["compliance_status"]
+      },
+      "then": {
+        "properties": {
+          "publication_date": {"type": "null"},
+          "source_documents": {
+            "contains": {
+              "required": ["url", "doc_role"],
+              "properties": {
+                "url": {"type": "string", "pattern": "^https?://[^/\\s]+(?:/|$)"},
+                "doc_role": {"const": "main_ifs"}
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "audited_money": {
       "type": "object",
@@ -116,6 +138,7 @@
       "enum": [
         "published_on_time",
         "published_late",
+        "published_date_unknown",
         "missing_2025_26",
         "legacy_transition",
         "unparseable"

@@ -128,6 +128,53 @@ def test_health(client: TestClient) -> None:
     assert data["quarantined_lpas"] >= 2
 
 
+def test_unknown_publication_date_counts_as_published_and_can_be_quarantined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_date_unknown"
+    record["publication_date"] = None
+    record["source_documents"] = [{
+        "url": "https://example.gov.uk/ifs.pdf",
+        "file_type": "pdf",
+        "sha256": "0" * 64,
+        "local_path": "raw/E09000033/ifs_2025_26.pdf",
+        "doc_role": "main_ifs",
+    }]
+    record["reconciliation_checks"]["needs_human_review"] = True
+    record["reconciliation_checks"]["flags"] = ["Source requires reconciliation"]
+    (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
+    db = tmp_path / "test.db"
+    build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    test_client = TestClient(api_main.app)
+
+    health = test_client.get("/api/health").json()
+    assert health["published_lpas"] == 1
+    assert health["lpa_compliance_breakdown"]["published_date_unknown"] == 1
+    boroughs = test_client.get("/api/boroughs").json()["boroughs"]
+    westminster = next(b for b in boroughs if b["lpa_code"] == "E09000033")
+    assert westminster["compliance_status"] == "published_date_unknown"
+    assert westminster["quarantined"] is True
+    result = test_client.post("/api/search", json={"query": "cycling", "borough": "Westminster"}).json()
+    assert result["quarantined"] is True
+    assert result["abstained"] is True
+    assert result["results"] == []
+
+
+def test_index_rejects_unknown_publication_date_without_a_main_source(tmp_path: Path) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_date_unknown"
+    record["source_documents"] = []
+    (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match="requires a main IFS URL"):
+        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
+
+
 def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None:
     resp = client.get("/api/boroughs")
     assert resp.status_code == 200
