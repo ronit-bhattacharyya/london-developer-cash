@@ -89,7 +89,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(g)(iii) administrative expenses pursuant to regulation 61 (3.4%)"
+        "verbatim_row_label": "(iii) the amount of CIL spent on administrative expenses pursuant to regulation 61, and that amount expressed as a percentage of CIL collected in that year in accordance with that regulation;"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -204,7 +204,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 25,
         "table_ref": "Table 4 – S106 Report, 2025-26",
-        "verbatim_row_label": "3(i). Monies retained at 31/05/2026 [printed date typo for 31/03/2026]: £54,507,483.19"
+        "verbatim_row_label": "3(i). the total monies (received under any planning obligations) during any year which were retained at the end of the reported year, and where any of the retained monies have been allocated for the purposes of longer-term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held."
       }
     }
   },
@@ -358,8 +358,8 @@
       "site_address": "1 Undershaft, London, EC3A 8EE",
       "postcode": "EC3A 8EE",
       "ward": "Lime Street",
-      "lat": 51.514032,
-      "lon": -0.082345,
+      "lat": 51.51403,
+      "lon": -0.08235,
       "clawback_expiry_date": null,
       "description": "Cycle Hire Contribution secured in S106 agreement signed 23 December 2025.",
       "citation": {
@@ -378,8 +378,8 @@
       "site_address": "1 Undershaft, London, EC3A 8EE",
       "postcode": "EC3A 8EE",
       "ward": "Lime Street",
-      "lat": 51.514032,
-      "lon": -0.082345,
+      "lat": 51.51403,
+      "lon": -0.08235,
       "clawback_expiry_date": null,
       "description": "A10 Improvement Works Contribution secured in S106 agreement signed 23 December 2025.",
       "citation": {
@@ -398,8 +398,8 @@
       "site_address": "63 St Mary Axe, London, EC3A 8AA",
       "postcode": "EC3A 8AA",
       "ward": "Lime Street",
-      "lat": 51.515249,
-      "lon": -0.080362,
+      "lat": 51.51525,
+      "lon": -0.08036,
       "clawback_expiry_date": null,
       "description": "A10 Improvement Works Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
@@ -418,8 +418,8 @@
       "site_address": "63 St Mary Axe, London, EC3A 8AA",
       "postcode": "EC3A 8AA",
       "ward": "Lime Street",
-      "lat": 51.515249,
-      "lon": -0.080362,
+      "lat": 51.51525,
+      "lon": -0.08036,
       "clawback_expiry_date": null,
       "description": "Cycle Hire Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
@@ -438,8 +438,8 @@
       "site_address": "63 St Mary Axe, London, EC3A 8AA",
       "postcode": "EC3A 8AA",
       "ward": "Lime Street",
-      "lat": 51.515249,
-      "lon": -0.080362,
+      "lat": 51.51525,
+      "lon": -0.08036,
       "clawback_expiry_date": null,
       "description": "Cycling Parking Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
@@ -458,8 +458,8 @@
       "site_address": "XL House, 70 Gracechurch Street, London, EC3V 0HR",
       "postcode": "EC3V 0HR",
       "ward": "Langbourn",
-      "lat": 51.512066,
-      "lon": -0.084791,
+      "lat": 51.51207,
+      "lon": -0.08479,
       "clawback_expiry_date": null,
       "description": "Cycling Parking Contribution secured in S106 agreement signed 23 December 2025.",
       "citation": {
@@ -479,7 +479,7 @@
       "postcode": "EC2M 3XD",
       "ward": "Cornhill",
       "lat": 51.51594,
-      "lon": -0.082452,
+      "lon": -0.08245,
       "clawback_expiry_date": null,
       "description": "A10 Improvement Works Contribution secured in S106 agreement signed 27 October 2025.",
       "citation": {
@@ -499,7 +499,7 @@
       "postcode": "EC2M 3XD",
       "ward": "Cornhill",
       "lat": 51.51594,
-      "lon": -0.082452,
+      "lon": -0.08245,
       "clawback_expiry_date": null,
       "description": "Cycle Hire Contribution secured in S106 agreement signed 27 October 2025.",
       "citation": {
@@ -538,8 +538,8 @@
       "site_address": "20 Old Broad Street, London, EC2N 1DP",
       "postcode": "EC2N 1DP",
       "ward": "Cornhill",
-      "lat": 51.514969,
-      "lon": -0.084107,
+      "lat": 51.51497,
+      "lon": -0.08411,
       "clawback_expiry_date": null,
       "description": "Pedestrian Priority Programme Contribution secured in S106 agreement signed 19 February 2026.",
       "citation": {
@@ -578,8 +578,8 @@
       "site_address": "54 King William Street, London, EC4R 9AD",
       "postcode": "EC4R 9AD",
       "ward": "Candlewick",
-      "lat": 51.510712,
-      "lon": -0.086116,
+      "lat": 51.51071,
+      "lon": -0.08612,
       "clawback_expiry_date": null,
       "description": "Cycling Parking Contribution secured in S106 agreement signed 1 April 2025.",
       "citation": {
@@ -598,8 +598,8 @@
       "site_address": "Land at Fleet House, 8-12 New Bridge Street and part of Bride Lane, London, EC4V 6AL",
       "postcode": "EC4V 6AL",
       "ward": "Castle Baynard",
-      "lat": 51.513502,
-      "lon": -0.104533,
+      "lat": 51.5135,
+      "lon": -0.10453,
       "clawback_expiry_date": null,
       "description": "Cycling Parking Contribution secured adjacent to Apothecary Street / New Bridge Street LCC Danger Hotspot #9 (signed 22 December 2025).",
       "citation": {
@@ -658,8 +658,8 @@
       "site_address": "100 New Bridge Street, London",
       "postcode": null,
       "ward": "Castle Baynard",
-      "lat": 51.51339,
-      "lon": -0.10375,
+      "lat": 51.5134,
+      "lon": -0.1043,
       "clawback_expiry_date": null,
       "description": "S106 Cycle Hire transfer expenditure near Apothecary Street / New Bridge Street LCC Danger Hotspot #9.",
       "citation": {
@@ -672,16 +672,22 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "s106_retained_sum_diff_gbp": 4133963.38,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
       "CIL_1F_FORWARD_COMMITMENTS_EXCEED_1L_CASH_BY_10967650_89: Para 1(f) allocated-unspent (£49,042,677.86) includes forward commitments exceeding actual year-end cash retained sum(Table 1 1(l)(ii..v)) = £38,075,026.97",
-      "CIL_TABLE3_BALANCE_VS_1F_DRIFT_60000_00: Table 3 Totals Balance (p.18) £49,102,677.86 vs 1(f) £49,042,677.86",
+      "CIL_TABLE3_ROW_SUM_VS_TOTALS_289653_15_AND_1F_349653_15: Table 3 (pp.15-18) 79 printed rows sum to Allocated £131,571,653.53 (exact match to Totals), Spend £82,179,322.52 (vs printed Totals £82,468,975.67, internal PDF error -£289,653.15), and Balance £49,392,331.01 (vs printed Totals £49,102,677.86, internal PDF error +£289,653.15). Printed Totals Balance drifts +£60,000.00 vs 1(f) £49,042,677.86; true 79-row sum Balance drifts +£349,653.15 vs 1(f).",
+      "CIL_1G_III_PERCENT_DENOMINATOR_QUIRK_P11: Table 1 1(g)(iii) (p.11) prints '£342,254.91, 3.4%', computed against 1(e) expenditure (£10,077,715.47 -> 3.396%), not Reg 61 / 1(b) receipts (£10,928,557.66 -> 3.132%).",
       "CIL_1L_NUMBERING_SHIFT_P12: Table 1 prints 5 sub-items 1(l)(i..v) with 1(l)(i)=£10,928,557.66 (equal to 1(b)); ii..v mapped into schema 1l_i..iv",
       "MAYORAL_CIL_NOT_REPORTED_AS_GBP: City 2025/26 IFS omits MCIL receipts figure (Policy CS4 p.4 mentions Crossrail generically)",
+      "S106_3C_PLUS_3E_VS_3I_COHORT_NOTE_4133963_38: Table 4 3(c) (£4,133,963.38, p.23) and 3(e) (£54,507,483.19, p.23) sum to £58,641,446.57 vs printed 3(i) 'Monies retained' (£54,507,483.19, p.25, which equals 3(e) only; diff £4,133,963.38 — cohort overlap/omission of unallocated 3(c) requires council clarification). Commuted sums are reported separately on p.25 (£1,463,487 held at 31/03/2025, £63,842 spent, £1,399,646 retained). Quarantine also independently rests on Table 3's internal row-sum error of £289,653.15 (pp.15-18).",
+      "S106_APPENDIX1_DEED_SUM_VS_GRAND_TOTAL_18811397: Appendix 1 (pp.32-40) 35 'Total Contribution' deed rows sum to £93,071,125 vs printed Grand Total £74,259,728 (gap £18,811,397; includes variation/amended deeds such as 24/00743/FULEIA £5,474,463 'Amended by the above' and 25/01005/NMA £4,017,960 'Variation of 24/00743/FULEIA').",
       "S106_TABLE4_TABLE5_DATE_TYPO_P25: Printed '31/05/2026' instead of '31/03/2026'",
-      "S106_TABLE6_EXCLUSION_NOTE: Two spent Moorgate urban integration rows containing the word 'Crossrail' (£12,796.34 + £4,762.67, pp.27-28) omitted from transport_and_active_travel_pots to avoid MCIL keyword false positives"
+      "S106_TABLE6_EXCLUSION_NOTE: Two spent Moorgate urban integration rows containing the word 'Crossrail' (£12,796.34 + £4,762.67, pp.27-28) omitted from transport_and_active_travel_pots to avoid MCIL keyword false positives",
+      "QUARANTINED_MATERIAL_DISCREPANCIES: s106_retained_sum_diff_gbp=£4,133,963.38 and Table 3 internal row-sum error=£289,653.15 (> £1,000).",
+      "SCALAR_PROVENANCE_TOTAL_UNSPENT_BOROUGH_CIL_38075026_97: source_url=https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf | page_number=12 | verbatim_row_label='sum of Table 1 1(l)(ii..v)' (derived exact sum of cited para_1l_i..iv; schema stores scalar number|null).",
+      "SCALAR_PROVENANCE_S106_RETAINED_SUM_DIFF_4133963_38: source_url=https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf | page_number=23-25 | verbatim_row_label='Table 4 3(c) + 3(e) minus printed 3(i) Monies retained' (derived diff; schema stores scalar number|null)."
     ]
   }
 }
