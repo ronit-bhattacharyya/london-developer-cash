@@ -460,8 +460,8 @@
 
     const statusBadge = (b) => {
       const labels = {
-        published_on_time: "Published on time",
-        published_late: "Published late",
+        published_on_time: b.publication_date ? "Published on time" : "Published",
+        published_late: b.publication_date ? "Published late" : "Published",
         published_date_unknown: "Published; date unknown",
       };
       const publication = labels[b.compliance_status]

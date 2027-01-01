@@ -27,10 +27,12 @@
           "publication_date": {"type": "null"},
           "source_documents": {
             "contains": {
-              "required": ["url", "doc_role"],
+              "required": ["url", "doc_role", "sha256", "local_path"],
               "properties": {
                 "url": {"type": "string", "pattern": "^https?://[^/\\s]+(?:/|$)"},
-                "doc_role": {"const": "main_ifs"}
+                "doc_role": {"const": "main_ifs"},
+                "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+                "local_path": {"type": "string", "pattern": "^raw/(?!/)(?!\\.\\.?(?:/|$))(?!.*?/\\.\\.?(?:/|$))(?!.*//)[^\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+/[^\\\\/:<>\"|?*\\u0000-\\u001f\\u007f]+$"}
               }
             }
           }

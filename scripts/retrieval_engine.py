@@ -28,6 +28,7 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
@@ -51,6 +52,29 @@ NEGATED_UNSPENT_QUERY_RE = re.compile(
     re.IGNORECASE,
 )
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+RAW_PATH_RE = re.compile(r'^raw/(?!/)(?!\.\.?(?:/|$))(?!.*?/\.\.?(?:/|$))(?!.*//)[^\\:<>"|?*\x00-\x1f\x7f]+/[^\\/:<>"|?*\x00-\x1f\x7f]+$')
+
+
+def _has_unknown_date_source(doc: Any, primary_domain: str, lpa_code: str) -> bool:
+    """Check recorded provenance shape and council host; raw verification is separate."""
+    if not isinstance(doc, dict) or doc.get("doc_role") != "main_ifs" or not primary_domain:
+        return False
+    try:
+        url = urlsplit(str(doc.get("url") or ""))
+        host = (url.hostname or "").lower().rstrip(".")
+        _ = url.port  # Reject invalid port syntax even though the host itself parses.
+    except ValueError:
+        return False
+    domain = primary_domain.lower().strip().rstrip(".")
+    return (
+        url.scheme in ("http", "https")
+        and not url.username
+        and not url.password
+        and (host == domain or host.endswith("." + domain))
+        and bool(re.fullmatch(r"[0-9a-fA-F]{64}", str(doc.get("sha256") or "")))
+        and bool(RAW_PATH_RE.fullmatch(str(doc.get("local_path") or "")))
+        and str(doc.get("local_path") or "").startswith(f"raw/{lpa_code}/")
+    )
 
 BOROUGH_ALIASES: dict[str, str] = {
     "opdc": "MDC-OPDC",
@@ -337,13 +361,13 @@ def build_index(
         recon = rec.get("reconciliation_checks") or {}
         docs = rec.get("source_documents") or []
         if rec.get("compliance_status") == "published_date_unknown":
+            domain = lpa_registry.get(code, {}).get("primary_domain") or ""
             main_ifs = next(
-                (doc for doc in docs if isinstance(doc, dict) and doc.get("doc_role") == "main_ifs"
-                 and re.match(r"^https?://[^/\s]+(?:/|$)", str(doc.get("url") or ""))),
+                (doc for doc in docs if _has_unknown_date_source(doc, domain, code)),
                 None,
             )
             if not main_ifs or rec.get("publication_date") is not None:
-                raise ValueError(f"{code}: published_date_unknown requires a main IFS URL and no publication date")
+                raise ValueError(f"{code}: published_date_unknown requires council-hosted main IFS provenance and no publication date")
             main_url = main_ifs["url"]
         else:
             main_url = docs[0]["url"] if docs else None

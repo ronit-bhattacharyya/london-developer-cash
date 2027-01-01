@@ -137,7 +137,7 @@ def test_unknown_publication_date_counts_as_published_and_can_be_quarantined(
     record["compliance_status"] = "published_date_unknown"
     record["publication_date"] = None
     record["source_documents"] = [{
-        "url": "https://example.gov.uk/ifs.pdf",
+        "url": "https://www.westminster.gov.uk/ifs.pdf",
         "file_type": "pdf",
         "sha256": "0" * 64,
         "local_path": "raw/E09000033/ifs_2025_26.pdf",
@@ -171,7 +171,32 @@ def test_index_rejects_unknown_publication_date_without_a_main_source(tmp_path: 
     record["compliance_status"] = "published_date_unknown"
     record["source_documents"] = []
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(ValueError, match="requires a main IFS URL"):
+    with pytest.raises(ValueError, match="requires council-hosted main IFS provenance"):
+        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("url", "https://example.gov.uk/ifs.pdf"),
+     ("url", "https://westminster.gov.uk.example.org/ifs.pdf"),
+     ("url", "https://user@www.westminster.gov.uk/ifs.pdf"),
+     ("url", "https://www.westminster.gov.uk:bad/ifs.pdf"),
+     ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
+     ("local_path", "raw/borough/../../outside.pdf"),
+     ("local_path", "raw/E09000009/ifs.pdf"),
+     ("local_path", "raw/E09000033/invalid\u0000.pdf")],
+)
+def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Path, field: str, value: str) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_date_unknown"
+    doc = {"url": "https://www.westminster.gov.uk/ifs.pdf", "doc_role": "main_ifs",
+           "sha256": "0" * 64, "local_path": "raw/E09000033/ifs.pdf"}
+    doc[field] = value
+    record["source_documents"] = [doc]
+    (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match="requires council-hosted main IFS provenance"):
         build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
 
 

@@ -150,6 +150,21 @@ def test_published_without_known_date_is_valid_but_cannot_assert_a_date() -> Non
     assert any("source_documents" in error for error in errors)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("url", ""), ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
+     ("local_path", "../outside.pdf"), ("local_path", "raw/borough/../../outside.pdf")],
+)
+def test_unknown_publication_date_requires_recorded_provenance(field: str, value: str) -> None:
+    rec = _valid_base_record()
+    rec["compliance_status"] = "published_date_unknown"
+    rec["publication_date"] = None
+    rec["source_documents"][0][field] = value
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("source_documents" in error for error in errors)
+
+
 def test_clean_record_and_story_h2_schema_extensions() -> None:
     rec = _valid_base_record()
     rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["is_derived"] = True
