@@ -330,8 +330,27 @@ def validate_record(
 
     status = data.get("compliance_status")
     if status == "missing_2025_26":
-        if data.get("transport_and_active_travel_pots"):
+        if not isinstance(data.get("transport_and_active_travel_pots"), list) or data["transport_and_active_travel_pots"]:
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
+        required = {"cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"}, "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"}}
+        opt_cil, scalar_cil = {"para_1d_prior_receipts_allocated_in_year", "para_1g_iii_admin_expenses"}, {"mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp", "ncil_open_bidding_window"}
+        row_keys, cit_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "citation"}, {"source_url", "page_number", "table_ref", "verbatim_row_label"}
+        for sec_name, req_keys in required.items():
+            sec_obj = data.get(sec_name)
+            if not isinstance(sec_obj, dict):
+                errors.append(f"missing_2025_26 LPA {sec_name} must be an object")
+                continue
+            errors.extend(f"missing_2025_26 LPA missing required {sec_name}.{mk}" for mk in sorted(req_keys - set(sec_obj)))
+            for k, v in sec_obj.items():
+                if sec_name == "cil_schedule_2_para_1" and k in scalar_cil:
+                    is_bad = v is not None
+                elif k not in req_keys and not (sec_name == "cil_schedule_2_para_1" and k in opt_cil):
+                    is_bad = True
+                else:
+                    cit = v.get("citation") if isinstance(v, dict) else None
+                    is_bad = (not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or not isinstance(cit, dict) or not (set(cit) <= cit_keys) or cit.get("source_url") != "" or cit.get("page_number") is not None or cit.get("verbatim_row_label") is not None or cit.get("table_ref") not in (None, "", "Schedule 2 Summary"))
+                if is_bad:
+                    errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
 
     cil = data.get("cil_schedule_2_para_1") or {}
