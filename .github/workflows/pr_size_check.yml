@@ -1,7 +1,5 @@
-name: "PR Size Guard (<= 300 lines)"
+name: "PR Text Change Guard (<= 300 Git-reported lines)"
 
-# This workflow is read from the trusted base branch and never executes PR code.
-# Count Git-reported text changes from one merge base to head; bind status to merge commit.
 on:
   pull_request_target:
     branches: [main]
@@ -20,13 +18,12 @@ concurrency:
   group: pr-size-guard
   cancel-in-progress: false
 
-# Every trigger sweeps all open PRs so a queued replacement run covers all candidates.
-
 jobs:
   pr-size-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Enforce 300-line PR size limit
+      - name: Enforce 300 Git-reported text-line limit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -34,14 +31,14 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, subprocess, sys, tempfile, time, urllib.error, urllib.request
-
+          import base64, json, os, resource, subprocess, sys, tempfile, time, urllib.error, urllib.request
           repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
           run_url = os.environ["RUN_URL"]
           api = f"https://api.github.com/repos/{repo}"
           context = "pr-size-merge-candidate"
-
+          class RateLimitDeferred(RuntimeError):
+              pass
           def gh(path, method="GET", payload=None):
               data = json.dumps(payload).encode() if payload is not None else None
               req = urllib.request.Request(
@@ -60,21 +57,22 @@ jobs:
                           return json.loads(response.read().decode())
                   except urllib.error.HTTPError as exc:
                       body = exc.read().decode(errors="replace").lower()
+                      primary = exc.headers.get("X-RateLimit-Remaining") == "0"
                       secondary = exc.code == 429 or exc.headers.get("Retry-After") or "secondary rate limit" in body or "abuse detection" in body
-                      limited = secondary or (exc.code == 403 and exc.headers.get("X-RateLimit-Remaining") == "0")
-                      if not limited or attempt == 1:
+                      if not (secondary or (exc.code == 403 and primary)):
                           raise
-                      retry = int(exc.headers.get("Retry-After") or "0")
-                      wait = (retry or 60) if secondary else int(exc.headers.get("X-RateLimit-Reset") or "0") - int(time.time())
+                      if attempt == 1:
+                          raise RateLimitDeferred("GitHub rate limit persisted after one retry.") from exc
+                      primary_wait = int(exc.headers.get("X-RateLimit-Reset") or "0") - int(time.time()) if primary else 0
+                      if primary and not 0 < primary_wait <= 60:
+                          raise RateLimitDeferred("GitHub primary limit requires a later reset window.") from exc
+                      secondary_wait = int(exc.headers.get("Retry-After") or "60") if secondary else 0
+                      wait = max(primary_wait, secondary_wait)
                       if wait <= 0 or wait > 60:
-                          raise
+                          raise RateLimitDeferred("GitHub rate limit requires a later retry window.") from exc
                       time.sleep(wait)
-
           def revision(pr):
-              return (str((pr.get("base") or {}).get("sha") or ""),
-                      str((pr.get("head") or {}).get("sha") or ""),
-                      str(pr.get("merge_commit_sha") or ""))
-
+              return tuple(str((pr.get(key) or {}).get("sha") or "") for key in ("base", "head")) + (str(pr.get("merge_commit_sha") or ""),)
           def open_prs(expected_base=""):
               def load():
                   result = []
@@ -94,15 +92,16 @@ jobs:
                       time.sleep(5)
                       result = load()
               return result
-
           def write_status(sha, state, detail):
-              gh(f"/statuses/{sha}", "POST", {
-                  "state": state, "context": context,
-                  "description": detail[:140], "target_url": run_url,
-              })
-
+              gh(f"/statuses/{sha}", "POST", {"state": state, "context": context,
+                 "description": detail[:140], "target_url": run_url})
           diff_root = None
+          def limit_file(size):
+              resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
 
+          def repo_bytes(path):
+              stats = dict(line.split(": ", 1) for line in subprocess.check_output(["git", "-C", path, "count-objects", "-v"], text=True, timeout=10).splitlines())
+              return 1024 * sum(int(stats[key]) for key in ("size", "size-pack"))
           def diff_counts(base, head, number):
               global diff_root
               auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
@@ -114,15 +113,20 @@ jobs:
                   subprocess.run(["git", "init", "--bare", path], check=True, capture_output=True)
                   remote = f"https://github.com/{repo}.git"
                   subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", remote,
-                                  "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env, timeout=30)
-                  diff_root = root
+                                  "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env,
+                                 timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
                   diff_root = root
               path = os.path.join(diff_root.name, "repo.git")
+              if repo_bytes(path) > 1024 * 1024 * 1024:
+                  raise RuntimeError("Diff object cache exceeded 1 GiB.")
               if subprocess.check_output(["git", "-C", path, "rev-parse", "refs/guard/base"], text=True).strip() != base:
                   raise UnverifiedCandidate("main changed during the diff sweep.")
               head_ref = f"refs/guard/pr/{number}"
               subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
-                              f"+refs/pull/{number}/head:{head_ref}"], check=True, capture_output=True, env=env, timeout=30)
+                              f"+refs/pull/{number}/head:{head_ref}"], check=True, capture_output=True, env=env,
+                             timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
+              if repo_bytes(path) > 1024 * 1024 * 1024:
+                  raise RuntimeError("Diff object cache exceeded 1 GiB.")
               if subprocess.check_output(["git", "-C", path, "rev-parse", head_ref], text=True).strip() != head:
                   raise UnverifiedCandidate(f"PR #{number} head changed during diff fetch.")
               merge_bases = subprocess.check_output(["git", "-C", path, "merge-base", "--all", base, head_ref], text=True, timeout=30).splitlines()
@@ -130,8 +134,9 @@ jobs:
                   raise UnverifiedCandidate(f"PR #{number} does not have exactly one merge base.")
               with tempfile.TemporaryFile() as output:
                   subprocess.run(["git", "-C", path, "diff", "--numstat", "-z", "-M", merge_bases[0], head_ref],
-                                 stdout=output, check=True, timeout=30)
-                  if output.tell() > 32 * 1024 * 1024:
+                                 stdout=output, check=True, timeout=30,
+                                 preexec_fn=lambda: limit_file(32 * 1024 * 1024))
+                  if output.tell() >= 32 * 1024 * 1024:
                       raise RuntimeError(f"PR #{number} diff manifest exceeds 32 MiB.")
                   output.seek(0)
                   rows = output.read().split(b"\0")
@@ -155,13 +160,10 @@ jobs:
                   totals[0] += int(fields[0])
                   totals[1] += int(fields[1])
               return tuple(totals)
-
           class UnverifiedCandidate(RuntimeError):
               pass
-
-          def evaluate(candidate, rows):
+          def evaluate(candidate, pr_number):
               base, head = candidate[:2]
-              pr_number = rows[0]["number"]
               for attempt in range(6):
                   pr = gh(f"/pulls/{pr_number}")
                   fresh = revision(pr)
@@ -182,26 +184,19 @@ jobs:
               else:
                   raise UnverifiedCandidate(f"PR #{pr_number} merge candidate is still pending or stale.")
               base, head = candidate[:2]
-              if any(revision(row)[:2] != candidate[:2] for row in rows):
-                  raise UnverifiedCandidate("Listed PR revisions changed before evaluation.")
-
               counts = diff_counts(base, head, pr_number)
               if revision(gh(f"/pulls/{pr_number}")) != candidate:
                   raise UnverifiedCandidate(f"PR #{pr_number} changed while it was measured.")
               return candidate, counts
-
-          def process(candidate, rows):
-              candidate, (additions, deletions) = evaluate(candidate, rows)
+          def process(candidate, pr):
+              candidate, (additions, deletions) = evaluate(candidate, pr["number"])
               total = additions + deletions
               state = "success" if total <= max_lines else "failure"
-              for pr in rows:
-                  print(f"PR #{pr['number']}: {total} changed lines (limit {max_lines}).")
+              print(f"PR #{pr['number']}: {total} Git-reported text lines (limit {max_lines}).")
               if state == "failure":
-                  for pr in rows:
-                      print(f"::error::PR #{pr['number']} exceeds the {max_lines}-line limit.")
-              write_status(candidate[2], state, f"PR size guard {state}: {'ok' if state == 'success' else 'limit'}")
+                  print(f"::error::PR #{pr['number']} exceeds the {max_lines}-line limit.")
+              write_status(candidate[2], state, f"PR text-change guard {state}")
               return candidate, state == "success"
-
           expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
           if not expected_base:
               raise RuntimeError("Could not resolve the current main branch SHA.")
@@ -216,7 +211,10 @@ jobs:
                   all_passed = False
                   continue
               try:
-                  verified[number], passed = process(candidate, [pr])
+                  verified[number], passed = process(candidate, pr)
+              except RateLimitDeferred as exc:
+                  print(f"::error::{exc}")
+                  sys.exit(1)
               except UnverifiedCandidate as exc:
                   print(f"::error::PR #{number} is not ready: {exc}")
                   passed = False
