@@ -127,6 +127,8 @@ def _valid_base_record() -> dict[str, Any]:
             }
         ],
         "reconciliation_checks": {
+            "cil_retained_sum_diff_gbp": 0.0,
+            "s106_retained_sum_diff_gbp": 0.0,
             "arithmetic_passed": True,
             "needs_human_review": False,
             "flags": [],
@@ -182,6 +184,22 @@ def test_withheld_balance_records_mark_arithmetic_as_untestable(lpa_code: str) -
     assert validator.jsonschema.Draft202012Validator(SCHEMA).is_valid(record)
 
 
+def test_records_with_unreported_retained_components_do_not_claim_an_arithmetic_pass() -> None:
+    for path in (REPO_ROOT / "parsed").glob("*.json"):
+        record = json.loads(path.read_text(encoding="utf-8"))
+        checks = record.get("reconciliation_checks") or {}
+        if checks.get("cil_retained_sum_diff_gbp") is None or checks.get("s106_retained_sum_diff_gbp") is None:
+            assert checks.get("arithmetic_passed") is not True, path.name
+
+
+def test_validator_rejects_arithmetic_pass_with_an_unreported_retained_sum() -> None:
+    record = _valid_base_record()
+    record["reconciliation_checks"]["s106_retained_sum_diff_gbp"] = None
+    ok, errors, _ = validate_record(record, SCHEMA, audit_strict=True)
+    assert ok is False
+    assert any("arithmetic_passed cannot be true" in error for error in errors)
+
+
 def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> None:
     """#34 / #129 / #84: Barking & Dagenham 5% BCIL + 4% MCIL admin fee leak."""
     rec = _valid_base_record()
@@ -221,6 +239,7 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
     assert not _amount_appears_on_page(2025.0, "Total CIL receipts £2,025/26")
     assert not _amount_appears_on_page(2025.0, "CIL receipts for 2025 were £6,000.00")
     assert not _amount_appears_on_page(5.0, "Admin expenses 5%")
+    assert not _amount_appears_on_page(5.0, "Admin expenses 5.00 %")
     assert _amount_appears_on_page(1500.0, "Headline balance £1,500.00.")
     assert not _amount_appears_on_page(1500.0, "Total (£1,500.00)")
     assert _amount_appears_on_page(-1500.0, "North Battersea — Wandsworth Bridge Cycleways -£1,500.00")

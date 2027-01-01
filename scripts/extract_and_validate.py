@@ -399,6 +399,8 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 continue
             if not match.group("currency") and re.search(r"\d[\d,.]*$", compact_text[: match.start()].rstrip()):
                 continue
+            if re.match(r"\s*%", compact_text[match.end() :]):
+                continue
             is_negative = match.group("sign") in {"-", "−"}
             if (amount < 0 and is_negative) or (amount >= 0 and not is_negative):
                 return True
@@ -957,6 +959,10 @@ def validate_record(
     recon = data.get("reconciliation_checks") or {}
     recon_flags = [str(f) for f in (recon.get("flags") or [])]
     flags_blob = " ".join(recon_flags).lower()
+    if recon.get("arithmetic_passed") is True and any(
+        recon.get(key) is None for key in ("cil_retained_sum_diff_gbp", "s106_retained_sum_diff_gbp")
+    ):
+        errors.append("[H1.5] arithmetic_passed cannot be true when a retained sum difference is unreported")
 
     # 1. Check citations, editorial commentary (H1.2), excludes_mayoral_cil=false (H1.1), & reporting_basis phrasing (H1.3)
     for section_prefix, section_obj in (("cil", cil), ("s106", s106)):
