@@ -143,11 +143,11 @@ def _max_diff_chars() -> int:
 
 
 def _max_tool_rounds() -> int:
-    return int(os.environ.get("MAX_TOOL_ROUNDS", "8"))
+    return int(os.environ.get("MAX_TOOL_ROUNDS", "10"))
 
 
 def _max_tool_calls() -> int:
-    return int(os.environ.get("MAX_TOOL_CALLS", "24"))
+    return int(os.environ.get("MAX_TOOL_CALLS", "40"))
 
 
 def _review_timeout_seconds() -> float:
@@ -734,14 +734,17 @@ async def review_pr(request: Request) -> dict[str, Any]:
     max_calls = _max_tool_calls()
     deadline = time.monotonic() + _review_timeout_seconds()
     total_tool_calls = 0
+    rounds_used = 0
+    finalize_without_tools = False
     total_usage: dict[str, int] = {}
     analysis_text = ""
 
     async with httpx.AsyncClient(timeout=100.0) as client:
-        for _round in range(max_rounds + 1):
+        for _round in range(max_rounds + 2):
+            rounds_used = _round + 1
             remaining = deadline - time.monotonic()
             if remaining <= 1.0:
-                logger.warning("Review budget expired for PR #%s", req.pr_number)
+                logger.warning("Review budget expired for PR #%s (tool_calls=%s)", req.pr_number, total_tool_calls)
                 raise HTTPException(status_code=502, detail="Upstream review timed out during primary-source inspection.")
 
             body: dict[str, Any] = {
@@ -758,7 +761,7 @@ async def review_pr(request: Request) -> dict[str, Any]:
                 },
                 "input": conversation_input,
             }
-            if use_raw_tools:
+            if use_raw_tools and not finalize_without_tools:
                 body["tools"] = raw_reader.RAW_TOOLS
 
             resp = await client.post(
@@ -802,12 +805,43 @@ async def review_pr(request: Request) -> dict[str, Any]:
                 raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
 
             if calls:
-                if not use_raw_tools or _round >= max_rounds or (total_tool_calls + len(calls)) > max_calls:
-                    logger.warning("OpenAI exceeded tool-call budget for PR #%s", req.pr_number)
+                if not use_raw_tools or finalize_without_tools:
+                    logger.warning("Unexpected tool call without tools enabled for PR #%s", req.pr_number)
                     raise HTTPException(status_code=502, detail="Upstream review exceeded primary-source tool budget.")
-                total_tool_calls += len(calls)
+                remaining_calls = max_calls - total_tool_calls
+                if _round >= max_rounds or remaining_calls <= 0:
+                    logger.info(
+                        "PR #%s reached tool budget (round=%s/%s tool_calls=%s/%s); finalizing without tools",
+                        req.pr_number, _round, max_rounds, total_tool_calls, max_calls,
+                    )
+                    conversation_input.extend(payload.get("output") or [])
+                    for call in calls:
+                        conversation_input.append(
+                            {
+                                "type": "function_call_output",
+                                "call_id": call["call_id"],
+                                "output": json.dumps(
+                                    {"ok": False, "error": "Tool budget reached; finalize review using evidence already collected."}
+                                ),
+                            }
+                        )
+                    conversation_input.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "Primary-source tool call budget has been reached. Emit your final strict-schema "
+                                "JSON review now using the diff and verified /raw excerpts already collected. "
+                                "Do not call any more tools."
+                            ),
+                        }
+                    )
+                    finalize_without_tools = True
+                    continue
+                to_run = calls[:remaining_calls]
+                skipped = calls[remaining_calls:]
+                total_tool_calls += len(to_run)
                 conversation_input.extend(payload.get("output") or [])
-                for call in calls:
+                for call in to_run:
                     tool_result = raw_reader.execute_tool(call["name"], call["arguments"], raw_manifest=req.raw_manifest)
                     conversation_input.append(
                         {
@@ -816,12 +850,23 @@ async def review_pr(request: Request) -> dict[str, Any]:
                             "output": json.dumps(tool_result, ensure_ascii=False),
                         }
                     )
+                for call in skipped:
+                    conversation_input.append(
+                        {
+                            "type": "function_call_output",
+                            "call_id": call["call_id"],
+                            "output": json.dumps({"ok": False, "error": "Skipped due to tool budget; finalize review."}),
+                        }
+                    )
+                if skipped:
+                    finalize_without_tools = True
                 continue
 
             analysis_text = _extract_response_text(payload)
             if not analysis_text:
                 logger.warning("OpenAI API returned empty or invalid response envelope for PR #%s", req.pr_number)
                 raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
+            logger.info("PR #%s review completed: rounds=%s tool_calls=%s", req.pr_number, rounds_used, total_tool_calls)
             break
         else:
             raise HTTPException(status_code=502, detail="Upstream review exceeded primary-source tool rounds.")

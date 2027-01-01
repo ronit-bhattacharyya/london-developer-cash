@@ -611,8 +611,16 @@ def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypa
     tool_outputs = [item for item in seen_requests[1]["input"] if item.get("type") == "function_call_output"]
     assert len(tool_outputs) == 1 and "39,700" in tool_outputs[0]["output"]
 
-    # Budget exhaustion fails closed with HTTP 502
+    # Budget exhaustion gracefully finalizes without tools (returns 200 if model stops calling tools)
     seen_requests.clear()
     monkeypatch.setenv("MAX_TOOL_ROUNDS", "0")
     resp_budget = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
-    assert resp_budget.status_code == 502
+    assert resp_budget.status_code == 200
+    assert resp_budget.json()["raw_tool_calls"] == 0
+    assert "tools" not in seen_requests[1]
+
+    # Repeated tool calls after tools are disabled still fail closed with HTTP 502
+    seen_requests.clear()
+    responses[1] = responses[0]
+    resp_fail = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    assert resp_fail.status_code == 502
