@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -1327,3 +1328,13 @@ def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
         conn.close()
     monkeypatch.setattr(api_main, "DB_PATH", db)
     assert TestClient(api_main.app).get("/api/health").status_code == 503
+
+
+def test_bundled_legacy_index_without_optional_flags_remains_usable(tmp_path, monkeypatch):
+    bundled = REPO_ROOT / "data/lcc_search.db"
+    db = tmp_path / "bundled.db"
+    shutil.copyfile(bundled, db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    client = TestClient(api_main.app)
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/map").status_code == 200

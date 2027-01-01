@@ -85,7 +85,7 @@ REQUIRED_INDEX_COLUMNS = {
     "meta": {"key", "value"},
     "lpas": {"lpa_code", "lpa_name", "authority_type", "primary_domain", "compliance_status", "publication_date",
              "unspent_borough_cil_gbp", "retained_s106_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window",
-             "needs_human_review", "reconciliation_flags_json", "source_url"},
+             "needs_human_review", "source_url"},
     "pots": {"pot_id", "lpa_code", "lpa_name", "funding_stream", "category", "status", "amount_gbp", "planning_ref",
              "site_address", "postcode", "ward", "lat", "lon", "clawback_expiry_date", "clawback_months_left",
              "nearest_hotspot_id", "nearest_hotspot_name", "nearest_hotspot_dist_m", "description", "source_url",
