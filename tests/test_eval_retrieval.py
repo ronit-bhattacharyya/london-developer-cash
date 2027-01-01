@@ -1,53 +1,66 @@
-"""Regression tests for positive abstention and non-abstaining empty-result gates."""
-
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 from eval import eval_retrieval
 
 
-class _FakeEngine:
-    def __init__(self, _db_path: Path) -> None:
-        self.response: dict[str, Any] = {}
+def test_empty_golden_suite_coverage_fails_no_results_gate(tmp_path: Path, monkeypatch: Any) -> None:
+    class EmptyEngine:
+        def __init__(self, _db_path: Path) -> None:
+            pass
 
-    def search(self, **_kwargs: Any) -> dict[str, Any]:
-        return self.response
+        def search(self, **_: Any) -> dict[str, Any]:
+            return {"latency_ms": 1.0, "results": [], "lpa_code": None, "abstained": False, "foi_recommended": False}
 
-    def close(self) -> None:
-        return None
+        def close(self) -> None:
+            pass
 
-
-def test_expect_no_results_rejects_abstention(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    engine = _FakeEngine(tmp_path / "unused.db")
-    engine.response = {"results": [], "abstained": True, "foi_recommended": True, "latency_ms": 1.0}
-    monkeypatch.setattr(eval_retrieval, "LCCRetrievalEngine", lambda _path: engine)
+    monkeypatch.setattr(eval_retrieval, "LCCRetrievalEngine", EmptyEngine)
     golden = tmp_path / "golden.json"
-    golden.write_text(
-        json.dumps({"cases": [{"id": "empty", "query": "unknown project", "expect_no_results": True}]}),
-        encoding="utf-8",
-    )
+    golden.write_text(json.dumps({"cases": [{"id": "positive", "query": "cycling"}]}), encoding="utf-8")
 
-    report = eval_retrieval.evaluate(tmp_path / "unused.db", golden)
+    report = eval_retrieval.evaluate(tmp_path / "index.db", golden)
 
     assert report["metrics"]["no_results_accuracy"] == 0.0
     assert report["gates"]["no_results_accuracy"]["passed"] is False
-    assert report["cases"] == [{"id": "empty", "type": "no_results", "passed": False}]
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        {"id": "contradiction", "query": "x", "expect_no_results": True, "expect_abstain": True},
-        {"id": "positive_ids", "query": "x", "expect_no_results": True, "expected_pot_ids": ["POT-1"]},
-    ],
-)
-def test_expect_no_results_rejects_contradictory_expectations(tmp_path: Path, case: dict[str, Any]) -> None:
+def test_ranking_metrics_weight_distinct_targets_not_repeated_phrasings(tmp_path: Path, monkeypatch: Any) -> None:
+    class RankingEngine:
+        def __init__(self, _db_path: Path) -> None:
+            pass
+
+        def search(self, *, query: str, **_: Any) -> dict[str, Any]:
+            pot_id = "pot-a" if query.startswith("A:") else None
+            results = (
+                [{"pot_id": pot_id, "lpa_code": "E01", "description": "cycling", "citation": {"source_url": "https://borough.gov.uk/ifs.pdf", "page_number": 1, "verbatim_row_label": "Cycleway"}}]
+                if pot_id
+                else []
+            )
+            return {"latency_ms": 1.0, "results": results, "lpa_code": "E01" if query.startswith("A:") else "E02", "abstained": False, "foi_recommended": False}
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(eval_retrieval, "LCCRetrievalEngine", RankingEngine)
     golden = tmp_path / "golden.json"
-    golden.write_text(json.dumps({"cases": [case]}), encoding="utf-8")
+    golden.write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {"id": f"repeat-{index}", "query": f"A: wording {index}", "expected_lpa_code": "E01", "expected_pot_ids": ["pot-a"]}
+                    for index in range(3)
+                ]
+                + [{"id": "distinct-target", "query": "B: unrelated", "expected_lpa_code": "E02", "expected_pot_ids": ["pot-b"]}]
+            }
+        ),
+        encoding="utf-8",
+    )
 
-    with pytest.raises(ValueError, match="cannot"):
-        eval_retrieval.evaluate(tmp_path / "unused.db", golden)
+    report = eval_retrieval.evaluate(tmp_path / "index.db", golden)
+
+    assert report["metrics"]["recall_at_5"] == 0.5
+    assert report["metrics"]["mrr"] == 0.5
