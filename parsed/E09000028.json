@@ -330,7 +330,7 @@
       }
     },
     {
-      "funding_stream": "Neighbourhood_CIL",
+      "funding_stream": "Borough_CIL",
       "category": "highways_junctions",
       "status": "spent_in_year",
       "amount_gbp": 136269.75,
@@ -341,7 +341,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Neighbourhood CIL Highways 2024-25 expenditure recorded in 2025/26 (reconciled to Section 1(e) p.2 Neighbourhood CIL £4,132,705.98; see SOUTHWARK_POT007_NCIL_RECONCILED).",
+      "description": "CIL Highways 2024-25 expenditure recorded in 2025/26 (funding stream retained provisionally as Borough_CIL because p.8 does not explicitly tag NCIL vs SCIL; see SOUTHWARK_POT007_NCIL_RECONCILED).",
       "citation": {
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 8,
