@@ -33,7 +33,7 @@ jobs:
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'PY'
-          import hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+          import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
           REPO, PR_NUM = os.environ["REPO"], int(os.environ["PR_NUMBER"])
           API, TOKEN, RUN_URL = f"https://api.github.com/repos/{REPO}", os.environ["GH_TOKEN"], os.environ["RUN_URL"]
           REQ = ("lint-typecheck-test", "docker-build", "stage2-validate-index-and-eval")
@@ -75,7 +75,7 @@ jobs:
               except urllib.error.HTTPError as e:
                   if e.code in (406, 422): diff_text, diff_trunc = "", True
                   else: raise
-              if len(diff_text) > 120000: diff_text, diff_trunc = diff_text[:120000], True
+              if len(diff_text) > 200000: diff_text, diff_trunc = diff_text[:200000], True
               diff_trunc = diff_trunc or files_trunc
               deadline, latest = time.monotonic() + 360, {}
               while True:
@@ -92,10 +92,20 @@ jobs:
                   if all(latest.get(n, {}).get("status") == "completed" for n in REQ) or time.monotonic() >= deadline: break
                   time.sleep(10)
               checks = [{"name": n, "exit_code": 0 if latest.get(n, {}).get("status") == "completed" and latest[n].get("conclusion") == "success" else 1, "output_tail": f"status={latest.get(n, {}).get('status')}, conclusion={latest.get(n, {}).get('conclusion')}"} for n in REQ]
-              payload = {"repo": REPO, "pr_number": PR_NUM, "pr_title": pr.get("title") or "", "pr_body": pr.get("body") or "", "base_sha": base_sha, "head_sha": head_sha, "changed_files": changed, "diff": diff_text, "diff_truncated": diff_trunc, "sandbox_checks": checks}
+              raw_manifest, raw_manifest_status = None, "fetch_failed"
+              try:
+                  mc = gh(f"{API}/contents/raw/manifest.json?ref=main")
+                  if isinstance(mc, dict) and mc.get("encoding") == "base64" and isinstance(mc.get("content"), str) and mc["content"].strip():
+                      decoded = json.loads(base64.b64decode(mc["content"]).decode("utf-8"))
+                      if isinstance(decoded, dict):
+                          raw_manifest, raw_manifest_status = decoded, "trusted_main"
+              except Exception as exc:
+                  print(f"::warning::Failed to fetch raw/manifest.json from main: {exc}")
+                  raw_manifest, raw_manifest_status = None, "fetch_failed"
+              payload = {"repo": REPO, "pr_number": PR_NUM, "pr_title": pr.get("title") or "", "pr_body": pr.get("body") or "", "base_sha": base_sha, "head_sha": head_sha, "changed_files": changed, "diff": diff_text, "diff_truncated": diff_trunc, "sandbox_checks": checks, "raw_manifest": raw_manifest, "raw_manifest_status": raw_manifest_status}
               raw = json.dumps(payload).encode("utf-8")
               sig = "sha256=" + hmac.new(hmac_key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-              with urllib.request.urlopen(urllib.request.Request(agent_url.rstrip("/") + "/review", data=raw, headers={"Content-Type": "application/json", "X-Review-Signature": sig}, method="POST"), timeout=130) as resp:
+              with urllib.request.urlopen(urllib.request.Request(agent_url.rstrip("/") + "/review", data=raw, headers={"Content-Type": "application/json", "X-Review-Signature": sig}, method="POST"), timeout=270) as resp:
                   res = json.loads(resp.read().decode("utf-8"))
               if not (isinstance(res, dict) and res.get("pr_number") == PR_NUM and res.get("head_sha") == head_sha and isinstance(res.get("markdown"), str) and res["markdown"].strip() and isinstance(res.get("blocking"), bool) and isinstance(res.get("guardrail_notes"), list)):
                   raise RuntimeError("Review agent returned invalid contract payload.")
