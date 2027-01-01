@@ -137,7 +137,7 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">CIL &amp; Neighbourhood CIL</strong>
-            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is none (most of London), the borough retains it and must spend it to support development of the area that generated the receipts, following community engagement.
+            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Mayoral CIL (Excluded)</strong>
