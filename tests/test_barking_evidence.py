@@ -1,12 +1,22 @@
 """The Barking evidence extractor must reject an unpinned source."""
 
 import hashlib
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from audits import extract_barking_cited_pages as evidence
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+
+def test_documented_pairs_match_the_pinned_extraction_expectations() -> None:
+    document = (Path(__file__).resolve().parent.parent / "audits" / "barking-raw-evidence.md").read_text(encoding="utf-8")
+    table = document.split("| Page 31 category | Amount (£) |", 1)[1].split("\n\n", 1)[0]
+    pairs = [line.split("|")[1:3] for line in table.splitlines() if line.startswith("|")][1:]
+    actual = [(label.strip(), Decimal(amount.strip().replace(",", ""))) for label, amount in pairs]
+    expected = [(label, Decimal(amount)) for label, amount in evidence.EXPECTED_CATEGORIES.items()]
+    assert actual == expected
 
 
 def test_rejects_pdf_with_wrong_digest(tmp_path: Path) -> None:
