@@ -106,13 +106,18 @@ jobs:
                   "description": detail[:140], "target_url": run_url,
               })
 
-          def compare_files(base, head, expected):
-              files = gh(f"/compare/{base}...{head}").get("files")
-              if not isinstance(files, list):
-                  raise RuntimeError("The immutable compare response has no complete file list.")
+          def pull_files(number, expected):
+              if expected > 3000:
+                  raise RuntimeError("Cannot verify more than 3000 changed files with GitHub's PR-files API.")
+              files = []
+              for page in range(1, 31):
+                  batch = gh(f"/pulls/{number}/files?per_page=100&page={page}")
+                  files.extend(batch)
+                  if len(batch) < 100:
+                      break
               names = [f.get("filename") for f in files]
               if len(files) != expected or any(not isinstance(n, str) or not n for n in names) or len(set(names)) != expected:
-                  raise RuntimeError("The immutable compare file list is incomplete or duplicated.")
+                  raise RuntimeError("The paginated PR file list is incomplete or duplicated.")
               return files
 
           class UnverifiedCandidate(RuntimeError):
@@ -147,11 +152,7 @@ jobs:
               additions, deletions, changed = pr.get("additions"), pr.get("deletions"), pr.get("changed_files")
               if not all(valid_count(x) for x in (additions, deletions, changed)):
                   raise RuntimeError("PR has invalid line or file counts.")
-              # Compare returns at most 300 files; the PR count proves an exact 300-file response.
-              if changed > 300:
-                  raise RuntimeError("Cannot verify more than 300 changed files with GitHub's compare API.")
-
-              files = compare_files(base, head, changed)
+              files = pull_files(pr_number, changed)
               for file in files:
                   a, d, c = (file.get("additions"), file.get("deletions"), file.get("changes"))
                   if not all(valid_count(x) for x in (a, d, c)) or c != a + d:
