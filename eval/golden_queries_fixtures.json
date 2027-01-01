@@ -94,6 +94,14 @@
       "query": "cycling S106 active travel",
       "borough": "NonExistentBorough",
       "expected_lpa_code": "__UNRESOLVED__"
+    },
+    {
+      "id": "Q12_southwark_empty_unverified_status_filter",
+      "query": "GoCycle unverified",
+      "borough": "Southwark",
+      "status": "unverified",
+      "expected_lpa_code": "E09000028",
+      "expect_no_results": true
     }
   ]
 }
