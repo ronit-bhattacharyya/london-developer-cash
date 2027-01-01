@@ -356,9 +356,10 @@
     "arithmetic_passed": true,
     "needs_human_review": true,
     "flags": [
+      "REG_61_ADMIN_CAP_EXCEEDED",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
-      "NCIL_P15_P16_ROUNDING_0_01: p.15 m)(iii) prints £352,751.25 vs p.16 additional table £352,751.24 (£0.01 rounding difference)"
+      "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (£0.01 discrepancy; cause not stated in PDF)."
     ]
   }
 }
