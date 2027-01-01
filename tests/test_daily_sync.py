@@ -66,6 +66,8 @@ def test_h5_1_check_remote_headers_preserves_sha256_and_local_path(
     updated = json.loads(manifest_path.read_text(encoding="utf-8"))["E09000028"]
     assert updated["sha256"] == initial_entry["sha256"]
     assert updated["local_path"] == initial_entry["local_path"]
+    assert updated["url"] == initial_entry["url"]
+    assert updated["remote_url"] == "https://www.southwark.gov.uk/ifs.pdf"
     assert updated["bytes_written"] == 637012
     assert updated["status"] == "downloaded"
     assert updated["file_type"] == "pdf"

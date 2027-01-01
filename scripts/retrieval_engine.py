@@ -475,12 +475,16 @@ class LCCRetrievalEngine:
             return dict(row)
 
         if len(needle) >= 3:
-            row = self.conn.execute(
-                "SELECT * FROM lpas WHERE lower(lpa_code) LIKE ? OR lower(lpa_name) LIKE ? LIMIT 1",
-                (f"%{needle}", f"%{needle}%"),
-            ).fetchone()
-            if row:
-                return dict(row)
+            # Partial names are convenient, but must be unique. Escape LIKE
+            # metacharacters so input is treated as a literal substring.
+            escaped = needle.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            rows = self.conn.execute(
+                "SELECT * FROM lpas WHERE lower(lpa_code) LIKE ? ESCAPE '!' "
+                "OR lower(lpa_name) LIKE ? ESCAPE '!' LIMIT 2",
+                (f"%{escaped}", f"%{escaped}%"),
+            ).fetchall()
+            if len(rows) == 1:
+                return dict(rows[0])
         return None
 
     def infer_borough_from_query(self, query: str) -> dict[str, Any] | None:
@@ -591,6 +595,7 @@ class LCCRetrievalEngine:
         # Build hard SQL filter clauses (guarantees 100% borough isolation)
         clauses: list[str] = []
         params: list[Any] = []
+        clauses.append("lpa_code NOT IN (SELECT lpa_code FROM lpas WHERE needs_human_review = 1)")
         if lpa_code:
             clauses.append("lpa_code = ?")
             params.append(lpa_code)
@@ -603,6 +608,10 @@ class LCCRetrievalEngine:
         if status:
             clauses.append("status = ?")
             params.append(status)
+        else:
+            # Unverified flows and gross allocations are searchable only when
+            # the caller explicitly requests that review queue.
+            clauses.append("status != 'unverified'")
         if max_clawback_months is not None:
             clauses.append("clawback_months_left IS NOT NULL AND clawback_months_left <= ?")
             params.append(max_clawback_months)

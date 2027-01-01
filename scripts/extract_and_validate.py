@@ -126,24 +126,25 @@ def _normalize_pot_project_name(pot: dict[str, Any]) -> str:
 
 def _resolve_raw_path(local_path_str: str, raw_dir: Path) -> Path:
     lp = Path(local_path_str)
+    root = raw_dir.resolve()
     if lp.is_absolute():
-        return lp
-    # Prefer resolving relative to raw_dir so custom --raw-dir works in tests and CI
-    if lp.parts and lp.parts[0].lower() == "raw":
-        candidate = raw_dir / Path(*lp.parts[1:])
-        if candidate.exists():
-            return candidate
-    candidate_direct = raw_dir / lp
-    if candidate_direct.exists():
-        return candidate_direct
-    if (raw_dir.parent / lp).exists():
-        return raw_dir.parent / lp
-    return lp
+        candidate = lp.resolve()
+    elif lp.parts and lp.parts[0].lower() == "raw":
+        candidate = (root / Path(*lp.parts[1:])).resolve()
+    else:
+        candidate = (root / lp).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"raw source path escapes configured raw directory: {local_path_str}") from exc
+    return candidate
 
 
 def extract_docx_pages_with_table_breaks(docx_path: Path) -> dict[int, str]:
     """Extract 1-based pages from DOCX XML counting breaks inside both <w:p> and <w:tbl>."""
     with zipfile.ZipFile(docx_path) as zf:
+        if sum(info.file_size for info in zf.infolist()) > 200 * 1024 * 1024:
+            raise ValueError("DOCX expanded contents exceed 200 MiB limit")
         xml_bytes = zf.read("word/document.xml")
     root = ET.fromstring(xml_bytes)
     body = root.find(f"{OOXML_W_NS}body")
@@ -278,6 +279,26 @@ def _label_token_overlap(label: str, page_text: str) -> float:
     return matched / len(tokens)
 
 
+def _derived_formula(note: str) -> tuple[list[float], float] | None:
+    """Read a simple, explicitly stated addition/subtraction and its result."""
+    number = r"(?:£\s*)?\d[\d,]*(?:\.\d+)?"
+    match = re.search(rf"({number}(?:\s*[+-]\s*{number})+)\s*=\s*({number})", note)
+    if not match:
+        return None
+    expression, result_text = match.groups()
+    parts = re.findall(number, expression)
+    values = [float(re.sub(r"[£,\s]", "", part)) for part in parts]
+    if len(values) < 2:
+        return None
+    total = values[0]
+    for operator, value in zip(re.findall(r"[+-]", expression), values[1:], strict=True):
+        total = total + value if operator == "+" else total - value
+    stated_result = float(re.sub(r"[£,\s]", "", result_text))
+    if abs(total - stated_result) > 0.01:
+        return None
+    return values, stated_result
+
+
 def validate_record(
     data: dict[str, Any],
     schema: dict[str, Any] | None = None,
@@ -294,6 +315,12 @@ def validate_record(
             errors.append(msg)
         else:
             warnings.append(msg)
+
+    def block_or_quarantine(msg: str) -> None:
+        if (data.get("reconciliation_checks") or {}).get("needs_human_review"):
+            warnings.append(msg)
+        else:
+            errors.append(msg)
 
     if schema is not None and jsonschema is not None:
         validator = jsonschema.Draft202012Validator(schema)
@@ -335,7 +362,7 @@ def validate_record(
                     re.search(r"(incl(?:udes?|uding)?_m(?:ayoral_)?cil|mcil_included|mayoral_cil_included)", flags_blob)
                 )
                 if k != "para_1a_demand_notices_issued" or not has_mcil_flag:
-                    emit_audit(
+                    block_or_quarantine(
                         f"[H1.1] {path}: excludes_mayoral_cil=false without explicit MCIL-inclusion flag (or on spendable/retained CIL field)"
                     )
 
@@ -348,6 +375,21 @@ def validate_record(
                     )
                 if MIXED_BASIS_NOTE_RE.search(f"{tbl} {lbl} {note}"):
                     emit_audit(f"[H1.3] {path}: derived cumulative figure mixes in_year and cumulative components")
+
+    scalar_money_fields = (
+        ("mayoral_cil_excluded_gbp", "mayoral_cil_excluded_gbp_citation"),
+        ("total_unspent_borough_cil_gbp", "total_unspent_borough_cil_gbp_citation"),
+    )
+    for amount_key, citation_key in scalar_money_fields:
+        amount = cil.get(amount_key)
+        if amount is None:
+            continue
+        citation = cil.get(citation_key)
+        if not isinstance(citation, dict):
+            msg = f"cil.{amount_key}: non-null headline amount requires its own field-level citation"
+            (errors if audit_strict or raw_dir is not None else warnings).append(msg)
+            continue
+        _check_citation({"amount_gbp": amount, "citation": citation}, f"cil.{amount_key}", errors)
 
     # 2. H1.1 Reg 121A Statutory Arithmetic Invariants
     p1b = _amt(cil.get("para_1b_receipts_in_year"))
@@ -365,11 +407,11 @@ def validate_record(
         if p1g_obj.get("excludes_mayoral_cil") is True and mcil is not None and mcil > 0:
             blended_admin = 0.05 * p1b + 0.04 * mcil
             if abs(p1g - blended_admin) <= 10.0 and abs(p1g - 0.05 * p1b) > 10.0:
-                emit_audit(
+                block_or_quarantine(
                     f"[H1.1] cil.para_1g_iii_admin_expenses (£{p1g:,.2f}) matches 5% BCIL + 4% MCIL (£{blended_admin:,.2f}) while excludes_mayoral_cil=true"
                 )
-        if p1b >= 0 and p1g > 0.0505 * p1b + 1.0:
-            emit_audit(
+        if p1b >= 0 and p1g > 0.05 * p1b + 1.0:
+            block_or_quarantine(
                 f"[H1.1] cil.para_1g_iii_admin_expenses (£{p1g:,.2f}) exceeds Reg 61 5% cap of para_1b_receipts_in_year (£{p1b:,.2f})"
             )
 
@@ -483,15 +525,17 @@ def validate_record(
         # H1.4 (2): source_table_type / legacy flow-table vs spendable status check
         if p_status in ("unallocated", "allocated_unspent"):
             if src_type in ("in_year_receipts", "gross_allocation", "narrative_example", "in_year_spend"):
-                if not re.search(r"(gross_allocation|narrative_example|flow_only|table_13|unspent_verified)", flags_blob):
-                    emit_audit(
-                        f"[H1.4] pot[{idx}] ('{lbl}') has source_table_type='{src_type}' but spendable status='{p_status}' without caveat flag"
-                    )
+                errors.append(
+                    f"[H1.4] pot[{idx}] ('{lbl}') has source_table_type='{src_type}' but spendable status='{p_status}'"
+                )
+            elif src_type == "secured_agreement":
+                errors.append(
+                    f"[H1.4] pot[{idx}] ('{lbl}') is a secured agreement, not a verified spendable balance"
+                )
             elif src_type is None and FLOW_OR_GROSS_TABLE_RE.search(tbl) and "unspent" not in tbl.lower():
-                if not re.search(r"(gross_allocation|flow_only|table_13|unspent_verified)", flags_blob):
-                    emit_audit(
-                        f"[H1.4] pot[{idx}] ('{lbl}') cites flow/gross table ('{tbl}') with spendable status='{p_status}' without source_table_type or caveat flag"
-                    )
+                errors.append(
+                    f"[H1.4] pot[{idx}] ('{lbl}') cites flow/gross table ('{tbl}') with spendable status='{p_status}' without source_table_type"
+                )
 
         # H1.4 (1): project appearing in both allocated_unspent/unallocated and spent_in_year
         if norm_name and norm_name not in AGGREGATE_POT_LABELS:
@@ -518,14 +562,16 @@ def validate_record(
     for (stream, norm_name), u_idx in unspent_projects.items():
         if (stream, norm_name) in spent_projects:
             s_idx = spent_projects[(stream, norm_name)]
-            if norm_name not in flags_blob:
+            pot_text = f"{pots[u_idx].get('description', '')} {pots[u_idx].get('citation', {}).get('verbatim_row_label', '')} {pots[s_idx].get('description', '')} {pots[s_idx].get('citation', {}).get('verbatim_row_label', '')}".lower()
+            if not re.search(r"(reconciled|superseded|project\s+scope\s+differs|not\s+double[- ]counted)", pot_text):
                 emit_audit(
                     f"[H1.4] Project '{norm_name}' ({stream}) appears in both spendable pot[{u_idx}] and spent_in_year pot[{s_idx}] without reconciliation flag"
                 )
 
     for n_idx, n_stream, n_lbl, n_tbl in narrative_pots_unspent:
         agg_tbls = aggregate_tables_by_stream.get(n_stream) or set()
-        if agg_tbls and n_tbl not in agg_tbls and not re.search(r"(narrative|not_added|double_count)", flags_blob):
+        pot_text = f"{pots[n_idx].get('description', '')} {n_lbl}".lower()
+        if agg_tbls and n_tbl not in agg_tbls and not re.search(r"(narrative|not_added|double_count)", pot_text):
             emit_audit(
                 f"[H1.4] Narrative pot[{n_idx}] ('{n_lbl}') coexists with borough-wide aggregate {n_stream} pot without double-counting caveat flag"
             )
@@ -535,7 +581,9 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
-        default_doc_pages: tuple[str, dict[int | str, str]] | None = None
+
+        if not docs:
+            emit_audit("[H1.2] --raw-dir was supplied but source_documents is empty")
 
         for doc_idx, doc in enumerate(docs):
             local_path_str = str(doc.get("local_path") or "")
@@ -543,9 +591,17 @@ def validate_record(
             expected_sha = str(doc.get("sha256") or "")
             doc_url = str(doc.get("url") or "")
 
-            resolved = _resolve_raw_path(local_path_str, raw_dir)
+            try:
+                resolved = _resolve_raw_path(local_path_str, raw_dir)
+            except ValueError as exc:
+                emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
+                continue
             if not resolved.exists():
                 emit_audit(f"[H1.2] source_documents[{doc_idx}]: raw file missing at {resolved}")
+                continue
+
+            if resolved.stat().st_size > 100 * 1024 * 1024:
+                emit_audit(f"[H1.2] source_documents[{doc_idx}]: raw file exceeds 100 MiB limit")
                 continue
 
             actual_sha = hashlib.sha256(resolved.read_bytes()).hexdigest()
@@ -573,8 +629,6 @@ def validate_record(
             entry = (file_type.lower(), extracted_pages)
             if doc_url:
                 pages_by_url[doc_url] = entry
-            if default_doc_pages is None:
-                default_doc_pages = entry
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")
@@ -585,11 +639,16 @@ def validate_record(
             pnum = cit.get("page_number")
             lbl = str(cit.get("verbatim_row_label") or "")
 
-            doc_entry = pages_by_url.get(src_url) or default_doc_pages
+            if not src_url or pnum in (None, "") or not lbl:
+                emit_audit(f"[H1.2] {path}: raw verification requires source_url, page_number, and verbatim_row_label")
+                return
+            doc_entry = pages_by_url.get(src_url)
             if doc_entry is None:
+                emit_audit(f"[H1.2] {path}: citation source_url does not match a verified source document")
                 return
             ft, page_map = doc_entry
             if not page_map:
+                emit_audit(f"[H1.2] {path}: no extracted text available for cited source document")
                 return
 
             if "all" in page_map:
@@ -606,14 +665,25 @@ def validate_record(
                     return
                 page_text = " ".join(str(page_map[p]) for p in p_ints)
 
-            if not is_derived and not _amount_appears_on_page(float(amt), page_text):
+            if is_derived:
+                formula = _derived_formula(str(obj.get("derivation_note") or ""))
+                if formula is None:
+                    emit_audit(f"[H1.2] {path}: derived amount requires an explicit, valid arithmetic formula in derivation_note")
+                    return
+                operands, stated_result = formula
+                if abs(stated_result - float(amt)) > 1.0:
+                    emit_audit(f"[H1.2] {path}: derivation_note result (£{stated_result:,.2f}) does not match amount_gbp (£{float(amt):,.2f})")
+                for operand in operands:
+                    if not _amount_appears_on_page(operand, page_text):
+                        emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
+            elif not _amount_appears_on_page(float(amt), page_text):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
                 )
 
-            if lbl and not is_derived:
+            if lbl:
                 overlap = _label_token_overlap(lbl, page_text)
-                if overlap < 0.5:
+                if overlap < 0.8:
                     emit_audit(
                         f"[H1.2] {path}: verbatim_row_label ('{lbl}') has low token overlap ({overlap:.0%}) on cited page {pnum}"
                     )
@@ -625,6 +695,16 @@ def validate_record(
 
         for idx, pot in enumerate(pots):
             _verify_against_raw(pot, f"pot[{idx}]", is_derived=False)
+
+        for amount_key, citation_key in scalar_money_fields:
+            amount = cil.get(amount_key)
+            citation = cil.get(citation_key)
+            if amount is not None and isinstance(citation, dict):
+                _verify_against_raw(
+                    {"amount_gbp": amount, "citation": citation},
+                    f"cil.{amount_key}",
+                    is_derived=False,
+                )
 
     if recon.get("needs_human_review"):
         warnings.append("Flagged needs_human_review=true (quarantined from auto-promotion)")

@@ -341,7 +341,18 @@ def _lookup_nominatim(
         cached = cache[key]
         if cached is None or (isinstance(cached, dict) and cached.get("rejected")):
             return None
-        return cached
+        if isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
+            allowed, _ = _is_allowed_nominatim_hit(cached, query)
+            in_bounds = (
+                LONDON_LAT_MIN <= float(cached.get("lat", 0)) <= LONDON_LAT_MAX
+                and LONDON_LON_MIN <= float(cached.get("lon", 0)) <= LONDON_LON_MAX
+            )
+            if allowed and in_bounds and _district_matches(lpa_code, lpa_name, cached.get("admin_district")):
+                return cached
+            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules"}
+            return None
+        # Older positive cache entries predate the current OSM allowlist and
+        # ambiguity check. Re-query so they pass both checks before reuse.
 
     if sleep_seconds > 0:
         time.sleep(sleep_seconds)  # Respect Nominatim 1 req/s usage policy
@@ -454,6 +465,7 @@ def _lookup_nominatim(
             "class": best["class"],
             "type": best["type"],
             "source": "nominatim+postcodes.io",
+            "validation_rules_version": 2,
         }
         cache[key] = val
         return val
@@ -472,11 +484,6 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
         return False, [f"Geocode cache not found at {cache_path}"], 0
 
     cache: dict[str, Any] = json.loads(cache_path.read_text(encoding="utf-8"))
-    coord_entries: list[tuple[str, dict[str, Any]]] = []
-    for k, v in cache.items():
-        if isinstance(v, dict) and not v.get("rejected") and v.get("lat") is not None and v.get("lon") is not None:
-            coord_entries.append((k, v))
-
     checked = 0
     for fpath in sorted(parsed_dir.glob("*.json")):
         data = json.loads(fpath.read_text(encoding="utf-8"))
@@ -500,31 +507,48 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
 
             matched_entries: list[tuple[str, dict[str, Any]]] = []
 
-            # 1. Exact postcode cache match (`pc:...`)
+            # Match the exact query that produced the coordinate. Nearby cache
+            # entries and reverse-geocode keys do not prove pot provenance.
             pc = _extract_postcode(pot)
             if pc:
                 pc_key = f"pc:{pc.upper().replace(' ', '')}"
                 pc_val = cache.get(pc_key)
                 if isinstance(pc_val, dict) and not pc_val.get("rejected"):
-                    if pc_val.get("lat") is not None and pc_val.get("lon") is not None:
-                        if abs(float(pc_val["lat"]) - lat) <= 0.0005 and abs(float(pc_val["lon"]) - lon) <= 0.0005:
-                            matched_entries.append((pc_key, pc_val))
+                    matched_entries.append((pc_key, pc_val))
+            else:
+                query = _build_nominatim_query(pot)
+                if query:
+                    full_q = f"{query}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{query}, London, UK"
+                    nom_key = f"nom:{lpa_code}:{full_q.lower()}"
+                    nom_val = cache.get(nom_key)
+                    if isinstance(nom_val, dict) and not nom_val.get("rejected"):
+                        matched_entries.append((nom_key, nom_val))
 
-            # 2. Reverse-geocode coordinate key (`rev:{lat:.4f},{lon:.4f}`)
-            rev_key = f"rev:{lat:.4f},{lon:.4f}"
-            rev_val = cache.get(rev_key)
-            if isinstance(rev_val, dict) and not rev_val.get("rejected"):
-                matched_entries.append((rev_key, rev_val))
-
-            # 3. Any `nom:*` or `pc:*` entry within 4dp rounding tolerance (~20m)
-            for k, entry in coord_entries:
-                if abs(float(entry["lat"]) - lat) <= 0.0002 and abs(float(entry["lon"]) - lon) <= 0.0002:
-                    matched_entries.append((k, entry))
+            # Allow original postcodes that have no postcodes.io row to use the
+            # exact normalized Nominatim query cache key instead.
+            if not matched_entries:
+                query = _build_nominatim_query(pot)
+                if query:
+                    full_q = f"{query}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{query}, London, UK"
+                    nom_key = f"nom:{lpa_code}:{full_q.lower()}"
+                    nom_val = cache.get(nom_key)
+                    if isinstance(nom_val, dict) and not nom_val.get("rejected"):
+                        matched_entries.append((nom_key, nom_val))
 
             if not matched_entries:
                 errors.append(
                     f"{lpa_code} pot[{idx}]: coordinate ({lat}, {lon}) has no provenance entry in {cache_path.name}"
                 )
+                continue
+
+            if not any(
+                entry.get("lat") is not None
+                and entry.get("lon") is not None
+                and abs(float(entry["lat"]) - lat) <= 0.00002
+                and abs(float(entry["lon"]) - lon) <= 0.00002
+                for _, entry in matched_entries
+            ):
+                errors.append(f"{lpa_code} pot[{idx}]: coordinate does not match its exact postcode or Nominatim query entry")
                 continue
 
             if not any(_district_matches(lpa_code, lpa_name, e.get("admin_district")) for _, e in matched_entries):

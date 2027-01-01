@@ -225,11 +225,17 @@
             "null"
           ]
         },
+        "mayoral_cil_excluded_gbp_citation": {
+          "$ref": "#/$defs/citation"
+        },
         "total_unspent_borough_cil_gbp": {
           "type": [
             "number",
             "null"
           ]
+        },
+        "total_unspent_borough_cil_gbp_citation": {
+          "$ref": "#/$defs/citation"
         },
         "ncil_open_bidding_window": {
           "type": [
@@ -312,7 +318,8 @@
               "unallocated",
               "allocated_unspent",
               "secured_not_received",
-              "spent_in_year"
+              "spent_in_year",
+              "unverified"
             ]
           },
           "amount_gbp": {

@@ -80,7 +80,19 @@ def _valid_base_record() -> dict[str, Any]:
             "para_1l_iii_retained_in_year_ncil": _money(150_000.0, "in_year", "Retained NCIL in-year"),
             "para_1l_iv_retained_prior_ncil": _money(100_000.0, "cumulative", "Retained NCIL prior years"),
             "mayoral_cil_excluded_gbp": 700_000.0,
+            "mayoral_cil_excluded_gbp_citation": {
+                "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
+                "page_number": 1,
+                "table_ref": "Table 1",
+                "verbatim_row_label": "Mayoral CIL excluded £700,000.00",
+            },
             "total_unspent_borough_cil_gbp": 1_250_000.0,
+            "total_unspent_borough_cil_gbp_citation": {
+                "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
+                "page_number": 1,
+                "table_ref": "Table 1",
+                "verbatim_row_label": "Total unspent Borough CIL £1,250,000.00",
+            },
             "ncil_open_bidding_window": null_or_str(None),
         },
         "s106_schedule_2_para_3": {
@@ -145,16 +157,23 @@ def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> No
     rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["amount_gbp"] = 81_274.14
     rec["cil_schedule_2_para_1"]["para_1g_iii_admin_expenses"]["excludes_mayoral_cil"] = True
 
-    # Default mode emits warnings without deadlocking CI; --audit-strict emits hard errors
+    # MCIL contamination and a statutory admin cap breach must fail the normal CI gate.
     ok_default, errs_default, warns_default = validate_record(rec, SCHEMA, audit_strict=False)
-    assert ok_default is True
-    assert errs_default == []
-    assert any("5% BCIL + 4% MCIL" in w for w in warns_default)
-    assert any("exceeds Reg 61 5% cap" in w for w in warns_default)
+    assert ok_default is False
+    assert any("5% BCIL + 4% MCIL" in e for e in errs_default)
+    assert any("exceeds Reg 61 5% cap" in e for e in errs_default)
 
     ok_strict, errs_strict, _ = validate_record(rec, SCHEMA, audit_strict=True)
     assert ok_strict is False
     assert any("5% BCIL + 4% MCIL" in e for e in errs_strict)
+
+
+def test_h1_2_strict_requires_field_level_citations_for_headline_amounts() -> None:
+    rec = _valid_base_record()
+    rec["cil_schedule_2_para_1"].pop("total_unspent_borough_cil_gbp_citation")
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert ok is False
+    assert any("total_unspent_borough_cil_gbp" in error and "field-level citation" in error for error in errors)
 
 
 @pytest.mark.parametrize(
@@ -218,8 +237,9 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
 
     html_content = (
         "<html><body>"
-        "<p>Demand notices £1,200,000.00 Total CIL receipts £1,000,000.00 Prior unallocated CIL £200,000.00</p>"
-        "<p>Total CIL expenditure £300,000.00 CIL receipts whenever collected allocated not spent £500,000.00</p>"
+        "<p>Demand notices £1,200,000.00 Total CIL receipts £1,000,000.00 Prior unallocated CIL £200,000.00 "
+        "Mayoral CIL excluded £700,000.00 Total unspent Borough CIL £1,250,000.00</p>"
+        "<p>Total CIL expenditure £300,000.00 CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
         "<p>Admin expenses (5%) £50,000.00 Retained strategic in-year £600,000.00 Retained strategic prior years £400,000.00</p>"
         "<p>Retained NCIL in-year £150,000.00 Retained NCIL prior years £100,000.00</p>"
         "<p>Secured S106 £2,000,000.00 Received S106 £900,000.00 Prior unallocated S106 £500,000.00</p>"
@@ -245,11 +265,21 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     assert ok_fab is False
     assert any("3,670,085.96" in e and "not found verbatim" in e for e in errs_fab)
 
-    # Marking is_derived=True with derivation_note passes raw numeric check
+    # A derived amount must not bypass raw verification with a note lacking arithmetic.
     fab["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["is_derived"] = True
     fab["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_note"] = "Derived from Table 2 allocations minus spend"
     ok_der, errs_der, _ = validate_record(fab, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
-    assert ok_der is True, errs_der
+    assert ok_der is False
+    assert any("explicit, valid arithmetic formula" in e for e in errs_der)
+
+    # A valid, printed-component formula succeeds only when it matches the reported amount.
+    derived = copy.deepcopy(rec)
+    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["is_derived"] = True
+    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_note"] = (
+        "Printed components: £1,000,000.00 - £500,000.00 = £500,000.00"
+    )
+    ok_formula, errs_formula, _ = validate_record(derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
+    assert ok_formula is True, errs_formula
 
     # 2. Editorial brackets [...] inside verbatim_row_label are rejected
     ed = copy.deepcopy(rec)
@@ -266,7 +296,26 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     assert ok_sha is False
     assert any("SHA-256 mismatch vs raw/manifest.json" in e for e in errs_sha)
 
-    # 4. DOCX <w:lastRenderedPageBreak/> inside <w:tbl> splits table rows across pages 1 and 2
+    # Citation URLs must resolve to their own verified document, without a fallback.
+    wrong_url = copy.deepcopy(rec)
+    wrong_url["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["source_url"] = (
+        "https://example.gov.uk/other-document.pdf"
+    )
+    ok_url, errs_url, _ = validate_record(wrong_url, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
+    assert ok_url is False
+    assert any("source_url does not match a verified source document" in error for error in errs_url)
+
+    # 4. Absolute and parent-traversal paths cannot escape the configured raw tree.
+    escaped = copy.deepcopy(rec)
+    escaped["source_documents"][0]["local_path"] = str(tmp_path / "outside.html")
+    Path(escaped["source_documents"][0]["local_path"]).write_text("outside", encoding="utf-8")
+    ok_escape, errs_escape, _ = validate_record(
+        escaped, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+    )
+    assert ok_escape is False
+    assert any("escapes configured raw directory" in e for e in errs_escape)
+
+    # 5. DOCX <w:lastRenderedPageBreak/> inside <w:tbl> splits table rows across pages 1 and 2
     docx_path = tmp_path / "table_break.docx"
     w_ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
     doc_xml = f"""<?xml version="1.0" encoding="UTF-8"?>

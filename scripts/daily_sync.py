@@ -87,7 +87,9 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
                         entry.setdefault("lpa_name", row["lpa_name"])
                         entry.update(
                             {
-                                "url": url,
+                                # Keep the artifact URL tied to its stored digest/path.
+                                # The current registry URL is remote polling metadata only.
+                                "remote_url": url,
                                 "remote_etag": etag,
                                 "remote_last_modified": last_mod,
                                 "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),

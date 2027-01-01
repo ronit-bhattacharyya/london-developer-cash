@@ -167,7 +167,8 @@ def list_boroughs():
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
             st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": 0.0})
             b["indexed_transport_pots"] = st["pot_count"]
-            b["indexed_unspent_transport_gbp"] = st["unspent_transport_gbp"]
+            # Never expose an unverified monetary total for a quarantined LPA.
+            b["indexed_unspent_transport_gbp"] = 0.0 if b["quarantined"] else st["unspent_transport_gbp"]
             b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
         return {"count": len(lpas), "boroughs": lpas}
     finally:
@@ -216,6 +217,12 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
             f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
             f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
         )
+    if pot_status == "unverified":
+        return (
+            f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
+            f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
+            f"available for new cycle safety improvements?"
+        )
     return (
         f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
         f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
@@ -237,6 +244,11 @@ def search_pots(req: SearchRequest):
             max_hotspot_dist_m=req.max_hotspot_dist_m,
             top_k=req.top_k,
         )
+        for result in out["results"]:
+            if result.get("status") == "unverified":
+                result["data_quality_caveat"] = (
+                    "Unverified in-year or gross-allocation figure; not established as available at year end."
+                )
         draft = build_councillor_question_draft(out.get("results") or [])
         if draft:
             out["councillor_question_draft"] = draft
@@ -282,13 +294,16 @@ def map_data():
     try:
         pot_rows = eng.conn.execute(
             """
-            SELECT pot_id, lpa_code, lpa_name, funding_stream, category, status,
-                   amount_gbp, site_address, ward, postcode, lat, lon,
-                   nearest_hotspot_id, nearest_hotspot_name, nearest_hotspot_dist_m,
-                   description, source_url, page_number, table_ref, verbatim_row_label
-            FROM pots
-            WHERE lat IS NOT NULL AND lon IS NOT NULL
-            ORDER BY amount_gbp DESC
+            SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
+                   p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
+                   p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
+                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label
+            FROM pots AS p
+            JOIN lpas AS l ON l.lpa_code = p.lpa_code
+            WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
+              AND l.needs_human_review = 0
+              AND p.status != 'unverified'
+            ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
         pots = [

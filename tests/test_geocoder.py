@@ -163,3 +163,14 @@ def test_h3_3_verify_cache_provenance_detects_uncached_and_cross_borough(tmp_pat
     )
     ok_good, errs_good, _ = geocoder.verify_cache_provenance(parsed_dir, cache_path)
     assert ok_good is True, errs_good
+
+    # A nearby but unrelated successful geocode is not provenance for this pot.
+    cache_path.write_text(
+        json.dumps({"nom:E09000028:unrelated street, southwark, london, uk": {
+            "lat": 51.4912, "lon": -0.0785, "admin_district": "Southwark"
+        }}),
+        encoding="utf-8",
+    )
+    ok_nearby, errs_nearby, _ = geocoder.verify_cache_provenance(parsed_dir, cache_path)
+    assert ok_nearby is False
+    assert any("no provenance entry" in e for e in errs_nearby)

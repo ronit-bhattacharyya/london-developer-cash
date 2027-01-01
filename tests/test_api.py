@@ -84,6 +84,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert qb["needs_human_review"] == 1
         assert len(qb["reconciliation_flags"]) >= 1
         assert "Quarantined" in qb.get("quarantine_caveat", "")
+        assert qb["indexed_unspent_transport_gbp"] == 0.0
 
 
 def test_map_endpoint(client: TestClient) -> None:
@@ -94,6 +95,8 @@ def test_map_endpoint(client: TestClient) -> None:
     assert data["counts"]["hotspots"] == 10
     assert data["counts"]["geocoded_pots"] > 0
     for pot in data["pots"]:
+        assert pot["status"] != "unverified"
+        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"}
         cit = pot["citation"]
         assert cit["source_url"]
         assert cit["page_number"] not in (None, "")
@@ -167,6 +170,32 @@ def test_quarantine_abstention_croydon_and_opdc(client: TestClient) -> None:
         assert body["results"] == []
         assert len(body.get("reconciliation_flags") or []) >= 1
         assert "quarantined" in body["message"].lower()
+
+
+def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
+    resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["borough_unresolved"] is True
+    assert body["results"] == []
+
+
+def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:
+    default = client.post(
+        "/api/search",
+        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich"},
+    ).json()
+    assert all(result["status"] != "unverified" for result in default["results"])
+
+    unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
+    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"} for result in unscoped["results"])
+
+    explicit = client.post(
+        "/api/search",
+        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"},
+    ).json()
+    assert explicit["results"]
+    assert all(result.get("data_quality_caveat") for result in explicit["results"])
 
 
 def test_councillor_question_draft_spent_secured_and_distance_rounding(client: TestClient) -> None:

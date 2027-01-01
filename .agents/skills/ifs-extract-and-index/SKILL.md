@@ -11,7 +11,7 @@ Convert raw London IFS documents (`raw/{lpa_code}/*`) into audit-grade JSON (`pa
 ## Mandatory Audit Extraction Rules (Preventing All 8 RCA Defect Classes)
 1. **Programmatic Raw-Table Row Summation (RCA-1):**
    - Never eyeball totals or rely solely on JSON self-consistency. Programmatically sum every extracted source table's rows and compare against the printed table Total and Schedule 2 headline figures.
-   - Verify statutory Reg 121A bounds: `para_1g_iii <= 5% * para_1b` (and never `5% BCIL + 4% MCIL`, RCA-5), `para_1g_iii <= para_1e`, and `(1l_i + 1l_iii) <= para_1b + £1,000`.
+   - Verify statutory Reg 121A bounds: `para_1g_iii <= 5% * para_1b` (with at most £1 rounding tolerance, and never `5% BCIL + 4% MCIL`, RCA-5), `para_1g_iii <= para_1e`, and `(1l_i + 1l_iii) <= para_1b + £1,000`.
    - Any arithmetic drift `> £1,000` or internal council contradiction (e.g., `£0.00` retained S106 alongside `£13m` unallocated) MUST set `reconciliation_checks.needs_human_review: true` with an explicit explanation in `reconciliation_checks.flags`.
 2. **`in_year` vs `cumulative` Basis Discipline (RCA-2):**
    - Inspect the exact Schedule 2 row/table wording for `para_1f_allocated_not_spent` and `para_3e_allocated_not_spent`.

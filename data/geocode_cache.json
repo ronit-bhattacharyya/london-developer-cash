@@ -1,4 +1,15 @@
 {
+  "nom:E09000001:100 new bridge street london, city of london, london, uk": {
+    "admin_district": "City of London",
+    "class": "building",
+    "display_name": "Baker and McKenzie, 100, New Bridge Street, West Smithfield, Blackfriars, City of London, Greater London, England, EC4V 6JA, United Kingdom",
+    "lat": 51.51339,
+    "lon": -0.10375,
+    "postcode": "EC4V 6JJ",
+    "source": "nominatim+postcodes.io",
+    "type": "yes",
+    "ward": "Farringdon Within"
+  },
   "nom:E09000001:60 chiswell street london ec1y 4ag, city of london, london, uk": null,
   "nom:E09000001:barbican and golden lane, city of london, london, uk": {
     "admin_district": "City of London",
@@ -265,6 +276,102 @@
     "ward": "Lea Bridge"
   },
   "pc:EC1Y4AG": null,
+  "pc:EC2M3XD": {
+    "admin_district": "City of London",
+    "lat": 51.51594,
+    "lon": -0.082452,
+    "postcode": "EC2M 3XD",
+    "source": "postcodes.io",
+    "ward": "Cornhill"
+  },
+  "pc:EC2N1DP": {
+    "admin_district": "City of London",
+    "lat": 51.514969,
+    "lon": -0.084107,
+    "postcode": "EC2N 1DP",
+    "source": "postcodes.io",
+    "ward": "Cornhill"
+  },
+  "pc:EC3A8AA": {
+    "admin_district": "City of London",
+    "lat": 51.515249,
+    "lon": -0.080362,
+    "postcode": "EC3A 8AA",
+    "source": "postcodes.io",
+    "ward": "Lime Street"
+  },
+  "pc:EC3A8EE": {
+    "admin_district": "City of London",
+    "lat": 51.514032,
+    "lon": -0.082345,
+    "postcode": "EC3A 8EE",
+    "source": "postcodes.io",
+    "ward": "Lime Street"
+  },
+  "pc:EC3V0HR": {
+    "admin_district": "City of London",
+    "lat": 51.512066,
+    "lon": -0.084791,
+    "postcode": "EC3V 0HR",
+    "source": "postcodes.io",
+    "ward": "Langbourn"
+  },
+  "pc:EC4R9AD": {
+    "admin_district": "City of London",
+    "lat": 51.510712,
+    "lon": -0.086116,
+    "postcode": "EC4R 9AD",
+    "source": "postcodes.io",
+    "ward": "Candlewick"
+  },
+  "pc:EC4V6AL": {
+    "admin_district": "City of London",
+    "lat": 51.513502,
+    "lon": -0.104533,
+    "postcode": "EC4V 6AL",
+    "source": "postcodes.io",
+    "ward": "Castle Baynard"
+  },
+  "pc:NW107HQ": {
+    "admin_district": "Brent",
+    "lat": 51.529752,
+    "lon": -0.283946,
+    "postcode": "NW10 7HQ",
+    "source": "postcodes.io",
+    "ward": "Stonebridge"
+  },
+  "pc:W30TA": {
+    "admin_district": "Ealing",
+    "lat": 51.527286,
+    "lon": -0.283145,
+    "postcode": "W3 0TA",
+    "source": "postcodes.io",
+    "ward": "North Acton"
+  },
+  "pc:W36AR": {
+    "admin_district": "Ealing",
+    "lat": 51.523022,
+    "lon": -0.262274,
+    "postcode": "W3 6AR",
+    "source": "postcodes.io",
+    "ward": "North Acton"
+  },
+  "pc:W36RT": {
+    "admin_district": "Ealing",
+    "lat": 51.520911,
+    "lon": -0.261806,
+    "postcode": "W3 6RT",
+    "source": "postcodes.io",
+    "ward": "North Acton"
+  },
+  "pc:W36UL": {
+    "admin_district": "Ealing",
+    "lat": 51.522588,
+    "lon": -0.259104,
+    "postcode": "W3 6UL",
+    "source": "postcodes.io",
+    "ward": "North Acton"
+  },
   "pc:W42RR": {
     "admin_district": "Hounslow",
     "lat": 51.483716,
@@ -321,6 +428,11 @@
     "admin_district": "City of London",
     "postcode": "EC3V 9LJ",
     "ward": "Langbourn"
+  },
+  "rev:51.5134,-0.1037": {
+    "admin_district": "City of London",
+    "postcode": "EC4V 6JJ",
+    "ward": "Farringdon Within"
   },
   "rev:51.5181,-0.2143": {
     "admin_district": "Kensington and Chelsea",
