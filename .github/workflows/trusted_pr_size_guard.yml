@@ -1,233 +1,175 @@
-name: "Trusted PR Text Change Guard (<= 300 Git-reported lines)"
+name: Trusted PR Text Change Guard
 
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened, edited, closed]
-  push:
-    branches: [main]
-  schedule:
-    - cron: "0 6 * * *"
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open PR number to recheck
+        required: true
+        type: number
 
 permissions:
-  actions: read
   contents: read
   pull-requests: read
-  statuses: write
 
 concurrency:
-  group: pr-size-guard
-  cancel-in-progress: false
+  group: trusted-size-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
 
 jobs:
-  pr-size-check:
+  measure:
+    name: Measure PR text changes
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      candidate: ${{ steps.size.outputs.candidate }}
+      base: ${{ steps.size.outputs.base }}
+      head: ${{ steps.size.outputs.head }}
+      total: ${{ steps.size.outputs.total }}
     steps:
-      - name: Enforce 300 Git-reported text-line limit
+      - name: Measure the verified PR patch with a read-only token
+        id: size
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          MAX_LINES: "300"
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          root=$(mktemp -d)
+          trap 'sudo umount "$root" 2>/dev/null || true; rmdir "$root"' EXIT
+          sudo mount -t tmpfs -o "size=768m,uid=$(id -u),gid=$(id -g),mode=0700,nodev,nosuid,noexec" tmpfs "$root"
+          export SIZE_TMP="$root"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import resource
+          import subprocess
+          import tempfile
+          import time
+
+          repo = os.environ["REPO"]
+          pr_number = int(os.environ["PR_NUMBER"])
+          root = os.environ["SIZE_TMP"]
+
+          def current_pr():
+              return json.loads(subprocess.check_output(
+                  ["gh", "api", f"repos/{repo}/pulls/{pr_number}"], timeout=15
+              ))
+
+          def limits():
+              memory = 1024 * 1024 * 1024
+              resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
+
+          def git(*args, stdout=subprocess.PIPE):
+              return subprocess.run(
+                  ["git", "-C", root, *args], stdout=stdout, check=True,
+                  timeout=45, preexec_fn=limits,
+              ).stdout
+
+          def revision(pr):
+              if pr["state"] != "open" or pr["base"]["ref"] != "main":
+                  raise SystemExit("Expected an open PR targeting main.")
+              values = (pr["base"]["sha"], pr["head"]["sha"], pr.get("merge_commit_sha"))
+              if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{40}", v) for v in values[:2]):
+                  raise SystemExit("Invalid base or head commit.")
+              return values
+
+          git("init", "--bare", "--quiet")
+          for attempt in range(3):
+              base, head, candidate = revision(current_pr())
+              if os.environ.get("EVENT_HEAD") and head != os.environ["EVENT_HEAD"]:
+                  raise SystemExit("PR head changed after this event.")
+              if candidate and re.fullmatch(r"[0-9a-f]{40}", candidate):
+                  git("fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
+                      f"+refs/pull/{pr_number}/merge:refs/guard/candidate")
+                  actual = git("rev-list", "--parents", "-n", "1", "refs/guard/candidate").decode().split()
+                  if actual == [candidate, base, head]:
+                      break
+              if attempt < 2:
+                  time.sleep(5)
+          else:
+              raise SystemExit("GitHub has not produced a merge commit for this base and head.")
+
+          merge_bases = git("merge-base", "--all", base, head).decode().split()
+          if len(merge_bases) != 1:
+              raise SystemExit("Expected one merge base for the PR patch.")
+          with tempfile.TemporaryFile(dir=root) as diff:
+              git("diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "-M",
+                  merge_bases[0], head, stdout=diff)
+              if diff.tell() > 32 * 1024 * 1024:
+                  raise SystemExit("PR diff manifest exceeds 32 MiB.")
+              diff.seek(0)
+              rows = iter(diff.read().split(b"\0"))
+              total = 0
+              for row in rows:
+                  if not row:
+                      break
+                  added, deleted, name = row.split(b"\t", 2)
+                  if not name and not (next(rows) and next(rows)):
+                      raise SystemExit("Invalid rename in Git diff manifest.")
+                  if (added, deleted) != (b"-", b"-"):
+                      if not added.isdigit() or not deleted.isdigit():
+                          raise SystemExit("Invalid Git diff counts.")
+                      total += int(added) + int(deleted)
+
+          if revision(current_pr()) != (base, head, candidate):
+              raise SystemExit("The PR changed during measurement.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"candidate={candidate}\nbase={base}\nhead={head}\ntotal={total}", file=output)
+          print(f"PR #{pr_number}: {total} Git-reported text lines (limit 300).")
+          PY
+
+  publish:
+    name: Publish dedicated PR size status
+    needs: measure
+    if: github.ref == 'refs/heads/main' && vars.PR_SIZE_PUBLISHER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: pr-size-publisher
+    steps:
+      - name: Recheck the candidate before obtaining the write token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          CANDIDATE: ${{ needs.measure.outputs.candidate }}
+          BASE: ${{ needs.measure.outputs.base }}
+          HEAD: ${{ needs.measure.outputs.head }}
+          TOTAL: ${{ needs.measure.outputs.total }}
+        run: |
+          set -eu
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ && "$TOTAL" =~ ^[0-9]+$ ]]
+          [[ "$CANDIDATE" =~ ^[a-f0-9]{40}$ && "$BASE" =~ ^[a-f0-9]{40}$ && "$HEAD" =~ ^[a-f0-9]{40}$ ]]
+          gh api "repos/$REPO/pulls/$PR_NUMBER" | jq -e --arg base "$BASE" --arg head "$HEAD" --arg candidate "$CANDIDATE" '
+            .state == "open" and .base.ref == "main" and .base.sha == $base
+            and .head.sha == $head and .merge_commit_sha == $candidate'
+          gh api "repos/$REPO/git/commits/$CANDIDATE" | jq -e --arg base "$BASE" --arg head "$HEAD" '
+            [.parents[].sha] == [$base, $head]'
+      - name: Obtain the dedicated status publisher token
+        id: publisher
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PR_SIZE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_SIZE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Write the status on the verified merge commit
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          REPO: ${{ github.repository }}
+          CANDIDATE: ${{ needs.measure.outputs.candidate }}
+          TOTAL: ${{ needs.measure.outputs.total }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python3 - <<'PY'
-          import base64, json, os, re, resource, subprocess, sys, tempfile, time, urllib.error, urllib.request
-          repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
-          max_lines = int(os.environ["MAX_LINES"])
-          run_url = os.environ["RUN_URL"]
-          workflow_path = ".github/workflows/trusted_pr_size_guard.yml"
-          run_prefix = run_url.rsplit("/", 1)[0] + "/"
-          api = f"https://api.github.com/repos/{repo}"
-          context = "pr-size-merge-candidate"
-          class RateLimitDeferred(RuntimeError):
-              pass
-          def gh(path, method="GET", payload=None):
-              data = json.dumps(payload).encode() if payload is not None else None
-              req = urllib.request.Request(
-                  api + path,
-                  data=data,
-                  method=method,
-                  headers={"Authorization": f"Bearer {token}",
-                           "Accept": "application/vnd.github+json",
-                           "User-Agent": "pr-size-check"},
-              )
-              if data is not None:
-                  req.add_header("Content-Type", "application/json")
-              for attempt in range(2):
-                  try:
-                      with urllib.request.urlopen(req, timeout=30) as response:
-                          body = response.read().decode()
-                          return json.loads(body) if body else None
-                  except urllib.error.HTTPError as exc:
-                      body = exc.read().decode(errors="replace").lower()
-                      primary = exc.headers.get("X-RateLimit-Remaining") == "0"
-                      secondary = exc.code == 429 or exc.headers.get("Retry-After") or "secondary rate limit" in body or "abuse detection" in body
-                      if not (secondary or (exc.code == 403 and primary)):
-                          raise
-                      if attempt == 1:
-                          raise RateLimitDeferred("GitHub rate limit persisted after one retry.") from exc
-                      primary_wait = int(exc.headers.get("X-RateLimit-Reset") or "0") - int(time.time()) if primary else 0
-                      if primary and not 0 < primary_wait <= 60:
-                          raise RateLimitDeferred("GitHub primary limit requires a later reset window.") from exc
-                      secondary_wait = int(exc.headers.get("Retry-After") or "60") if secondary else 0
-                      wait = max(primary_wait, secondary_wait)
-                      if wait <= 0 or wait > 60:
-                          raise RateLimitDeferred("GitHub rate limit requires a later retry window.") from exc
-                      time.sleep(wait)
-          def revision(pr):
-              return tuple(str((pr.get(key) or {}).get("sha") or "") for key in ("base", "head")) + (str(pr.get("merge_commit_sha") or ""),)
-          def open_prs():
-              result = []
-              page = 1
-              while True:
-                  batch = gh(f"/pulls?state=open&base=main&per_page=100&page={page}")
-                  result.extend(batch)
-                  if len(batch) < 100:
-                      return sorted(result, key=lambda pr: pr["number"])
-                  page += 1
-          def write_status(sha, state, total=None):
-              description = (f"{total} Git-reported text lines (limit {max_lines})"
-                             if total is not None else "Size measurement could not be verified")
-              statuses = gh(f"/commits/{sha}/status").get("statuses", [])
-              existing = next((entry for entry in statuses if entry.get("context") == context), None)
-              if existing and existing.get("state") == state and existing.get("description") == description:
-                  target = str(existing.get("target_url") or "")
-                  match = re.fullmatch(re.escape(run_prefix) + r"(\d+)", target)
-                  if match:
-                      try:
-                          run = gh(f"/actions/runs/{match[1]}")
-                      except urllib.error.HTTPError as exc:
-                          if exc.code != 404:
-                              raise
-                          run = {}
-                      if (run.get("path") == workflow_path and run.get("head_branch") == "main"
-                              and (run.get("head_repository") or {}).get("full_name") == repo):
-                          return
-              gh(f"/statuses/{sha}", "POST", {"state": state, "context": context,
-                 "description": description, "target_url": run_url})
-          def limit_file(size):
-              resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
-
-          def repo_bytes(path):
-              stats = dict(line.split(": ", 1) for line in subprocess.check_output(["git", "-C", path, "count-objects", "-v"], text=True, timeout=10).splitlines())
-              return 1024 * sum(int(stats[key]) for key in ("size", "size-pack"))
-          def diff_counts(base, head, number):
-              auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-              env = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.https://github.com/.extraheader",
-                         GIT_CONFIG_VALUE_0=f"AUTHORIZATION: basic {auth}", GIT_TERMINAL_PROMPT="0")
-              with tempfile.TemporaryDirectory() as path:
-                  return measure_diff(path, base, head, number, env)
-
-          def measure_diff(path, base, head, number, env):
-              subprocess.run(["git", "init", "--bare", path], check=True, capture_output=True, timeout=10)
-              remote = f"https://github.com/{repo}.git"
-              subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", remote,
-                              "+refs/heads/main:refs/guard/base"], check=True, capture_output=True, env=env,
-                             timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
-              if repo_bytes(path) > 1024 * 1024 * 1024:
-                  raise RuntimeError("Base objects exceed 1 GiB.")
-              if subprocess.check_output(["git", "-C", path, "rev-parse", "refs/guard/base"], text=True).strip() != base:
-                  raise UnverifiedCandidate("main changed during the diff sweep.")
-              head_ref = f"refs/guard/pr/{number}"
-              subprocess.run(["git", "-C", path, "fetch", "--quiet", "--no-tags", f"https://github.com/{repo}.git",
-                              f"+refs/pull/{number}/head:{head_ref}"], check=True, capture_output=True, env=env,
-                             timeout=30, preexec_fn=lambda: limit_file(256 * 1024 * 1024))
-              if repo_bytes(path) > 1024 * 1024 * 1024:
-                  raise RuntimeError("Candidate objects exceed 1 GiB.")
-              if subprocess.check_output(["git", "-C", path, "rev-parse", head_ref], text=True).strip() != head:
-                  raise UnverifiedCandidate(f"PR #{number} head changed during diff fetch.")
-              merge_bases = subprocess.check_output(["git", "-C", path, "merge-base", "--all", base, head_ref], text=True, timeout=30).splitlines()
-              if len(merge_bases) != 1:
-                  raise UnverifiedCandidate(f"PR #{number} does not have exactly one merge base.")
-              with tempfile.TemporaryFile() as output:
-                  subprocess.run(["git", "-C", path, "diff", "--no-ext-diff", "--no-textconv", "--numstat", "-z", "-M", merge_bases[0], head_ref],
-                                 stdout=output, check=True, timeout=30,
-                                 preexec_fn=lambda: limit_file(32 * 1024 * 1024))
-                  if output.tell() >= 32 * 1024 * 1024:
-                      raise RuntimeError(f"PR #{number} diff manifest exceeds 32 MiB.")
-                  output.seek(0)
-                  rows = output.read().split(b"\0")
-              totals, index = [0, 0], 0
-              while index < len(rows):
-                  row = rows[index]
-                  index += 1
-                  if not row:
-                      continue
-                  fields = row.split(b"\t", 2)
-                  if len(fields) != 3:
-                      raise RuntimeError(f"PR #{number} has malformed diff counts.")
-                  if not fields[2]:
-                      if index + 1 >= len(rows) or not rows[index] or not rows[index + 1]:
-                          raise RuntimeError(f"PR #{number} has malformed rename counts.")
-                      index += 2
-                  if fields[0] == fields[1] == b"-":
-                      continue
-                  if not all(value.isdigit() for value in fields[:2]):
-                      raise RuntimeError(f"PR #{number} has malformed diff counts.")
-                  totals[0] += int(fields[0])
-                  totals[1] += int(fields[1])
-              return tuple(totals)
-          class UnverifiedCandidate(RuntimeError):
-              pass
-          def verify_candidate(candidate, pr_number):
-              base, head = candidate[:2]
-              for attempt in range(6):
-                  pr = gh(f"/pulls/{pr_number}")
-                  fresh = revision(pr)
-                  if pr.get("state") != "open" or (pr.get("base") or {}).get("ref") != "main" or fresh[:2] != (base, head):
-                      raise UnverifiedCandidate(f"PR #{pr_number} changed before evaluation.")
-                  if fresh[2]:
-                      try:
-                          parents = [p.get("sha") for p in gh(f"/commits/{fresh[2]}").get("parents", [])]
-                      except urllib.error.HTTPError as exc:
-                          if exc.code != 404:
-                              raise
-                          parents = []
-                      if parents == [base, head]:
-                          candidate = fresh
-                          break
-                  if attempt < 5:
-                      time.sleep(5)
-              else:
-                  raise UnverifiedCandidate(f"PR #{pr_number} merge candidate is still pending or stale.")
-              return candidate
-
-          def verify_unchanged(candidate, pr_number):
-              final = gh(f"/pulls/{pr_number}")
-              if final.get("state") != "open" or (final.get("base") or {}).get("ref") != "main" or revision(final) != candidate:
-                  raise UnverifiedCandidate(f"PR #{pr_number} changed while it was measured.")
-          expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
-          if not expected_base:
-              raise RuntimeError("Could not resolve the current main branch SHA.")
-          all_passed = True
-          for pr in open_prs():
-              candidate = revision(pr)
-              number = pr["number"]
-              try:
-                  if candidate[0] != expected_base:
-                      raise UnverifiedCandidate(f"PR #{number} has a stale base.")
-                  candidate = verify_candidate(candidate, number)
-                  base, head, sha = candidate
-                  try:
-                      total = sum(diff_counts(base, head, number))
-                  except Exception:
-                      verify_unchanged(candidate, number)
-                      write_status(sha, "error")
-                      raise
-                  verify_unchanged(candidate, number)
-                  passed = total <= max_lines
-                  write_status(sha, "success" if passed else "failure", total)
-                  print(f"PR #{number}: {total} Git-reported text lines (limit {max_lines}).")
-                  if not passed:
-                      print(f"::error::PR #{number} exceeds the {max_lines}-line limit.")
-              except RateLimitDeferred as exc:
-                  print(f"::error::{exc}")
-                  sys.exit(1)
-              except Exception as exc:
-                  print(f"::error::PR #{number} could not be verified: {exc}")
-                  passed = False
-              all_passed = passed and all_passed
-          if not all_passed:
-              sys.exit(1)
-          PY
+          set -eu
+          state=failure
+          if (( TOTAL <= 300 )); then state=success; fi
+          gh api --method POST "repos/$REPO/statuses/$CANDIDATE" \
+            -f context=pr-size-merge-candidate -f state="$state" \
+            -f description="$TOTAL Git-reported text lines (limit 300)" \
+            -f target_url="$RUN_URL" --jq '{context,state}'
