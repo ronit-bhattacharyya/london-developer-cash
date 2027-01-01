@@ -26,9 +26,9 @@ def test_rejects_pdf_with_wrong_digest(tmp_path: Path) -> None:
         evidence.main(source)
 
 
-@pytest.mark.parametrize("swap_values", [False, True])
+@pytest.mark.parametrize("tamper", ["none", "swap", "page23", "page30"])
 def test_extracts_selected_pages_and_checks_fixture_label_amount_pairs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], swap_values: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tamper: str
 ) -> None:
     writer = PdfWriter()
     font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
@@ -41,22 +41,24 @@ def test_extracts_selected_pages_and_checks_fixture_label_amount_pairs(
         page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})})
         if number == 31:
             pairs = list(evidence.EXPECTED_CATEGORIES.items())
-            if swap_values:
+            if tamper == "swap":
                 pairs[0] = (pairs[0][0], pairs[1][1])
                 pairs[1] = (pairs[1][0], evidence.EXPECTED_CATEGORIES[pairs[0][0]])
             lines = [f"{label} \\243{value}" for label, value in pairs]
         else:
-            lines = [str(number)]
+            lines = [f"{label} \\243{amount[1:]}" for label, amount in evidence.EXPECTED_SOURCE_ROWS[number]]
+            if tamper == f"page{number}":
+                lines[0] = lines[0].replace("\\243", "\\2439", 1)
         operators = [f"({line}) Tj 0 -18 Td" for line in lines]
         stream = DecodedStreamObject()
-        stream.set_data(("BT /F1 12 Tf 72 750 Td " + " ".join(operators) + " ET").encode("ascii"))
+        stream.set_data(("BT /F1 4 Tf 72 750 Td " + " ".join(operators) + " ET").encode("ascii"))
         page[NameObject("/Contents")] = writer._add_object(stream)
     source = tmp_path / "synthetic.pdf"
     with source.open("wb") as out:
         writer.write(out)
     monkeypatch.setattr(evidence, "EXPECTED_SHA256", hashlib.sha256(source.read_bytes()).hexdigest())
-    if swap_values:
-        with pytest.raises(ValueError, match="label–amount"):
+    if tamper != "none":
+        with pytest.raises(ValueError, match="label–amount|source row"):
             evidence.main(source)
         return
     evidence.main(source)

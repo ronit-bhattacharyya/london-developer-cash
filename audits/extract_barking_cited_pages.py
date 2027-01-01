@@ -19,6 +19,17 @@ EXPECTED_CATEGORIES = {
     "Parks": "663099.61", "Public transport": "703608.25", "TfL Highways": "167853.66",
     "Travel Plans": "126800",
 }
+EXPECTED_SOURCE_ROWS = {
+    23: [
+        ("Total amount of all CIL receipts collected including Mayoral CIL", "£1,771,608.71"),
+        ("Total amount of CIL receipts collected excluding Mayoral CIL", "£1,040,978.03"),
+        ("The total amount of CIL expenditure (excluding administrative expenses)", "£1,413,489.04"),
+        ("Summary details of the amount of CIL spent on administrative expenses pursuant to regulation 61, and that amount expressed as a percentage of CIL collected in that year in accordance with that regulation", "£81,274.14"),
+        ("The total amount of CIL receipts received in 2025/26 retained at the end of the year (including CIL that has been allocated)", "£832,782.42"),
+        ("CIL receipts from previous years retained at the end of 2025/26 (including CIL that has been allocated)", "£7,507,018.15"),
+    ],
+    30: [("The total amount of S106 receipts money which was allocated but not spent during 2025/26", "£5,528,068.59")],
+}
 
 
 def main(path: Path) -> None:
@@ -40,6 +51,10 @@ def main(path: Path) -> None:
                 text_page.close()
                 page.close()
             print(f"\n--- PDF page {number} ---\n{text}")
+            normalized = " ".join(text.split())
+            for label, amount in EXPECTED_SOURCE_ROWS.get(number, []):
+                if f"{label} {amount}" not in normalized:
+                    raise ValueError(f"Page {number} source row did not match: {label}")
             if number == 31:
                 pairs = re.findall(r"(?m)^([^\r\n£]+?)\s+£\s*([\d,]+(?:\.\d{2})?)\s*$", text)
                 actual = [(label.strip(), Decimal(value.replace(",", ""))) for label, value in pairs]
