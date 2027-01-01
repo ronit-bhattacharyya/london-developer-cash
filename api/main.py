@@ -76,7 +76,7 @@ def _get_engine() -> LCCRetrievalEngine:
             status_code=503,
             detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
         )
-    return LCCRetrievalEngine(DB_PATH)
+    return LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
 
 
 class SearchRequest(BaseModel):

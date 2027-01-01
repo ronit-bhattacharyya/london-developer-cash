@@ -589,7 +589,7 @@ def test_sqlite_backup_publishes_consistently_with_existing_wal_reader(tmp_path)
         conn.close()
     make_db(live, "old", wal=True)
     make_db(stage, "new", wal=True)
-    reader = LCCRetrievalEngine(live)
+    reader = LCCRetrievalEngine(live, consistent_snapshot=True)
     try:
         assert reader.conn.execute("SELECT value FROM meta WHERE key='version'").fetchone()[0] == "old"
         child = (
@@ -923,3 +923,14 @@ def test_id_replacement_across_reporting_bases_does_not_claim_additions_or_remov
     assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
     assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
     assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+@pytest.mark.parametrize("old_has_row,new_has_row", [(True, False), (False, True)])
+def test_empty_to_populated_index_emits_only_generic_change(old_has_row, new_has_row) -> None:
+    row = record("A", "unallocated", 100)
+    old = snapshot({"001": row} if old_has_row else {})
+    new = snapshot({"001": row} if new_has_row else {})
+    diff = sync.compute_diff(old, new)
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+    assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
