@@ -67,7 +67,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "allocated but not spent during the reported year \u2014 \u00a30.00"
+        "verbatim_row_label": "allocated but not spent during the reported year — £0.00"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -89,7 +89,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "CIL receipts for the reported year retained \u2014 \u00a30.00"
+        "verbatim_row_label": "CIL receipts for the reported year retained — £0.00"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -100,7 +100,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "CIL receipts from previous years retained \u2014 \u00a30.00"
+        "verbatim_row_label": "CIL receipts from previous years retained — £0.00"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -111,7 +111,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "Reg 59E/59F in-year retained \u2014 \u00a30.00"
+        "verbatim_row_label": "Reg 59E/59F in-year retained — £0.00"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -122,12 +122,12 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "Reg 59E/59F prior retained \u2014 \u00a30.00"
+        "verbatim_row_label": "Reg 59E/59F prior retained — £0.00"
       }
     },
     "mayoral_cil_excluded_gbp": 3296136.0,
     "total_unspent_borough_cil_gbp": 0.0,
-    "ncil_open_bidding_window": "Spacehive crowdfunding platform (up to \u00a320k NCIL match; p.4)"
+    "ncil_open_bidding_window": "Spacehive crowdfunding platform (up to £20k NCIL match; p.4)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -193,7 +193,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 90,
         "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "retained at the end of the reported year \u2014 \u00a3131,723,859"
+        "verbatim_row_label": "retained at the end of the reported year — £131,723,859"
       }
     }
   },
@@ -235,7 +235,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 63,
         "table_ref": "Section 11 Table (p.63-65)",
-        "verbatim_row_label": "Highways \u2013 Transport and Public Realm"
+        "verbatim_row_label": "Highways – Transport and Public Realm"
       }
     },
     {
@@ -255,7 +255,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 78,
         "table_ref": "Cycle Hangars Projects (p.78)",
-        "verbatim_row_label": "S106 funds contributed \u00a341,000 ... towards cycle hangars"
+        "verbatim_row_label": "S106 funds contributed £41,000 ... towards cycle hangars"
       }
     },
     {
@@ -283,11 +283,12 @@
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
       "OPDC_OVERLAP_LBHF_E09000013: Old Oak Common overlaps MDC-OPDC; OPDC-held pots tracked separately under MDC-OPDC",
-      "MCIL_STRIPPED_3296136: p.88 (\u00a3131,845 4% admin fee); p.85 notes \u00a3708,157 MCIL Admin drawdown",
-      "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 report \u00a30.00 unspent CIL after policy-allocation drawdown"
+      "MCIL_STRIPPED_3296136: p.88 (£131,845 4% admin fee); p.85 notes £708,157 MCIL Admin drawdown",
+      "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 report £0.00 unspent CIL after policy-allocation drawdown",
+      "REG_61_ADMIN_CAP_EXCEEDED"
     ]
   }
 }

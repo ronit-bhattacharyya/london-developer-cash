@@ -82,6 +82,18 @@
       "expected_pot_ids": [
         "E09000032-POT-003"
       ]
+    },
+    {
+      "id": "Q10_lldc_alias_zero_cross_borough_leak",
+      "query": "cycling S106 active travel",
+      "borough": "LLDC",
+      "expected_lpa_code": "MDC-LLDC"
+    },
+    {
+      "id": "Q11_unknown_borough_fail_closed",
+      "query": "cycling S106 active travel",
+      "borough": "NonExistentBorough",
+      "expected_lpa_code": "__UNRESOLVED__"
     }
   ]
 }
