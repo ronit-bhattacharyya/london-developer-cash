@@ -14,8 +14,10 @@ permissions:
   pull-requests: read
   statuses: write
 
+# Serialize every PR event and main push through one sweep. Any pending rerun
+# evaluates all current candidates, so a replaced pending event cannot strand one PR.
 concurrency:
-  group: pr-size-check-${{ github.event.pull_request.base.sha || github.sha }}-${{ github.event.pull_request.head.sha || github.ref }}
+  group: pr-size-guard-global
   cancel-in-progress: false
 
 jobs:
@@ -29,6 +31,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || '' }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          EVENT_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha || '' }}
+          EVENT_PR_STATE: ${{ github.event.pull_request.state || '' }}
           EVENT_NAME: ${{ github.event_name }}
           MAX_LINES: "300"
           OVERRIDE_LABEL: "pr-size-approved"
@@ -284,51 +288,24 @@ jobs:
                           print(f"::error::Could not publish candidate failure: {status_error}")
                   return False
 
+          if event_name == "pull_request_target" and os.environ.get("EVENT_PR_STATE") == "open":
+              event_merge_sha = os.environ.get("EVENT_MERGE_SHA", "").strip()
+              if event_merge_sha:
+                  set_candidate_status(event_merge_sha, "pending", "Re-evaluating the PR merge candidate")
+
           prs = list_open_main_prs() if event_name == "pull_request_target" else list_open_main_prs(event_base_sha)
-          if event_name == "pull_request_target":
-              event_number = int(os.environ["PR_NUMBER"])
-              event_pr = gh(f"{api}/pulls/{event_number}")
-              event_candidate = revision(event_pr)
-              if event_candidate[0] != event_base_sha or event_candidate[1] != event_head_sha:
-                  raise SystemExit("PR base or head no longer matches the triggering event.")
-              if event_pr.get("state") == "open":
-                  if event_number not in {pr["number"] for pr in prs}:
-                      prs.append(event_pr)
-                  candidates = [pr for pr in prs if revision(pr) == event_candidate]
-                  pr_numbers = {pr["number"] for pr in candidates}
-                  pr_numbers.add(event_number)
-                  if not process_candidate(event_candidate, pr_numbers):
-                      sys.exit(1)
-              else:
-                  # A closed duplicate can change the override aggregation for a still-open PR.
-                  siblings = [
-                      pr for pr in prs
-                      if pr.get("head", {}).get("sha") == event_candidate[1]
-                      and pr.get("base", {}).get("sha") == event_candidate[0]
-                  ]
-                  groups = {}
-                  for pr in siblings:
-                      groups.setdefault(revision(pr), set()).add(pr["number"])
-                  if not groups:
-                      print("Closed PR has no open sibling candidate to re-evaluate.")
-                      sys.exit(0)
-                  all_passed = True
-                  for candidate, pr_numbers in sorted(groups.items()):
-                      all_passed = process_candidate(candidate, pr_numbers) and all_passed
-                  if not all_passed:
-                      sys.exit(1)
-          else:
-              groups = {}
-              for pr in prs:
-                  candidate = revision(pr)
-                  groups.setdefault(candidate, set()).add(pr["number"])
-              all_passed = True
-              for candidate, pr_numbers in sorted(groups.items()):
-                  if candidate[0] != event_base_sha:
-                      print(f"::error::PRs on stale base {candidate[0]} will be refreshed by a later run.")
-                      all_passed = False
-                      continue
-                  all_passed = process_candidate(candidate, pr_numbers) and all_passed
-              if not all_passed:
-                  sys.exit(1)
+          groups = {}
+          for pr in prs:
+              candidate = revision(pr)
+              groups.setdefault(candidate, set()).add(pr["number"])
+
+          all_passed = True
+          for candidate, pr_numbers in sorted(groups.items()):
+              if event_name == "push" and candidate[0] != event_base_sha:
+                  print(f"::error::PR candidate on stale base {candidate[0]} was not refreshed.")
+                  all_passed = False
+                  continue
+              all_passed = process_candidate(candidate, pr_numbers) and all_passed
+          if not all_passed:
+              sys.exit(1)
           PY
