@@ -1274,3 +1274,29 @@ def test_failed_change_feed_entry_exposes_nullable_compatibility_counts(tmp_path
     assert runs[0]["diff"]["removed_pots_count"] is None
     assert runs[0]["diff"]["events"] == []
     assert json.loads(path.read_text(encoding="utf-8"))[0]["diff"]["new_pot_ids"] == []
+
+
+@pytest.mark.parametrize("bad_metadata", [False, True])
+def test_partial_index_or_bad_metadata_returns_503(tmp_path, monkeypatch, bad_metadata):
+    db = tmp_path / "partial.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", ("not-json" if bad_metadata else "{}",))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    response = TestClient(api_main.app).get("/api/health")
+    assert response.status_code == 503
+
+
+def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypatch):
+    db = tmp_path / "bad-idf.db"
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                       "CREATE TABLE lpas (lpa_code TEXT); CREATE TABLE pots (pot_id TEXT);"
+                       "CREATE TABLE hotspots (id TEXT); CREATE TABLE pots_fts (value TEXT);")
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", ('{"cycling": "invalid"}',))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    assert TestClient(api_main.app).get("/api/health").status_code == 503

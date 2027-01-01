@@ -254,15 +254,17 @@ def _unavailable_diff() -> dict[str, Any]:
             "record_counts_complete": False, "baseline_available": None, "events": []}
 
 def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str, Any]:
+    old_lpas = old_snap.get("lpas") or {}
+    new_lpas = new_snap.get("lpas") or {}
     status_changes = [
         {"lpa_code": code, "from": old_snap["compliance"].get(code), "to": status}
         for code, status in new_snap["compliance"].items()
         if old_snap["compliance"].get(code) and old_snap["compliance"].get(code) != status
+        and (old_lpas.get(code) or {}).get("reporting_year")
+        and (old_lpas.get(code) or {}).get("reporting_year") == (new_lpas.get(code) or {}).get("reporting_year")
     ]
     events: list[dict[str, Any]] = []
     incomplete: list[str] = []
-    old_lpas = old_snap.get("lpas") or {}
-    new_lpas = new_snap.get("lpas") or {}
     baseline_available = bool(old_snap.get("available", bool(old_lpas)))
     if not baseline_available:
         return {"new_pots_count": None, "new_pot_ids": [], "removed_pots_count": None,
@@ -294,11 +296,13 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
         common = {"lpa_code": code, "lpa_name": current_lpa.get("lpa_name") or code,
                   "reporting_year": current_lpa.get("reporting_year")}
         published = {"published_on_time", "published_late"}
-        if current_lpa.get("compliance_status") in published and old_lpa.get("compliance_status") not in published:
+        same_report_year = bool(old_lpa.get("reporting_year")
+                                and old_lpa.get("reporting_year") == current_lpa.get("reporting_year"))
+        if same_report_year and current_lpa.get("compliance_status") in published and old_lpa.get("compliance_status") not in published:
             events.append({**common, "kind": "report_recorded", "source_url": _safe_source_url(current_lpa.get("source_url")),
                            "previous_status": old_lpa.get("compliance_status"),
                            "current_status": current_lpa.get("compliance_status")})
-        elif old_lpa.get("compliance_status") and current_lpa.get("compliance_status") and (
+        elif same_report_year and old_lpa.get("compliance_status") and current_lpa.get("compliance_status") and (
             old_lpa["compliance_status"] != current_lpa["compliance_status"]
         ):
             events.append({**common, "kind": "coverage_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
@@ -816,15 +820,15 @@ def _run_daily_refresh() -> int:
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
     pending_changelog_path = REPO_ROOT / "data" / ".daily_changelog.pending.json"
 
+    _validate_live_files(prod_db)
+    recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
+    _check_live_writable(prod_db)
+    _read_changelog_history(changelog_path)
+    old_snap = snapshot_db_summary(prod_db)
+
     remote_events = []
     if args.check_remote:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
-
-    _validate_live_files(prod_db)
-    _check_live_writable(prod_db)
-    recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
-    _read_changelog_history(changelog_path)
-    old_snap = snapshot_db_summary(prod_db)
 
     # Stage 2.2: Validate schema, Reg 121A arithmetic, optional raw binaries & geocode cache provenance
     for cmd, label in build_stage2_validation_commands(

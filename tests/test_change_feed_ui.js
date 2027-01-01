@@ -85,3 +85,16 @@ test("interrupted refreshes and unknown coverage metadata are not shown as a cle
   assert.match(output, /does not establish a council withdrawal/);
   assert.doesNotMatch(output, /No material updates were recorded/);
 });
+
+
+test("a reporting-year rollover is not described as a same-report status change", () => {
+  const ui = setup();
+  ui.run(`state.changelog = [{run_at_utc:'2027-01-01T12:00:00Z', outcome:'completed', gates_passed:true,
+    event_schema_version:2, diff:{events:[{kind:'coverage_changed', lpa_code:'A', lpa_name:'Alpha',
+      changed_fields:['reporting_year'], previous_status:'missing_2025_26', current_status:'published_on_time',
+      before:{reporting_year:'2024/25'}, after:{reporting_year:'2025/26'}}]}}]; renderChangelog();`);
+  const output = ui.get("changelogBody").innerHTML;
+  assert.match(output, /reporting period changed from 2024\/25 to 2025\/26/);
+  assert.match(output, /statuses refer to different reports/);
+  assert.doesNotMatch(output, /statement status changed from/);
+});

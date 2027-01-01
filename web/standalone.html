@@ -672,9 +672,11 @@
         if (event.kind === "report_recorded") {
           detail = `Statement now recorded as published. ${link(event.source_url)}`;
         } else if (event.kind === "coverage_changed") {
-          detail = event.changed_fields?.length && event.previous_status === event.current_status
-            ? `Tracker coverage details changed. Check the current source and scope. ${link(event.source_url)}`
-            : `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}; this does not establish a council withdrawal. ${link(event.source_url)}`;
+          detail = event.changed_fields?.includes("reporting_year")
+            ? `Tracker reporting period changed from ${esc(label(event.before?.reporting_year))} to ${esc(label(event.after?.reporting_year))}; the statuses refer to different reports. ${link(event.source_url)}`
+            : event.changed_fields?.length && event.previous_status === event.current_status
+              ? `Tracker coverage details changed. Check the current source and scope. ${link(event.source_url)}`
+              : `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}; this does not establish a council withdrawal. ${link(event.source_url)}`;
         } else if (event.kind === "coverage_metadata_unknown") {
           detail = `Some tracker coverage information became unavailable; this does not establish a council withdrawal. ${link(event.source_url)}`;
         } else if (event.kind === "coverage_metadata_available") {
