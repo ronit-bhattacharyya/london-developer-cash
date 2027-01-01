@@ -101,6 +101,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("TfL healthy streets scheme", "Total receipts (does not currently include Mayoral CIL)"),
         ("TfL station access", "Borough CIL expenditure including Crossrail station cycle parking"),
         ("TfL cycleway", "Total CIL receipts including interest and excluding Mayoral CIL"),
+        ("TfL cycleway", "Total CIL receipts including interest, Mayoral CIL excluded"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
@@ -108,6 +109,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2",
         "Combined Borough and Mayoral CIL receipts",
+        "Total CIL receipts including fees, excluding VAT, plus MCIL2",
         "Total CIL receipts excluding refunds and including Mayoral CIL",
         "Total unspent CIL (Borough CIL and MCIL2)", "Total Borough CIL plus MCIL2",
     ):
@@ -130,6 +132,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (1234.0, "Row £1,234.56 end", False), (1234.0, "Row £1,234,567 end", False),
         (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False),
         (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
+        (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False),
         (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
         (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True),
