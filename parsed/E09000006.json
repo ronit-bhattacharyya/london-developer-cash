@@ -480,7 +480,7 @@
       "BROMLEY_1L_II_IV_CUMULATIVE_WORDING: Para 1(l)(ii) (\u00a358,402.07) and Table 24 Reg 59F (\u00a368,861.30) are printed cumulative from 15 June 2021; prior-only derived (\u00a30.00 and \u00a312,968.31) to prevent double-counting \u00a3114,295.06",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: Excluded on p.3; p.7 reports \u00a353,041.64 admin CIL collected on behalf of other charging authorities (NOT the MCIL total)",
       "DOCX_TYPO_TABLE_9: Prints '\u00a3935.598.96' (period instead of comma)",
-      "S106_3F_ROUNDING_0_18: 3(f) \u00a37,732,470 vs Table 29 (\u00a37,402,047.65) + TfL transfer (\u00a3330,422.53) = \u00a37,732,470.18",
+      "S106_3F_ROUNDING_NOTE: Para 3(f) differs from the Table 29 sum plus TfL transfer; retained figure withheld pending human reconciliation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }

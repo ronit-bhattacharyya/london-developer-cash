@@ -127,7 +127,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Spacehive crowdfunding platform (up to £20k NCIL match; p.4)"
+    "ncil_open_bidding_window": "Spacehive crowdfunding platform; NCIL match amount withheld pending field-level citation (p.4)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -286,8 +286,8 @@
     "needs_human_review": true,
     "flags": [
       "OPDC_OVERLAP_LBHF_E09000013: Old Oak Common overlaps MDC-OPDC; OPDC-held pots tracked separately under MDC-OPDC",
-      "MCIL_STRIPPED_3296136: p.88 (£131,845 4% admin fee); p.85 notes £708,157 MCIL Admin drawdown",
-      "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 report £0.00 unspent CIL after policy-allocation drawdown",
+      "MCIL_STRIPPED: p.85 and p.88 identify MCIL admin items; scalar withheld pending field-level citation",
+      "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 describe a policy-allocation drawdown; unspent scalar withheld pending field-level citation",
       "REG_61_ADMIN_CAP_EXCEEDED",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"

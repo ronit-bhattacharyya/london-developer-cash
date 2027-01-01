@@ -138,7 +138,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "RBKC NCIL rounds (Rounds 1–5; £6.06m retained, Tables 10–11 p.19)"
+    "ncil_open_bidding_window": "RBKC NCIL rounds (Rounds 1–5); retained balance withheld pending field-level citation (Tables 10–11 p.19)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -436,7 +436,7 @@
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.5 notes £12,965 admin fee collected for MCIL only",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.5 notes an MCIL admin fee but does not report a total MCIL amount",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }

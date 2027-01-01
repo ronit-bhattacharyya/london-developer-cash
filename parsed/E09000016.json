@@ -377,7 +377,7 @@
     "needs_human_review": false,
     "flags": [
       "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints £7,424,710.14 cumulative as 'previous years'; derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)",
-      "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)",
+      "MCIL_STRIPPED: p.22 identifies a 4% MCIL admin item; scalar withheld pending field-level citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]

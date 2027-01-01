@@ -336,7 +336,7 @@
     "arithmetic_passed": true,
     "needs_human_review": true,
     "flags": [
-      "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 prints \u00a30.00 retained despite Item c) p.11 reporting \u00a313,008,436.17 unallocated and Table 4 \u00a33,452,312.55 allocated-unspent \u2014 quarantined for human check",
+      "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 conflicts with the unallocated and allocated-unspent balances in Item c) p.11 and Table 4; quarantined for human check",
       "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]

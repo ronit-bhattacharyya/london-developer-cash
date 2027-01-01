@@ -194,9 +194,11 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
     assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways -£1,500.00")
     assert _amount_appears_on_page(-1500.0, "North Battersea — Wandsworth Bridge Cycleways -£1,500.00")
     assert not _amount_appears_on_page(1_500_100.0, "Total £1.5m")
+    assert not _amount_appears_on_page(1.5, "Total £1.5m")
     assert _amount_appears_on_page(1_500_000.0, "Total £1.5m")
     assert not _amount_appears_on_page(1_500_000.0, "Total -£1.5m")
     assert _amount_appears_on_page(-1_500_000.0, "Total -£1.5m")
+    assert not _amount_appears_on_page(500.0, "Total £11 500.00")
 
     for non_zero_evidence in ("n/a", "no", "no contribution", "—", "-", "not available"):
         assert not _amount_appears_on_page(0.0, non_zero_evidence)
@@ -215,15 +217,27 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
         "<tr><td>North Battersea Cycleways</td></tr>\n<tr><td>Other project</td><td>£1,500.00</td></tr>",
     )
     assert not _citation_row_contains("Previous years total", 1500.0, "Current years total £1,500.00")
+    assert not _citation_row_contains("CIL spent in year", 1500.0, "CIL spent in prior year £1,500.00")
+    assert not _citation_row_contains("Borough CIL retained", 1500.0, "Mayoral CIL retained £1,500.00")
+    table_rows = "Funding stream\tCurrent year\tPrior years\nBorough CIL\t£1,500.00\t£500.00"
+    assert _citation_row_contains("Borough CIL", 1500.0, table_rows, reporting_basis="in_year")
+    assert not _citation_row_contains("Borough CIL", 500.0, table_rows, reporting_basis="in_year")
+    assert _citation_row_contains("Borough CIL", 500.0, table_rows, reporting_basis="cumulative")
+    assert not _citation_row_contains(
+        "Borough CIL", 500.0, "Funding stream\tValue 1\tValue 2\nBorough CIL\t1500\t500", reporting_basis="in_year"
+    )
     assert _citation_row_contains("Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge Cycleways\n£1,500.00", allow_pdf_wrap=True)
     assert not _citation_row_contains("Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge Cycleways\n£1,500.00")
     assert _citation_row_contains("Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge\nCycleways\n£1,500.00", allow_pdf_wrap=True)
+    assert not _citation_row_contains(
+        "Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge Cycleways\n£700.00\n£1,500.00", allow_pdf_wrap=True
+    )
 
 
 def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> None:
     html_file = tmp_path / "source.html"
     html_file.write_text(
-        "<p>Headline balance £1,500.00</p><table><tr><td>Table row</td><td>£2,500.00</td></tr></table>",
+        "<p>Headline balance <strong>£1,500.00</strong></p><table><tr><td>Table row</td><td>£2,500.00</td></tr></table>",
         encoding="utf-8",
     )
     extracted = " ".join(_extract_document_pages(html_file, "html")["all"].split())
@@ -246,6 +260,18 @@ def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total CIL receipts £1,000,000.00", 2: ""})
     _, errors, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=tmp_path)
     assert not any("cil.para_1b_receipts_in_year" in error and "not found together" in error for error in errors)
+
+    derived = copy.deepcopy(rec["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"])
+    derived.update({"is_derived": True, "derivation_note": "£1,000,000.00 - £500,000.00 = £500,000.00"})
+    derived["citation"]["page_number"] = "1-2"
+    monkeypatch.setattr(
+        validator,
+        "_extract_document_pages",
+        lambda *_: {1: derived["citation"]["verbatim_row_label"], 2: "£1,000,000.00 - £500,000.00"},
+    )
+    split_page_record = {**rec, "cil_schedule_2_para_1": {**rec["cil_schedule_2_para_1"], "para_1f_allocated_not_spent": derived}}
+    _, errors, _ = validate_record(split_page_record, SCHEMA, audit_strict=True, raw_dir=tmp_path)
+    assert any("derivation component" in error and "not found together" in error for error in errors)
 
 
 @pytest.mark.parametrize(
@@ -311,7 +337,8 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<html><body>"
         "<p>Demand notices £1,200,000.00 Total CIL receipts £1,000,000.00 Prior unallocated CIL £200,000.00 "
         "Mayoral CIL excluded £700,000.00 Total unspent Borough CIL £1,250,000.00</p>"
-        "<p>Total CIL expenditure £300,000.00 CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
+        "<p>Total CIL expenditure £300,000.00 CIL receipts whenever collected allocated but not spent during the reported year "
+        "£500,000.00; printed components £1,000,000.00 - £500,000.00 = £500,000.00</p>"
         "<p>Admin expenses (5%) £50,000.00 Retained strategic in-year £600,000.00 Retained strategic prior years £400,000.00</p>"
         "<p>Retained NCIL in-year £150,000.00 Retained NCIL prior years £100,000.00</p>"
         "<p>Secured S106 £2,000,000.00 Received S106 £900,000.00 Prior unallocated S106 £500,000.00</p>"
@@ -403,6 +430,11 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         <w:tbl>
           <w:tr><w:tc><w:p><w:r><w:t>Row on Page One £111,111.00</w:t></w:r></w:p></w:tc></w:tr>
           <w:tr><w:tc><w:p><w:r><w:lastRenderedPageBreak/><w:t>Row on Page Two £222,222.00</w:t></w:r></w:p></w:tc></w:tr>
+          <w:tr>
+            <w:tc><w:p><w:r><w:t>Borough</w:t></w:r></w:p><w:p><w:r><w:t>CIL retained</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>Current year</w:t></w:r></w:p></w:tc>
+            <w:tc><w:p><w:r><w:t>£333,333.00</w:t></w:r></w:p></w:tc>
+          </w:tr>
         </w:tbl>
       </w:body>
     </w:document>"""
@@ -412,6 +444,9 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     assert len(pages) == 2
     assert "111,111.00" in pages[1] and "222,222.00" not in pages[1]
     assert "222,222.00" in pages[2]
+    assert len(pages[2].splitlines()[-1].split("\t")) == 3
+    assert "Borough CIL retained" in pages[2] and "£333,333.00" in pages[2]
+    assert _citation_row_contains("Borough CIL retained", 333_333.0, pages[2], reporting_basis="in_year")
 
 
 def test_h1_3_reporting_basis_vs_phrasing_linter() -> None:
