@@ -372,7 +372,15 @@
       const caveat = b.needs_human_review
         ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
         : "";
-      el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>${caveat}`;
+      const cilSummary = b.unspent_borough_cil_withheld
+        ? "Withheld: field citation missing"
+        : b.needs_human_review
+          ? "Withheld pending audit"
+          : gbp(b.unspent_borough_cil_gbp);
+      const transportSummary = b.needs_human_review
+        ? "Withheld pending audit"
+        : gbp(b.indexed_unspent_transport_gbp);
+      el.innerHTML = `Unspent Borough CIL: <strong>${cilSummary}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong> &bull; Indexed unspent transport: <strong>${transportSummary}</strong>${caveat}`;
     }
 
     async function fetchHealth() {
@@ -548,6 +556,12 @@
         return;
       }
 
+      if (Array.isArray(data.withheld_funding_streams) && data.withheld_funding_streams.length) {
+        fb.innerHTML = `<div class="banner amber"><strong>Some funding streams are withheld pending audit:</strong> ${esc(data.withheld_funding_streams.join(", "))}</div>`;
+      } else {
+        fb.innerHTML = "";
+      }
+
       if (data.councillor_question_draft) {
         const banner = document.createElement("div");
         banner.className = "banner blue";
@@ -583,6 +597,7 @@
                 </div>
                 <h3 class="result-title">${esc(title)}</h3>
                 <p class="result-desc">${esc(hit.description)}</p>
+                ${hit.data_quality_caveat ? `<p class="status-note" style="color:var(--amber-text);font-weight:600;">${esc(hit.data_quality_caveat)}</p>` : ""}
               </div>
               <div class="amount-box">
                 <div class="amount">${gbp(hit.amount_gbp)}</div>

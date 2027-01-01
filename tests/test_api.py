@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import api.main as api_main
@@ -76,6 +77,8 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
     for b in data["boroughs"]:
         assert isinstance(b.get("reconciliation_flags"), list)
         assert isinstance(b.get("quarantined"), bool)
+    assert by_code["E09000001"]["unspent_borough_cil_gbp"] is None
+    assert by_code["E09000001"]["unspent_borough_cil_withheld"] is True
 
     # #81 / #139: Croydon & OPDC must expose quarantine status, flags, and caveat
     for q_code in ("E09000008", "MDC-OPDC"):
@@ -84,7 +87,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert qb["needs_human_review"] == 1
         assert len(qb["reconciliation_flags"]) >= 1
         assert "Quarantined" in qb.get("quarantine_caveat", "")
-        assert qb["indexed_unspent_transport_gbp"] == 0.0
+        assert qb["indexed_unspent_transport_gbp"] is None
 
 
 def test_map_endpoint(client: TestClient) -> None:
@@ -142,6 +145,8 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
     lldc = client.post("/api/search", json={"query": "cycling S106", "borough": "LLDC"}).json()
     assert lldc["lpa_code"] == "MDC-LLDC"
     assert lldc["compliance_status"] == "legacy_transition"
+    assert lldc["abstained"] is True
+    assert lldc["foi_recommended"] is True
     assert lldc["results"] == []
 
     city = client.post("/api/search", json={"query": "New Bridge Street cycling", "borough": "city"}).json()
@@ -172,12 +177,75 @@ def test_quarantine_abstention_croydon_and_opdc(client: TestClient) -> None:
         assert "quarantined" in body["message"].lower()
 
 
+def test_stream_scoped_quarantine_preserves_kingston_s106(client: TestClient) -> None:
+    s106 = client.post(
+        "/api/search",
+        json={
+            "query": "Canbury Park Road Contraflow Cycle Path",
+            "borough": "Kingston upon Thames",
+            "funding_stream": "S106",
+        },
+    ).json()
+    assert s106["lpa_code"] == "E09000021"
+    assert s106["abstained"] is False
+    assert s106["results"]
+    assert s106["results"][0]["pot_id"] == "E09000021-POT-001"
+
+    cil = client.post(
+        "/api/search",
+        json={
+            "query": "unspent CIL cycling",
+            "borough": "Kingston upon Thames",
+            "funding_stream": "Borough_CIL",
+        },
+    ).json()
+    assert cil["abstained"] is True
+    assert cil["quarantined"] is True
+
+
+def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestClient) -> None:
+    reported = client.post(
+        "/api/search",
+        json={"query": "Wandsworth Bridge Cycleways funding", "borough": "Wandsworth"},
+    ).json()
+    by_id = {result["pot_id"]: result for result in reported["results"]}
+    assert "E09000032-POT-002" in by_id
+    assert by_id["E09000032-POT-002"]["status"] == "allocation_reported"
+    draft = api_main.build_councillor_question_draft([by_id["E09000032-POT-002"]])
+    assert draft is not None
+    assert "does not state whether it remained unspent" in draft
+    assert "year end" in by_id["E09000032-POT-002"]["data_quality_caveat"]
+
+    unspent = client.post(
+        "/api/search",
+        json={"query": "unspent Wandsworth Bridge Cycleways", "borough": "Wandsworth"},
+    ).json()
+    assert "E09000032-POT-002" not in {result["pot_id"] for result in unspent["results"]}
+
+
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
     assert resp.status_code == 200
     body = resp.json()
     assert body["borough_unresolved"] is True
     assert body["results"] == []
+
+
+def test_cross_authority_planning_reference_collision_fails_closed(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    for code in ("E09000001", "E09000002"):
+        record = json.loads((REPO_ROOT / "parsed" / f"{code}.json").read_text(encoding="utf-8"))
+        record["transport_and_active_travel_pots"] = [{"planning_ref": "22/00001/FUL"}]
+        (parsed_dir / f"{code}.json").write_text(json.dumps(record), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="attributed to multiple authorities"):
+        build_index(
+            parsed_dir=parsed_dir,
+            lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+            hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+            db_path=tmp_path / "should_not_be_built.db",
+        )
 
 
 def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:

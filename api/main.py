@@ -162,13 +162,20 @@ def list_boroughs():
                 except json.JSONDecodeError:
                     pass
             b["reconciliation_flags"] = flags
+            b["unspent_borough_cil_withheld"] = any(
+                "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp" in flag for flag in flags
+            )
+            try:
+                b["quarantined_funding_streams"] = json.loads(b.pop("quarantined_funding_streams_json", "[]"))
+            except (TypeError, json.JSONDecodeError):
+                b["quarantined_funding_streams"] = []
             b["quarantined"] = bool(b.get("needs_human_review"))
             if b["quarantined"]:
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
             st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": 0.0})
             b["indexed_transport_pots"] = st["pot_count"]
-            # Never expose an unverified monetary total for a quarantined LPA.
-            b["indexed_unspent_transport_gbp"] = 0.0 if b["quarantined"] else st["unspent_transport_gbp"]
+            # Null means withheld; zero would assert the audited balance is actually zero.
+            b["indexed_unspent_transport_gbp"] = None if b["quarantined"] else st["unspent_transport_gbp"]
             b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
         return {"count": len(lpas), "boroughs": lpas}
     finally:
@@ -217,6 +224,12 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
             f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
             f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
         )
+    if pot_status == "allocation_reported":
+        return (
+            f"{header} was reported as allocated during 2025/26 at {loc}, but the source does not state whether it "
+            f"remained unspent at year end. Can the Cabinet Member publish the year-end reconciliation before any "
+            f"further allocation is considered?"
+        )
     if pot_status == "unverified":
         return (
             f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
@@ -245,7 +258,11 @@ def search_pots(req: SearchRequest):
             top_k=req.top_k,
         )
         for result in out["results"]:
-            if result.get("status") == "unverified":
+            if result.get("status") == "allocation_reported":
+                result["data_quality_caveat"] = (
+                    "Reported allocation; the source does not state whether it remained unspent at year end."
+                )
+            elif result.get("status") == "unverified":
                 result["data_quality_caveat"] = (
                     "Unverified in-year or gross-allocation figure; not established as available at year end."
                 )

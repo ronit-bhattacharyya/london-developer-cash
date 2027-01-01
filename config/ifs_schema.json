@@ -319,6 +319,7 @@
               "allocated_unspent",
               "secured_not_received",
               "spent_in_year",
+              "allocation_reported",
               "unverified"
             ]
           },
@@ -413,6 +414,14 @@
         },
         "needs_human_review": {
           "type": "boolean"
+        },
+        "quarantined_funding_streams": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["Borough_CIL", "Neighbourhood_CIL", "S106"]
+          }
         },
         "flags": {
           "type": "array",

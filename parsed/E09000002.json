@@ -375,6 +375,7 @@
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
+    "quarantined_funding_streams": ["Borough_CIL", "Neighbourhood_CIL"],
     "flags": [
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
       "MCIL_DERIVED_EXACT: £1,771,608.71 (incl MCIL) - £1,040,978.03 (excl MCIL) = £730,630.68 (p.23)",

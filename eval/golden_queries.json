@@ -30,8 +30,7 @@
       "expected_pot_ids": [
         "E09000032-POT-001",
         "E09000032-POT-002"
-      ],
-      "excluded_pot_ids": ["E09000032-POT-002"]
+      ]
     },
     {
       "id": "L04_wandsworth_tooting_hotspot_area",
@@ -41,8 +40,7 @@
       "expected_pot_ids": [
         "E09000032-POT-005",
         "E09000032-POT-006"
-      ],
-      "excluded_pot_ids": ["E09000032-POT-006"]
+      ]
     },
     {
       "id": "L05_wandsworth_inferred_bike_hangars",
@@ -142,7 +140,9 @@
       "borough": "Kingston upon Thames",
       "funding_stream": "S106",
       "expected_lpa_code": "E09000021",
-        "expect_abstain": true
+      "expected_pot_ids": [
+        "E09000021-POT-001"
+      ]
     },
     {
       "id": "L16_waltham_forest_leyton_blackhorse",
@@ -206,7 +206,8 @@
       "id": "L23_lldc_alias_zero_cross_borough_leak",
       "query": "cycling S106 active travel",
       "borough": "LLDC",
-      "expected_lpa_code": "MDC-LLDC"
+      "expected_lpa_code": "MDC-LLDC",
+      "expect_abstain": true
     },
     {
       "id": "L24_unknown_borough_fail_closed",

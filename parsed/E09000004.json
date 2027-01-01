@@ -335,6 +335,7 @@
     "s106_retained_sum_diff_gbp": 1.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
+    "quarantined_funding_streams": ["Borough_CIL", "Neighbourhood_CIL"],
     "flags": [
       "HTML_MULTI_PAGE_IFS_2025_26",
       "MCIL_STRIPPED_930886: Table 7 £893,245 + £37,641 admin",

@@ -221,7 +221,7 @@
     {
       "funding_stream": "Neighbourhood_CIL",
       "category": "cycling_active_travel",
-      "status": "unverified",
+      "status": "allocation_reported",
       "amount_gbp": 500000.0,
       "planning_ref": null,
       "site_address": "Wandsworth Bridge (North Battersea NCIL)",
@@ -230,7 +230,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Neighbourhood CIL (North Battersea Local Fund) allocated in 2025/26 to Wandsworth Bridge Cycleways.",
+      "description": "Neighbourhood CIL (North Battersea Local Fund) allocated in 2025/26 to Wandsworth Bridge Cycleways; Table 13 reports the allocation, but does not state whether it remained unspent at year end.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -302,7 +302,7 @@
     {
       "funding_stream": "Neighbourhood_CIL",
       "category": "healthy_streets_public_realm",
-      "status": "unverified",
+      "status": "allocation_reported",
       "amount_gbp": 150000.0,
       "planning_ref": null,
       "site_address": "Tooting Triangle, Tooting",
@@ -311,7 +311,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Tooting Neighbourhood CIL allocated in 2025/26 to enable better use of space by improving access to Tooting Triangle.",
+      "description": "Tooting Neighbourhood CIL allocated in 2025/26 to enable better use of space by improving access to Tooting Triangle; Table 13 reports the allocation, but does not state whether it remained unspent at year end.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,

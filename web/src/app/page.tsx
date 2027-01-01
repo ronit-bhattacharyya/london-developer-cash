@@ -26,6 +26,7 @@ interface SearchHit {
   clawback_months_left?: number | null;
   nearest_hotspot?: HotspotRef | null;
   description: string;
+  data_quality_caveat?: string;
   citation: {
     source_url: string;
     page_number: string;
@@ -41,8 +42,11 @@ interface BoroughRow {
   needs_human_review?: number | boolean;
   quarantined?: boolean;
   reconciliation_flags?: string[];
+  quarantined_funding_streams?: string[];
+  unspent_borough_cil_withheld?: boolean;
   unspent_borough_cil_gbp?: number | null;
   retained_s106_gbp?: number | null;
+  indexed_unspent_transport_gbp?: number | null;
   indexed_transport_pots: number;
   ncil_open_bidding_window?: string | null;
 }
@@ -195,7 +199,13 @@ export default function LCCBoroughSearchPage() {
           </select>
           {activeBoroughMeta && (
             <div className="ml-auto text-slate-600">
-              Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
+              Unspent Borough CIL: <strong>
+                {activeBoroughMeta.unspent_borough_cil_withheld
+                  ? "Withheld: field citation missing"
+                  : activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined
+                  ? "Withheld pending audit"
+                  : gbp(activeBoroughMeta.unspent_borough_cil_gbp)}
+              </strong> • Retained S106:{" "}
               <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
               {Boolean(activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined) && (
                 <span
@@ -248,6 +258,13 @@ export default function LCCBoroughSearchPage() {
         </div>
       )}
 
+      {Array.isArray(response?.withheld_funding_streams) && response.withheld_funding_streams.length > 0 && !response?.abstained && (
+        <div className="mt-4 bg-amber-50 border border-amber-300 rounded-xl p-4 text-sm text-amber-900">
+          <strong>Some funding streams are withheld pending audit:</strong>{" "}
+          {response.withheld_funding_streams.join(", ")}
+        </div>
+      )}
+
       {/* Copy-Paste Councillor Question */}
       {response?.councillor_question_draft && (
         <div className="mt-6 bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -291,6 +308,9 @@ export default function LCCBoroughSearchPage() {
                 </div>
                 <h3 className="text-lg font-bold mt-2">{hit.site_address || hit.ward}</h3>
                 <p className="text-sm text-slate-700 mt-1">{hit.description}</p>
+                {hit.data_quality_caveat && (
+                  <p className="text-xs font-semibold text-amber-800 mt-1">{hit.data_quality_caveat}</p>
+                )}
               </div>
               <div className="text-right">
                 <div className="text-2xl font-extrabold text-blue-800">{gbp(hit.amount_gbp)}</div>
