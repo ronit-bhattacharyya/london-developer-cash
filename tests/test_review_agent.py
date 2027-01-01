@@ -24,7 +24,7 @@ SAMPLE_PAYLOAD: dict[str, Any] = {
     "base_sha": "b" * 40,
     "head_sha": "a" * 40,
     "changed_files": ["parsed/E09000028.json"],
-    "diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n--- a/parsed/E09000028.json\n+++ b/parsed/E09000028.json\n+ amount_gbp: 249900\n",
+    "diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n@@ -1,0 +1 @@\n+ amount_gbp: 249900\n",
     "diff_truncated": False,
     "sandbox_checks": [
         {"name": "lint-typecheck-test", "exit_code": 0, "output_tail": "passed"},
@@ -51,6 +51,10 @@ def _fixture_analysis(review_text: str) -> dict[str, Any]:
     if has_finding:
         findings.append({"severity": "P1", "path": "reviewed/change.py", "title": "Fixture finding", "evidence": "Fixture evidence", "reason": "Fixture reason"})
     return {"findings": findings}
+
+
+def _diff_for_paths(paths: list[str]) -> str:
+    return "".join(f"diff --git a/{path} b/{path}\n@@ -0,0 +1 @@\n+fixture change\n" for path in paths)
 
 
 def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,6 +169,7 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
         (200, {"status": "completed", "incomplete_details": {"reason": "max_output_tokens"}, "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
         (200, {"status": "completed", "incomplete_details": {}, "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
         (200, {"status": "completed", "output_text": "{}"}),
+        (200, {"status": "completed", "output_text": '{"findings":[],"extra":"rejected"}'}),
         (200, {"status": "completed", "output": 42}),
         (500, {"error": {"type": "server_error", "message": "secret-upstream-detail"}}),
     ],
@@ -223,6 +228,7 @@ def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPat
         ("Verdict: MAYBE_OK", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Intro first\nVerdict: PASS_WITH_NO_BLOCKERS", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nMismatchedManifest.", {"changed_files": ["parsed/another.json"]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nMissingHunk.", {"diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n"}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\nBlankFile.", {"changed_files": ["parsed/E09000028.json", "   "]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\n\n### P1 (Material)\n1. Bug.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
         ("Verdict: PASS_WITH_NO_BLOCKERS\n\n### **P1 (Material)**\n1. Bug.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
@@ -264,7 +270,10 @@ def test_review_verdict_policy(
             return httpx.Response(200, json={"status": "completed", "incomplete_details": None, "output_text": jsonlib.dumps(_fixture_analysis(output)), "usage": {}})
 
     monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
-    raw = jsonlib.dumps({**SAMPLE_PAYLOAD, **overrides}).encode("utf-8")
+    test_payload = {**SAMPLE_PAYLOAD, **overrides}
+    if "changed_files" in overrides and overrides["changed_files"] and "MismatchedManifest" not in output:
+        test_payload["diff"] = _diff_for_paths(overrides["changed_files"])
+    raw = jsonlib.dumps(test_payload).encode("utf-8")
     resp = TestClient(review_app.app).post(
         "/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)}
     )
@@ -273,6 +282,8 @@ def test_review_verdict_policy(
     assert (data["verdict"], data["review_event"], data["blocking"], bool(data["guardrail_notes"])) == (
         exp_verdict, exp_event, exp_block, exp_notes
     )
+    if any(review_app._is_sensitive_path(path) for path in test_payload["changed_files"]):
+        assert any("requires independent review" in note for note in data["guardrail_notes"])
 
 
 def test_trusted_caller_supplies_revision_bound_context_and_fails_closed() -> None:
@@ -281,7 +292,10 @@ def test_trusted_caller_supplies_revision_bound_context_and_fails_closed() -> No
     assert "uses: actions/checkout" not in workflow
     assert 'base_sha, head_sha = pr["base"]["sha"], pr["head"]["sha"]' in workflow
     assert 'commits/{head_sha}/check-runs' in workflow
+    assert 'r.get("id", 0) > latest.get(r["name"], {}).get("id", -1)' in workflow
+    assert 'latest[n].get("conclusion") == "success"' in workflow
     assert '"diff_truncated": diff_trunc' in workflow
     assert '"changed_files": changed' in workflow
     assert 'status(head_sha, "failure" if blocking else "success"' in workflow
     assert "if blocking:" in workflow
+    assert 'status(head_sha, "error", str(exc)[:140])' in workflow

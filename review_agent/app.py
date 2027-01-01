@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 logger = logging.getLogger("review_agent")
 
@@ -67,24 +67,32 @@ async def add_security_headers(request: Request, call_next: Any) -> Any:
 
 
 class SandboxCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str
     exit_code: int
     output_tail: str = ""
 
 
 class ReviewFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     severity: Literal["P0", "P1", "P2"]
-    path: str
-    title: str
-    evidence: str
-    reason: str
+    path: str = Field(min_length=1, max_length=1000)
+    title: str = Field(min_length=1, max_length=500)
+    evidence: str = Field(min_length=1, max_length=4000)
+    reason: str = Field(min_length=1, max_length=4000)
 
 
 class ReviewAnalysis(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     findings: list[ReviewFinding]
 
 
 class ReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     repo: str = Field(..., min_length=1)
     pr_number: int = Field(..., ge=1)
     pr_title: str = ""
@@ -204,10 +212,10 @@ REVIEW_OUTPUT_SCHEMA = {
                 "required": ["severity", "path", "title", "evidence", "reason"],
                 "properties": {
                     "severity": {"type": "string", "enum": ["P0", "P1", "P2"]},
-                    "path": {"type": "string"},
-                    "title": {"type": "string"},
-                    "evidence": {"type": "string"},
-                    "reason": {"type": "string"},
+                    "path": {"type": "string", "minLength": 1, "maxLength": 1000},
+                    "title": {"type": "string", "minLength": 1, "maxLength": 500},
+                    "evidence": {"type": "string", "minLength": 1, "maxLength": 4000},
+                    "reason": {"type": "string", "minLength": 1, "maxLength": 4000},
                 },
             },
         }
@@ -215,7 +223,7 @@ REVIEW_OUTPUT_SCHEMA = {
 }
 
 
-def _render_review(findings: list[ReviewFinding], verdict: str) -> str:
+def _render_review(findings: list[ReviewFinding], verdict: str, guardrail_notes: list[str]) -> str:
     sections = [f"Verdict: {verdict}"]
     blockers = [f for f in findings if f.severity in ("P0", "P1")]
     minors = [f for f in findings if f.severity == "P2"]
@@ -225,6 +233,8 @@ def _render_review(findings: list[ReviewFinding], verdict: str) -> str:
         sections.append("No material blockers were identified; minor findings follow.")
     else:
         sections.append("No material findings were identified.")
+    if guardrail_notes:
+        sections.append("### Policy Guardrails\n" + "\n".join(f"- {note}" for note in guardrail_notes))
     for severity, group in (("P0/P1", blockers), ("P2", minors)):
         if not group:
             continue
@@ -247,17 +257,55 @@ def _is_sensitive_path(path: str) -> bool:
 def _diff_paths(diff: str) -> set[str] | None:
     """Extract both sides of every GitHub diff header; None means malformed or absent headers."""
     paths: set[str] = set()
+    section: list[str] = []
+    sections: list[list[str]] = []
     for line in diff.splitlines():
-        if not line.startswith("diff --git "):
-            continue
+        if line.startswith("diff --git "):
+            if section:
+                sections.append(section)
+            section = [line]
+        elif section:
+            section.append(line)
+        elif line.strip():
+            return None
+    if section:
+        sections.append(section)
+    if not sections:
+        return None
+    for section in sections:
         try:
-            parts = shlex.split(line[len("diff --git "):])
+            parts = shlex.split(section[0][len("diff --git "):])
         except ValueError:
             return None
         if len(parts) != 2 or not parts[0].startswith("a/") or not parts[1].startswith("b/"):
             return None
-        paths.update((parts[0][2:], parts[1][2:]))
-    return paths or None
+        lines = section[1:]
+        hunks = [(index, line) for index, line in enumerate(lines) if line.startswith("@@ ")]
+        metadata = any(line.startswith(("Binary files ", "new file mode ", "deleted file mode ", "old mode ", "new mode ", "rename from ", "rename to ", "similarity index ", "copy from ", "copy to ")) for line in lines)
+        if not hunks and not metadata:
+            return None
+        for hunk_index, header in hunks:
+            match = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", header)
+            if not match:
+                return None
+            hunk_lines = []
+            for line in lines[hunk_index + 1 :]:
+                if line.startswith("@@ "):
+                    break
+                if line.startswith("diff --git "):
+                    break
+                hunk_lines.append(line)
+            old_expected = int(match.group(2) or "1")
+            new_expected = int(match.group(4) or "1")
+            old_actual = sum(line.startswith((" ", "-")) for line in hunk_lines)
+            new_actual = sum(line.startswith((" ", "+")) for line in hunk_lines)
+            if (old_actual, new_actual) != (old_expected, new_expected):
+                return None
+        for path in (parts[0][2:], parts[1][2:]):
+            while path.startswith("./"):
+                path = path[2:]
+            paths.add(path)
+    return paths
 
 
 def _decide_review_action(
@@ -404,7 +452,7 @@ async def review_pr(request: Request) -> dict[str, Any]:
     effective_verdict, review_event, blocking, guardrail_notes = _decide_review_action(
         req, truncated, analysis.findings
     )
-    markdown = _render_review(analysis.findings, effective_verdict)
+    markdown = _render_review(analysis.findings, effective_verdict, guardrail_notes)
 
     return {
         "verdict": effective_verdict,
