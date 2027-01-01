@@ -118,6 +118,27 @@ def test_search_southwark_quarantine_abstention(client: TestClient) -> None:
     assert "quarantined" in data["message"].lower()
 
 
+def test_search_eligible_hackney_cycle_contribution_citation_and_draft(client: TestClient) -> None:
+    resp = client.post(
+        "/api/search",
+        json={
+            "query": "Hackney S106 Cycle Contributions allocated unspent",
+            "borough": "Hackney",
+            "funding_stream": "S106",
+            "status": "allocated_unspent",
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["abstained"] is False
+    assert data["results"][0]["pot_id"] == "E09000012-POT-001"
+    citation = data["results"][0]["citation"]
+    assert citation["source_url"] and citation["page_number"] not in (None, "") and citation["verbatim_row_label"]
+    draft = data.get("councillor_question_draft", "")
+    assert draft and "at None" not in draft
+    assert "commit to allocating these funds" in draft
+
+
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
     for borough in ("Ealing", "Camden"):
         resp = client.post(

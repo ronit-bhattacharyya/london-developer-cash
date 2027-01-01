@@ -125,6 +125,7 @@
       "query": "Bicycle Hangers Edith Grove Neighbourhood CIL",
       "borough": "Kensington and Chelsea",
       "funding_stream": "Neighbourhood_CIL",
+      "status": "allocated_unspent",
       "expected_lpa_code": "E09000020",
       "expected_pot_ids": [
         "E09000020-POT-008"
@@ -207,6 +208,17 @@
       "query": "cycling S106 active travel",
       "borough": "NonExistentBorough",
       "expected_lpa_code": "__UNRESOLVED__"
+    },
+    {
+      "id": "L25_hackney_s106_cycle_contributions",
+      "query": "S106 Cycle Contributions allocated unspent",
+      "borough": "Hackney",
+      "funding_stream": "S106",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000012",
+      "expected_pot_ids": [
+        "E09000012-POT-001"
+      ]
     }
   ]
 }

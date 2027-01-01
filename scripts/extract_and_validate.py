@@ -19,6 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -358,6 +359,56 @@ def validate_record(
     recon = data.get("reconciliation_checks") or {}
     recon_flags = [str(f) for f in (recon.get("flags") or [])]
     flags_blob = " ".join(recon_flags).lower()
+
+    # Reconciliation components are source rows, not transport pots. Require a stable
+    # source identity for each row and exact-pence balance to the reported S106 3(f) total.
+    component_rows = [
+        row for row in (recon.get("evidence_rows") or [])
+        if isinstance(row, dict) and row.get("evidence_type") == "reconciliation_component"
+    ]
+    if component_rows:
+        seen_component_ids: set[tuple[str, str, int]] = set()
+        component_total = Decimal("0.00")
+        component_amounts_valid = True
+        for component in component_rows:
+            source_row_index = component.get("source_row_index")
+            citation = component.get("citation") or {}
+            source_url = citation.get("source_url")
+            page_number = citation.get("page_number")
+            if (
+                not isinstance(source_row_index, int)
+                or isinstance(source_row_index, bool)
+                or source_row_index < 1
+                or not isinstance(source_url, str)
+                or not source_url.strip()
+                or page_number in (None, "")
+            ):
+                errors.append("reconciliation evidence source row identity is missing or invalid")
+            else:
+                identity = (source_url, str(page_number), source_row_index)
+                if identity in seen_component_ids:
+                    errors.append("duplicate reconciliation evidence source row identity")
+                seen_component_ids.add(identity)
+            try:
+                component_total += Decimal(str(component.get("amount_gbp"))).quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError, TypeError):
+                component_amounts_valid = False
+                errors.append("reconciliation evidence component has an invalid amount")
+
+        reported_total = (s106.get("para_3f_spent_in_year") or {}).get("amount_gbp")
+        if reported_total is None:
+            errors.append("reconciliation evidence components have no reported S106 paragraph 3(f) total")
+        elif component_amounts_valid:
+            try:
+                expected_total = Decimal(str(reported_total)).quantize(Decimal("0.01"))
+            except (InvalidOperation, ValueError, TypeError):
+                errors.append("reported S106 paragraph 3(f) total is invalid for reconciliation")
+            else:
+                if component_total != expected_total:
+                    errors.append(
+                        f"reconciliation evidence total £{component_total} does not match "
+                        f"s106.para_3f_spent_in_year £{expected_total}"
+                    )
 
     # 1. Check citations, editorial commentary (H1.2), excludes_mayoral_cil=false (H1.1), & reporting_basis phrasing (H1.3)
     for section_prefix, section_obj in (("cil", cil), ("s106", s106)):

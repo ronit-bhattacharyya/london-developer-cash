@@ -357,9 +357,9 @@
     "needs_human_review": true,
     "flags": [
       "REG_61_ADMIN_CAP_EXCEEDED",
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | p.10 verbatim source text: 'During the reported year £79,777.98 was collected as administration CIL on behalf of other charging authorities.' This amount is not a total Mayoral CIL figure.",
+      "KINGSTON_ADMIN_CIL_COLLECTION_SCOPE_UNRECONCILED: The p.10 source says “Of this amount” when reporting administration CIL allocated and spent on behalf of other authorities, although those reported amounts exceed the preceding collection statement. The source does not reconcile the scope or explain the difference; see cited evidence rows 29–31.",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
-      "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json).",
+      "KINGSTON_NCIL_REPORTING_BASES_NOT_RECONCILED: p.15 Regulation 59F and p.16 Neighbourhood CIL collections are separately reported measures. The source does not state that their scopes should reconcile; preserve them separately without asserting a variance or cause. See cited evidence rows 27–28.",
       "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | official_pdf_sha256=900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf (same downloaded report checked against p.28 and pp.29–31) | S106 Report h)(i), printed pp.29-31, all 26 rows in source order: p.29 [1 CPP - Canbury Gardens Masterplan (S106) £47,796.59; 2-4 Fishponds Park Pathway Completion (s106) - Part of CPP £12,800.00, £12,792.67, £3,007.33; 5 Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation £97,887.00; 6-7 NW 5 Cambridge Road/Kingston Road Gocycle (S106) £53,075.52, £15,000.00; 8 Pedestrian Crossing Coombe Lane West £10,350.00; 9 Skills, Employment, Business and Training initiatives £37,284.38]; p.30 [10-18 Skills, Employment, Business and Training initiatives £5,594.05, £4,209.15, £10,620.63, £60,000.00, £10,552.83, £28,000.00, £25,000.00, £51,287.88, £10,893.24; 19-20 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,824.57, £2,500.00]; p.31 [21-23 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,500.00, £421.48, £19,173.87; 24-26 Travel Plan Monitoring (S106) £1,000.00, £1,000.00, £1,247.75]. Exact-pence sum = £536,818.94, matching the separately cited Schedule 2 paragraph 3(f) source sentence on p.28 (verbatim label: 'f) The total amount of money from planning obligations spent during the reported year was £536,818.94.')."
     ],
     "evidence_rows": [
@@ -700,6 +700,71 @@
           "verbatim_row_label": "Travel Plan Monitoring (S106)"
         },
         "source_row_index": 26
+      },
+      {
+        "evidence_type": "reported_amount",
+        "amount_gbp": 352751.25,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source-reported Regulation 59F collection not spent during the reported year; kept separate from the additional-information collection table.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 15,
+          "table_ref": "Schedule 2 Section 1(l)(iii), retained CIL by regulation",
+          "verbatim_row_label": "Regulation 59F £352,751.25"
+        },
+        "source_row_index": null
+      },
+      {
+        "evidence_type": "reported_amount",
+        "amount_gbp": 352751.24,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source-reported sum of neighbourhood collections for FY 2025/26 in the additional-information table; kept separate from the Regulation 59F statement.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 16,
+          "table_ref": "Section 2.1 Additional Information, subsection d), FY 2025/26 total NCIL collected",
+          "verbatim_row_label": "d) The TOTAL NCIL collected for all neighbourhoods for this current IFS reporting period (FY 25/26) amounted to a total of £352,751.24"
+        },
+        "source_row_index": null
+      },
+      {
+        "evidence_type": "reported_amount",
+        "amount_gbp": 79777.98,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source statement of administration CIL collected on behalf of other charging authorities.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 10,
+          "table_ref": "Schedule 2 Section 1(g)(iii), administration CIL collected for other authorities",
+          "verbatim_row_label": "During the reported year £79,777.98 was collected as administration CIL on behalf of other charging authorities."
+        },
+        "source_row_index": null
+      },
+      {
+        "evidence_type": "reported_amount",
+        "amount_gbp": 830365.34,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source says “Of this amount” Borough CIL allocated this administration amount; the source scope is unreconciled against the preceding collection statement.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 10,
+          "table_ref": "Schedule 2 Section 1(g)(iii), administration CIL allocated for other authorities",
+          "verbatim_row_label": "Of this amount Borough CIL has allocated £830,365.34 towards administration expenses"
+        },
+        "source_row_index": null
+      },
+      {
+        "evidence_type": "reported_amount",
+        "amount_gbp": 830365.34,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source says “Of this amount” Borough CIL spent this administration amount; the source scope is unreconciled against the preceding collection statement.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 10,
+          "table_ref": "Schedule 2 Section 1(g)(iii), administration CIL spent for other authorities",
+          "verbatim_row_label": "£830,365.34 has been spent by Borough CIL for the administration of collecting CIL on behalf of other charging authorities."
+        },
+        "source_row_index": null
       }
     ]
   }

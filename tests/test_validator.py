@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -147,6 +148,59 @@ def test_clean_record_and_story_h2_schema_extensions() -> None:
     ok_bad, errs_bad, _ = validate_record(bad, SCHEMA, audit_strict=True)
     assert ok_bad is False
     assert any("Schema error" in e for e in errs_bad)
+
+
+def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    components = [
+        row for row in record["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    ]
+    assert len(components) == 26
+
+    identities = {
+        (
+            row["citation"]["source_url"],
+            str(row["citation"]["page_number"]),
+            row["source_row_index"],
+        )
+        for row in components
+    }
+    assert len(identities) == 26
+    assert {
+        page: {row["source_row_index"] for row in components if row["citation"]["page_number"] == page}
+        for page in (29, 30, 31)
+    } == {
+        29: set(range(1, 10)),
+        30: set(range(10, 21)),
+        31: set(range(21, 27)),
+    }
+    total_pence = sum(int(Decimal(str(row["amount_gbp"])) * 100) for row in components)
+    assert total_pence == 53_681_894
+    assert total_pence == int(Decimal(str(record["s106_schedule_2_para_3"]["para_3f_spent_in_year"]["amount_gbp"])) * 100)
+
+    ok, errors, _ = validate_record(record, SCHEMA)
+    assert ok is True, errors
+
+    duplicated = copy.deepcopy(record)
+    duplicated_rows = [
+        row for row in duplicated["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    ]
+    duplicated_rows[1]["source_row_index"] = duplicated_rows[0]["source_row_index"]
+    ok, errors, _ = validate_record(duplicated, SCHEMA)
+    assert ok is False
+    assert any("duplicate reconciliation evidence source row identity" in error for error in errors)
+
+    missing = copy.deepcopy(record)
+    missing_rows = [
+        row for row in missing["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    ]
+    missing["reconciliation_checks"]["evidence_rows"].remove(missing_rows[0])
+    ok, errors, _ = validate_record(missing, SCHEMA)
+    assert ok is False
+    assert any("reconciliation evidence total" in error for error in errors)
 
 
 def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> None:
