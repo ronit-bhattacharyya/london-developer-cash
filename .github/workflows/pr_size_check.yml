@@ -32,7 +32,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
           MAX_LINES: "300"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -41,7 +40,6 @@ jobs:
 
           repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
           event_name = os.environ["EVENT_NAME"]
-          event_base = os.environ["EVENT_BASE_SHA"].strip()
           max_lines = int(os.environ["MAX_LINES"])
           run_url = os.environ["RUN_URL"]
           api = f"https://api.github.com/repos/{repo}"
@@ -127,6 +125,8 @@ jobs:
               if not all(candidate):
                   raise UnverifiedCandidate("Candidate is missing its immutable base, head, or merge SHA.")
               base, head, merge = candidate
+              if any(revision(pr) != candidate for pr in rows):
+                  raise UnverifiedCandidate("Listed PR revisions changed before evaluation.")
               try:
                   parents = [p.get("sha") for p in gh(f"/commits/{merge}").get("parents", [])]
               except Exception as exc:
@@ -134,11 +134,11 @@ jobs:
               if parents != [base, head]:
                   raise UnverifiedCandidate("Merge candidate parents do not match the listed base and head.")
 
-              for pr in rows:
-                  if revision(pr) != candidate:
-                      raise UnverifiedCandidate(f"PR #{pr['number']} changed before evaluation.")
-              additions, deletions, changed = (rows[0].get("additions"), rows[0].get("deletions"),
-                                                rows[0].get("changed_files"))
+              pr_number = rows[0]["number"]
+              pr = gh(f"/pulls/{pr_number}")
+              if revision(pr) != candidate:
+                  raise UnverifiedCandidate(f"PR #{pr_number} changed while GitHub refreshed mergeability.")
+              additions, deletions, changed = pr.get("additions"), pr.get("deletions"), pr.get("changed_files")
               if not all(valid_count(x) for x in (additions, deletions, changed)):
                   raise RuntimeError("PR has invalid line or file counts.")
               # Compare returns at most 300 files; the PR count proves an exact 300-file response.
@@ -151,10 +151,8 @@ jobs:
                   if not all(valid_count(x) for x in (a, d, c)) or c != a + d:
                       raise RuntimeError("Immutable diff has invalid per-file counts.")
               file_counts = (sum(f["additions"] for f in files), sum(f["deletions"] for f in files))
-              for pr in rows:
-                  counts = (pr.get("additions"), pr.get("deletions"), pr.get("changed_files"))
-                  if not all(valid_count(x) for x in counts) or counts != (*file_counts, changed):
-                      raise RuntimeError(f"PR #{pr['number']} totals disagree with the immutable file diff.")
+              if (additions, deletions) != file_counts:
+                  raise RuntimeError(f"PR #{pr_number} totals disagree with the immutable file diff.")
               return file_counts
 
           def process(candidate, rows):
@@ -196,7 +194,12 @@ jobs:
                   write_status(candidate[2], state, f"PR size guard {state}: {reason}")
               return state == "success"
 
-          prs = open_prs(event_base if event_name in ("push", "schedule") else "")
+          expected_base = ""
+          if event_name in ("push", "schedule"):
+              expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
+              if not expected_base:
+                  raise RuntimeError("Could not resolve the current main branch SHA.")
+          prs = open_prs(expected_base)
           initial_revisions = {pr["number"]: revision(pr) for pr in prs}
           groups = {}
           for pr in prs:
@@ -204,7 +207,7 @@ jobs:
 
           all_passed = True
           for candidate, rows in sorted(groups.items()):
-              if event_name in ("push", "schedule") and candidate[0] != event_base:
+              if expected_base and candidate[0] != expected_base:
                   print(f"::error::PR candidate on stale base {candidate[0]} was not refreshed.")
                   all_passed = False
                   continue
