@@ -136,7 +136,7 @@
         "verbatim_row_label": "CIL receipts recovered from a parish council in previous years retained at the end of 2025/26"
       }
     },
-    "mayoral_cil_excluded_gbp": 730630.68,
+    "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "B&D Giving / Neighbourhood Fund (every 6 months; p.21, p.34)"
   },
@@ -385,7 +385,7 @@
       "S106_ITEM3_SPEND_VS_3F_DRIFT_92920_31: p.30 S106 Item 3 spend breakdown (7 rows) sums to £1,104,878.15 vs 3(f) £1,197,798.46 (-£92,920.31).",
       "S106_3C_PLUS_3E_VS_3I_COHORT_NOTE_1444799_18: p.29 3(c) (£6,787.03) + p.30 3(e) (£5,528,068.59) = £5,534,855.62 vs 3(i) retained £6,979,654.80 (diff £1,444,799.18). Because cohort/commuted-sum treatment is not separately stated in the PDF, this difference is recorded as an unexplained cohort variance pending council clarification rather than confirmed accounting error.",
       "TOTAL_UNSPENT_BOROUGH_CIL_SET_NULL_SCIL_ONLY_8339800_57: Complete Borough CIL unspent balance is not reported because Reg 59F unparished NCIL retained is omitted; Strategic CIL only (1(l)(1)+1(l)(2)) is £8,339,800.57.",
-      "SCALAR_PROVENANCE_MAYORAL_CIL_EXCLUDED_730630_68: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | verbatim_row_label='CIL collected including MCIL (£1,771,608.71) minus CIL collected excluding MCIL (£1,040,978.03)' (derived exact; schema stores scalar number|null)."
+      "MAYORAL_CIL_EXCLUDED_SCALAR_WITHHELD: The reported amount is derived from multiple source rows and is withheld until field-level citations identify the verbatim operands."
     ]
   }
 }

@@ -1,5 +1,5 @@
 {
-  "db_sha256": "08eb911c4e2edef6cfdf68cea7299b3007c8fe7949f51f30cdf73209d624dbf8",
+  "db_sha256": "0b7600f41afa710a8d01490a1cd897ea83290405b02009e6e2dc0b5b8beed625",
   "summary": {
     "origin_main_indexed_pots": 151,
     "new_db_indexed_pots": 35,
@@ -9,15 +9,17 @@
     "legacy_transition_lpas_count": 1,
     "quarantined_pots_in_db": 0,
     "mcil_mentions_in_db": 0,
-    "negative_query_checks_passed": 21
+    "negative_query_checks_passed": 21,
+    "parsed_input_pots_count": 178,
+    "negative_query_checks_total": 21
   },
   "headline_totals_active_4": {
     "unspent_borough_cil_gbp": 165074608.39,
-    "bcil_reporting": 4,
+    "unspent_borough_cil_reporting": 4,
     "retained_s106_gbp": 236192534.07,
-    "s106_reporting": 3,
+    "retained_s106_reporting": 3,
     "mayoral_cil_excluded_gbp": 1922765.0,
-    "mcil_reporting": 1
+    "mayoral_cil_excluded_reporting": 1
   },
   "headline_totals_all_18_published": {
     "status": "withheld_pending_scope_reconciliation",
@@ -59,38 +61,38 @@
   ],
   "active_pots_by_stream_and_status": [
     {
-      "status": "allocated_unspent",
       "funding_stream": "Borough_CIL",
+      "status": "allocated_unspent",
       "pots_count": 7,
       "total_gbp": 30862164.93
     },
     {
-      "status": "allocated_unspent",
-      "funding_stream": "Neighbourhood_CIL",
-      "pots_count": 5,
-      "total_gbp": 4545116.4
-    },
-    {
-      "status": "allocated_unspent",
-      "funding_stream": "S106",
-      "pots_count": 8,
-      "total_gbp": 30751175.12
-    },
-    {
-      "status": "spent_in_year",
       "funding_stream": "Borough_CIL",
+      "status": "spent_in_year",
       "pots_count": 3,
       "total_gbp": 4609168.99
     },
     {
-      "status": "spent_in_year",
       "funding_stream": "Neighbourhood_CIL",
+      "status": "allocated_unspent",
+      "pots_count": 5,
+      "total_gbp": 4545116.4
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "spent_in_year",
       "pots_count": 5,
       "total_gbp": 258157.85
     },
     {
-      "status": "spent_in_year",
       "funding_stream": "S106",
+      "status": "allocated_unspent",
+      "pots_count": 8,
+      "total_gbp": 30751175.12
+    },
+    {
+      "funding_stream": "S106",
+      "status": "spent_in_year",
       "pots_count": 7,
       "total_gbp": 1842191.05
     }
@@ -104,7 +106,7 @@
       "origin_main_db_pots": 23,
       "new_db_pots": 0,
       "db_pots_delta": -23,
-      "unspent_borough_cil_gbp": 38075026.97,
+      "unspent_borough_cil_gbp": null,
       "retained_s106_gbp": 54507483.19,
       "mayoral_cil_excluded_gbp": null
     },
@@ -118,7 +120,7 @@
       "db_pots_delta": -8,
       "unspent_borough_cil_gbp": null,
       "retained_s106_gbp": 6979654.8,
-      "mayoral_cil_excluded_gbp": 730630.68
+      "mayoral_cil_excluded_gbp": null
     },
     {
       "lpa_code": "E09000004",
@@ -140,9 +142,9 @@
       "origin_main_db_pots": 7,
       "new_db_pots": 0,
       "db_pots_delta": -7,
-      "unspent_borough_cil_gbp": 166742561.53,
+      "unspent_borough_cil_gbp": null,
       "retained_s106_gbp": 19221315.35,
-      "mayoral_cil_excluded_gbp": 2918790.24
+      "mayoral_cil_excluded_gbp": null
     },
     {
       "lpa_code": "E09000006",
@@ -172,10 +174,10 @@
       "lpa_code": "E09000011",
       "lpa_name": "Greenwich",
       "needs_human_review": false,
-      "parsed_pots_count": 6,
+      "parsed_pots_count": 5,
       "origin_main_db_pots": 12,
       "new_db_pots": 5,
-      "db_pots_delta": -6,
+      "db_pots_delta": -7,
       "unspent_borough_cil_gbp": 16486980.0,
       "retained_s106_gbp": null,
       "mayoral_cil_excluded_gbp": 1922765.0
@@ -317,127 +319,169 @@
     {
       "id": "L10_ealing_missing_abstention",
       "borough": "Ealing",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "L11_tower_hamlets_missing_abstention",
       "borough": "Tower Hamlets",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "L18_greenwich_gngf_status_unverified",
       "borough": "Greenwich",
+      "expected": "no_results",
       "hits": 0,
+      "abstained": false,
       "passed": true
     },
     {
       "id": "L19_camden_missing_abstention",
       "borough": "Camden",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "L20_enfield_missing_abstention",
       "borough": "Enfield",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_CITY_quarantine_abstention",
       "borough": "City of London",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_BARKING_quarantine_abstention",
       "borough": "Barking and Dagenham",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_BEXLEY_quarantine_abstention",
       "borough": "Bexley",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_BRENT_quarantine_abstention",
       "borough": "Brent",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_BROMLEY_quarantine_abstention",
       "borough": "Bromley",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_CROYDON_quarantine_abstention",
       "borough": "Croydon",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_HACKNEY_quarantine_abstention",
       "borough": "Hackney",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_HAMMERSMITH_quarantine_abstention",
       "borough": "Hammersmith and Fulham",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_HAVERING_quarantine_abstention",
       "borough": "Havering",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_HOUNSLOW_quarantine_abstention",
       "borough": "Hounslow",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_RBKC_quarantine_abstention",
       "borough": "Kensington and Chelsea",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_REDBRIDGE_quarantine_abstention",
       "borough": "Redbridge",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_WALTHAM_FOREST_quarantine_abstention",
       "borough": "Waltham Forest",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_OPDC_quarantine_abstention",
       "borough": "Old Oak and Park Royal Development Corporation",
+      "expected": "abstain",
       "hits": 0,
+      "abstained": true,
       "passed": true
     },
     {
       "id": "Q_GREENWICH_unallocated_status_abstention",
       "borough": "Greenwich",
+      "expected": "no_results",
       "hits": 0,
+      "abstained": false,
       "passed": true
     },
     {
       "id": "Q_WANDSWORTH_hotspot_150m_exclusion",
       "borough": "Wandsworth",
+      "expected": "no_results",
       "hits": 0,
+      "abstained": false,
       "passed": true
     }
   ],
@@ -730,6 +774,13 @@
         "rev:51.5236,-0.2598",
         "nom:MDC-OPDC:north acton, london, uk"
       ]
+    }
+  ],
+  "index_exclusions": [
+    {
+      "lpa_code": "E09000011",
+      "source_record": "Greenwich NCIL retained balance: 1(l)(iii) £763,622 plus 1(l)(iv) £876,994 = £1,640,616",
+      "reason": "Source reports retained NCIL but does not establish that the balance is unallocated; withheld from parsed/searchable pots."
     }
   ]
 }

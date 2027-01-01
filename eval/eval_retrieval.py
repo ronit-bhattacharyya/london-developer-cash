@@ -39,6 +39,11 @@ GATES = {
 
 def evaluate(db_path: Path, golden_path: Path) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
+    for case in golden["cases"]:
+        if case.get("expect_abstain") and case.get("expect_no_results"):
+            raise ValueError(
+                f"Golden case {case.get('id')} cannot require both abstention and no results"
+            )
     engine = LCCRetrievalEngine(db_path)
 
     isolation_total = 0
@@ -81,7 +86,9 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
             # Abstention cases (e.g., missing 2025/26 LPA)
             if case.get("expect_abstain"):
                 abstention_total += 1
-                ok = bool(res["abstained"] and res["foi_recommended"] and len(hits) == 0)
+                ok = not case.get("expect_no_results") and bool(
+                    res["abstained"] and res["foi_recommended"] and len(hits) == 0
+                )
                 if ok:
                     abstention_pass += 1
                 case_reports.append({"id": case["id"], "type": "abstention", "passed": ok})
@@ -139,7 +146,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "citation_completeness": round(citation_pass / citation_total, 4) if citation_total else 1.0,
         "mayoral_cil_contamination": round(mcil_hits / citation_total, 4) if citation_total else 0.0,
         "abstention_accuracy": round(abstention_pass / abstention_total, 4) if abstention_total else 1.0,
-        "no_results_accuracy": round(no_results_pass / no_results_total, 4) if no_results_total else 1.0,
+        "no_results_accuracy": round(no_results_pass / no_results_total, 4) if no_results_total else 0.0,
         "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,

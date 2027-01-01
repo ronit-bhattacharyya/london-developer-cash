@@ -7,8 +7,8 @@
     "abstention_accuracy": 1.0,
     "no_results_accuracy": 1.0,
     "recall_at_5": 1.0,
-    "mrr": 0.8889,
-    "p95_latency_ms": 0.61
+    "mrr": 0.8958,
+    "p95_latency_ms": 0.89
   },
   "gates": {
     "borough_isolation_precision": {
@@ -42,12 +42,12 @@
       "passed": true
     },
     "mrr": {
-      "value": 0.8889,
+      "value": 0.8958,
       "rule": ">= 0.85",
       "passed": true
     },
     "p95_latency_ms": {
-      "value": 0.61,
+      "value": 0.89,
       "rule": "<= 150.0",
       "passed": true
     }
@@ -108,6 +108,23 @@
       ],
       "expected_ids": [
         "E09000032-POT-005"
+      ]
+    },
+    {
+      "id": "L04b_wandsworth_tooting_area_regression",
+      "type": "retrieval",
+      "recall_at_5": 1.0,
+      "rr": 1.0,
+      "returned_ids": [
+        "E09000032-POT-005",
+        "E09000032-POT-006",
+        "E09000032-POT-007",
+        "E09000032-POT-002",
+        "E09000032-POT-011"
+      ],
+      "expected_ids": [
+        "E09000032-POT-005",
+        "E09000032-POT-006"
       ]
     },
     {

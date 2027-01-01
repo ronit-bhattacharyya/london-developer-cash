@@ -136,7 +136,7 @@
         "verbatim_row_label": null
       }
     },
-    "mayoral_cil_excluded_gbp": 2918790.24,
+    "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Brent NCIL unallocated pool: £11,139,587.60 (Table 7, p.20)"
   },
@@ -346,8 +346,8 @@
       "S106_PARA_3E_IN_YEAR_ONLY_VS_TABLE_13_CUMULATIVE: Table 12 (PDF pp.31-32, printed pp.29-30) reports £2,869,285.28 allocated in 2025/26 and not spent (£10,565,743.05 - £7,696,457.77, strictly in_year); cumulative allocated-unspent S106 in Table 13 (PDF p.32, printed p.30) is £12,528,380.84 (+£9,659,095.56).",
       "S106_ROUNDING_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05.",
       "BRENT_PIPELINE_EXCLUDED_FROM_POTS_500000: Removed £500,000 Willesden Lane SCIL Pipeline entry (formerly POT-003, Table 7 PDF p.18-19 'Allocated (incl. Pipeline)') from transport_and_active_travel_pots because it is uncommissioned while Table 7 prints 'Unallocated £0' — keeping pipeline commitments distinct from both confirmed allocations and available cash.",
-      "SCALAR_PROVENANCE_TOTAL_UNSPENT_BOROUGH_CIL_166742561_53: source_url=https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70 | page_number=18-20 | verbatim_row_label='Table 7 Total SCIL (£150,128,435.52) + Total NCIL (£16,614,126.01)' (schema stores scalar number|null).",
-      "SCALAR_PROVENANCE_MAYORAL_CIL_EXCLUDED_2918790_24: source_url=https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70 | page_number=11 | verbatim_row_label='Table 4 Mayoral CIL paid to Mayor/TfL (£2,802,038.63) + 4% admin (£116,751.61)' (schema stores scalar number|null).",
+      "TOTAL_UNSPENT_BOROUGH_CIL_WITHHELD: The displayed total is derived from multiple source rows and is withheld until field-level citations identify the verbatim operands.",
+      "MAYORAL_CIL_EXCLUDED_SCALAR_WITHHELD: The reported amount is derived from multiple source rows and is withheld until field-level citations identify the verbatim operands.",
       "CIL_1F_PIPELINE_INCLUSIVE_SET_NULL: Table 7 (PDF pp.18-19) reports only a pipeline-inclusive figure (£155,602,973.93 = £93,505,773.93 formally commissioned SCIL+NCIL + £62,097,200.00 uncommissioned SCIL Pipeline). Set para_1f_allocated_not_spent to null/not_reported so uncommissioned pipeline commitments are not classified as formally allocated-unspent."
     ]
   }
