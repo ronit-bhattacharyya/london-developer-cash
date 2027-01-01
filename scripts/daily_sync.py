@@ -148,13 +148,23 @@ def _valid_amount(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+KNOWN_STREAMS = {"S106", "Borough_CIL", "Neighbourhood_CIL", "S278"}
+KNOWN_STATUSES = {"unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"}
+
+
+def _has_monetary_scope(record: dict[str, Any]) -> bool:
+    return (record.get("funding_stream") in KNOWN_STREAMS and record.get("status") in KNOWN_STATUSES
+            and record.get("reporting_basis") in {"in_year", "cumulative"}
+            and _valid_amount(record.get("amount_gbp")))
+
+
 def _record_evidence(record: dict[str, Any]) -> dict[str, Any]:
     citation_complete = _has_complete_row_citation(record)
     return {
         "title": record.get("site_address") or record.get("verbatim_row_label"),
         "funding_stream": record.get("funding_stream"),
         "status": record.get("status"),
-        "amount_gbp": record.get("amount_gbp") if citation_complete and _valid_amount(record.get("amount_gbp")) else None,
+        "amount_gbp": record.get("amount_gbp") if citation_complete and _has_monetary_scope(record) else None,
         "reporting_basis": record.get("reporting_basis"),
         "citation": {field: record.get(field) for field in ("source_url", "page_number", "table_ref", "verbatim_row_label")},
     }
@@ -241,6 +251,10 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 "compliance_transitions": [], "events": [],
                 "identity_comparison_incomplete_lpas": sorted(new_lpas),
                 "baseline_available": False, "record_counts_complete": False}
+    for snap, lpas in ((old_snap, old_lpas), (new_snap, new_lpas)):
+        for row in snap["pots"].values():
+            if row.get("lpa_code") not in lpas:
+                incomplete.append(str(row.get("lpa_code") or "unknown authority"))
     for code in sorted(set(old_lpas) | set(new_lpas)):
         old_lpa = old_lpas.get(code)
         current_lpa = new_lpas.get(code)
@@ -309,13 +323,21 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 continue
             old_record, new_record = old_ids[stable_id][0], new_ids[stable_id][0]
             changed = []
-            if old_record.get("status") != new_record.get("status"):
-                changed.append("status")
+            old_status, new_status = old_record.get("status"), new_record.get("status")
+            if old_status != new_status:
+                if old_status in KNOWN_STATUSES and new_status in KNOWN_STATUSES:
+                    changed.append("status")
+                else:
+                    incomplete.append(code)
+            context_fields = ("funding_stream", "category", "planning_ref", "site_address", "description",
+                              "source_url", "page_number", "table_ref", "verbatim_row_label")
+            context_changed = any(old_record.get(field) != new_record.get(field) for field in context_fields)
             basis = old_record.get("reporting_basis")
             same_amount_scope = bool(
-                old_record.get("funding_stream") in {"S106", "Borough_CIL", "Neighbourhood_CIL", "S278"}
+                not context_changed
+                and old_record.get("funding_stream") in KNOWN_STREAMS
                 and old_record.get("funding_stream") == new_record.get("funding_stream")
-                and old_record.get("status") in {"unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"}
+                and old_record.get("status") in KNOWN_STATUSES
                 and old_record.get("status") == new_record.get("status")
                 and basis in {"in_year", "cumulative"}
                 and basis == new_record.get("reporting_basis")
@@ -336,9 +358,6 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                                  and _valid_amount(old_record.get("amount_gbp"))
                                  and _valid_amount(new_record.get("amount_gbp")))
             unknown_comparison = (amount_changed or basis_changed) and not amount_comparable
-            context_fields = ("funding_stream", "category", "planning_ref", "site_address", "description",
-                              "source_url", "page_number", "table_ref", "verbatim_row_label")
-            context_changed = any(old_record.get(field) != new_record.get(field) for field in context_fields)
             if not amount_comparable or context_changed:
                 incomplete.append(code)
             if changed and citations_usable:
@@ -360,12 +379,16 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             for stable_id in sorted(new_ids.keys() - old_ids.keys()):
                 record = new_ids[stable_id][0]
                 if _has_complete_row_citation(record):
+                    if not _has_monetary_scope(record):
+                        incomplete.append(code)
                     events.append({**common, "kind": "record_added", "record": _record_evidence(record)})
                 else:
                     incomplete.append(code)
             for stable_id in sorted(old_ids.keys() - new_ids.keys()):
                 record = old_ids[stable_id][0]
                 if _has_complete_row_citation(record):
+                    if not _has_monetary_scope(record):
+                        incomplete.append(code)
                     events.append({**common, "kind": "record_removed", "record": _record_evidence(record)})
                 else:
                     incomplete.append(code)
@@ -423,6 +446,8 @@ def _read_changelog_history(path: Path) -> list[Any]:
     history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     if not isinstance(history, list):
         raise ValueError("Changelog must contain a list of sync runs")
+    if any(not isinstance(row, dict) or (row.get("outcome") is not None and not isinstance(row.get("outcome"), str)) for row in history):
+        raise ValueError("Changelog contains an invalid sync run")
     return history
 
 
@@ -650,77 +675,81 @@ def _run_daily_refresh() -> int:
     ):
         run_step(cmd, label)
 
-    # Stage 2.3: Build staging hybrid index
-    run_step(
-        [
-            sys.executable,
-            "scripts/retrieval_engine.py",
-            "build",
-            "--parsed-dir",
-            str(parsed_dir),
-            "--lpas",
-            "config/london_lpas.csv",
-            "--hotspots",
-            "config/lcc_danger_hotspots_2026.json",
-            "--db",
-            str(staging_db),
-        ],
-        "Stage 2.3 Build Staging Hybrid Index",
-    )
-
-    # Stamp this exact staged database before evaluation so recovery can prove
-    # promotion even when the previous index had otherwise identical bytes.
-    _set_promotion_id(staging_db, promotion_id)
-
-    # Stage 2.4: Enforce blocking CI retrieval gates
-    run_step(
-        [
-            sys.executable,
-            "eval/eval_retrieval.py",
-            "--db",
-            str(staging_db),
-            "--golden",
-            golden_path,
-            "--enforce-gates",
-            "--report-out",
-            "data/last_eval_report.json",
-        ],
-        "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-    )
-
-    # Stage 2.5: Atomic promotion ONLY after --enforce-gates passes
-    new_snap = snapshot_db_summary(staging_db)
-    diff = compute_diff(old_snap, new_snap)
-    entry = {
-        "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "sync_run_id": promotion_id,
-        "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-        "gates_passed": True,
-        "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
-        "event_schema_version": 2,
-        "remote_events": remote_events,
-        "diff": diff,
-    }
-    _atomic_write_json(
-        pending_changelog_path,
-        {"promotion_id": promotion_id, "entry": entry},
-    )
-    production_promoted = False
     try:
-        os.replace(staging_db, prod_db)
-        production_promoted = True
-        _sync_directory(prod_db.parent)
-        append_changelog(changelog_path, entry)
-        pending_changelog_path.unlink(missing_ok=True)
-        _sync_directory(pending_changelog_path.parent)
-    except Exception as exc:
-        if not production_promoted:
-            raise PromotionFailedError(promotion_id) from exc
-        raise ProductionPublicationPendingError(
-            f"Production index was promoted; changelog publication is pending recovery: {exc}"
-        ) from exc
-    print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
-    return 0
+        # Stage 2.3: Build staging hybrid index
+        run_step(
+            [
+                sys.executable,
+                "scripts/retrieval_engine.py",
+                "build",
+                "--parsed-dir",
+                str(parsed_dir),
+                "--lpas",
+                "config/london_lpas.csv",
+                "--hotspots",
+                "config/lcc_danger_hotspots_2026.json",
+                "--db",
+                str(staging_db),
+            ],
+            "Stage 2.3 Build Staging Hybrid Index",
+        )
+
+        # Stamp this exact staged database before evaluation so recovery can prove
+        # promotion even when the previous index had otherwise identical bytes.
+        _set_promotion_id(staging_db, promotion_id)
+
+        # Stage 2.4: Enforce blocking CI retrieval gates
+        run_step(
+            [
+                sys.executable,
+                "eval/eval_retrieval.py",
+                "--db",
+                str(staging_db),
+                "--golden",
+                golden_path,
+                "--enforce-gates",
+                "--report-out",
+                "data/last_eval_report.json",
+            ],
+            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+        )
+
+        # Stage 2.5: Atomic promotion ONLY after --enforce-gates passes
+        new_snap = snapshot_db_summary(staging_db)
+        diff = compute_diff(old_snap, new_snap)
+        entry = {
+            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "sync_run_id": promotion_id,
+            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+            "gates_passed": True,
+            "outcome": "completed_with_warnings" if any(e.get("event") == "head_check_error" for e in remote_events) else "completed",
+            "event_schema_version": 2,
+            "remote_events": remote_events,
+            "diff": diff,
+        }
+        production_promoted = False
+        try:
+            _atomic_write_json(
+                pending_changelog_path,
+                {"promotion_id": promotion_id, "entry": entry},
+            )
+            os.replace(staging_db, prod_db)
+            production_promoted = True
+            _sync_directory(prod_db.parent)
+            append_changelog(changelog_path, entry)
+            pending_changelog_path.unlink(missing_ok=True)
+            _sync_directory(pending_changelog_path.parent)
+        except Exception as exc:
+            if not production_promoted:
+                raise PromotionFailedError(promotion_id) from exc
+            raise ProductionPublicationPendingError(
+                f"Production index was promoted; changelog publication is pending recovery: {exc}"
+            ) from exc
+        print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
+        return 0
+    finally:
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            Path(str(staging_db) + suffix).unlink(missing_ok=True)
 
 
 @_serialize_daily_refresh
