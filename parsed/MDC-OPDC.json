@@ -207,7 +207,7 @@
     {
       "funding_stream": "S106",
       "category": "cycling_active_travel",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 73114.68,
       "planning_ref": "SSP 2530",
       "site_address": "Victoria Road and Old Oak Lane, North Acton",
@@ -216,13 +216,14 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Improving walking and cycling conditions on Victoria Road and Old Oak Lane as a short-to-medium term measure ahead of future Old Oak Masterplan highways improvements (£73,114.68 allocated, £0.00 spent).",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Improving walking and cycling conditions on Victoria Road and Old Oak Lane as a short-to-medium term measure ahead of future Old Oak Masterplan highways improvements (£73,114.68 allocated, £0.00 spent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 30,
         "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
         "verbatim_row_label": "SSP 2530 Victoria Road Old Oak Lane"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -236,7 +237,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] North Acton Gyratory Stage 2: p.27 reports allocated, spent and unspent amounts under a 2024/25 table heading. Page 33 separately reports expenditure in 2025/26; the allocation period and balance date are not confirmed.",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] North Acton Gyratory Stage 2: p.27 reports allocated, spent and unspent amounts under a 2024/25 table heading. Page 33 separately reports expenditure in 2025/26; the allocation period and balance date are not confirmed.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 27,
@@ -248,7 +249,7 @@
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 81879.0,
       "planning_ref": "SSP 2526",
       "site_address": "Park Royal underpass and Masons Green Lane",
@@ -257,18 +258,19 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Public realm improvements to the Park Royal underpass area and along Masons Green Lane, including public artwork and enhanced CCTV (£130,000 allocated, £48,121 spent, £81,879 unspent).",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Public realm improvements to the Park Royal underpass area and along Masons Green Lane, including public artwork and enhanced CCTV (£130,000 allocated, £48,121 spent, £81,879 unspent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 29,
         "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
         "verbatim_row_label": "SSP 2526 Park Royal Underpass and CCTV"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 79219.54,
       "planning_ref": "SSP 2527",
       "site_address": "North Acton Playing Field and Acton Cemetery",
@@ -277,18 +279,19 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Improving the footpath network in Acton Cemetery, hedge planting for biodiversity, and playground/sports pitch irrigation at North Acton Playing Fields (£121,355.90 allocated, £42,136.36 spent, £79,219.54 unspent).",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Improving the footpath network in Acton Cemetery, hedge planting for biodiversity, and playground/sports pitch irrigation at North Acton Playing Fields (£121,355.90 allocated, £42,136.36 spent, £79,219.54 unspent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 30,
         "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
         "verbatim_row_label": "SSP 2527 North Acton Playing Field and Acton Cemetery"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
       "category": "highways_junctions",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 49433.41,
       "planning_ref": "SSP 2510",
       "site_address": "Wesley Estate / Park Royal Industrial CPZ",
@@ -297,18 +300,19 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Reviewing the Wesley Estate CPZ in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent).",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Reviewing the Wesley Estate CPZ in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 26,
         "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
         "verbatim_row_label": "SSP 2510 Controlled Parking Zone (CPZ) Review and Implementation"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 40000.0,
       "planning_ref": "SSP 2515",
       "site_address": "North Acton Square and Victoria Road",
@@ -317,18 +321,19 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Installation of CCTV infrastructure in and around North Acton Square and Victoria Road to enhance public safety and security (£40,000 allocated, £0.00 spent).",
+      "description": "[OPDC-EALING OVERLAP: E09000009 — fund holder and possible overlap not reconciled] Installation of CCTV infrastructure in and around North Acton Square and Victoria Road to enhance public safety and security (£40,000 allocated, £0.00 spent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 27,
         "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
         "verbatim_row_label": "SSP 2515 North Acton Square CCTV"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 37680.76,
       "planning_ref": "SSP 2518",
       "site_address": "Harlesden Canalside (Grand Union Canal)",
@@ -337,13 +342,14 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-BRENT OVERLAP: E09000005 — do not double-count] Completing works at Harlesden Canalside, including improvements to boater facilities, utility connections and public seating (£37,680.76 allocated, £0 spent).",
+      "description": "[OPDC-BRENT OVERLAP: E09000005 — fund holder and possible overlap not reconciled] Completing works at Harlesden Canalside, including improvements to boater facilities, utility connections and public seating (£37,680.76 allocated, £0 spent). The table heading states 2024/25 while the narrative refers to the reported year; the balance date is unverified.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 28,
         "table_ref": "Table 3.5: S106 Allocations (heading printed '2024/25')",
         "verbatim_row_label": "SSP 2518 Harlesden Canalside End of Defects Resourcing"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
