@@ -164,6 +164,9 @@ def list_boroughs():
             b["reconciliation_flags"] = flags
             legacy_transition = b.get("compliance_status") == "legacy_transition"
             period_ineligible = b.get("compliance_status") in {"legacy_transition", "missing_2025_26"}
+            if period_ineligible:
+                flags = [flag for flag in flags if "£" not in flag]
+                b["reconciliation_flags"] = flags
             stored_unspent_borough_cil = b.get("unspent_borough_cil_gbp")
             stored_retained_s106 = b.get("retained_s106_gbp")
             stored_mayoral_cil = b.get("mayoral_cil_excluded_gbp")
@@ -203,14 +206,12 @@ def list_boroughs():
             )
             b["indexed_transport_pots"] = st["pot_count"]
             global_quarantine = b["quarantined"] and not b["quarantined_funding_streams"]
-            cil_quarantined = global_quarantine or any(
-                stream in b["quarantined_funding_streams"] for stream in ("Borough_CIL", "Neighbourhood_CIL")
-            )
+            borough_cil_quarantined = global_quarantine or "Borough_CIL" in b["quarantined_funding_streams"]
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
                 (period_ineligible and stored_unspent_borough_cil is not None)
                 or b["unspent_borough_cil_withheld"]
-                or cil_quarantined
+                or borough_cil_quarantined
                 or scalar_unverified
             )
             if b["unspent_borough_cil_withheld"]:

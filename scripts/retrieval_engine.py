@@ -31,11 +31,12 @@ from typing import Any
 UNSPENT_QUERY_RE = re.compile(
     r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|funding\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available)|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
     r"|\bhow\s+much(?:\s+(?:of\s+(?:it|that|this|the\s+(?:allocation|money|funding))|money))?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b"
+    r"|\bhow\s+much\b.{0,100}\b(?:allocation|funding|money)\b.{0,45}\b(?:is\s+)?(?:left|remain(?:s|ing)?|unspent)\b"
     r"|\bwhat(?:['’]s|\s+is)\s+(?:left|remaining)\b",
     re.IGNORECASE,
 )
 PLANNING_REF_QUERY_RE = re.compile(
-    r"\b(?:\d{2,4}\s*[/\-]\s*\d{3,}(?:\s*[/\-]\s*[A-Z]{2,10})?|\d{2,4}\s+\d{3,}\s+[A-Z]{2,10}|\d{6,}[A-Z]{2,10})\b",
+    r"\b(?:\d{2,4}\s*[/\-]\s*\d{3,}(?:\s*[/\-]\s*[A-Z]{2,10})?|\d{2,4}\s+\d{3,}(?:\s+[A-Z]{2,10})?|\d{6,}(?:[A-Z]{2,10})?)\b",
     re.IGNORECASE,
 )
 REPORTED_ALLOCATION_QUERY_RE = re.compile(
@@ -46,6 +47,25 @@ REPORTED_ALLOCATION_QUERY_RE = re.compile(
 
 def _normalize_planning_ref(value: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+
+
+def _borough_cil_headline_citation_complete(cil: dict[str, Any]) -> bool:
+    citation = cil.get("total_unspent_borough_cil_gbp_citation") or {}
+    if not (
+        citation.get("source_url")
+        and citation.get("page_number") not in (None, "")
+        and citation.get("verbatim_row_label")
+    ):
+        return False
+    evidence = f"{citation.get('table_ref') or ''} {citation.get('verbatim_row_label') or ''}"
+    if not re.search(r"\b(?:borough|bcil)\s+cil\b", evidence, re.IGNORECASE):
+        return False
+    if re.search(r"\b(?:combined|mayoral|mcil|crossrail|pass[- ]?through|opening)\b", evidence, re.IGNORECASE):
+        return False
+    return bool(
+        re.search(r"\b(?:total|balance)\b", evidence, re.IGNORECASE)
+        and re.search(r"\b(?:year[- ]end|end of (?:the )?(?:reported )?year|closing|as at)\b", evidence, re.IGNORECASE)
+    )
 
 
 def _planning_ref_appears(ref: str, query: str) -> bool:
@@ -314,36 +334,26 @@ def build_index(
         cil = rec.get("cil_schedule_2_para_1") or {}
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
-        quarantined_streams = sorted(set(recon.get("quarantined_funding_streams") or []))
+        all_funding_streams = {"Borough_CIL", "Neighbourhood_CIL", "S106"}
+        verified_streams = set(recon.get("verified_funding_streams") or [])
+        quarantined_streams = set(recon.get("quarantined_funding_streams") or [])
         docs = rec.get("source_documents") or []
         main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
-        global_quarantine = bool(needs_review and not quarantined_streams)
+        global_quarantine = bool(needs_review and not verified_streams)
+        if needs_review:
+            quarantined_streams.update(all_funding_streams - verified_streams)
+        quarantined_streams_sorted = [] if global_quarantine else sorted(quarantined_streams)
         if needs_review:
             quarantined_lpas += 1
 
-        if not period_ineligible:
-            for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
-                planning_ref = str(pot.get("planning_ref") or "").strip()
-                normalized_ref = _normalize_planning_ref(planning_ref)
-                if len(normalized_ref) >= 5:
-                    conn.execute(
-                        "INSERT OR IGNORE INTO planning_ref_owners (normalized_ref, planning_ref, lpa_code, pot_id) VALUES (?, ?, ?, ?)",
-                        (normalized_ref, planning_ref, code, f"{code}-POT-{idx + 1:03d}"),
-                    )
-
         if code in lpa_registry:
-            cil_is_quarantined = global_quarantine or any(
-                stream in quarantined_streams for stream in ("Borough_CIL", "Neighbourhood_CIL")
-            )
+            borough_cil_is_quarantined = global_quarantine or "Borough_CIL" in quarantined_streams
+            ncil_is_quarantined = global_quarantine or "Neighbourhood_CIL" in quarantined_streams
+            cil_is_quarantined = borough_cil_is_quarantined or ncil_is_quarantined
             s106_is_quarantined = global_quarantine or "S106" in quarantined_streams
-            headline_citation = cil.get("total_unspent_borough_cil_gbp_citation") or {}
-            headline_citation_complete = bool(
-                headline_citation.get("source_url")
-                and headline_citation.get("page_number") not in (None, "")
-                and headline_citation.get("verbatim_row_label")
-            )
+            headline_citation_complete = _borough_cil_headline_citation_complete(cil)
             retained = s106.get("para_3i_total_retained_end_of_year") or {}
             retained_citation = retained.get("citation") or {}
             retained_citation_complete = bool(
@@ -360,7 +370,7 @@ def build_index(
                     "compliance_status": rec["compliance_status"],
                     "publication_date": rec.get("publication_date"),
                     "unspent_borough_cil_gbp": None
-                    if period_ineligible or cil_is_quarantined
+                    if period_ineligible or borough_cil_is_quarantined
                     else cil.get("total_unspent_borough_cil_gbp"),
                     "unspent_borough_cil_citation_complete": int(headline_citation_complete),
                     "retained_s106_gbp": None
@@ -377,21 +387,19 @@ def build_index(
                     if period_ineligible or cil_is_quarantined
                     else cil.get("mayoral_cil_excluded_gbp"),
                     "ncil_open_bidding_window": None
-                    if period_ineligible or cil_is_quarantined
+                    if period_ineligible or ncil_is_quarantined
                     else cil.get("ncil_open_bidding_window"),
                     "needs_human_review": needs_review,
                     "reconciliation_flags_json": json.dumps(recon.get("flags") or [], ensure_ascii=False),
-                    "quarantined_funding_streams_json": json.dumps(quarantined_streams),
+                    "quarantined_funding_streams_json": json.dumps(quarantined_streams_sorted),
                     "source_url": main_url or lpa_registry[code]["source_url"],
                 }
             )
 
-        if period_ineligible or (needs_review and not quarantined_streams):
+        if period_ineligible:
             continue
 
         for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
-            if pot.get("funding_stream") in quarantined_streams:
-                continue
             cit = pot.get("citation") or {}
             # Enforce hard citation and MCIL guardrails at index time
             if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):
@@ -399,6 +407,18 @@ def build_index(
             check_blob = f"{pot.get('description', '')} {cit.get('verbatim_row_label', '')}"
             if _is_mcil_contaminated(check_blob):
                 skipped_mcil += 1
+                continue
+
+            planning_ref = str(pot.get("planning_ref") or "").strip()
+            normalized_ref = _normalize_planning_ref(planning_ref)
+            if len(normalized_ref) >= 5:
+                conn.execute(
+                    "INSERT OR IGNORE INTO planning_ref_owners (normalized_ref, planning_ref, lpa_code, pot_id) VALUES (?, ?, ?, ?)",
+                    (normalized_ref, planning_ref, code, f"{code}-POT-{idx + 1:03d}"),
+                )
+            if pot.get("funding_stream") in quarantined_streams:
+                continue
+            if needs_review and pot.get("funding_stream") not in verified_streams:
                 continue
 
             nearest_hs_id = None
@@ -555,7 +575,7 @@ class LCCRetrievalEngine:
     def __init__(self, db_path: Path | str, *, readonly: bool = False):
         self.db_path = Path(db_path)
         if readonly:
-            db_uri = f"file:{self.db_path.resolve().as_posix()}?mode=ro"
+            db_uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
             self.conn = sqlite3.connect(db_uri, uri=True, check_same_thread=False)
         else:
             self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)

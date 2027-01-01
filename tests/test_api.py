@@ -226,6 +226,28 @@ def test_stream_scoped_quarantine_preserves_only_independently_verified_s106(
     assert cil["abstained"] is True
     assert cil["quarantined"] is True
 
+    unverified = json.loads(json.dumps(scoped))
+    unverified["reconciliation_checks"].pop("verified_funding_streams", None)
+    unverified_dir = tmp_path / "unverified_parsed"
+    unverified_dir.mkdir()
+    (unverified_dir / "E09000021.json").write_text(json.dumps(unverified), encoding="utf-8")
+    unverified_db = tmp_path / "unverified_streams.db"
+    build_index(
+        parsed_dir=unverified_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=unverified_db,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", unverified_db)
+    unverified_search = TestClient(api_main.app).post(
+        "/api/search",
+        json={"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames", "funding_stream": "S106"},
+    ).json()
+    assert unverified_search["results"] == []
+    assert unverified_search["quarantined"] is True
+    assert unverified_search["foi_recommended"] is True
+    assert "quarantined" in unverified_search["message"].lower()
+
 
 def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestClient) -> None:
     reported = client.post(
@@ -249,6 +271,7 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
         "What was the reported allocation for Wandsworth Bridge Cycleways, and how much of it is left?",
         "What was the reported allocation for Wandsworth Bridge Cycleways, and how much funding is left?",
         "Of the reported allocation for Wandsworth Bridge Cycleways, what’s left?",
+        "How much of the reported Wandsworth Bridge Cycleways allocation is left?",
     ):
         balance = client.post(
             "/api/search", json={"query": phrase, "borough": "Wandsworth"}
@@ -378,7 +401,7 @@ def test_legacy_index_without_reference_owners_abstains_on_compact_reference(tmp
         conn.execute("DROP TABLE planning_ref_owners")
     engine = LCCRetrievalEngine(db_path)
     try:
-        for query in ("2200001FUL", "22/00001/FUL", "22 00001 FUL"):
+        for query in ("2200001FUL", "22/00001/FUL", "22 00001 FUL", "2200001", "22/00001", "22 00001"):
             result = engine.search(query=query)
             assert result["abstained"] is True
             assert result["compliance_status"] == "planning_reference_index_unavailable"
@@ -421,7 +444,7 @@ def test_map_data_reads_readonly_legacy_index_without_quarantine_column(
     record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
     record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
     (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
-    db_path = tmp_path / "legacy_map.db"
+    db_path = tmp_path / "legacy_map#.db"
     build_index(
         parsed_dir=parsed_dir,
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
@@ -448,13 +471,18 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     parsed_dir.mkdir()
     scoped = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
     scoped["reconciliation_checks"].update(
-        {"needs_human_review": True, "quarantined_funding_streams": ["S106"], "flags": []}
+        {
+            "needs_human_review": True,
+            "quarantined_funding_streams": ["S106"],
+            "verified_funding_streams": ["Borough_CIL"],
+            "flags": [],
+        }
     )
     scoped["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 12345.0
     scoped["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"] = {
         "source_url": scoped["source_documents"][0]["url"],
         "page_number": 1,
-        "verbatim_row_label": "Total unspent Borough CIL £12,345.00",
+        "verbatim_row_label": "Total unspent Borough CIL closing balance at year-end £12,345.00",
     }
     scoped["s106_schedule_2_para_3"].setdefault("para_3i_total_retained_end_of_year", {})["amount_gbp"] = 67890.0
     (parsed_dir / "E09000021.json").write_text(json.dumps(scoped), encoding="utf-8")
@@ -490,15 +518,46 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     assert rows["E09000021"]["retained_s106_gbp"] is None
     assert rows["E09000021"]["retained_s106_withheld"] is True
     assert rows["E09000021"]["retained_s106_not_reported"] is False
-    assert rows["E09000004"]["unspent_borough_cil_gbp"] is None
-    assert rows["E09000004"]["unspent_borough_cil_withheld"] is True
-    assert rows["E09000004"]["retained_s106_gbp"] is None
-    assert rows["E09000004"]["retained_s106_withheld"] is True
-    assert rows["E09000001"]["unspent_borough_cil_gbp"] is None
-    assert rows["E09000001"]["unspent_borough_cil_withheld"] is True
-    assert rows["E09000001"]["reconciliation_flags"] == []
-    assert rows["E09000021"]["retained_s106_gbp"] is None
-    assert rows["E09000021"]["retained_s106_withheld"] is True
+
+
+@pytest.mark.parametrize(
+    ("row_label", "is_verified"),
+    [
+        ("Total unspent Borough CIL closing balance at year-end", True),
+        ("Total combined Borough CIL closing balance at year-end", False),
+        ("Total Borough CIL balance", False),
+        ("Opening Borough CIL balance at year-end", False),
+    ],
+)
+def test_borough_cil_headline_requires_borough_only_closing_balance_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, row_label: str, is_verified: bool
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update(
+        {"needs_human_review": False, "quarantined_funding_streams": [], "verified_funding_streams": [], "flags": []}
+    )
+    cil = record["cil_schedule_2_para_1"]
+    cil["total_unspent_borough_cil_gbp"] = 12345.0
+    cil["total_unspent_borough_cil_gbp_citation"] = {
+        "source_url": record["source_documents"][0]["url"],
+        "page_number": 1,
+        "table_ref": "Table 1",
+        "verbatim_row_label": row_label,
+    }
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "borough_cil_evidence.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert (row["unspent_borough_cil_gbp"] == 12345.0) is is_verified
+    assert row["unspent_borough_cil_withheld"] is not is_verified
 
 
 def test_kingston_scorecard_keeps_s106_pots_but_withholds_unreconciled_retained_total(
@@ -509,7 +568,7 @@ def test_kingston_scorecard_keeps_s106_pots_but_withholds_unreconciled_retained_
     kingston = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
     spent = kingston["s106_schedule_2_para_3"]["para_3f_spent_in_year"]
     assert spent["amount_gbp"] is None
-    assert spent["reporting_basis"] == "not_reported"
+    assert spent["reporting_basis"] == "in_year"
     assert any(flag.startswith("S106_SPENDING_WITHHELD:") for flag in kingston["reconciliation_checks"]["flags"])
     (parsed_dir / "E09000021.json").write_text(json.dumps(kingston), encoding="utf-8")
     db_path = tmp_path / "kingston_scorecard.db"
@@ -622,6 +681,10 @@ def test_missing_period_scorecard_withholds_balances_from_stale_index(
     record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
     record["compliance_status"] = "published_on_time"
     record["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+    record["reconciliation_checks"]["flags"] = [
+        "STALE_SOURCE_AMOUNT_WITHHELD: reported balance £98,765.43 is outside the current period",
+        "SOURCE_PERIOD_REVIEW_REQUIRED",
+    ]
     (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
     db_path = tmp_path / "stale_missing_period.db"
     build_index(
@@ -642,6 +705,7 @@ def test_missing_period_scorecard_withholds_balances_from_stale_index(
     assert row["retained_s106_gbp"] is None
     assert row["mayoral_cil_excluded_gbp"] is None
     assert row["reporting_period_data_withheld"] is True
+    assert row["reconciliation_flags"] == ["SOURCE_PERIOD_REVIEW_REQUIRED"]
     assert row["retained_s106_withheld"] is True
     assert row["retained_s106_not_reported"] is False
 

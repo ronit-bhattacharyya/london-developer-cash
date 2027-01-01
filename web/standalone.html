@@ -641,7 +641,12 @@
       document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;
       const tbody = document.getElementById("scorecardBody");
       tbody.innerHTML = rows.map((b) => {
-        const qCaveat = b.needs_human_review
+        const qStreams = Array.isArray(b.quarantined_funding_streams) ? b.quarantined_funding_streams : [];
+        const globalQuarantine = !!b.needs_human_review && qStreams.length === 0;
+        const boroughCilCaveat = globalQuarantine || qStreams.includes("Borough_CIL")
+          ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Quarantined / unverified)</div>'
+          : "";
+        const s106Caveat = globalQuarantine || qStreams.includes("S106")
           ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Quarantined / unverified)</div>'
           : "";
         const flagNote = b.needs_human_review && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
@@ -652,8 +657,8 @@
           <td class="mono">${esc(b.lpa_code)}</td>
           <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
           <td>${statusBadge(b)}</td>
-          <td class="num">${b.unspent_borough_cil_withheld ? "Withheld" : b.unspent_borough_cil_not_reported ? "Not reported" : gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
-          <td class="num">${b.retained_s106_withheld ? "Withheld" : b.retained_s106_not_reported ? "Not reported" : gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${b.unspent_borough_cil_withheld ? "Withheld" : b.unspent_borough_cil_not_reported ? "Not reported" : gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? boroughCilCaveat : ""}</td>
+          <td class="num">${b.retained_s106_withheld ? "Withheld" : b.retained_s106_not_reported ? "Not reported" : gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? s106Caveat : ""}</td>
           <td class="num">${esc(b.indexed_transport_pots)}</td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>

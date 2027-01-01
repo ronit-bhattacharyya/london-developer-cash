@@ -426,6 +426,14 @@
             "enum": ["Borough_CIL", "Neighbourhood_CIL", "S106"]
           }
         },
+        "verified_funding_streams": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["Borough_CIL", "Neighbourhood_CIL", "S106"]
+          }
+        },
         "flags": {
           "type": "array",
           "items": {

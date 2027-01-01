@@ -8,6 +8,7 @@ scripts/retrieval_engine.py and enforces hard quality gates when --enforce-gates
   - citation_completeness       == 1.00
   - mayoral_cil_contamination   == 0.00
   - abstention_accuracy         == 1.00
+  - no_results_accuracy         == 1.00
   - exclusion_accuracy          == 1.00
   - recall_at_5                 >= 0.90
   - mrr                         >= 0.85
@@ -31,6 +32,7 @@ GATES = {
     "citation_completeness": ("==", 1.0),
     "mayoral_cil_contamination": ("==", 0.0),
     "abstention_accuracy": ("==", 1.0),
+    "no_results_accuracy": ("==", 1.0),
     "exclusion_accuracy": ("==", 1.0),
     "recall_at_5": (">=", 0.90),
     "mrr": (">=", 0.85),
@@ -40,6 +42,14 @@ GATES = {
 
 def evaluate(db_path: Path, golden_path: Path) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
+    cases = golden.get("cases")
+    if not isinstance(cases, list):
+        raise ValueError("Golden suite must contain a cases array")
+    for case in cases:
+        if case.get("expect_no_results") and case.get("expect_abstain"):
+            raise ValueError(f"Golden case {case.get('id')} cannot expect both no results and abstention")
+        if case.get("expect_no_results") and case.get("expected_pot_ids"):
+            raise ValueError(f"Golden case {case.get('id')} cannot pair expect_no_results with expected_pot_ids")
     engine = LCCRetrievalEngine(db_path)
 
     isolation_total = 0
@@ -49,6 +59,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     mcil_hits = 0
     abstention_total = 0
     abstention_pass = 0
+    no_results_total = 0
+    no_results_pass = 0
     exclusion_total = 0
     exclusion_pass = 0
     recalls = []
@@ -57,7 +69,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     case_reports = []
 
     try:
-        for case in golden["cases"]:
+        for case in cases:
             res = engine.search(
                 query=case["query"],
                 borough=case.get("borough"),
@@ -81,6 +93,17 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                 if ok:
                     abstention_pass += 1
                 case_reports.append({"id": case["id"], "type": "abstention", "passed": ok})
+                continue
+
+            if case.get("expect_no_results"):
+                no_results_total += 1
+                ok = bool(not res["abstained"] and not res["foi_recommended"] and len(hits) == 0)
+                expected_empty_lpa = case.get("expected_lpa_code")
+                if expected_empty_lpa and res.get("lpa_code") != expected_empty_lpa:
+                    ok = False
+                if ok:
+                    no_results_pass += 1
+                case_reports.append({"id": case["id"], "type": "no_results", "passed": ok})
                 continue
 
             # Borough isolation check
@@ -149,6 +172,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "citation_completeness": round(citation_pass / citation_total, 4) if citation_total else 1.0,
         "mayoral_cil_contamination": round(mcil_hits / citation_total, 4) if citation_total else 0.0,
         "abstention_accuracy": round(abstention_pass / abstention_total, 4) if abstention_total else 1.0,
+        "no_results_accuracy": round(no_results_pass / no_results_total, 4) if no_results_total else 1.0,
         "exclusion_accuracy": round(exclusion_pass / exclusion_total, 4) if exclusion_total else 1.0,
         "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
