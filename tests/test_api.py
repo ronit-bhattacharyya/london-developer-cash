@@ -1249,3 +1249,28 @@ def test_request_engines_are_closed_on_success_and_error(client, monkeypatch):
     assert client.post("/api/search", json={"query": "cycling", "borough": "Southwark"}).status_code == 200
     assert client.get("/api/boroughs/UNKNOWN/foi").status_code == 404
     assert len(created) == 5 and all(row == [True] for row in created)
+
+
+def test_uninitialized_index_returns_503(tmp_path, monkeypatch):
+    db = tmp_path / "empty.db"
+    sqlite3.connect(db).close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    response = TestClient(api_main.app).get("/api/health")
+    assert response.status_code == 503 and "not yet initialized" in response.json()["detail"]
+
+
+def test_failed_change_feed_entry_exposes_nullable_compatibility_counts(tmp_path, monkeypatch):
+    import scripts.daily_sync as sync
+    path = tmp_path / "data" / "daily_changelog.json"
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    def fail_refresh():
+        raise RuntimeError("simulated refresh failure")
+    monkeypatch.setattr(sync, "_run_daily_refresh", fail_refresh)
+    assert sync.main_recording_failures() == 1
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", path)
+    runs = TestClient(api_main.app).get("/api/changes").json()["runs"]
+    assert runs[0]["outcome"] == "failed"
+    assert runs[0]["diff"]["new_pots_count"] is None
+    assert runs[0]["diff"]["removed_pots_count"] is None
+    assert runs[0]["diff"]["events"] == []
+    assert json.loads(path.read_text(encoding="utf-8"))[0]["diff"]["new_pot_ids"] == []

@@ -742,48 +742,52 @@ class LCCRetrievalEngine:
             self.conn = sqlite3.connect(db_uri, uri=True, check_same_thread=False)
         else:
             self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        lpa_table = self.conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lpas'"
-        ).fetchone()
-        if lpa_table:
-            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
-            if "quarantined_funding_streams_json" not in columns:
-                try:
-                    self.conn.execute(
-                        "ALTER TABLE lpas ADD COLUMN quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]'"
-                    )
-                    self.conn.commit()
-                    columns.add("quarantined_funding_streams_json")
-                except sqlite3.OperationalError as exc:
-                    columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
-                    if "quarantined_funding_streams_json" not in columns and "readonly" not in str(exc).lower():
-                        raise
-            for column, definition in (
-                ("retained_s106_citation_complete", "INTEGER NOT NULL DEFAULT 0"),
-                ("retained_s106_evidence_withheld", "INTEGER NOT NULL DEFAULT 0"),
-                ("reporting_period_data_withheld", "INTEGER NOT NULL DEFAULT 0"),
-            ):
-                if column not in columns:
+        try:
+            self.conn.row_factory = sqlite3.Row
+            lpa_table = self.conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lpas'"
+            ).fetchone()
+            if lpa_table:
+                columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+                if "quarantined_funding_streams_json" not in columns:
                     try:
-                        self.conn.execute(f"ALTER TABLE lpas ADD COLUMN {column} {definition}")
+                        self.conn.execute(
+                            "ALTER TABLE lpas ADD COLUMN quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]'"
+                        )
                         self.conn.commit()
-                        columns.add(column)
+                        columns.add("quarantined_funding_streams_json")
                     except sqlite3.OperationalError as exc:
                         columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
-                        if column not in columns and "readonly" not in str(exc).lower():
+                        if "quarantined_funding_streams_json" not in columns and "readonly" not in str(exc).lower():
                             raise
-            self._has_quarantine_column = "quarantined_funding_streams_json" in columns
-        else:
-            self._has_quarantine_column = False
-        if consistent_snapshot:
-            # Request-scoped callers close the engine after using this snapshot.
-            self.conn.execute("PRAGMA query_only=ON")
-            self.conn.execute("BEGIN")
-            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
-            self._has_quarantine_column = "quarantined_funding_streams_json" in columns
-        row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
-        self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+                for column, definition in (
+                    ("retained_s106_citation_complete", "INTEGER NOT NULL DEFAULT 0"),
+                    ("retained_s106_evidence_withheld", "INTEGER NOT NULL DEFAULT 0"),
+                    ("reporting_period_data_withheld", "INTEGER NOT NULL DEFAULT 0"),
+                ):
+                    if column not in columns:
+                        try:
+                            self.conn.execute(f"ALTER TABLE lpas ADD COLUMN {column} {definition}")
+                            self.conn.commit()
+                            columns.add(column)
+                        except sqlite3.OperationalError as exc:
+                            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+                            if column not in columns and "readonly" not in str(exc).lower():
+                                raise
+                self._has_quarantine_column = "quarantined_funding_streams_json" in columns
+            else:
+                self._has_quarantine_column = False
+            if consistent_snapshot:
+                # Request-scoped callers close the engine after using this snapshot.
+                self.conn.execute("PRAGMA query_only=ON")
+                self.conn.execute("BEGIN")
+                columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+                self._has_quarantine_column = "quarantined_funding_streams_json" in columns
+            row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+            self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+        except Exception:
+            self.conn.close()
+            raise
 
     def audited_pot_ids(self, lpa_code: str) -> set[str]:
         """Return independently audited release IDs; older indexes fail closed."""
