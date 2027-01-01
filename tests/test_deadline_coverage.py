@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -60,11 +61,25 @@ def test_window_counts_all_eligible_records_and_excludes_expired(engine):
 
 
 def test_zero_and_complete_date_coverage(engine):
-    engine.conn.execute('UPDATE pots SET clawback_expiry_date = NULL')
-    none = engine.search('', borough='Southwark', max_clawback_months=12)
+    db = engine.db_path
+    engine.close()
+
+    def coverage_after(date):
+        conn = sqlite3.connect(db)
+        try:
+            conn.execute("UPDATE pots SET clawback_expiry_date = ?", (date,))
+            conn.commit()
+        finally:
+            conn.close()
+        current = retrieval_engine.LCCRetrievalEngine(db)
+        try:
+            return current.search('', borough='Southwark', max_clawback_months=12)
+        finally:
+            current.close()
+
+    none = coverage_after(None)
     assert none['results'] == []
     assert (none['deadline_coverage']['known_dates'], none['deadline_coverage']['unknown_dates']) == (0, 7)
-    engine.conn.execute("UPDATE pots SET clawback_expiry_date = '2028-01-15'")
-    complete = engine.search('', borough='Southwark', max_clawback_months=12)
+    complete = coverage_after('2028-01-15')
     assert (complete['deadline_coverage']['known_dates'], complete['deadline_coverage']['unknown_dates']) == (7, 0)
     assert complete['results']
