@@ -377,7 +377,7 @@
     "needs_human_review": true,
     "flags": [
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
-      "MCIL_DERIVED_EXACT: £1,771,608.71 (incl MCIL) - £1,040,978.03 (excl MCIL) = £730,630.68 (p.23)",
+      "MCIL arithmetic flagged for human review; headline scalar withheld pending field-level citation",
       "REG_61_ADMIN_CAP_AND_5PCT_BCIL_PLUS_4PCT_MCIL_COINCIDENCE",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"

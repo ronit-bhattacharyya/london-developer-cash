@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import scripts.extract_and_validate as validator
 from scripts.extract_and_validate import (
     _amount_appears_on_page,
     _citation_row_contains,
+    _extract_document_pages,
     extract_docx_pages_with_table_breaks,
     validate_record,
 )
@@ -189,6 +191,12 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
     assert _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £1,500.00")
     assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £11,500.00")
     assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £1,500.01")
+    assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways -£1,500.00")
+    assert _amount_appears_on_page(-1500.0, "North Battersea — Wandsworth Bridge Cycleways -£1,500.00")
+    assert not _amount_appears_on_page(1_500_100.0, "Total £1.5m")
+    assert _amount_appears_on_page(1_500_000.0, "Total £1.5m")
+    assert not _amount_appears_on_page(1_500_000.0, "Total -£1.5m")
+    assert _amount_appears_on_page(-1_500_000.0, "Total -£1.5m")
 
     for non_zero_evidence in ("n/a", "no", "no contribution", "—", "-", "not available"):
         assert not _amount_appears_on_page(0.0, non_zero_evidence)
@@ -201,6 +209,43 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
         1500.0,
         "North Battersea — Wandsworth Bridge Cycleways\nStatus: allocated\nOther unrelated row £1,500.00",
     )
+    assert not _citation_row_contains(
+        "North Battersea Cycleways",
+        1500.0,
+        "<tr><td>North Battersea Cycleways</td></tr>\n<tr><td>Other project</td><td>£1,500.00</td></tr>",
+    )
+    assert not _citation_row_contains("Previous years total", 1500.0, "Current years total £1,500.00")
+    assert _citation_row_contains("Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge Cycleways\n£1,500.00", allow_pdf_wrap=True)
+    assert not _citation_row_contains("Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge Cycleways\n£1,500.00")
+    assert _citation_row_contains("Wandsworth Bridge Cycleways", 1500.0, "Wandsworth Bridge\nCycleways\n£1,500.00", allow_pdf_wrap=True)
+
+
+def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> None:
+    html_file = tmp_path / "source.html"
+    html_file.write_text(
+        "<p>Headline balance £1,500.00</p><table><tr><td>Table row</td><td>£2,500.00</td></tr></table>",
+        encoding="utf-8",
+    )
+    extracted = _extract_document_pages(html_file, "html")["all"]
+    assert "Headline balance £1,500.00" in extracted
+    assert "Table row £2,500.00" in extracted
+
+
+def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw_file = tmp_path / "source.html"
+    raw_file.write_text("verified fixture", encoding="utf-8")
+    rec = _valid_base_record()
+    rec["source_documents"][0]["local_path"] = "source.html"
+    rec["source_documents"][0]["sha256"] = hashlib.sha256(raw_file.read_bytes()).hexdigest()
+    rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["page_number"] = "1-2"
+
+    monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total CIL receipts", 2: "£1,000,000.00"})
+    _, errors, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=tmp_path)
+    assert any("cil.para_1b_receipts_in_year" in error and "not found together" in error for error in errors)
+
+    monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total CIL receipts £1,000,000.00", 2: ""})
+    _, errors, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=tmp_path)
+    assert not any("cil.para_1b_receipts_in_year" in error and "not found together" in error for error in errors)
 
 
 @pytest.mark.parametrize(
@@ -307,6 +352,13 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     )
     ok_formula, errs_formula, _ = validate_record(derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_formula is True, errs_formula
+
+    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["amount_gbp"] = 500_000.01
+    ok_formula_mismatch, errs_formula_mismatch, _ = validate_record(
+        derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+    )
+    assert ok_formula_mismatch is False
+    assert any("derivation_note result" in error and "does not match amount_gbp" in error for error in errs_formula_mismatch)
 
     # 2. Editorial brackets [...] inside verbatim_row_label are rejected
     ed = copy.deepcopy(rec)

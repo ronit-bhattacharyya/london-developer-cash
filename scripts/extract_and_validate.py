@@ -154,10 +154,14 @@ def extract_docx_pages_with_table_breaks(docx_path: Path) -> dict[int, str]:
     pages: dict[int, list[str]] = {1: []}
     cur_page = 1
     prev_was_explicit_br = False
+    table_depth = 0
 
     def _walk(elem: ET.Element) -> None:
-        nonlocal cur_page, prev_was_explicit_br
+        nonlocal cur_page, prev_was_explicit_br, table_depth
         tag = elem.tag
+        is_table = tag == f"{OOXML_W_NS}tbl"
+        if is_table:
+            table_depth += 1
         if tag == f"{OOXML_W_NS}br" and elem.attrib.get(f"{OOXML_W_NS}type") == "page":
             cur_page += 1
             pages.setdefault(cur_page, [])
@@ -177,8 +181,12 @@ def extract_docx_pages_with_table_breaks(docx_path: Path) -> dict[int, str]:
 
         if tag == f"{OOXML_W_NS}tc":
             pages.setdefault(cur_page, []).append("\t")
-        elif tag in (f"{OOXML_W_NS}p", f"{OOXML_W_NS}tr"):
+        elif tag == f"{OOXML_W_NS}tr":
             pages.setdefault(cur_page, []).append("\n")
+        elif tag == f"{OOXML_W_NS}p" and table_depth == 0:
+            pages.setdefault(cur_page, []).append("\n")
+        if is_table:
+            table_depth -= 1
 
     _walk(body)
     return {pno: re.sub(r"[ \t]+", " ", "".join(chunks)).strip() for pno, chunks in pages.items()}
@@ -215,12 +223,12 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
         if BeautifulSoup is not None:
             soup = BeautifulSoup(raw_html, "html.parser")
             rows = [row.get_text(" ", strip=True) for row in soup.find_all("tr")]
-            rows = [row for row in rows if row]
-            if rows:
-                return {"all": "\n".join(rows)}
-            blocks = soup.find_all(["p", "li", "h1", "h2", "h3", "h4"])
-            lines = [block.get_text(" ", strip=True) for block in blocks]
-            return {"all": "\n".join(line for line in lines if line) or soup.get_text("\n", strip=True)}
+            prose_soup = BeautifulSoup(raw_html, "html.parser")
+            for table in prose_soup.find_all("table"):
+                table.decompose()
+            prose = prose_soup.get_text("\n", strip=True)
+            lines = [line for line in [*rows, *prose.splitlines()] if line.strip()]
+            return {"all": "\n".join(lines)}
         plain = re.sub(r"(?i)</(?:tr|p|li|h[1-6])\s*>", "\n", raw_html)
         return {"all": re.sub(r"<[^>]+>", " ", plain)}
 
@@ -247,54 +255,82 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
     if abs(amount) < 1e-9:
         candidates.update({"0", "0.0", "0.00", "nil", "none"})
     else:
-        candidates.add(f"{amount:,.2f}")
-        candidates.add(f"{amount:.2f}")
+        magnitude = abs(amount)
+        candidates.add(f"{magnitude:,.2f}")
+        candidates.add(f"{magnitude:.2f}")
         # Handle PDF/DOCX typo where period is used as thousands separator (e.g. 935.598.96)
-        candidates.add(f"{amount:,.2f}".replace(",", "."))
-        candidates.add(f"{amount:,.2f}".replace(",", " "))
+        candidates.add(f"{magnitude:,.2f}".replace(",", "."))
+        candidates.add(f"{magnitude:,.2f}".replace(",", " "))
 
-        if abs(amount - round(amount)) < 1e-6:
-            ival = int(round(amount))
+        if abs(magnitude - round(magnitude)) < 1e-6:
+            ival = int(round(magnitude))
             candidates.add(f"{ival:,}")
             candidates.add(f"{ival}")
             candidates.add(f"{ival:,}".replace(",", " "))
-        elif abs(amount * 10 - round(amount * 10)) < 1e-6:
-            candidates.add(f"{amount:,.1f}")
-            candidates.add(f"{amount:.1f}")
+        if abs(magnitude * 10 - round(magnitude * 10)) < 1e-6:
+            candidates.add(f"{magnitude:,.1f}")
+            candidates.add(f"{magnitude:.1f}")
 
-        # Council prose/tables occasionally print rounded £X.XXm / £X.XXXm figures.
-        if amount >= 1000.0 and abs(amount % 100.0) < 1e-6:
-            m_val = amount / 1_000_000.0
+        # Accept a rounded-million spelling only when it represents this exact stored amount.
+        if magnitude >= 1000.0:
+            m_val = magnitude / 1_000_000.0
             for dp in (1, 2, 3, 4):
                 formatted_m = f"{m_val:.{dp}f}".rstrip("0").rstrip(".")
-                if formatted_m:
-                    candidates.add(f"£{formatted_m}m")
-                    candidates.add(f"£{formatted_m} m")
+                if formatted_m and abs(float(formatted_m) * 1_000_000.0 - magnitude) < 0.005:
                     candidates.add(f"{formatted_m}m")
 
     compact_text = re.sub(r"\s+", " ", low)
     for cand in candidates:
-        escaped = re.escape(cand.lower()).replace(r"\ ", r"\s+")
         if cand[-1:].isalpha():
-            pattern = rf"(?<![\w]){escaped}(?![\w])"
-        else:
-            pattern = rf"(?<![\d,.]){escaped}(?![\d,.])"
-        if re.search(pattern, compact_text):
-            return True
+            if cand.endswith("m"):
+                pattern = rf"(?<![-−+£\d,.])(?P<sign>[−-]?)\s*£?\s*{re.escape(cand.lower())}(?![\w])"
+                for match in re.finditer(pattern, compact_text):
+                    is_negative = match.group("sign") in {"-", "−"}
+                    if (amount < 0 and is_negative) or (amount >= 0 and not is_negative):
+                        return True
+            elif re.search(rf"(?<![\w]){re.escape(cand.lower())}(?![\w])", compact_text):
+                return True
+            continue
+        escaped = re.escape(cand.lower()).replace(r"\ ", r"\s+")
+        pattern = rf"(?<![-−+£\d,.])(?P<sign>[−-]?)\s*£?\s*{escaped}(?![\d,.])"
+        for match in re.finditer(pattern, compact_text):
+            is_negative = match.group("sign") in {"-", "−"}
+            if (amount < 0 and is_negative) or (amount >= 0 and not is_negative):
+                return True
     return False
 
 
-def _citation_row_contains(label: str, amount: float, page_text: str) -> bool:
-    """Require the cited amount and label tokens to co-occur in one source row/window."""
+def _citation_row_contains(label: str, amount: float, page_text: str, *, allow_pdf_wrap: bool = False) -> bool:
+    """Require exact cited label tokens and amount in one row, or a numeric-only PDF wrap."""
     lines = [re.sub(r"\s+", " ", line).strip() for line in page_text.splitlines() if line.strip()]
     if not lines:
         lines = [re.sub(r"\s+", " ", page_text).strip()]
-    # PDF extraction can place one table row on adjacent lines; keep the search window short.
-    for start in range(len(lines)):
-        for width in (1, 2):
-            window = " ".join(lines[start : start + width])
-            if _amount_appears_on_page(amount, window) and _label_token_overlap(label, window) >= 0.8:
-                return True
+    for line in lines:
+        if _amount_appears_on_page(amount, line) and _label_token_overlap(label, line) == 1.0:
+            return True
+    if allow_pdf_wrap:
+        for idx, line in enumerate(lines):
+            if not re.search(r"[a-z]{3,}", line, re.IGNORECASE) and _amount_appears_on_page(amount, line):
+                for width in (1, 2):
+                    if idx >= width:
+                        wrapped_label = " ".join(lines[idx - width : idx])
+                        if _label_token_overlap(label, wrapped_label) == 1.0:
+                            return True
+                    following_labels = lines[idx + 1 : idx + width + 1]
+                    if len(following_labels) == width and _label_token_overlap(label, " ".join(following_labels)) == 1.0:
+                        return True
+            if _label_token_overlap(label, line) == 1.0:
+                for width in (1, 2):
+                    following = lines[idx + 1 : idx + width + 1]
+                    if len(following) == width and not any(re.search(r"[a-z]{3,}", part, re.IGNORECASE) for part in following):
+                        if any(_amount_appears_on_page(amount, part) for part in following):
+                            return True
+            for width in (2,):
+                following_labels = lines[idx : idx + width]
+                if len(following_labels) == width and _label_token_overlap(label, " ".join(following_labels)) == 1.0:
+                    amount_lines = lines[idx + width : idx + width + 1]
+                    if amount_lines and not re.search(r"[a-z]{3,}", amount_lines[0], re.IGNORECASE) and _amount_appears_on_page(amount, amount_lines[0]):
+                        return True
     return False
 
 
@@ -680,7 +716,7 @@ def validate_record(
                 return
 
             if "all" in page_map:
-                page_text = str(page_map["all"])
+                page_texts = [str(page_map["all"])]
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
                 if not p_ints:
@@ -691,7 +727,7 @@ def validate_record(
                     max_p = max(k for k in page_map if isinstance(k, int)) if page_map else 0
                     emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
-                page_text = "\n".join(str(page_map[p]) for p in p_ints)
+                page_texts = [str(page_map[p]) for p in p_ints]
 
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
@@ -699,14 +735,19 @@ def validate_record(
                     emit_audit(f"[H1.2] {path}: derived amount requires an explicit, valid arithmetic formula in derivation_note")
                     return
                 operands, stated_result = formula
-                if abs(stated_result - float(amt)) > 1.0:
+                if round(stated_result, 2) != round(float(amt), 2):
                     emit_audit(f"[H1.2] {path}: derivation_note result (£{stated_result:,.2f}) does not match amount_gbp (£{float(amt):,.2f})")
+                label_found = any(
+                    _label_token_overlap(lbl, line) == 1.0
+                    for page_text in page_texts
+                    for line in page_text.splitlines()
+                )
+                if not label_found:
+                    emit_audit(f"[H1.2] {path}: cited row label not found on cited page {pnum}")
                 for operand in operands:
-                    if not _citation_row_contains(lbl, operand, page_text):
-                        emit_audit(
-                            f"[H1.2] {path}: derivation component (£{operand:,.2f}) and cited row label not found together on cited page {pnum}"
-                        )
-            elif not _citation_row_contains(lbl, float(amt), page_text):
+                    if not any(_amount_appears_on_page(operand, page_text) for page_text in page_texts):
+                        emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
+            elif not any(_citation_row_contains(lbl, float(amt), page_text, allow_pdf_wrap=ft == "pdf") for page_text in page_texts):
                 emit_audit(
                     f"[H1.2] {path}: amount_gbp (£{float(amt):,.2f}) and verbatim_row_label not found together on cited page {pnum}"
                 )

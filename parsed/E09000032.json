@@ -450,7 +450,7 @@
     "needs_human_review": false,
     "flags": [
       "MAYORAL_CIL_NOT_REPORTED_IN_APPENDIX_1",
-      "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) £97,646,563.82 vs Table 1 balance £97,646,563.79",
+      "CIL retained sum differs from Table 1; headline scalar withheld pending field-level citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
