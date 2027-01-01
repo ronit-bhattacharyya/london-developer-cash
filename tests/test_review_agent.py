@@ -19,10 +19,14 @@ SAMPLE_PAYLOAD: dict[str, Any] = {
     "pr_title": "Update Southwark S106 pot",
     "pr_body": "Verify Mandela Way row.",
     "base_sha": "abc123",
-    "head_sha": "def456",
+    "head_sha": "a" * 40,
     "changed_files": ["parsed/E09000028.json"],
     "diff": "+ amount_gbp: 249900\n",
-    "sandbox_checks": [{"name": "pytest", "exit_code": 0, "output_tail": "9 passed"}],
+    "sandbox_checks": [
+        {"name": "lint-typecheck-test", "exit_code": 0, "output_tail": "passed"},
+        {"name": "docker-build", "exit_code": 0, "output_tail": "ok"},
+        {"name": "stage2-validate-index-and-eval", "exit_code": 0, "output_tail": "7/7"},
+    ],
 }
 
 
@@ -42,7 +46,9 @@ def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
     data = resp.json()
     assert data["model"] == "gpt-6.2-sol"
     assert data["reasoning_effort"] == "high"
-    assert data["comment_only"] is True
+    assert data["verdict_policy"] == "approve_clean_pass_block_do_not_merge"
+    assert data["never_commits_fixes"] is True
+    assert data["required_checks"] == list(review_app.REQUIRED_CHECKS)
     assert data["openai_key_configured"] is False
 
 
@@ -101,6 +107,7 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
             return httpx.Response(
                 200,
                 json={
+                    "status": "completed",
                     "output_text": "Verdict: CONCERNS_FOUND\n\n- **P1:** Missing citation check.",
                     "usage": {"input_tokens": 100, "output_tokens": 25},
                 },
@@ -120,6 +127,7 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
     assert resp.status_code == 200
     data = resp.json()
     assert data["review_event"] == "COMMENT"
+    assert data["blocking"] is False
     assert data["model"] == "gpt-6.2-sol"
     assert data["diff_truncated"] is True
     assert "CONCERNS_FOUND" in data["markdown"]
@@ -127,3 +135,116 @@ def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch
     assert captured["json"]["model"] == "gpt-6.2-sol"
     assert captured["json"]["reasoning"] == {"effort": "high"}
     assert "DIFF TRUNCATED" in captured["json"]["input"][1]["content"]
+
+
+@pytest.mark.parametrize(
+    ("status_code", "payload_body"),
+    [
+        (200, {"status": "incomplete", "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
+        (200, {"status": "completed", "incomplete_details": {"reason": "max_output_tokens"}, "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
+        (200, {"status": "completed", "incomplete_details": {}, "output_text": "Verdict: PASS_WITH_NO_BLOCKERS"}),
+        (500, {"error": {"type": "server_error", "message": "secret-upstream-detail"}}),
+    ],
+)
+def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPatch, status_code: int, payload_body: dict[str, Any]) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+
+    class _FakeAsyncClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _FakeAsyncClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def post(self, *args: Any, **kwargs: Any) -> httpx.Response:
+            return httpx.Response(status_code, json=payload_body)
+
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
+    raw = json.dumps(SAMPLE_PAYLOAD).encode("utf-8")
+    resp = TestClient(review_app.app).post(
+        "/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)}
+    )
+    assert resp.status_code == 502
+    assert "secret-upstream-detail" not in resp.text
+
+
+@pytest.mark.parametrize(
+    ("output", "overrides", "max_diff", "exp_verdict", "exp_event", "exp_block", "exp_notes"),
+    [
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "APPROVE", False, False),
+        ("\nVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "APPROVE", False, False),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nTrunc.", {"diff": "x" * 200}, 50, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nUpTrunc.", {"diff_truncated": True}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoChecks.", {"sandbox_checks": []}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nPartial.", {"sandbox_checks": [{"name": "lint-typecheck-test", "exit_code": 0}]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nFail.", {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "stage2-validate-index-and-eval" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: CONCERNS_FOUND\nFail.", {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "docker-build" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nWF.", {"changed_files": [".github/workflows/ci.yml"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nDotWF.", {"changed_files": ["./.github/workflows/ci.yml"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nAct.", {"changed_files": [".github/actions/x/action.yml"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nEval.", {"changed_files": ["eval/eval_retrieval.py"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nGolden.", {"changed_files": ["eval/golden_queries.json"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nSchema.", {"changed_files": ["config/ifs_schema.json"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nTrav.", {"changed_files": ["../review_agent/app.py"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nAgent.", {"changed_files": ["review_agent/app.py"]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: CONCERNS_FOUND\n- P1.", {}, 120000, "CONCERNS_FOUND", "COMMENT", False, False),
+        ("Verdict: DO_NOT_MERGE\n- P0 MCIL.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("**Verdict: PASS_WITH_NO_BLOCKERS**\nBold.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("`Verdict: PASS_WITH_NO_BLOCKERS`\nTick.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("Looks great, ship it!", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("Verdict: PASS_WITH_NO_BLOCKERS but P0", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("Verdict: MAYBE_OK", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("Intro first\nVerdict: PASS_WITH_NO_BLOCKERS", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoSha.", {"head_sha": ""}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nBadSha.", {"head_sha": "def456"}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nEmptyDiff.", {"diff": "   "}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nNoFiles.", {"changed_files": []}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\nBlankFile.", {"changed_files": ["parsed/E09000028.json", "   "]}, 120000, "PASS_WITH_NO_BLOCKERS", "COMMENT", False, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n### P1 (Material)\n1. Bug.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\n\n- **P0:** MCIL.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, True),
+        ("Verdict: PASS_WITH_NO_BLOCKERS\n\nNo blocking findings. Zero P0/P1 issues.", {}, 120000, "PASS_WITH_NO_BLOCKERS", "APPROVE", False, False),
+        ("    Verdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+        ("\tVerdict: PASS_WITH_NO_BLOCKERS\nClean.", {}, 120000, "DO_NOT_MERGE", "REQUEST_CHANGES", True, False),
+    ],
+)
+def test_review_verdict_policy(
+    monkeypatch: pytest.MonkeyPatch,
+    output: str,
+    overrides: dict[str, Any],
+    max_diff: int,
+    exp_verdict: str,
+    exp_event: str,
+    exp_block: bool,
+    exp_notes: bool,
+) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+    monkeypatch.setenv("MAX_DIFF_CHARS", str(max_diff))
+
+    class _FakeAsyncClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _FakeAsyncClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def post(self, *args: Any, **kwargs: Any) -> httpx.Response:
+            return httpx.Response(200, json={"status": "completed", "incomplete_details": None, "output_text": output, "usage": {}})
+
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
+    raw = json.dumps({**SAMPLE_PAYLOAD, **overrides}).encode("utf-8")
+    resp = TestClient(review_app.app).post(
+        "/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)}
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert (data["verdict"], data["review_event"], data["blocking"], bool(data["guardrail_notes"])) == (
+        exp_verdict, exp_event, exp_block, exp_notes
+    )
