@@ -125,7 +125,7 @@
         "verbatim_row_label": "CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year."
       }
     },
-    "mayoral_cil_excluded_gbp": 3296136.0,
+    "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": 0.0,
     "ncil_open_bidding_window": "Spacehive crowdfunding platform (up to £20k NCIL match; p.4)"
   },
@@ -200,26 +200,6 @@
   "transport_and_active_travel_pots": [
     {
       "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "allocated_unspent",
-      "amount_gbp": 20455930.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Retained S106 funds allocated and committed for Transport and Public Realm (near King Street / Weltje Rd Hotspot #4 & Westway / Wood Lane Hotspot #8). CAVEAT — QUARANTINED: PDF p.91 prints £20,455,930 identically on both 'South Fulham Riverside Regeneration Area' and 'Transport and Public Realm'; the 19 rows sum to £145,949,614 vs printed Grand Total £131,723,859 (diff £14,225,755). Do not treat £20,455,930 as confirmed until LBHF clarifies p.91.",
-      "citation": {
-        "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
-        "page_number": 91,
-        "table_ref": "Items of Infrastructure (Available Funds allocated and committed) (p.91)",
-        "verbatim_row_label": "Transport and Public Realm"
-      }
-    },
-    {
-      "funding_stream": "S106",
       "category": "cycling_active_travel",
       "status": "spent_in_year",
       "amount_gbp": 1434348.0,
@@ -230,7 +210,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "2025/26 S106 drawdown for Transport & Public Realm (Table 11 total £1,434,348 verified), including Wood Lane Cycleway (C34, Ref 871, £527,522), Cycle Parking (Ref 871, £66,000), four Housing Estate Bike Hangers rows totalling £41,462 (Refs 468 £12,000, 651 £2,340, 696 £5,122, 716 £22,000), and Travel Plan/Clean Air Neighbourhood/resurfacing works. Note: p.78 case study describing £41,000 S106 contribution funding 7 cycle hangars (incl. adapted tricycle hangar on Erconwald St W12) is deduplicated here to prevent double-counting.",
+      "description": "2025/26 S106 expenditure reported as the aggregate for Highways – Transport and Public Realm in Table No. 11.",
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 63,
@@ -244,13 +224,13 @@
       "status": "spent_in_year",
       "amount_gbp": 279838.0,
       "planning_ref": "997",
-      "site_address": "181 Talgarth Road",
-      "postcode": "W6 8DN",
+      "site_address": null,
+      "postcode": null,
       "ward": null,
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 drawdown for King Street improvements / King Street Design Vision public realm scheme (p.59), from Ref 997 (181 Talgarth Road, W6 8DN).",
+      "description": "S106 drawdown for the source row “King Street improvements” in Table No. 9(a), Central Hammersmith Regeneration Area.",
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 56,
@@ -260,23 +240,19 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 14225755.0,
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
       "OPDC_OVERLAP_LBHF_E09000013: Old Oak Common overlaps MDC-OPDC; OPDC-held pots tracked separately under MDC-OPDC",
       "REG_61_ADMIN_CAP_EXCEEDED_UNRESOLVED: source_url=https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf | p.86 reports £130,946.05 admin expenses (18.69% of £700,483 receipts; 5.00% of £2,618,921 expenditure) vs Table 13 p.85 'Borough CIL Admin' £10,000; Reg 61 5% compliance remains unresolved pending LBHF clarification.",
-      "MCIL_STRIPPED_3296136: p.88 (£131,845 4% admin fee); p.85 notes £708,157 MCIL Admin drawdown",
       "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 report £0.00 unspent CIL after policy-allocation drawdown; p.86 prints N/A for para 1(c) (recorded as null/not_reported)",
-      "S106_RETAINED_P91_DUPLICATION_14225755: source_url=https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf | p.91 19 category rows sum to £145,949,614 vs printed Grand Total £131,723,859 (computed diff £14,225,755). Both 'South Fulham Riverside Regeneration Area' and 'Transport and Public Realm' print £20,455,930 verbatim; POT-001 quarantined pending LBHF clarification (no hypothetical adjusted balance assumed).",
+      "S106_RETAINED_P91_DUPLICATION_UNRESOLVED: source_url=https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf | p.91, Items of Infrastructure (Available Funds allocated and committed): “South Fulham Riverside Regeneration Area” and “Transport and Public Realm” both show £20,455,930; the 19 category rows sum to £145,949,614 against printed Grand Total £131,723,859. The calculated £14,225,755 discrepancy is unassigned. Omit the Transport and Public Realm row from structured allocated pots pending LBHF clarification.",
       "S106_PARA_3E_NA_P89: p.89 prints N/A for Reg 121A Sch 2 Para 3(e) (recorded as null/not_reported); prior extraction erroneously copied 3(i) £131,723,859 (which includes non-infrastructure Admin and Monitoring costs £845,757 and Unknown £8,000 on p.91). Para 3(c) on p.88 also prints N/A (recorded as null/not_reported)",
-      "POT_003_DEDUPLICATED_41000: Removed separate p.78 £41,000 Cycle Hangars pot because Table 11 (£1,434,348, POT-002) already sums four Housing Estate Bike Hangers rows totalling £41,462 (Refs 468, 651, 696, 716 on pp.63-64) plus £66,000 Cycle Parking (Ref 871, p.65); p.78 narrative preserved inside POT-002.description",
+      "POTENTIAL_HANGAR_OVERLAP_UNRESOLVED: source_url=https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf | p.78 case study reports a £41,000 S106 contribution for seven cycle hangars; Table No. 11 pp.63–65 separately lists Housing Estate Bike Hangers. The report does not link the case-study contribution to those rows, so the overlap is possible but unverified; no separate pot is created.",
       "DISCREPANCY_CIL_ADMIN_120946_05: p.86 prints £130,946.05 (5.00% of £2,618,921 spend / 18.69% of £700,483 receipts) vs Table 13 p.85 'Borough CIL Admin' £10,000 (diff £120,946.05)",
-      "DISCREPANCY_NCIL_469730: Table 13 p.85 reports 'Neighbourhood CIL' drawdown £469,730 vs p.87 Reg 59E/59F receipts, spend, and retained all reported as £0.00",
-      "DISCREPANCY_S106_ADMIN_116721: Table 13 p.85 reports 'S106 Admin' £116,721 vs p.90 monitoring spent £0.00 (note also p.89 allocated 'Admin and monitoring costs' £30,291 and p.91 retained £845,757)",
-      "DISCREPANCY_FIG1_VS_PARA_3F_576210_79: Figure 1 p.9 total drawdown £14,465,943 minus Table 3 p.24 Borough Strategic CIL (£2,139,190.79) minus Table 13 p.85 (£10,000 + £708,157 + £469,730) = £11,138,865.21 S106 drawdown vs Para 3(f) p.89/90 £11,715,076 (diff £576,210.79). Note also Table 3 p.24 rows sum to £2,500,575.87 vs printed Table 3 total £2,569,413.37 (diff £68,837.50)",
-      "S106_ALLOCATED_P89_90_ROUNDING_1: p.89-90 allocated rows sum to £17,985,237 vs printed Grand Total £17,985,236 (£1 rounding diff)"
+      "NCIL_TABLES_NOT_RECONCILED: source_url=https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf | Table 13 p.85 row “Neighbourhood CIL” reports a £469,730 drawdown; p.87 Regulation 59E/59F figures are reported separately. The statement does not establish that these tables cover the same cohort or measure, so no variance is inferred."
     ]
   }
 }
