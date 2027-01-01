@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from api.main import app
 from fastapi.testclient import TestClient
 
@@ -14,8 +16,11 @@ def test_standalone_ui_and_security_headers() -> None:
     assert "London IFS Tracker" in resp.text
     assert "londonifs.org.uk" in resp.text
     assert "Reg 121A" in resp.text
-    assert "https://www.met.police.uk/" in resp.text
+    assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
+    next_page = (Path(__file__).resolve().parent.parent / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
+    for marker in ("London IFS Tracker", "londonifs.org.uk", "Reg 121A", 'href="https://www.met.police.uk/"', "Not an incident-reporting tool"):
+        assert marker in next_page
     assert "/favicon.ico" in resp.text
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("x-frame-options") == "DENY"
