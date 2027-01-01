@@ -129,7 +129,7 @@ export default function LCCBoroughSearchPage() {
         <div>
           <h2 className="text-lg font-bold text-slate-900">What this is</h2>
           <p className="text-sm text-slate-600 mt-1 max-w-4xl">
-            When property developers build in London, councils can require them to fund local improvements. This free, independent tracker parses statutory annual council reports across a 35-authority target (check the borough list for published, missing, and quarantined authorities) into citation-backed records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
+            When property developers build in London, councils can require them to fund local improvements. This free, independent tracker parses statutory annual council reports across 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024 — check the borough list for published, missing, and quarantined records) into citation-backed records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
           </p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs text-slate-600">
@@ -143,11 +143,11 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">CIL &amp; Neighbourhood CIL</strong>
-            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (typically 15%, or 25% with a neighbourhood plan) passes to a parish or town council where one exists; where there is none (most of London), the borough retains the share and spends it following community engagement.
+            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% with an adopted neighbourhood plan) passes to a parish or town council where one exists; where there is none (most of London), the borough retains it and must spend it to support development of the area that generated the receipts, following community engagement.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Mayoral CIL (Excluded)</strong>
-            MCIL1/MCIL2 goes to TfL (e.g. the Elizabeth line) and is not spendable by boroughs; it is recorded separately and excluded from our intended spendable borough totals and indexed transport pots.
+            MCIL1/MCIL2 goes to TfL (e.g. the Elizabeth line) and is not spendable by boroughs. Project policy is to record MCIL separately and exclude it from spendable borough totals and indexed transport pots.
           </div>
         </div>
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-950">

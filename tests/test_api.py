@@ -40,8 +40,17 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert "London IFS Tracker" in resp.text
     assert "londonifs.org.uk" in resp.text
     assert "Reg 121A" in resp.text
-    assert "https://www.met.police.uk/" in resp.text
+    assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
+    next_page = (Path(__file__).resolve().parent.parent / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
+    for marker in (
+        "London IFS Tracker",
+        "londonifs.org.uk",
+        "Reg 121A",
+        'href="https://www.met.police.uk/"',
+        "Not an incident-reporting tool",
+    ):
+        assert marker in next_page
     assert "/favicon.ico" in resp.text
     assert "h.quarantined_lpas" in resp.text
     assert "run.run_at_utc" in resp.text
