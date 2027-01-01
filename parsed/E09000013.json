@@ -23,7 +23,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "The total value of CIL set out in all demand notices"
+        "verbatim_row_label": "The total value of CIL set out in all demand notices issued in the reported year;"
       }
     },
     "para_1b_receipts_in_year": {
@@ -34,18 +34,18 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "The total amount of CIL receipts for the reported year"
+        "verbatim_row_label": "The total amount of CIL receipts for the reported year;"
       }
     },
     "para_1c_prior_receipts_unallocated": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "All allocated according to Neighbourhood CIL and Admin CIL"
+        "verbatim_row_label": "The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year but which have not been allocated; N/A. BCIL collected have been allocated according to Strategic CIL, Neighbourhood CIL and Admin CIL"
       }
     },
     "para_1e_expenditure_in_year": {
@@ -56,7 +56,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "The total amount of CIL expenditure for the reported year"
+        "verbatim_row_label": "The total amount of CIL expenditure for the reported year;"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -67,7 +67,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "allocated but not spent during the reported year — £0.00"
+        "verbatim_row_label": "The total amount of CIL receipts, whenever collected, which were allocated but not spent during the reported year;"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -78,7 +78,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 86,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "The amount of CIL spent on administrative expenses"
+        "verbatim_row_label": "The amount of CIL spent on administrative expenses pursuant to regulation 61, and that amount expressed as a percentage of CIL collected in that year in accordance with that regulation;"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -89,7 +89,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "CIL receipts for the reported year retained — £0.00"
+        "verbatim_row_label": "CIL receipts for the reported year retained at the end of the reported year other than those to which regulation 59E or 59F applied;"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -100,7 +100,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "CIL receipts from previous years retained — £0.00"
+        "verbatim_row_label": "CIL receipts from previous years retained at the end of the reported year other than those to which regulation 59E or 59F applied;"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -111,7 +111,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "Reg 59E/59F in-year retained — £0.00"
+        "verbatim_row_label": "CIL receipts for the reported year to which regulation 59E or 59F applied retained at the end of the reported year;"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -122,7 +122,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 87,
         "table_ref": "Hammersmith & Fulham CIL Total Figures",
-        "verbatim_row_label": "Reg 59E/59F prior retained — £0.00"
+        "verbatim_row_label": "CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year."
       }
     },
     "mayoral_cil_excluded_gbp": 3296136.0,
@@ -138,7 +138,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 88,
         "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "The total amount of money to be provided under any planning obligations"
+        "verbatim_row_label": "The total amount of money to be provided under any planning obligations which were entered into during the reported year;"
       }
     },
     "para_3b_received_in_year": {
@@ -149,29 +149,29 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 88,
         "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "The total amount of money under any planning obligations received"
+        "verbatim_row_label": "The total amount of money under any planning obligations which was received during the reported year;"
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 88,
-        "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "N/A (All S106 money allocated according to heads of terms)"
+        "table_ref": "SECTION 106 Total Figures",
+        "verbatim_row_label": "(c)the total amount of money under any planning obligations which was received before the reported year which has not been allocated by the authority; N/A (i.e. All S106 money received have been allocated according to the S106 heads of terms)"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 131723859.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
-        "page_number": 90,
-        "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "Total retained S106 (all allocated and committed per heads of terms)"
+        "page_number": 89,
+        "table_ref": "SECTION 106 Total Figures",
+        "verbatim_row_label": "The total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure; N/A (i.e. All S106 money received have been allocated and committed according to the S106 heads of terms)"
       }
     },
     "para_3f_spent_in_year": {
@@ -182,7 +182,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 89,
         "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "The total amount of money ... spent by the authority"
+        "verbatim_row_label": "The total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend)"
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -193,7 +193,7 @@
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 90,
         "table_ref": "S106 Total Figures",
-        "verbatim_row_label": "retained at the end of the reported year — £131,723,859"
+        "verbatim_row_label": "The total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer-term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held."
       }
     }
   },
@@ -210,11 +210,11 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Retained S106 funds allocated and committed for Transport and Public Realm (near King Street / Weltje Rd Hotspot #4 & Westway / Wood Lane Hotspot #8).",
+      "description": "Retained S106 funds allocated and committed for Transport and Public Realm (near King Street / Weltje Rd Hotspot #4 & Westway / Wood Lane Hotspot #8). CAVEAT — QUARANTINED: PDF p.91 prints £20,455,930 identically on both 'South Fulham Riverside Regeneration Area' and 'Transport and Public Realm'; the 19 rows sum to £145,949,614 vs printed Grand Total £131,723,859 (diff £14,225,755). Do not treat £20,455,930 as confirmed until LBHF clarifies p.91.",
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 91,
-        "table_ref": "S106 Retained Summary (p.91)",
+        "table_ref": "Items of Infrastructure (Available Funds allocated and committed) (p.91)",
         "verbatim_row_label": "Transport and Public Realm"
       }
     },
@@ -230,32 +230,12 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "2025/26 S106 drawdown for Transport & Public Realm including Wood Lane Cycleway (C34), South Africa Rd/Depot Rd junction, and cycle hangars.",
+      "description": "2025/26 S106 drawdown for Transport & Public Realm (Table 11 total £1,434,348 verified), including Wood Lane Cycleway (C34, Ref 871, £527,522), Cycle Parking (Ref 871, £66,000), four Housing Estate Bike Hangers rows totalling £41,462 (Refs 468 £12,000, 651 £2,340, 696 £5,122, 716 £22,000), and Travel Plan/Clean Air Neighbourhood/resurfacing works. Note: p.78 case study describing £41,000 S106 contribution funding 7 cycle hangars (incl. adapted tricycle hangar on Erconwald St W12) is deduplicated here to prevent double-counting.",
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
         "page_number": 63,
-        "table_ref": "Section 11 Table (p.63-65)",
+        "table_ref": "Table No. 11 Highways – Transport and Public Realm (pp.63-65)",
         "verbatim_row_label": "Highways – Transport and Public Realm"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "cycle_parking_hangars",
-      "status": "spent_in_year",
-      "amount_gbp": 41000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 contribution funding 7 cycle hangars in 2025/26 (incl. adapted tricycle hangar on Erconwald St W12).",
-      "citation": {
-        "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
-        "page_number": 78,
-        "table_ref": "Cycle Hangars Projects (p.78)",
-        "verbatim_row_label": "S106 funds contributed £41,000 ... towards cycle hangars"
       }
     },
     {
@@ -263,32 +243,39 @@
       "category": "healthy_streets_public_realm",
       "status": "spent_in_year",
       "amount_gbp": 279838.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
+      "planning_ref": "997",
+      "site_address": "181 Talgarth Road",
+      "postcode": "W6 8DN",
       "ward": null,
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 drawdown for King Street public realm scheme.",
+      "description": "S106 drawdown for King Street improvements / King Street Design Vision public realm scheme (p.59), from Ref 997 (181 Talgarth Road, W6 8DN).",
       "citation": {
         "source_url": "https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf",
-        "page_number": 59,
-        "table_ref": "Regeneration Areas (p.59)",
-        "verbatim_row_label": "King Street public realm"
+        "page_number": 56,
+        "table_ref": "Table No. 9(a) Central Hammersmith Regeneration Area",
+        "verbatim_row_label": "King Street improvements"
       }
     }
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
+    "s106_retained_sum_diff_gbp": 14225755.0,
+    "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
       "OPDC_OVERLAP_LBHF_E09000013: Old Oak Common overlaps MDC-OPDC; OPDC-held pots tracked separately under MDC-OPDC",
       "MCIL_STRIPPED_3296136: p.88 (£131,845 4% admin fee); p.85 notes £708,157 MCIL Admin drawdown",
-      "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 report £0.00 unspent CIL after policy-allocation drawdown",
-      "REG_61_ADMIN_CAP_EXCEEDED"
+      "LBHF_CIL_RETAINED_POLICY_NOTE: p.86-87 report £0.00 unspent CIL after policy-allocation drawdown; p.86 prints N/A for para 1(c) (recorded as null/not_reported)",
+      "S106_RETAINED_P91_DUPLICATION_14225755: source_url=https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf | p.91 19 category rows sum to £145,949,614 vs printed Grand Total £131,723,859 (computed diff £14,225,755). Both 'South Fulham Riverside Regeneration Area' and 'Transport and Public Realm' print £20,455,930 verbatim; POT-001 quarantined pending LBHF clarification (no hypothetical adjusted balance assumed).",
+      "S106_PARA_3E_NA_P89: p.89 prints N/A for Reg 121A Sch 2 Para 3(e) (recorded as null/not_reported); prior extraction erroneously copied 3(i) £131,723,859 (which includes non-infrastructure Admin and Monitoring costs £845,757 and Unknown £8,000 on p.91). Para 3(c) on p.88 also prints N/A (recorded as null/not_reported)",
+      "POT_003_DEDUPLICATED_41000: Removed separate p.78 £41,000 Cycle Hangars pot because Table 11 (£1,434,348, POT-002) already sums four Housing Estate Bike Hangers rows totalling £41,462 (Refs 468, 651, 696, 716 on pp.63-64) plus £66,000 Cycle Parking (Ref 871, p.65); p.78 narrative preserved inside POT-002.description",
+      "DISCREPANCY_CIL_ADMIN_120946_05: p.86 prints £130,946.05 (5.00% of £2,618,921 spend / 18.69% of £700,483 receipts) vs Table 13 p.85 'Borough CIL Admin' £10,000 (diff £120,946.05)",
+      "DISCREPANCY_NCIL_469730: Table 13 p.85 reports 'Neighbourhood CIL' drawdown £469,730 vs p.87 Reg 59E/59F receipts, spend, and retained all reported as £0.00",
+      "DISCREPANCY_S106_ADMIN_116721: Table 13 p.85 reports 'S106 Admin' £116,721 vs p.90 monitoring spent £0.00 (note also p.89 allocated 'Admin and monitoring costs' £30,291 and p.91 retained £845,757)",
+      "DISCREPANCY_FIG1_VS_PARA_3F_576210_79: Figure 1 p.9 total drawdown £14,465,943 minus Table 3 p.24 Borough Strategic CIL (£2,139,190.79) minus Table 13 p.85 (£10,000 + £708,157 + £469,730) = £11,138,865.21 S106 drawdown vs Para 3(f) p.89/90 £11,715,076 (diff £576,210.79). Note also Table 3 p.24 rows sum to £2,500,575.87 vs printed Table 3 total £2,569,413.37 (diff £68,837.50)",
+      "S106_ALLOCATED_P89_90_ROUNDING_1: p.89-90 allocated rows sum to £17,985,237 vs printed Grand Total £17,985,236 (£1 rounding diff)"
     ]
   }
 }
