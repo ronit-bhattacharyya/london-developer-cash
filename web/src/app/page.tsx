@@ -275,6 +275,14 @@ export default function LCCBoroughSearchPage() {
           {response.withheld_funding_streams.join(", ")}
         </div>
       )}
+      {response?.withheld_funding_streams_by_lpa && !response?.abstained && (
+        <div className="mt-4 bg-amber-50 border border-amber-300 rounded-xl p-4 text-sm text-amber-900">
+          <strong>Some London funding streams are withheld pending audit:</strong>{" "}
+          {Object.entries(response.withheld_funding_streams_by_lpa as Record<string, string[]>)
+            .map(([code, streams]) => `${code}: ${streams.includes("ALL_FUNDING_STREAMS") ? "all funding streams" : streams.join(", ")}`)
+            .join(" • ")}
+        </div>
+      )}
 
       {/* Copy-Paste Councillor Question */}
       {response?.councillor_question_draft && (

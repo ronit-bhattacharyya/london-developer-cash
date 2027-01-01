@@ -565,6 +565,11 @@
 
       if (Array.isArray(data.withheld_funding_streams) && data.withheld_funding_streams.length) {
         fb.innerHTML = `<div class="banner amber"><strong>Some funding streams are withheld pending audit:</strong> ${esc(data.withheld_funding_streams.join(", "))}</div>`;
+      } else if (data.withheld_funding_streams_by_lpa && Object.keys(data.withheld_funding_streams_by_lpa).length) {
+        const summary = Object.entries(data.withheld_funding_streams_by_lpa).map(([code, streams]) =>
+          `${code}: ${streams.includes("ALL_FUNDING_STREAMS") ? "all funding streams" : streams.join(", ")}`
+        ).join(" &bull; ");
+        fb.innerHTML = `<div class="banner amber"><strong>Some London funding streams are withheld pending audit:</strong> ${esc(summary)}</div>`;
       } else {
         fb.innerHTML = "";
       }

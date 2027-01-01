@@ -182,10 +182,14 @@ def list_boroughs():
             b["unspent_borough_cil_withheld"] = bool(
                 b["unspent_borough_cil_withheld"] or cil_quarantined
             )
+            if b["unspent_borough_cil_withheld"]:
+                b["unspent_borough_cil_gbp"] = None
             b["unspent_borough_cil_not_reported"] = (
                 b.get("unspent_borough_cil_gbp") is None and not b["unspent_borough_cil_withheld"]
             )
-            b["retained_s106_withheld"] = s106_quarantined
+            b["retained_s106_withheld"] = bool(b.get("needs_human_review") or s106_quarantined)
+            if b["retained_s106_withheld"]:
+                b["retained_s106_gbp"] = None
             b["retained_s106_not_reported"] = b.get("retained_s106_gbp") is None and not s106_quarantined
             b["indexed_unspent_transport_withheld"] = bool(global_quarantine or b["quarantined_funding_streams"])
             b["indexed_unspent_transport_not_reported"] = (

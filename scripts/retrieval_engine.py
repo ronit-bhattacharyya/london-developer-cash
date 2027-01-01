@@ -28,6 +28,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+UNSPENT_QUERY_RE = re.compile(
+    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+left|cash\s+left)\b",
+    re.IGNORECASE,
+)
+PLANNING_REF_QUERY_RE = re.compile(r"\b[A-Z0-9-]+(?:/\d{2,}){1,2}/[A-Z0-9-]+\b", re.IGNORECASE)
+
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
 BOROUGH_ALIASES: dict[str, str] = {
@@ -284,7 +290,7 @@ def build_index(
             cil_is_quarantined = global_quarantine or any(
                 stream in quarantined_streams for stream in ("Borough_CIL", "Neighbourhood_CIL")
             )
-            s106_is_quarantined = global_quarantine or "S106" in quarantined_streams
+            s106_is_quarantined = bool(needs_review or "S106" in quarantined_streams)
             lpa_registry[code].update(
                 {
                     "compliance_status": rec["compliance_status"],
@@ -465,6 +471,16 @@ class LCCRetrievalEngine:
         self.db_path = Path(db_path)
         self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        lpa_table = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lpas'"
+        ).fetchone()
+        if lpa_table:
+            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+            if "quarantined_funding_streams_json" not in columns:
+                self.conn.execute(
+                    "ALTER TABLE lpas ADD COLUMN quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]'"
+                )
+                self.conn.commit()
         row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
         self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
 
@@ -563,6 +579,32 @@ class LCCRetrievalEngine:
             lpa = self.infer_borough_from_query(query)
 
         lpa_code = lpa["lpa_code"] if lpa else None
+
+        planning_match = PLANNING_REF_QUERY_RE.search(query)
+        if planning_match and lpa is None:
+            requested_ref = re.sub(r"\s+", " ", planning_match.group(0).strip()).upper()
+            matching_lpas = {
+                row["lpa_code"]
+                for row in self.conn.execute(
+                    "SELECT lpa_code, planning_ref FROM pots WHERE planning_ref IS NOT NULL"
+                ).fetchall()
+                if re.sub(r"\s+", " ", str(row["planning_ref"]).strip()).upper() == requested_ref
+            }
+            if len(matching_lpas) > 1:
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                return {
+                    "query": query,
+                    "borough_filter": None,
+                    "lpa_code": None,
+                    "compliance_status": "ambiguous_planning_reference",
+                    "abstained": True,
+                    "foi_recommended": False,
+                    "ambiguous_planning_reference": requested_ref,
+                    "matching_lpa_codes": sorted(matching_lpas),
+                    "message": "This planning reference appears in more than one authority. Select an LPA to review each cited record without assigning the contribution automatically.",
+                    "results": [],
+                    "latency_ms": elapsed_ms,
+                }
 
         # Safe abstention if target borough is missing its 2025/26 IFS
         if lpa and lpa["compliance_status"] in ("missing_2025_26", "legacy_transition"):
@@ -673,7 +715,7 @@ class LCCRetrievalEngine:
         if category:
             clauses.append("category = ?")
             params.append(category)
-        unspent_request = bool(re.search(r"\b(unspent|unallocated|available|remaining|balance)\b", query, re.IGNORECASE))
+        unspent_request = bool(UNSPENT_QUERY_RE.search(query))
         if unspent_request:
             clauses.append("status IN ('unallocated', 'allocated_unspent')")
         if status:
