@@ -196,7 +196,10 @@ def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resp.headers.get("cache-control") == "no-store"
     data = resp.json()
     assert data["model"] == "gpt-6.2-sol"
-    assert data["reasoning_effort"] == "high"
+    assert data["reasoning_effort"] == "medium"
+    assert data["tiered_review_enabled"] is True
+    assert data["fast_model"] == "gpt-6-luna"
+    assert data["escalation_model"] == "gpt-6.2-sol"
     assert data["verdict_policy"] == "block_on_findings_or_incomplete_evidence"
     assert data["never_commits_fixes"] is True
     assert data["required_checks"] == list(review_app.REQUIRED_CHECKS)
@@ -264,7 +267,7 @@ def test_review_calls_openai_with_strict_schema_on_valid_request(monkeypatch: py
     assert len(calls) == 1
     assert calls[0]["url"] == review_app.OPENAI_RESPONSES_URL
     assert calls[0]["json"]["model"] == "gpt-6.2-sol"
-    assert calls[0]["json"]["reasoning"] == {"effort": "high"}
+    assert calls[0]["json"]["reasoning"] == {"effort": "medium"}
     assert calls[0]["json"]["text"]["format"]["strict"] is True
     assert calls[0]["json"]["text"]["format"]["schema"] == review_app.REVIEW_OUTPUT_SCHEMA
     assert data["review_event"] == "REQUEST_CHANGES"
@@ -624,3 +627,79 @@ def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypa
     responses[1] = responses[0]
     resp_fail = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp_fail.status_code == 502
+
+
+def test_tiered_routing_luna_fast_escalate_and_direct_sol(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+    monkeypatch.delenv("TIERED_REVIEW_ENABLED", raising=False)
+    monkeypatch.delenv("OPENAI_FAST_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_ESCALATION_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_FAST_REASONING_EFFORT", raising=False)
+    monkeypatch.delenv("OPENAI_ESCALATION_REASONING_EFFORT", raising=False)
+
+    # 1. Routine docs PR with clean luna pass -> stops after 1 luna call
+    calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    docs_payload = {**SAMPLE_PAYLOAD, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}
+    raw_docs = jsonlib.dumps(docs_payload).encode("utf-8")
+    resp = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["model"] == "gpt-6-luna"
+    assert data["review_tier"] == "fast"
+    assert data["models_invoked"] == ["gpt-6-luna"]
+    assert data["blocking"] is False
+    assert [c["json"]["model"] for c in calls] == ["gpt-6-luna"]
+
+    # 2. Routine docs PR where luna raises P1 -> escalates to sol (sol clears false positive)
+    seq_calls: list[dict[str, Any]] = []
+    seq_resps = [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]})), _responses_envelope(CLEAN_ANALYSIS)]
+
+    class _SeqClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _SeqClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
+            seq_calls.append(json)
+            return httpx.Response(200, json=seq_resps[len(seq_calls) - 1])
+
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _SeqClient)
+    resp_esc = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
+    assert resp_esc.status_code == 200
+    esc_data = resp_esc.json()
+    assert esc_data["model"] == "gpt-6.2-sol"
+    assert esc_data["review_tier"] == "escalated_on_blocker"
+    assert esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert esc_data["blocking"] is False
+    assert [c["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert [c["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
+
+    # 3. High-stakes data / security / legal paths go directly to sol (medium)
+    for hs_path in ("parsed/E09000028.json", "data/foi_drafts/E09000007_foi_draft.txt", "SECURITY.md", "docs/privacy-policy.md", "api/main.py"):
+        calls3 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+        hs_payload = {**SAMPLE_PAYLOAD, "changed_files": [hs_path], "diff": _git_modified(hs_path)}
+        raw_hs = jsonlib.dumps(hs_payload).encode("utf-8")
+        resp_dir = TestClient(review_app.app).post("/review", content=raw_hs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_hs)})
+        assert resp_dir.status_code == 200
+        dir_data = resp_dir.json()
+        assert dir_data["review_tier"] == "escalated_direct", f"Expected direct escalation for {hs_path}"
+        assert dir_data["models_invoked"] == ["gpt-6.2-sol"]
+        assert [c["json"]["model"] for c in calls3] == ["gpt-6.2-sol"]
+        assert [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
+
+    # 4. Disabling tiered routing honors OPENAI_MODEL / OPENAI_REASONING_EFFORT
+    monkeypatch.setenv("TIERED_REVIEW_ENABLED", "false")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.2-sol")
+    monkeypatch.setenv("OPENAI_REASONING_EFFORT", "high")
+    calls4 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    resp_single = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
+    assert resp_single.status_code == 200
+    assert resp_single.json()["review_tier"] == "single"
+    assert calls4[0]["json"]["model"] == "gpt-6.2-sol"
+    assert calls4[0]["json"]["reasoning"] == {"effort": "high"}

@@ -134,6 +134,68 @@ def _reasoning_effort() -> str:
     return os.environ.get("OPENAI_REASONING_EFFORT", "high").strip() or "high"
 
 
+def _tiered_enabled() -> bool:
+    return os.environ.get("TIERED_REVIEW_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _fast_model() -> str:
+    return os.environ.get("OPENAI_FAST_MODEL", "gpt-6-luna").strip() or "gpt-6-luna"
+
+
+def _fast_reasoning_effort() -> str:
+    return os.environ.get("OPENAI_FAST_REASONING_EFFORT", "high").strip() or "high"
+
+
+def _escalation_model() -> str:
+    return os.environ.get("OPENAI_ESCALATION_MODEL", "gpt-6.2-sol").strip() or "gpt-6.2-sol"
+
+
+def _escalation_reasoning_effort() -> str:
+    return os.environ.get("OPENAI_ESCALATION_REASONING_EFFORT", "medium").strip() or "medium"
+
+
+_DATA_ESCALATION_PREFIXES = ("parsed/", "data/", "raw/", "sample_data/", "config/")
+_SECURITY_ESCALATION_FILES = ("security.md", "dockerfile", "render.yaml", "api/main.py")
+_LEGAL_SENSITIVE_PREFIXES = (".agents/rules/",)
+_LEGAL_SENSITIVE_FILES = ("agents.md",)
+_SECURITY_LEGAL_TOKENS_RE = re.compile(
+    r"(^|[/._-])(auth|security|secret|iam|rbac|token|crypto|foi|legal|privacy|terms|license|disclaimer|compliance|gdpr|policy)($|[/._-])"
+)
+
+
+def _escalation_category(path: str) -> str | None:
+    """Return high-stakes escalation category ('control', 'data', 'security', 'legal') or None."""
+    norm = _exact_git_path(path.replace("\\", "/").lstrip("/")).lower()
+    if _is_sensitive_path(path):
+        return "control"
+    if norm.startswith(_DATA_ESCALATION_PREFIXES):
+        return "data"
+    if norm in _SECURITY_ESCALATION_FILES or norm.endswith("/dockerfile"):
+        return "security"
+    if norm in _LEGAL_SENSITIVE_FILES or norm.startswith(_LEGAL_SENSITIVE_PREFIXES):
+        return "legal"
+    if _SECURITY_LEGAL_TOKENS_RE.search(norm):
+        return "security_or_legal"
+    return None
+
+
+def _select_initial_model(changed_files: list[str]) -> tuple[str, str, str, str]:
+    """Return (model, reasoning_effort, tier, reason) for pass 1."""
+    if not _tiered_enabled():
+        return _model(), _reasoning_effort(), "single", "tiered_routing_disabled"
+    hits = [(p, cat) for p in sorted(changed_files) if (cat := _escalation_category(p)) is not None]
+    if hits:
+        cats = sorted({cat for _, cat in hits})
+        sample_paths = ",".join(p for p, _ in hits[:3])
+        return (
+            _escalation_model(),
+            _escalation_reasoning_effort(),
+            "escalated_direct",
+            f"direct_sol[{','.join(cats)}]:{sample_paths}",
+        )
+    return _fast_model(), _fast_reasoning_effort(), "fast", "routine_pr_pass1"
+
+
 def _max_output_tokens() -> int:
     return int(os.environ.get("OPENAI_MAX_OUTPUT_TOKENS", "12000"))
 
@@ -678,10 +740,16 @@ def _precheck_deterministic_blocks(
 def health() -> dict[str, Any]:
     key = _openai_key()
     corpus = raw_reader.get_corpus_status()
+    tiered = _tiered_enabled()
     return {
         "status": "ok",
-        "model": _model(),
-        "reasoning_effort": _reasoning_effort(),
+        "model": _escalation_model() if tiered else _model(),
+        "reasoning_effort": _escalation_reasoning_effort() if tiered else _reasoning_effort(),
+        "tiered_review_enabled": tiered,
+        "fast_model": _fast_model(),
+        "fast_reasoning_effort": _fast_reasoning_effort(),
+        "escalation_model": _escalation_model(),
+        "escalation_reasoning_effort": _escalation_reasoning_effort(),
         "verdict_policy": "block_on_findings_or_incomplete_evidence",
         "never_commits_fixes": True,
         "required_checks": list(REQUIRED_CHECKS),
@@ -690,49 +758,23 @@ def health() -> dict[str, Any]:
     }
 
 
-@app.post("/review")
-async def review_pr(request: Request) -> dict[str, Any]:
-    raw_body = await request.body()
-    _verify_signature(raw_body, request.headers.get("X-Review-Signature"))
-
-    try:
-        req = ReviewRequest.model_validate_json(raw_body)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Invalid ReviewRequest payload: {exc}") from exc
-
-    key = _openai_key()
-    if not key or key == PLACEHOLDER_KEY:
-        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured yet in Secret Manager.")
-
-    model = _model()
-    effort = _reasoning_effort()
-    truncated, blocking_notes, advisory_notes = _precheck_deterministic_blocks(req, _max_diff_chars())
-    if blocking_notes:
-        notes = [*blocking_notes, *advisory_notes]
-        return {
-            "verdict": "DO_NOT_MERGE",
-            "review_event": "REQUEST_CHANGES",
-            "blocking": True,
-            "guardrail_notes": notes,
-            "model": model,
-            "reasoning_effort": effort,
-            "pr_number": req.pr_number,
-            "head_sha": req.head_sha,
-            "diff_truncated": truncated,
-            "markdown": _render_review([], "DO_NOT_MERGE", True, notes),
-            "usage": {},
-        }
-
-    user_prompt, truncated = _build_user_prompt(req, _max_diff_chars())
-    corpus_status = raw_reader.get_corpus_status(raw_manifest=req.raw_manifest)
-    use_raw_tools = bool(corpus_status["raw_corpus_available"])
+async def _run_model_review(
+    *,
+    key: str,
+    model: str,
+    effort: str,
+    user_prompt: str,
+    use_raw_tools: bool,
+    req: ReviewRequest,
+    max_rounds: int,
+    max_calls: int,
+    deadline: float,
+) -> tuple[ReviewAnalysis, dict[str, int], int]:
+    """Execute one bounded Responses API review (with optional /raw tool loop)."""
     conversation_input: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
     ]
-    max_rounds = _max_tool_rounds()
-    max_calls = _max_tool_calls()
-    deadline = time.monotonic() + _review_timeout_seconds()
     total_tool_calls = 0
     rounds_used = 0
     finalize_without_tools = False
@@ -744,7 +786,7 @@ async def review_pr(request: Request) -> dict[str, Any]:
             rounds_used = _round + 1
             remaining = deadline - time.monotonic()
             if remaining <= 1.0:
-                logger.warning("Review budget expired for PR #%s (tool_calls=%s)", req.pr_number, total_tool_calls)
+                logger.warning("Review budget expired for PR #%s (model=%s tool_calls=%s)", req.pr_number, model, total_tool_calls)
                 raise HTTPException(status_code=502, detail="Upstream review timed out during primary-source inspection.")
 
             body: dict[str, Any] = {
@@ -774,7 +816,7 @@ async def review_pr(request: Request) -> dict[str, Any]:
             )
 
             if resp.status_code >= 400:
-                logger.warning("OpenAI API error for PR #%s: status=%s", req.pr_number, resp.status_code)
+                logger.warning("OpenAI API error for PR #%s (model=%s): status=%s", req.pr_number, model, resp.status_code)
                 raise HTTPException(status_code=502, detail=f"Upstream review provider returned HTTP {resp.status_code}.")
 
             try:
@@ -811,8 +853,8 @@ async def review_pr(request: Request) -> dict[str, Any]:
                 remaining_calls = max_calls - total_tool_calls
                 if _round >= max_rounds or remaining_calls <= 0:
                     logger.info(
-                        "PR #%s reached tool budget (round=%s/%s tool_calls=%s/%s); finalizing without tools",
-                        req.pr_number, _round, max_rounds, total_tool_calls, max_calls,
+                        "PR #%s reached tool budget (model=%s round=%s/%s tool_calls=%s/%s); finalizing without tools",
+                        req.pr_number, model, _round, max_rounds, total_tool_calls, max_calls,
                     )
                     conversation_input.extend(payload.get("output") or [])
                     for call in calls:
@@ -866,7 +908,10 @@ async def review_pr(request: Request) -> dict[str, Any]:
             if not analysis_text:
                 logger.warning("OpenAI API returned empty or invalid response envelope for PR #%s", req.pr_number)
                 raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
-            logger.info("PR #%s review completed: rounds=%s tool_calls=%s", req.pr_number, rounds_used, total_tool_calls)
+            logger.info(
+                "PR #%s review pass completed: model=%s effort=%s rounds=%s tool_calls=%s",
+                req.pr_number, model, effort, rounds_used, total_tool_calls,
+            )
             break
         else:
             raise HTTPException(status_code=502, detail="Upstream review exceeded primary-source tool rounds.")
@@ -874,10 +919,97 @@ async def review_pr(request: Request) -> dict[str, Any]:
     try:
         analysis = ReviewAnalysis.model_validate_json(analysis_text)
     except Exception as exc:
-        logger.warning("OpenAI returned invalid structured review for PR #%s", req.pr_number)
+        logger.warning("OpenAI returned invalid structured review for PR #%s (model=%s)", req.pr_number, model)
         raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid review.") from exc
+    return analysis, total_usage, total_tool_calls
+
+
+@app.post("/review")
+async def review_pr(request: Request) -> dict[str, Any]:
+    raw_body = await request.body()
+    _verify_signature(raw_body, request.headers.get("X-Review-Signature"))
+
+    try:
+        req = ReviewRequest.model_validate_json(raw_body)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid ReviewRequest payload: {exc}") from exc
+
+    key = _openai_key()
+    if not key or key == PLACEHOLDER_KEY:
+        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured yet in Secret Manager.")
+
+    model, effort, tier, routing_reason = _select_initial_model(req.changed_files)
+    truncated, blocking_notes, advisory_notes = _precheck_deterministic_blocks(req, _max_diff_chars())
+    if blocking_notes:
+        notes = [*blocking_notes, *advisory_notes]
+        return {
+            "verdict": "DO_NOT_MERGE",
+            "review_event": "REQUEST_CHANGES",
+            "blocking": True,
+            "guardrail_notes": notes,
+            "model": model,
+            "reasoning_effort": effort,
+            "review_tier": tier,
+            "routing_reason": routing_reason,
+            "models_invoked": [],
+            "pr_number": req.pr_number,
+            "head_sha": req.head_sha,
+            "diff_truncated": truncated,
+            "markdown": _render_review([], "DO_NOT_MERGE", True, notes),
+            "usage": {},
+        }
+
+    user_prompt, truncated = _build_user_prompt(req, _max_diff_chars())
+    corpus_status = raw_reader.get_corpus_status(raw_manifest=req.raw_manifest)
+    use_raw_tools = bool(corpus_status["raw_corpus_available"])
+    max_rounds = _max_tool_rounds()
+    max_calls = _max_tool_calls()
+    deadline = time.monotonic() + _review_timeout_seconds()
+
+    analysis, total_usage, total_tool_calls = await _run_model_review(
+        key=key,
+        model=model,
+        effort=effort,
+        user_prompt=user_prompt,
+        use_raw_tools=use_raw_tools,
+        req=req,
+        max_rounds=max_rounds,
+        max_calls=max_calls,
+        deadline=deadline,
+    )
+    models_invoked = [model]
 
     has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
+    if _tiered_enabled() and tier == "fast" and has_blockers:
+        esc_model = _escalation_model()
+        esc_effort = _escalation_reasoning_effort()
+        if esc_model != model or esc_effort != effort:
+            logger.info(
+                "PR #%s escalating from %s (%s) to %s (%s) after fast-tier P0/P1 finding(s)",
+                req.pr_number, model, effort, esc_model, esc_effort,
+            )
+            esc_analysis, esc_usage, esc_tools = await _run_model_review(
+                key=key,
+                model=esc_model,
+                effort=esc_effort,
+                user_prompt=user_prompt,
+                use_raw_tools=use_raw_tools,
+                req=req,
+                max_rounds=max_rounds,
+                max_calls=max_calls,
+                deadline=deadline,
+            )
+            for uk, uv in esc_usage.items():
+                total_usage[uk] = total_usage.get(uk, 0) + uv
+            total_tool_calls += esc_tools
+            analysis = esc_analysis
+            model = esc_model
+            effort = esc_effort
+            tier = "escalated_on_blocker"
+            routing_reason = f"{routing_reason}->fast_p0_p1_confirmed_by_{esc_model}"
+            models_invoked.append(esc_model)
+            has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
+
     if has_blockers or advisory_notes:
         effective_verdict = "DO_NOT_MERGE"
         review_event = "REQUEST_CHANGES"
@@ -897,6 +1029,9 @@ async def review_pr(request: Request) -> dict[str, Any]:
         "guardrail_notes": guardrail_notes,
         "model": model,
         "reasoning_effort": effort,
+        "review_tier": tier,
+        "routing_reason": routing_reason,
+        "models_invoked": models_invoked,
         "pr_number": req.pr_number,
         "head_sha": req.head_sha,
         "diff_truncated": truncated,
