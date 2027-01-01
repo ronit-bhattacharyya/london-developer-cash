@@ -317,6 +317,7 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
 def test_kingston_gocycle_pots_are_bound_to_verified_spending_rows(pot_index: int, row_index: int) -> None:
     record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
     pot = record["transport_and_active_travel_pots"][pot_index]
+    assert pot["source_row_index"] == row_index
     assert pot["citation"]["verbatim_row_label"] == "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
     pot["amount_gbp"] += 0.01
 
@@ -330,6 +331,7 @@ def test_kingston_gocycle_pot_source_row_cannot_be_duplicated() -> None:
     duplicate = copy.deepcopy(record["transport_and_active_travel_pots"][4])
     duplicate["amount_gbp"] = 1.0
     duplicate["status"] = "allocated_unspent"
+    duplicate["citation"]["table_ref"] = "alternate locator text for the same printed row"
     record["transport_and_active_travel_pots"].append(duplicate)
 
     ok, errors, _ = validate_record(record, SCHEMA)
@@ -398,13 +400,30 @@ def test_cil_retained_sum_status_matches_variance_presence() -> None:
     recon = southwark["reconciliation_checks"]
     assert recon["cil_retained_sum_check_status"] == "not_checked"
     assert recon["cil_retained_sum_diff_gbp"] is None
+    assert recon["s106_retained_sum_check_status"] == "not_checked"
+    assert recon["s106_retained_sum_diff_gbp"] is None
     assert recon["arithmetic_check_status"] == "partial"
+    assert recon["arithmetic_passed"] is None
 
     inconsistent = copy.deepcopy(southwark)
     inconsistent["reconciliation_checks"]["cil_retained_sum_diff_gbp"] = 0.0
     ok, errors, _ = validate_record(inconsistent, SCHEMA)
     assert ok is False
     assert any("marked not_checked must not have a numeric variance" in error for error in errors)
+
+    unsupported_total = copy.deepcopy(southwark)
+    unsupported_total["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 41_184_269.21
+    unsupported_total["reconciliation_checks"].update(
+        {
+            "cil_retained_sum_check_status": "passed",
+            "cil_retained_sum_diff_gbp": 0.0,
+            "arithmetic_check_status": "passed",
+            "arithmetic_passed": True,
+        }
+    )
+    ok, errors, _ = validate_record(unsupported_total, SCHEMA)
+    assert ok is False
+    assert any("combined Borough CIL retained total must remain null" in error for error in errors)
 
     missing_status = copy.deepcopy(southwark)
     missing_status["reconciliation_checks"].pop("cil_retained_sum_check_status")
@@ -417,8 +436,9 @@ def test_cil_retained_sum_status_matches_variance_presence() -> None:
         {
             "cil_retained_sum_check_status": "passed",
             "cil_retained_sum_diff_gbp": 0.0,
-            "s106_retained_sum_diff_gbp": 0.0,
-            "arithmetic_check_status": "passed",
+            "s106_retained_sum_check_status": "not_checked",
+            "s106_retained_sum_diff_gbp": None,
+            "arithmetic_check_status": "partial",
         }
     )
     ok, errors, _ = validate_record(complete, SCHEMA)
@@ -448,12 +468,14 @@ def test_cil_retained_sum_status_matches_variance_presence() -> None:
     s106_failed["reconciliation_checks"].update(
         {
             "s106_retained_sum_diff_gbp": 1_000.01,
+            "s106_retained_sum_check_status": "failed",
             "arithmetic_check_status": "failed",
             "arithmetic_passed": False,
         }
     )
     ok, errors, _ = validate_record(s106_failed, SCHEMA)
-    assert ok is True, errors
+    assert ok is False
+    assert any("without independently verified comparable inputs" in error for error in errors)
 
 
 @pytest.mark.parametrize("evidence_type", ["reported_amount", "excluded_amount"])

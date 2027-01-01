@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import json
 import math
 import re
@@ -29,6 +30,17 @@ from pathlib import Path
 from typing import Any
 
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+
+
+def parsed_snapshot_sha256(parsed_dir: Path) -> str:
+    """Hash the exact parsed JSON inputs used to build an index."""
+    digest = hashlib.sha256()
+    for path in sorted(parsed_dir.glob("*.json")):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
 
 BOROUGH_ALIASES: dict[str, str] = {
     "opdc": "MDC-OPDC",
@@ -217,6 +229,7 @@ def build_index(
     hotspots_json: Path,
     db_path: Path,
 ) -> dict[str, Any]:
+    source_snapshot_sha256 = parsed_snapshot_sha256(parsed_dir)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()
@@ -428,6 +441,7 @@ def build_index(
 
     now_utc = dt.datetime.now(dt.timezone.utc).isoformat()
     conn.execute("INSERT INTO meta VALUES ('built_at_utc', ?)", (now_utc,))
+    conn.execute("INSERT INTO meta VALUES ('parsed_snapshot_sha256', ?)", (source_snapshot_sha256,))
     conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", (json.dumps(idf),))
     conn.execute("INSERT INTO meta VALUES ('pot_count', ?)", (str(len(raw_pots)),))
     conn.execute("INSERT INTO meta VALUES ('skipped_mcil', ?)", (str(skipped_mcil),))
@@ -438,6 +452,7 @@ def build_index(
     return {
         "db_path": str(db_path),
         "built_at_utc": now_utc,
+        "parsed_snapshot_sha256": source_snapshot_sha256,
         "lpas_total": len(lpa_registry),
         "pots_indexed": len(raw_pots),
         "skipped_mcil": skipped_mcil,

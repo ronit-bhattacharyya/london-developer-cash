@@ -261,6 +261,8 @@ def main() -> int:
             str(staging_db),
             "--golden",
             golden_path,
+            "--parsed-dir",
+            str(parsed_dir),
             "--suite-mode",
             "live",
             "--enforce-gates",

@@ -222,15 +222,6 @@
       ]
     },
     {
-      "id": "L26_hackney_positive_without_filters",
-      "query": "Hackney S106 Cycle Contributions",
-      "borough": "Hackney",
-      "expected_lpa_code": "E09000012",
-      "expected_pot_ids": [
-        "E09000012-POT-001"
-      ]
-    },
-    {
       "id": "L27_rbkc_filtered_positive",
       "query": "Bicycle Hangers Edith Grove Neighbourhood CIL",
       "borough": "Kensington and Chelsea",
@@ -239,6 +230,17 @@
       "expected_lpa_code": "E09000020",
       "expected_pot_ids": [
         "E09000020-POT-008"
+      ]
+    }
+  ],
+  "regression_cases": [
+    {
+      "id": "R01_hackney_positive_without_filters",
+      "query": "Hackney S106 Cycle Contributions",
+      "borough": "Hackney",
+      "expected_lpa_code": "E09000012",
+      "expected_pot_ids": [
+        "E09000012-POT-001"
       ]
     }
   ],

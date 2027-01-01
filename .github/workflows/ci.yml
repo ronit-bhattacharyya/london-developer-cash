@@ -62,6 +62,7 @@ jobs:
             --db /tmp/lcc_live.db \
             --golden eval/golden_queries.json \
             --suite-mode live \
+            --parsed-dir parsed \
             --enforce-gates
 
   docker-build:

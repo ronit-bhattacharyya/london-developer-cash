@@ -332,8 +332,9 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
+    "s106_retained_sum_diff_gbp": null,
+    "s106_retained_sum_check_status": "not_checked",
+    "arithmetic_passed": null,
     "needs_human_review": true,
     "cil_retained_sum_check_status": "not_checked",
     "arithmetic_check_status": "partial",

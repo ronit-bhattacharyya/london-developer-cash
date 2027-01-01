@@ -33,6 +33,7 @@ jobs:
             --db data/lcc_search.db \
             --golden eval/golden_queries.json \
             --suite-mode live \
+            --parsed-dir parsed \
             --enforce-gates \
             --report-out data/last_eval_report.json
 

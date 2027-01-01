@@ -26,7 +26,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine, build_index  # noqa: E402
+from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine, build_index, parsed_snapshot_sha256  # noqa: E402
 
 GATES = {
     "borough_isolation_precision": ("==", 1.0),
@@ -40,6 +40,9 @@ GATES = {
     "eligible_fixture_accuracy": ("==", 1.0),
     "eligible_fixture_recall_at_5": (">=", 0.90),
     "eligible_fixture_mrr": (">=", 0.85),
+    "eligible_fixture_citation_completeness": ("==", 1.0),
+    "eligible_fixture_mayoral_cil_contamination": ("==", 0.0),
+    "retrieval_regression_accuracy": ("==", 1.0),
 }
 _REQUIRED_ELIGIBLE_CASES: dict[str, dict[str, object]] = {
     "E01_southwark_eligible_mandela_way_cycle": {
@@ -59,10 +62,30 @@ _REQUIRED_ELIGIBLE_CASES: dict[str, dict[str, object]] = {
         "allow_abstention": True,
     },
 }
+_REQUIRED_RETRIEVAL_REGRESSION_CASES: dict[str, dict[str, object]] = {
+    "R01_hackney_positive_without_filters": {
+        "query": "Hackney S106 Cycle Contributions",
+        "borough": "Hackney",
+        "expected_lpa_code": "E09000012",
+        "expected_pot_ids": ["E09000012-POT-001"],
+    }
+}
 
 
-def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]:
+def evaluate_eligible_index_cases(
+    cases: list[dict], source_parsed_dir: Path, expected_snapshot_sha256: str
+) -> tuple[float, list[dict]]:
     """Run Southwark positives and exclusions with only its quarantine lifted in a temporary index."""
+    actual_snapshot_sha256 = parsed_snapshot_sha256(source_parsed_dir)
+    if actual_snapshot_sha256 != expected_snapshot_sha256:
+        return 0.0, [
+            {
+                "id": "eligible_fixture_snapshot_identity",
+                "type": "eligible_index_fixture",
+                "passed": False,
+                "errors": ["eligible fixture parsed snapshot does not match the candidate index snapshot"],
+            }
+        ]
     cases_by_id: dict[str, dict] = {}
     preflight_errors = []
     for raw_case in cases:
@@ -100,17 +123,19 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
     case_reports = []
     with tempfile.TemporaryDirectory(prefix="lcc-eligible-eval-") as temp_dir:
         temp_root = Path(temp_dir)
-        parsed_dir = temp_root / "parsed"
-        parsed_dir.mkdir()
-        for parsed_path in sorted((REPO_ROOT / "parsed").glob("*.json")):
+        eligible_parsed_dir = temp_root / "parsed"
+        eligible_parsed_dir.mkdir()
+        for parsed_path in sorted(source_parsed_dir.glob("*.json")):
             record = json.loads(parsed_path.read_text(encoding="utf-8"))
             if record.get("lpa_code") == "E09000028":
                 record.setdefault("reconciliation_checks", {})["needs_human_review"] = False
-            (parsed_dir / parsed_path.name).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            (eligible_parsed_dir / parsed_path.name).write_text(
+                json.dumps(record, ensure_ascii=False), encoding="utf-8"
+            )
 
         db_path = temp_root / "eligible_fixture.db"
         build_index(
-            parsed_dir=parsed_dir,
+            parsed_dir=eligible_parsed_dir,
             lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
             hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
             db_path=db_path,
@@ -176,6 +201,26 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
                         for amount in excluded_amounts
                     )
 
+                citation_complete_hit_count = 0
+                mcil_hit_count = 0
+                for hit in hits:
+                    citation = hit.get("citation") or {}
+                    citation_complete = bool(
+                        citation.get("source_url")
+                        and citation.get("page_number") not in (None, "")
+                        and citation.get("verbatim_row_label")
+                    )
+                    if citation_complete:
+                        citation_complete_hit_count += 1
+                    else:
+                        ok = False
+                    contamination_blob = (
+                        f"{hit.get('description', '')} {citation.get('verbatim_row_label', '')}"
+                    ).lower()
+                    if any(term in contamination_blob for term in MCIL_DENYLIST):
+                        mcil_hit_count += 1
+                        ok = False
+
                 case_reports.append(
                     {
                         "id": case["id"],
@@ -186,6 +231,9 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
                         "abstained": bool(result["abstained"]),
                         "recall_at_5": round(recall_at_5, 4) if recall_at_5 is not None else None,
                         "rr": round(reciprocal_rank, 4) if reciprocal_rank is not None else None,
+                        "hit_count": len(hits),
+                        "citation_complete_hit_count": citation_complete_hit_count,
+                        "mcil_hit_count": mcil_hit_count,
                     }
                 )
         finally:
@@ -195,9 +243,91 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
     return round(accuracy, 4), case_reports
 
 
-def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
+def evaluate_retrieval_regression_cases(engine: LCCRetrievalEngine, cases: list[dict]) -> tuple[float, list[dict]]:
+    """Check secondary query variants without giving their targets extra recall/MRR weight."""
+    cases_by_id: dict[str, dict] = {}
+    errors = []
+    for case in cases:
+        if not isinstance(case, dict) or not isinstance(case.get("id"), str):
+            errors.append("every retrieval regression case must be an object with a string id")
+            continue
+        case_id = case["id"]
+        if case_id in cases_by_id:
+            errors.append(f"duplicate retrieval regression case id: {case_id}")
+        cases_by_id[case_id] = case
+    for case_id, expected_fields in _REQUIRED_RETRIEVAL_REGRESSION_CASES.items():
+        required_case = cases_by_id.get(case_id)
+        if required_case is None:
+            errors.append(f"required retrieval regression case is missing: {case_id}")
+            continue
+        for field, expected in expected_fields.items():
+            if required_case.get(field) != expected:
+                errors.append(f"required retrieval regression case {case_id} has invalid {field}")
+    if errors:
+        return 0.0, [{"id": "retrieval_regression_configuration", "type": "retrieval_regression", "passed": False, "errors": errors}]
+
+    reports = []
+    for case in cases:
+        result = engine.search(
+            query=case["query"],
+            borough=case.get("borough"),
+            funding_stream=case.get("funding_stream"),
+            category=case.get("category"),
+            status=case.get("status"),
+            max_clawback_months=case.get("max_clawback_months"),
+            max_hotspot_dist_m=case.get("max_hotspot_dist_m"),
+            top_k=5,
+        )
+        hits = result["results"]
+        returned_ids = [hit["pot_id"] for hit in hits]
+        expected_ids = set(case.get("expected_pot_ids") or [])
+        expected_lpa = case.get("expected_lpa_code")
+        passed = bool(
+            not result["abstained"]
+            and result.get("lpa_code") == expected_lpa
+            and all(hit["lpa_code"] == expected_lpa for hit in hits)
+            and expected_ids.issubset(returned_ids)
+        )
+        reports.append(
+            {
+                "id": case["id"],
+                "type": "retrieval_regression",
+                "passed": passed,
+                "returned_ids": returned_ids,
+                "expected_ids": sorted(expected_ids),
+            }
+        )
+    accuracy = sum(case["passed"] for case in reports) / len(reports) if reports else 0.0
+    return round(accuracy, 4), reports
+
+
+def _database_parsed_snapshot_sha256(db_path: Path) -> str | None:
+    try:
+        conn = sqlite3.connect(str(db_path))
+        try:
+            row = conn.execute(
+                "SELECT value FROM meta WHERE key = 'parsed_snapshot_sha256'"
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    return str(row[0]) if row else None
+
+
+def _sum_report_counts(reports: list[dict], key: str) -> int:
+    total = 0
+    for report in reports:
+        value = report.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            total += value
+    return total
+
+
+def evaluate(db_path: Path, golden_path: Path, suite_mode: str, parsed_dir: Path | None = None) -> dict:
     if suite_mode not in {"live", "offline"}:
         raise ValueError("suite_mode must be 'live' or 'offline'")
+    candidate_snapshot_sha256 = _database_parsed_snapshot_sha256(db_path)
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
 
@@ -214,6 +344,8 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
     mrrs = []
     latencies = []
     case_reports = []
+    regression_accuracy: float | None = None
+    regression_case_reports: list[dict] = []
 
     try:
         for case in golden["cases"]:
@@ -298,6 +430,22 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
                         "excluded_ids": sorted(excluded_ids),
                     }
                 )
+        if suite_mode == "live":
+            regression_cases = golden.get("regression_cases")
+            if not isinstance(regression_cases, list):
+                regression_accuracy, regression_case_reports = 0.0, [
+                    {
+                        "id": "retrieval_regression_configuration",
+                        "type": "retrieval_regression",
+                        "passed": False,
+                        "errors": ["live golden suite must include regression_cases as a list"],
+                    }
+                ]
+            else:
+                regression_accuracy, regression_case_reports = evaluate_retrieval_regression_cases(
+                    engine, regression_cases
+                )
+            case_reports.extend(regression_case_reports)
     finally:
         engine.close()
 
@@ -305,6 +453,33 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
     if not require_eligible_fixture:
         # Offline fixture golden files test their own tiny indexes and do not include Southwark.
         eligible_accuracy, eligible_case_reports = None, []
+    elif parsed_dir is None:
+        eligible_accuracy, eligible_case_reports = 0.0, [
+            {
+                "id": "eligible_fixture_snapshot_identity",
+                "type": "eligible_index_fixture",
+                "passed": False,
+                "errors": ["live evaluation requires --parsed-dir for the candidate index source snapshot"],
+            }
+        ]
+    elif candidate_snapshot_sha256 is None:
+        eligible_accuracy, eligible_case_reports = 0.0, [
+            {
+                "id": "eligible_fixture_snapshot_identity",
+                "type": "eligible_index_fixture",
+                "passed": False,
+                "errors": ["candidate index is missing parsed_snapshot_sha256 metadata"],
+            }
+        ]
+    elif parsed_snapshot_sha256(parsed_dir) != candidate_snapshot_sha256:
+        eligible_accuracy, eligible_case_reports = 0.0, [
+            {
+                "id": "eligible_fixture_snapshot_identity",
+                "type": "eligible_index_fixture",
+                "passed": False,
+                "errors": ["--parsed-dir snapshot does not match the parsed snapshot used to build the candidate index"],
+            }
+        ]
     else:
         eligible_cases = golden.get("eligible_index_cases")
         if not isinstance(eligible_cases, list):
@@ -317,7 +492,9 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
                 }
             ]
         else:
-            eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(eligible_cases)
+            eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(
+                eligible_cases, parsed_dir, candidate_snapshot_sha256
+            )
 
     eligible_recall_values: list[float] = []
     eligible_mrr_values: list[float] = []
@@ -329,6 +506,11 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
         if isinstance(eligible_rr, (int, float)):
             eligible_mrr_values.append(float(eligible_rr))
     case_reports.extend(eligible_case_reports)
+    eligible_hit_count = _sum_report_counts(eligible_case_reports, "hit_count")
+    eligible_citation_complete_hit_count = _sum_report_counts(
+        eligible_case_reports, "citation_complete_hit_count"
+    )
+    eligible_mcil_hit_count = _sum_report_counts(eligible_case_reports, "mcil_hit_count")
 
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0
@@ -352,6 +534,17 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
             if eligible_mrr_values
             else (0.0 if require_eligible_fixture else None)
         ),
+        "eligible_fixture_citation_completeness": (
+            round(eligible_citation_complete_hit_count / eligible_hit_count, 4)
+            if eligible_hit_count
+            else (0.0 if require_eligible_fixture else None)
+        ),
+        "eligible_fixture_mayoral_cil_contamination": (
+            round(eligible_mcil_hit_count / eligible_hit_count, 4)
+            if eligible_hit_count
+            else (0.0 if require_eligible_fixture else None)
+        ),
+        "retrieval_regression_accuracy": regression_accuracy,
     }
     coverage = {
         "suite_mode": suite_mode,
@@ -363,6 +556,14 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
         "offline_abstention_case_count": abstention_total if not require_eligible_fixture else None,
         "eligible_fixture_case_count": len(eligible_case_reports),
         "eligible_fixture_positive_case_count": len(eligible_recall_values),
+        "eligible_fixture_hit_count": eligible_hit_count,
+        "candidate_parsed_snapshot_sha256": candidate_snapshot_sha256,
+        "eligible_fixture_source_snapshot_sha256": (
+            parsed_snapshot_sha256(parsed_dir)
+            if require_eligible_fixture and parsed_dir is not None
+            else None
+        ),
+        "regression_case_count": len(regression_case_reports) if require_eligible_fixture else None,
         "note": "Eligible-index fixture scores use a separate temporary index and are not combined with live-index recall or MRR.",
     }
 
@@ -370,6 +571,8 @@ def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
     all_passed = True
     for metric_name, (op, threshold) in GATES.items():
         if metric_name.startswith("eligible_fixture_") and not require_eligible_fixture:
+            continue
+        if metric_name == "retrieval_regression_accuracy" and not require_eligible_fixture:
             continue
         val = metrics[metric_name]
         if val is None:
@@ -404,11 +607,14 @@ def main() -> int:
     parser.add_argument("--db", required=True, type=Path)
     parser.add_argument("--golden", required=True, type=Path)
     parser.add_argument("--suite-mode", choices=("live", "offline"), required=True)
+    parser.add_argument("--parsed-dir", type=Path, help="Parsed source snapshot used to build a live candidate index")
     parser.add_argument("--enforce-gates", action="store_true", help="Exit non-zero if any CI gate fails")
     parser.add_argument("--report-out", type=Path, default=None)
     args = parser.parse_args()
+    if args.suite_mode == "live" and args.parsed_dir is None:
+        parser.error("--parsed-dir is required when --suite-mode=live")
 
-    report = evaluate(args.db, args.golden, suite_mode=args.suite_mode)
+    report = evaluate(args.db, args.golden, suite_mode=args.suite_mode, parsed_dir=args.parsed_dir)
     if args.report_out:
         args.report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
@@ -422,9 +628,12 @@ def main() -> int:
             "Coverage: "
             f"live={coverage['live_golden_case_count']} cases "
             f"({coverage['live_retrieval_case_count']} retrieval, {coverage['live_abstention_case_count']} abstention); "
+            f"regression={coverage['regression_case_count']} cases; "
             f"eligible fixture={coverage['eligible_fixture_case_count']} cases "
             f"({coverage['eligible_fixture_positive_case_count']} positive). "
-            "The two index metrics are reported separately."
+            f"candidate parsed SHA-256={coverage['candidate_parsed_snapshot_sha256']}; "
+            f"eligible source SHA-256={coverage['eligible_fixture_source_snapshot_sha256']}. "
+            "Separate-index metrics are reported independently."
         )
     else:
         print(

@@ -441,6 +441,11 @@
               "narrative_example"
             ]
           },
+          "source_row_index": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Stable row identity within the source table, independent of the display citation locator."
+          },
           "description": {
             "type": "string"
           },
@@ -476,7 +481,7 @@
         },
         "arithmetic_check_status": {
           "type": "string",
-          "description": "Overall CIL and S106 retained-sum status: failed if either checked sum fails, partial if none fail but one is unchecked, otherwise passed. arithmetic_passed reports whether all completed retained-sum checks passed.",
+          "description": "Overall retained-sum status: failed if a checked sum fails, partial if any sum is unchecked, otherwise passed. arithmetic_passed is null when no sum was checked.",
           "enum": [
             "passed",
             "failed",
@@ -487,10 +492,23 @@
           "type": [
             "number",
             "null"
+          ],
+          "description": "Only set when recomputed from independently verifiable comparable source values."
+        },
+        "s106_retained_sum_check_status": {
+          "type": "string",
+          "description": "S106 retained-sum status; checked values require an implemented validation from comparable cited source inputs.",
+          "enum": [
+            "passed",
+            "failed",
+            "not_checked"
           ]
         },
         "arithmetic_passed": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "needs_human_review": {
           "type": "boolean"

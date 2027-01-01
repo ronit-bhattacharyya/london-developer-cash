@@ -265,13 +265,7 @@ def _validate_kingston_3f_source_rows(
         for pot in pots:
             if not isinstance(pot, dict):
                 continue
-            citation = pot.get("citation") or {}
-            if (
-                citation.get("source_url") == _KINGSTON_S106_SOURCE_URL
-                and str(citation.get("page_number")) == str(expected_page)
-                and citation.get("verbatim_row_label") == expected_label
-                and citation.get("table_ref") == expected_table_ref
-            ):
+            if pot.get("source_row_index") == row_index:
                 source_identity_matches.append(pot)
         if len(source_identity_matches) != 1:
             errors.append(
@@ -279,6 +273,7 @@ def _validate_kingston_3f_source_rows(
             )
             continue
         pot = source_identity_matches[0]
+        citation = pot.get("citation") or {}
         try:
             amount_pence = _exact_pence(pot.get("amount_gbp"))
         except (InvalidOperation, ValueError, TypeError):
@@ -287,6 +282,10 @@ def _validate_kingston_3f_source_rows(
             pot.get("funding_stream") != "S106"
             or pot.get("status") != "spent_in_year"
             or amount_pence != expected_pence
+            or citation.get("source_url") != _KINGSTON_S106_SOURCE_URL
+            or str(citation.get("page_number")) != str(expected_page)
+            or citation.get("verbatim_row_label") != expected_label
+            or citation.get("table_ref") != expected_table_ref
         ):
             errors.append(
                 f"Kingston indexed GoCycle pot for verified S106 source row {row_index} must match its exact amount and status"
@@ -307,6 +306,8 @@ def _validate_cil_retained_sum_check(
         return
 
     total = cil.get("total_unspent_borough_cil_gbp")
+    if southwark_2025_26 and total is not None:
+        errors.append("Southwark combined Borough CIL retained total must remain null because the source does not report it")
     component_keys = (
         "para_1l_i_retained_in_year_strategic",
         "para_1l_ii_retained_prior_strategic",
@@ -318,7 +319,7 @@ def _validate_cil_retained_sum_check(
         for item in (cil.get(key) for key in component_keys)
     ]
     diff = recon.get("cil_retained_sum_diff_gbp")
-    has_all_inputs = total is not None and all(amount is not None for amount in components)
+    has_all_inputs = not southwark_2025_26 and total is not None and all(amount is not None for amount in components)
 
     if not has_all_inputs:
         if status != "not_checked":
@@ -349,16 +350,14 @@ def _validate_cil_retained_sum_check(
             if actual_diff_pence != expected_diff_pence:
                 errors.append("CIL retained sum variance does not match its four components and reported total")
 
-    s106_diff = recon.get("s106_retained_sum_diff_gbp")
-    if s106_diff is None:
-        s106_result = "not_checked"
-    else:
-        try:
-            s106_diff_pence = abs(_exact_pence(s106_diff))
-        except (InvalidOperation, ValueError, TypeError):
-            errors.append("S106 retained sum variance must be a valid whole-pence amount")
-            return
-        s106_result = "passed" if s106_diff_pence <= _CIL_RETAINED_SUM_TOLERANCE_PENCE else "failed"
+    s106_status = recon.get("s106_retained_sum_check_status")
+    if southwark_2025_26 and s106_status is None:
+        errors.append("Southwark 2025/26 requires structured s106_retained_sum_check_status")
+    if s106_status != "not_checked":
+        errors.append("S106 retained sum cannot be marked checked without independently verified comparable inputs")
+    if recon.get("s106_retained_sum_diff_gbp") is not None:
+        errors.append("S106 retained sum marked not_checked must not have a declared numeric variance")
+    s106_result = "not_checked"
 
     completed_results = (cil_result, s106_result)
     expected_overall = (
@@ -368,7 +367,13 @@ def _validate_cil_retained_sum_check(
         if "not_checked" in completed_results
         else "passed"
     )
-    expected_arithmetic_passed = "failed" not in completed_results
+    expected_arithmetic_passed = (
+        False
+        if "failed" in completed_results
+        else True
+        if "passed" in completed_results
+        else None
+    )
     arithmetic_status = recon.get("arithmetic_check_status")
     if arithmetic_status != expected_overall:
         errors.append(
