@@ -1123,3 +1123,39 @@ def test_cli_preserves_page_size_diagnosis_without_public_error_details(tmp_path
     history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
     assert history[0]["gates_passed"] is True and "8192" not in json.dumps(history)
     assert not (data / ".daily_changelog.pending.json").exists()
+
+
+def test_pending_success_is_recovered_before_new_write_preflight(tmp_path, monkeypatch) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+    conn = sqlite3.connect(live)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.commit()
+    conn.close()
+    marker = "a" * 32
+    sync._set_promotion_id(live, marker)
+    pending = data / ".daily_changelog.pending.json"
+    sync._atomic_write_json(pending, {"promotion_id": marker, "entry": {
+        "run_at_utc": "previous", "sync_run_id": marker, "outcome": "completed", "gates_passed": True, "diff": {}}})
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync"])
+    def busy(_path):
+        raise sync.PublicationPreflightError("another writer is active")
+    monkeypatch.setattr(sync, "_check_live_writable", busy)
+    assert sync.main_recording_failures() == 1
+    history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+    assert any(item.get("sync_run_id") == marker and item["outcome"] == "completed" for item in history)
+    assert not pending.exists()
+
+
+def test_status_changes_across_report_years_do_not_imply_same_report_transition() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)}, "missing_2025_26")
+    new = snapshot({"001": record("A", "unallocated", 100)}, "published_on_time")
+    old["lpas"][CODE]["reporting_year"] = "2024/25"
+    diff = sync.compute_diff(old, new)
+    assert diff["compliance_transitions"] == []
+    assert not any(event["kind"] == "report_recorded" for event in diff["events"])
+    coverage = next(event for event in diff["events"] if event["kind"] == "coverage_changed")
+    assert coverage["before"]["reporting_year"] == "2024/25"
+    assert coverage["after"]["reporting_year"] == "2025/26"

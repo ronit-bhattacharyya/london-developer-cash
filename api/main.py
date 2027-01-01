@@ -12,6 +12,7 @@ Endpoints:
 from __future__ import annotations
 
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -77,9 +78,19 @@ def _get_engine() -> LCCRetrievalEngine:
             status_code=503,
             detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
         )
+    engine = None
     try:
-        return LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
-    except sqlite3.DatabaseError as exc:
+        engine = LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
+        tables = {row[0] for row in engine.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if (not {"meta", "lpas", "pots", "hotspots", "pots_fts"}.issubset(tables)
+                or not isinstance(engine.idf, dict)
+                or any(not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+                       for value in engine.idf.values())):
+            raise sqlite3.DatabaseError("Incomplete index schema or metadata")
+        return engine
+    except (sqlite3.DatabaseError, ValueError) as exc:
+        if engine is not None:
+            engine.close()
         raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
 
 
