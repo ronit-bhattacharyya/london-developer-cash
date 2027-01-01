@@ -163,6 +163,7 @@ def extract_docx_pages_with_table_breaks(docx_path: Path) -> dict[int, str]:
         is_table = tag == f"{OOXML_W_NS}tbl"
         if is_table:
             table_depth += 1
+            pages.setdefault(cur_page, []).append(_TABLE_BREAK + "\n")
         if tag == f"{OOXML_W_NS}br" and elem.attrib.get(f"{OOXML_W_NS}type") == "page":
             cur_page += 1
             pages.setdefault(cur_page, [])
@@ -187,6 +188,7 @@ def extract_docx_pages_with_table_breaks(docx_path: Path) -> dict[int, str]:
         elif tag == f"{OOXML_W_NS}p":
             pages.setdefault(cur_page, []).append(" " if table_depth else "\n")
         if is_table:
+            pages.setdefault(cur_page, []).append(_TABLE_BREAK + "\n")
             table_depth -= 1
 
     _walk(body)
@@ -313,7 +315,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 return True
             continue
         escaped = re.escape(cand.lower()).replace(r"\ ", r"\s+")
-        pattern = rf"(?<![-−+£(\d,.])(?P<sign>[−-]?)\s*(?P<currency>£?)\s*{escaped}(?![\w,.]|\s*(?:m|million|bn|billion)\b)"
+        pattern = rf"(?<![-−+£(/%\d,.])(?P<sign>[−-]?)\s*(?P<currency>£?)\s*{escaped}(?![\w,/%]|\.(?=\d)|\s*(?:m|million|bn|billion)\b)"
         for match in re.finditer(pattern, compact_text):
             if not match.group("currency") and re.search(r"\d[\d,.]*$", compact_text[: match.start()].rstrip()):
                 continue
@@ -374,7 +376,20 @@ def _citation_row_contains(
             if current != prior and ((reporting_basis == "in_year" and current) or (reporting_basis == "cumulative" and prior)):
                 expected_columns.append(idx)
         if expected_columns:
-            return any(idx in expected_columns for idx in amount_cells)
+            label_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", label, re.IGNORECASE))
+            label_is_borough = bool(re.search(r"\bborough\b", label, re.IGNORECASE))
+            for idx in expected_columns:
+                if idx not in amount_cells:
+                    continue
+                header = header_cells[idx]
+                column_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", header, re.IGNORECASE))
+                column_is_borough = bool(re.search(r"\bborough\b", header, re.IGNORECASE))
+                if column_is_mayoral and (not label_is_mayoral or label_is_borough):
+                    continue
+                if column_is_borough and label_is_mayoral:
+                    continue
+                return True
+            return False
 
         has_explicit_basis = any(
             re.search(r"\b(current|in year|reporting year|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", header.lower())
@@ -399,6 +414,19 @@ def _citation_row_contains(
             or re.fullmatch(r"\s*[−-]?\s*\d[\d,]*(?:\.\d+)?m?\s*", cell, re.IGNORECASE)
         ]
         return len(monetary_cells) == 1
+
+    def _label_spans_lines(left: str, right: str) -> bool:
+        stopwords = {"the", "and", "for", "from", "with", "that", "this", "which", "were", "was"}
+        label_tokens = [token for token in re.findall(r"[a-z0-9]{3,}", label.lower()) if token not in stopwords]
+        left_tokens = [token for token in re.findall(r"[a-z0-9]{3,}", left.lower()) if token not in stopwords]
+        right_tokens = [token for token in re.findall(r"[a-z0-9]{3,}", right.lower()) if token not in stopwords]
+        combined = left_tokens + right_tokens
+        split = len(left_tokens)
+        return any(
+            combined[start : start + len(label_tokens)] == label_tokens
+            and start < split < start + len(label_tokens)
+            for start in range(max(0, len(combined) - len(label_tokens) + 1))
+        )
 
     for row_idx, line in enumerate(lines):
         if (
@@ -429,9 +457,15 @@ def _citation_row_contains(
                     next_context = " ".join(next_labels)
                     prior_basis_ok = _TABLE_BREAK not in prior_labels and _amount_column_matches(idx, prior_context)
                     next_basis_ok = _TABLE_BREAK not in next_labels and _amount_column_matches(idx, next_context)
-                    if prior_is_text and prior_basis_ok and _label_token_overlap(label, prior_context) == 1.0:
+                    prior_spans_label = width == 1 or (
+                        _label_spans_lines(prior_labels[0], prior_labels[1])
+                    )
+                    next_spans_label = width == 1 or (len(next_labels) == width and
+                        _label_spans_lines(next_labels[0], next_labels[1])
+                    )
+                    if prior_is_text and prior_spans_label and prior_basis_ok and _label_token_overlap(label, prior_context) == 1.0:
                         return True
-                    if next_is_text and next_basis_ok and _label_token_overlap(label, next_context) == 1.0:
+                    if next_is_text and next_spans_label and next_basis_ok and _label_token_overlap(label, next_context) == 1.0:
                         return True
     return False
 
@@ -837,7 +871,12 @@ def validate_record(
                 page_texts = [str(page_map[p]) for p in p_ints]
 
             if is_derived:
-                formula = _derived_formula(str(obj.get("derivation_note") or ""))
+                if not re.search(r"\bderived\s+from\b", lbl, re.IGNORECASE):
+                    emit_audit(f"[H1.2] {path}: derived amount citation label must identify the result as derived from its operands")
+                derivation_note = str(obj.get("derivation_note") or "")
+                if not re.search(r"\bderived\s+from\b", derivation_note, re.IGNORECASE):
+                    emit_audit(f"[H1.2] {path}: derivation_note must explain what the amount is derived from")
+                formula = _derived_formula(derivation_note)
                 if formula is None:
                     emit_audit(f"[H1.2] {path}: derived amount requires an explicit, valid arithmetic formula in derivation_note")
                     return
@@ -848,10 +887,22 @@ def validate_record(
                 if not isinstance(components, list) or len(components) != len(operands):
                     emit_audit(f"[H1.2] {path}: every derived operand requires its own amount and field-level citation in derivation_components")
                     return
+                cohorts: set[str] = set()
+                reporting_bases: set[str] = set()
                 for operand, component in zip(operands, components, strict=True):
                     if not isinstance(component, dict) or not isinstance(component.get("citation"), dict):
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) is missing its own citation")
                         continue
+                    cohort = str(component.get("cohort") or "").strip()
+                    if not cohort:
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) requires a nonempty cohort")
+                    else:
+                        cohorts.add(cohort.casefold())
+                    reporting_basis = str(component.get("reporting_basis") or "")
+                    if reporting_basis not in {"in_year", "cumulative"}:
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) requires an explicit in_year or cumulative reporting_basis")
+                    else:
+                        reporting_bases.add(reporting_basis)
                     raw_component_amount = component.get("amount_gbp")
                     if not isinstance(raw_component_amount, (int, float)):
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) has no numeric component amount")
@@ -888,6 +939,10 @@ def validate_record(
                         for component_text in component_texts
                     ):
                         emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found with its own cited row label on cited page {component_page}")
+                if len(cohorts) > 1:
+                    emit_audit(f"[H1.2] {path}: derived operands must belong to the same cohort")
+                if len(reporting_bases) > 1:
+                    emit_audit(f"[H1.2] {path}: derived operands must use the same reporting_basis")
             elif not any(
                 _citation_row_contains(
                     lbl,

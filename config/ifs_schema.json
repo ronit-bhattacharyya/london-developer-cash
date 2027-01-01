@@ -61,7 +61,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["amount_gbp", "citation"],
+            "required": ["amount_gbp", "citation", "reporting_basis", "cohort"],
             "additionalProperties": false,
             "properties": {
               "amount_gbp": {"type": "number"},
@@ -69,7 +69,8 @@
               "reporting_basis": {
                 "type": "string",
                 "enum": ["in_year", "cumulative", "unknown", "not_reported"]
-              }
+              },
+              "cohort": {"type": "string", "minLength": 1}
             }
           }
         },

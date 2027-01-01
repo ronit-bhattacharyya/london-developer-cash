@@ -104,14 +104,14 @@
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
-        "page_number": "est. p.8",
+        "page_number": null,
         "table_ref": "Chapter 3, Para 1(l)(ii)",
-        "verbatim_row_label": "from 15 June 2021 to end of reported year is £58,402.07 [cumulative; derived prior-only = £58,402.07 - £58,402.07 = £0.00]"
+        "verbatim_row_label": null
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -126,14 +126,14 @@
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": 12968.31,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
-        "page_number": "est. p.8",
+        "page_number": null,
         "table_ref": "Chapter 3, Table 24",
-        "verbatim_row_label": "Regulation 59F — Retained (15 June 2021 to end): £68,861.30 [cumulative; derived prior-only = £68,861.30 - £55,892.99 = £12,968.31]"
+        "verbatim_row_label": null
       }
     },
     "mayoral_cil_excluded_gbp": null,
@@ -471,16 +471,16 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
       "DOCX_ESTIMATED_PAGINATION: page_number strings reflect OOXML rendered/explicit page breaks",
-      "BROMLEY_1L_II_IV_CUMULATIVE_WORDING: retained CIL rows use cumulative wording; prior-only amounts are withheld pending verification",
+      "BROMLEY_1L_II_IV_CUMULATIVE_WORDING: cited retained CIL rows provide cumulative totals only; prior-only amounts are not reported",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: the statement reports administration for other charging authorities, not a Mayoral CIL total",
-      "DOCX_TYPO_TABLE_9: Table 9 contains a numeric formatting discrepancy; affected figure withheld pending source confirmation",
-      "S106_3F_ROUNDING_NOTE: Para 3(f) differs from the Table 29 sum plus TfL transfer; retained figure withheld pending human reconciliation",
+      "DOCX_TYPO_TABLE_9: Table 9 contains a numeric formatting discrepancy; affected figure is omitted from parsed output",
+      "S106_3F_ROUNDING_NOTE: Para 3(f) does not reconcile to the Table 29 sum plus TfL transfer; retained figure is omitted from parsed output",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }
