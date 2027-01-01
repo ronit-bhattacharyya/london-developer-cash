@@ -104,6 +104,22 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert qb["indexed_unspent_transport_gbp"] == 0.0
 
 
+def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) -> None:
+    coverage = client.get("/api/boroughs").json()
+    rows = {row["lpa_code"]: row for row in coverage["boroughs"]}
+    assert len(rows) == 35
+    assert {code for code, row in rows.items() if row["needs_human_review"]} == {"E09000008", "MDC-OPDC"}
+    assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000008", "MDC-OPDC"))
+    assert sum(row["indexed_transport_pots"] for row in rows.values()) == client.get("/api/health").json()["pots_indexed"]
+    for code in ("E09000008", "MDC-OPDC"):
+        search = client.post(
+            "/api/search",
+            json={"query": "cycling transport", "borough": rows[code]["lpa_name"]},
+        ).json()
+        assert search["lpa_code"] == code
+        assert search["results"] == []
+
+
 def test_map_endpoint(client: TestClient) -> None:
     resp = client.get("/api/map")
     assert resp.status_code == 200

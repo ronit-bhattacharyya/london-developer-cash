@@ -213,7 +213,7 @@
       <div>
         <span class="badge-top">londonifs.org.uk &bull; Scheduled Daily Sync &bull; 2025/26</span>
         <h1>London IFS Tracker</h1>
-        <p class="subtitle">Track developer funding reported by London councils — cited directly to official annual documents.</p>
+        <p class="subtitle">Search indexed developer-funding records with source citations to council statements. Citations are shown for indexed rows; the tracker does not independently certify every classification.</p>
       </div>
       <div class="health-box" id="healthBox">
         <div>Loading index status&hellip;</div>
@@ -241,8 +241,8 @@
             Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
           </div>
           <div class="legal-item">
-            <strong>Mayoral CIL (Excluded)</strong>
-            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure (including the Elizabeth line) and is excluded by project policy from spendable borough totals and indexed transport pots.
+            <strong>Mayoral CIL handling (project policy)</strong>
+            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
           </div>
         </div>
       </details>
@@ -254,7 +254,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
       <button class="tab-btn" data-tab="map" role="tab">Map View</button>
-      <button class="tab-btn" data-tab="scorecard" role="tab">35-LPA Scorecard</button>
+      <button class="tab-btn" data-tab="scorecard" role="tab">Coverage Scorecard</button>
       <button class="tab-btn" data-tab="changelog" role="tab">Daily Changelog</button>
     </nav>
 
@@ -265,7 +265,7 @@
           <div>
             <label for="boroughSelect">Borough / LPA</label>
             <select id="boroughSelect">
-              <option value="">All 35 London LPAs</option>
+              <option value="">All coverage entries</option>
             </select>
           </div>
           <div>
@@ -342,13 +342,14 @@
       </div>
     </section>
 
-    <!-- Tab 3: 35-LPA Scorecard -->
+    <!-- Coverage register. Quarantined authorities are listed but not indexed. -->
     <section id="tab-scorecard" class="panel">
       <div class="card">
+        <p class="status-note">Authority counts include 34 current planning authorities and one legacy LLDC entry. Published statements under human review remain visible here but are excluded from search. Authority counts and indexed-pots counts are different measures.</p>
         <div class="filters" style="margin-top:0; margin-bottom:14px;">
           <label for="scoreFilter" style="margin:0;">Filter status:</label>
           <select id="scoreFilter">
-            <option value="">All 35 LPAs</option>
+            <option value="">All coverage entries</option>
             <option value="published_on_time">Published 2025/26</option>
             <option value="missing_2025_26">Missing 2025/26 (FOI)</option>
             <option value="legacy_transition">Legacy transition</option>
@@ -457,7 +458,7 @@
       const qCount = Number(h.quarantined_lpas || 0);
       document.getElementById("healthBox").innerHTML = `
         <div><strong>Last CI-Gated Sync:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
-        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (MCIL stripped: ${esc(h.skipped_mcil)})</div>
+        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (matching MCIL labels filtered: ${esc(h.skipped_mcil)})</div>
         <div class="health-stats">
           <span class="pill green">${esc(cb.published_on_time || 0)} published</span>
           <span class="pill red">${esc(qCount)} quarantined</span>
@@ -474,7 +475,7 @@
       state.boroughs = d.boroughs || [];
       const sel = document.getElementById("boroughSelect");
       const prev = sel.value || "Southwark";
-      sel.innerHTML = '<option value="">All 35 London LPAs</option>' + state.boroughs.map((b) => {
+      sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs.map((b) => {
         const suffix = b.compliance_status === "missing_2025_26"
           ? " (IFS Missing)"
           : (b.needs_human_review ? " (Quarantined)" : (b.compliance_status === "legacy_transition" ? " (Legacy)" : ""));
@@ -791,7 +792,7 @@
       }
       const canvas = document.getElementById("mapCanvas");
       if (!window.maplibregl) {
-        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and 35-LPA Scorecard tabs instead.</div>';
+        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and Coverage Scorecard tabs instead.</div>';
         return;
       }
       state.mapInitialized = true;

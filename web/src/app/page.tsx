@@ -110,14 +110,14 @@ export default function LCCBoroughSearchPage() {
           </span>
           <h1 className="text-3xl font-bold mt-2">London IFS Tracker</h1>
           <p className="text-slate-600 mt-1">
-            Track developer funding reported by London councils — cited directly to official annual documents.
+            Search indexed developer-funding records with source citations to council statements. Citations are shown for indexed rows; the tracker does not independently certify every classification.
           </p>
         </div>
         {health && (
           <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 shadow-sm">
-            <div><strong>Last CI-Gated Sync:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
+            <div><strong>Index built:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
             <div>
-              <strong>Indexed Transport Pots:</strong> {health.pots_indexed} (Mayoral CIL stripped: {health.skipped_mcil}
+              <strong>Indexed Transport Pots:</strong> {health.pots_indexed} (matching MCIL labels filtered: {health.skipped_mcil}
               {health.quarantined_lpas != null ? ` • Quarantined LPAs: ${health.quarantined_lpas}` : ""})
             </div>
           </div>
@@ -146,8 +146,8 @@ export default function LCCBoroughSearchPage() {
             A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-            <strong className="block text-slate-900 mb-1">Mayoral CIL (Excluded)</strong>
-            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure (including the Elizabeth line) and is excluded by project policy from spendable borough totals and indexed transport pots.
+            <strong className="block text-slate-900 mb-1">Mayoral CIL handling (project policy)</strong>
+            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
           </div>
         </div>
         <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-950">
@@ -159,6 +159,10 @@ export default function LCCBoroughSearchPage() {
         </div>
       </section>
 
+      <p className="mt-4 text-sm text-slate-600">
+        The coverage selector marks published, missing, legacy, and quarantined entries. Quarantined authorities stay visible in the register and are excluded from search.
+      </p>
+
       {/* Search Form */}
       <form onSubmit={runSearch} className="mt-6 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -169,20 +173,20 @@ export default function LCCBoroughSearchPage() {
               onChange={(e) => setSelectedBorough(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
             >
-              <option value="">All 35 London LPAs</option>
+              <option value="">All coverage entries</option>
               {boroughs.map((b) => {
                 const suffix =
-                  b.compliance_status === "missing_2025_26"
-                    ? " (IFS Missing)"
-                    : b.needs_human_review || b.quarantined
-                    ? " (Quarantined)"
+                  b.needs_human_review || b.quarantined
+                    ? "(Quarantined; excluded from search)"
+                    : b.compliance_status === "missing_2025_26"
+                    ? "(IFS Missing)"
                     : b.compliance_status === "legacy_transition"
-                    ? " (Legacy)"
+                    ? "(Legacy)"
                     : "";
                 return (
                   <option key={b.lpa_code} value={b.lpa_name}>
                     {b.lpa_name}
-                    {suffix}
+                    {suffix ? ` ${suffix}` : ""}
                   </option>
                 );
               })}
