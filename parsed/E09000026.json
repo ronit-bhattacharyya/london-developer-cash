@@ -138,7 +138,13 @@
     },
     "mayoral_cil_excluded_gbp": 1182549.77,
     "total_unspent_borough_cil_gbp": 9202000.0,
-    "ncil_open_bidding_window": "Redbridge Borough-wide NCIL (£1.387m retained, pp.2.4.6-2.4.7)"
+    "ncil_open_bidding_window": "Redbridge Borough-wide NCIL (£1.387m retained, pp.2.4.6-2.4.7)",
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
+      "page_number": "Section 2.4.3",
+      "table_ref": "Section 2.4.3 CIL administrative expenses",
+      "verbatim_row_label": "Mayoral CIL"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -257,9 +263,9 @@
     "needs_human_review": true,
     "flags": [
       "HTML_IFS_2025_26",
-      "MCIL_STRIPPED_1182549_77: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Section 2.4.3 Admin Table 'Mayoral CIL' (£47,302.00 admin fee, 4.00% of £1,182,549.77 MCIL collected).",
+      "MCIL_EXCLUDED_FIELD_CITED_1182549_77: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Section 2.4.3 row 'Mayoral CIL' reports total CIL collected £1,182,549.77; the scalar mayoral_cil_excluded_gbp has matching field-level citation metadata.",
       "DEMAND_NOTICES_INCL_MCIL: Section 2.2.1 (£4,564,049) includes Borough CIL and Mayoral CIL",
-      "PARA_1E_EXCLUDES_NCIL_123251_AND_ADMIN_102058_91: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Section 2.4.1 Expenditure 'Total' is rounded to £0.607m (excludes NCIL and admin); Section 2.5.2 NCIL Expenditure 'Total' = £123,251.00 (10 rows sum to £123,250.00 due to £1 rounding in Parkinson's UK £5,833 vs £5,834 in Section 2.5.4); Section 2.4.3 Admin Table 'Redbridge CIL' = £102,058.91 (excl. MCIL admin £47,302.00). Because Section 2.4.1 is rounded to £0.001m, para_1e_expenditure_in_year is set to null / not_reported rather than reporting a penny-precise sum (approx. £0.832m).",
+      "PARA_1E_TOTAL_NOT_REPORTED: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Section 2.4.1 reports Borough CIL expenditure rounded to £0.607m and excludes NCIL and administration; Section 2.5.2 reports NCIL expenditure total £123,251; Section 2.4.3 reports Redbridge CIL administration £102,058.91 and Mayoral CIL administration £47,302. The source does not publish a penny-precise complete Borough CIL + NCIL expenditure total, so para_1e remains null/not_reported and no replacement estimate is stored.",
       "PARA_1F_OMITTED_BY_COUNCIL: HTML IFS does not report Reg 121A Sch 2 para 1(f) cumulative CIL allocated but not spent.",
       "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL: HTML IFS omits S106 para 3(c), 3(e), and 3(i) balances.",
       "S106_HIGHWAYS_37000_FLOW_ONLY_REMOVED: Section 3.1.1 reports £0.037m (£37,000) Highways S106 receipts received in 2025/26 (with '-' spent in Section 3.3.1); because Redbridge omits S106 allocation status and retained balances, this single-year flow is removed from unallocated spendable pots.",
