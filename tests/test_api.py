@@ -36,7 +36,7 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     resp = client.get("/")
     assert resp.status_code == 200
     assert "London IFS Tracker" in resp.text
-    assert "londonifs.org.uk" in resp.text
+    assert "<code>londonifs.org.uk</code>" in resp.text
     assert "Reg 121A" in resp.text
     assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
