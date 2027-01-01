@@ -287,18 +287,23 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     finally:
         engine.close()
 
-    eligible_cases = golden.get("eligible_index_cases")
-    if not isinstance(eligible_cases, list):
-        eligible_accuracy, eligible_case_reports = 0.0, [
-            {
-                "id": "eligible_fixture_configuration",
-                "type": "eligible_index_fixture",
-                "passed": False,
-                "errors": ["golden suite must include eligible_index_cases as a list"],
-            }
-        ]
+    require_eligible_fixture = golden_path.resolve() == (REPO_ROOT / "eval" / "golden_queries.json").resolve()
+    if not require_eligible_fixture:
+        # Offline fixture golden files test their own tiny indexes and do not include Southwark.
+        eligible_accuracy, eligible_case_reports = None, []
     else:
-        eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(eligible_cases)
+        eligible_cases = golden.get("eligible_index_cases")
+        if not isinstance(eligible_cases, list):
+            eligible_accuracy, eligible_case_reports = 0.0, [
+                {
+                    "id": "eligible_fixture_configuration",
+                    "type": "eligible_index_fixture",
+                    "passed": False,
+                    "errors": ["live golden suite must include eligible_index_cases as a list"],
+                }
+            ]
+        else:
+            eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(eligible_cases)
     case_reports.extend(eligible_case_reports)
 
     lat_sorted = sorted(latencies)
@@ -318,8 +323,12 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     gate_results = {}
     all_passed = True
     for metric_name, (op, threshold) in GATES.items():
+        if metric_name == "eligible_fixture_accuracy" and not require_eligible_fixture:
+            continue
         val = metrics[metric_name]
-        if op == "==":
+        if val is None:
+            ok = False
+        elif op == "==":
             ok = val == threshold
         elif op == ">=":
             ok = val >= threshold
