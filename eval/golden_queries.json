@@ -185,6 +185,30 @@
       "query": "unspent cycling S106 and CIL in Enfield",
       "borough": "Enfield",
       "expect_abstain": true
+    },
+    {
+      "id": "L21_opdc_alias_quarantine_abstention",
+      "query": "unspent cycling S106 in OPDC",
+      "borough": "OPDC",
+      "expect_abstain": true
+    },
+    {
+      "id": "L22_croydon_quarantine_abstention",
+      "query": "unspent cycling S106 and CIL in Croydon",
+      "borough": "Croydon",
+      "expect_abstain": true
+    },
+    {
+      "id": "L23_lldc_alias_zero_cross_borough_leak",
+      "query": "cycling S106 active travel",
+      "borough": "LLDC",
+      "expected_lpa_code": "MDC-LLDC"
+    },
+    {
+      "id": "L24_unknown_borough_fail_closed",
+      "query": "cycling S106 active travel",
+      "borough": "NonExistentBorough",
+      "expected_lpa_code": "__UNRESOLVED__"
     }
   ]
 }
