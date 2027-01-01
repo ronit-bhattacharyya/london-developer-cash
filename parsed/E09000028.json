@@ -341,7 +341,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Neighbourhood CIL Highways 2024-25 expenditure recorded in 2025/26 (proven NCIL via exact reconciliation of Section 1(g)(i) against Section 1(e)).",
+      "description": "Neighbourhood CIL Highways 2024-25 expenditure recorded in 2025/26 (uniquely proven NCIL via positive-sum reconciliation of all 49 Section 1(g)(i) rows against Section 1(e)).",
       "citation": {
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 8,
@@ -398,7 +398,7 @@
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.9 prints £353,687.49 admin CIL collected on behalf of other charging authorities (NOT total MCIL); also notes £4,422,451.28 spent on collecting for other authorities (likely data entry anomaly in Southwark IFS)",
       "NCIL_RETAINED_NOTE_P15: Reg 59E/59F printed £0.00 in 1(l)(iii..iv) while Section 1(f) p.2 reports £17,277,248.79 NCIL remaining unspent (allocated to neighbourhood zones under 59A)",
-      "SOUTHWARK_POT007_NCIL_RECONCILED: Exact reconciliation of all 49 rows in Section 1(g)(i) (source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf, pp.3-8, total £12,189,627.84) against Section 1(e) (p.2): Admin CIL (1 row = £488,838.52, verbatim 'Admin CIL £488,838.52') + Other CIL Cash (6 rows = £7,568,083.34: 5 explicit SCIL rows £7,539,866.34 + Bakerloo Line Extension Funding Study £28,217.00) + Neighbourhood CIL (42 rows = £4,132,705.98, verbatim 'Neighbourhood CIL £4,132,705.98') = £12,189,627.84 exact (49/49 rows). CIL Highways 2024-25 (£136,269.75, p.8) is verified inside Neighbourhood_CIL.",
+      "SOUTHWARK_POT007_NCIL_RECONCILED: Source inputs from https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf: Section 1(e) p.2 verbatim 'Admin CIL £488,838.52', 'Other CIL Cash £7,568,083.34', 'Neighbourhood CIL £4,132,705.98', 'Total Value £12,189,627.84'. All 49 Section 1(g)(i) rows (pp.3-8) have positive amounts summing to £12,189,627.84. Non-NCIL rows (7 of 49): p.5 'ADMIN BCIL 2025/26' £488,838.52 (= Admin CIL exact); p.3 'Southwark Pensioners Centre' £566,924.43; p.3 'LGBTQ+ space at Bankside Yards £1.5mil' £378,828.97; p.4 'E&C TfL WORKS - SCIL SPENT 2025/26' £2,358,000.00; p.7 'Women's Safety Centre £2,500,000 (SCIL)' £2,099,906.24; p.7 '634-636 Old Kent Road £2,373,563 (SCIL)' £2,136,206.70 (computed subtotal of 5 explicit SCIL rows = £7,539,866.34; residual to Other CIL Cash = £28,217.00); p.8 'Bakerloo Line Extension Funding Study' £28,217.00 (the unique subset among the remaining 43 positive rows summing to £28,217.00; zero alternative subsets among all 10 rows < £28,217.00; subtotal of 6 Other CIL Cash rows = £7,568,083.34 exact). Therefore the remaining 42 rows — including p.8 'CIL Highways 2024-25' £136,269.75 (POT-007) — uniquely sum to £4,132,705.98, matching p.2 Neighbourhood CIL exact.",
       "SOUTHWARK_TFL_PASSTHROUGH_EXCLUDED (non-aggregating exclusion record): source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf | page_number=46 | verbatim_row_label='TfL Transport S106 (paid to TfL)' | amount_gbp=81947.79 — excluded from borough transport/healthy streets pots because it is a pass-through transfer paid directly to TfL with no category detail on p.46.",
       "EXPLICIT_CLAWBACK_DATES_NOT_PUBLISHED_IN_SUMMARY_PDF"
     ]

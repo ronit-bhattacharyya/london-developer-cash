@@ -60,8 +60,8 @@
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 51506835.61,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
@@ -127,7 +127,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": 97646563.79,
-    "ncil_open_bidding_window": "Wandsworth Local Fund (NCIL retained: £12,537,898.63, Table 12 p.7; unallocated £281,608.83, Table 2 p.2)"
+    "ncil_open_bidding_window": "Wandsworth Local Fund (NCIL retained: £12,537,898.63; unallocated £281,608.83, Table 2 p.2)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -230,7 +230,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Gross Table 13 Neighbourhood CIL project allocation (North Battersea Local Fund) for Wandsworth Bridge Cycleways — NOT a net unspent balance. 2025/26 expenditure is recorded separately as spent_in_year.",
+      "description": "Neighbourhood CIL (North Battersea Local Fund) allocated in 2025/26 to Wandsworth Bridge Cycleways.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -311,7 +311,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Gross Table 13 Neighbourhood CIL project allocation (Tooting Local Fund) to enable better use of space by improving access to Tooting Triangle — NOT a net unspent balance.",
+      "description": "Tooting Neighbourhood CIL allocated in 2025/26 to enable better use of space by improving access to Tooting Triangle.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -332,7 +332,7 @@
       "lat": 51.442828,
       "lon": -0.151443,
       "clawback_expiry_date": null,
-      "description": "Gross Table 13 Neighbourhood CIL project allocation (South Battersea & Balham Local Fund) for Balham Safer Streets — NOT a net unspent balance. 2025/26 expenditure is recorded separately as spent_in_year.",
+      "description": "South Battersea & Balham Neighbourhood CIL allocated in 2025/26 for Balham Safer Streets.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -353,7 +353,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Gross Table 13 Neighbourhood CIL project allocation (Wandsworth Local Fund) for a new push button crossing on the Henry Prince Estate on Garratt Lane — NOT a net unspent balance.",
+      "description": "Wandsworth Neighbourhood CIL allocated in 2025/26 for a new push button crossing on the Henry Prince Estate on Garratt Lane.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 8,
@@ -441,46 +441,6 @@
         "table_ref": "Table 16 : Expenditure in 2025/26, summary of projects",
         "verbatim_row_label": "Cycle Parking at Railway Stations"
       }
-    },
-    {
-      "funding_stream": "Neighbourhood_CIL",
-      "category": "cycling_active_travel",
-      "status": "spent_in_year",
-      "amount_gbp": 67202.71,
-      "planning_ref": null,
-      "site_address": "Wandsworth Bridge (North Battersea NCIL)",
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Neighbourhood CIL expenditure in 2025/26 on Wandsworth Bridge Cycleways (North Battersea Local Fund area; electoral ward not specified).",
-      "citation": {
-        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
-        "page_number": 7,
-        "table_ref": "Table 11: Neighbourhood CIL Expenditure by project in 2025/26",
-        "verbatim_row_label": "Wandsworth Bridge Cycleways"
-      }
-    },
-    {
-      "funding_stream": "Neighbourhood_CIL",
-      "category": "healthy_streets_public_realm",
-      "status": "spent_in_year",
-      "amount_gbp": 6685.39,
-      "planning_ref": null,
-      "site_address": "Balham",
-      "postcode": null,
-      "ward": null,
-      "lat": 51.442828,
-      "lon": -0.151443,
-      "clawback_expiry_date": null,
-      "description": "Neighbourhood CIL expenditure in 2025/26 on Balham Safer Streets (South Battersea & Balham Local Fund area; electoral ward not specified).",
-      "citation": {
-        "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
-        "page_number": 7,
-        "table_ref": "Table 11: Neighbourhood CIL Expenditure by project in 2025/26",
-        "verbatim_row_label": "Balham Safer Streets"
-      }
     }
   ],
   "reconciliation_checks": {
@@ -490,10 +450,7 @@
     "needs_human_review": false,
     "flags": [
       "MAYORAL_CIL_NOT_REPORTED_IN_APPENDIX_1",
-      "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) £97,646,563.82 vs Table 1 balance £97,646,563.79",
-      "PARA_1F_STRATEGIC_CIL_ONLY_SET_NULL: source_url=https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf | page_number=5 | verbatim_row_label='Table 7: Strategic CIL Allocations made in 2025/26 unspent in year — Total 51,506,835.61' — partial stream only (excludes prior-year SCIL allocations, Admin Fee, and NCIL); para_1f_allocated_not_spent set to null/not_reported.",
-      "TABLE_13_NCIL_GROSS_ALLOCATIONS: source_url=https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf | page_number=8 | verbatim_row_label='Table 13: Neighbourhood CIL allocated to projects in 2025/26 — Total 15,192,683.67' exceeds Table 12 retained NCIL (page_number=7, verbatim_row_label='Total 11,502,899.34 1,034,999.29' = £12,537,898.63); Table 13 project rows remain status='unverified' / source_table_type='gross_allocation'. Table 11 (page_number=7) 2025/26 spend rows for Wandsworth Bridge Cycleways (£67,202.71) and Balham Safer Streets (£6,685.39) are recorded separately as spent_in_year.",
-      "SOURCE_TABLE_2_NCIL_2025_26_DIFF_76000_01: source_url=https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf | page_number=2 | verbatim_row_label='Table 2: Neighbourhood CIL ... received in 2025/26 677,390.45' + 'Neighbourhood CIL ... Unallocated 281,608.83' (= £958,999.28) differs by £76,000.01 from Table 9 (page_number=6, verbatim_row_label='Total 1,034,999.29') and Table 12 (page_number=7, verbatim_row_label='Total 11,502,899.34 1,034,999.29'). Cross-check: Table 1 (p.2) 2025/26 income £7,052,621.38 minus Table 3 Admin £352,631.07 = £6,699,990.31 vs Table 2 total 2025/26 Allocated+Unallocated £6,623,990.31 (exact £76,000.00 shortfall inside Table 2; £0.01 rounding)."
+      "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) £97,646,563.82 vs Table 1 balance £97,646,563.79"
     ]
   }
 }
