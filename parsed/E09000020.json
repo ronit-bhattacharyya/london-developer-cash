@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 38805577.0,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "RBKC NCIL rounds (Rounds 1–5; £6.06m retained, Tables 10–11 p.19)"
   },
   "s106_schedule_2_para_3": {
@@ -431,7 +431,7 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 45492.0,
     "arithmetic_passed": false,
     "needs_human_review": true,
@@ -441,7 +441,8 @@
       "PARA_1B_SURCHARGE_NOTE: Table 3 (p.12) breaks out BCIL Surcharges of £18,402 within the £1,630,869 total collected reported in para_1b (p.4)",
       "PARA_1C_INCLUDES_NCIL_2867017: Table 4 (p.12) Totals Of which Unallocated £20,027,635 comprises BCIL £17,160,618 + NCIL £2,867,017",
       "PARA_1F_AND_3E_IN_YEAR_ONLY: para_1f (£6,980,965, p.4 / Table 6 p.13) and para_3e (£3,209,665, p.7) cover unspent 2025/26 allocations only; cumulative unspent allocated totals are £17,246,098 (Table 4 p.12) for CIL and £13,261,614 (Table 15 pp.28-29) for S106",
-      "TABLE_6_ROUNDING_1_GBP: Table 6 (p.13) Allocated £8,208,301 - Spent £1,227,337 = £6,980,964 vs printed Unspent £6,980,965 (diff £1)"
+      "TABLE_6_ROUNDING_1_GBP: Table 6 (p.13) Allocated £8,208,301 - Spent £1,227,337 = £6,980,964 vs printed Unspent £6,980,965 (diff £1)",
+      "CIL_HEADLINE_WITHHELD: source_url=https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf | page_number=6 | table_ref=Schedule 2 Section 1(l) | verbatim_row_label='l) i)', 'ii)', 'iii)', 'iv)'. The four component figures sum to £38,805,577, but the statement does not print that sum as a standalone total. The structured aggregate is withheld because it cannot represent a derived amount."
     ]
   }
 }
