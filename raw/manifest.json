@@ -317,5 +317,18 @@
     "local_path": "raw/E09000002/ifs_2025_26.pdf",
     "file_type": "pdf",
     "fetched_at_utc": "2026-12-30T15:33:07.372364+00:00"
+  },
+  "MDC-LLDC": {
+    "lpa_name": "London Legacy Development Corporation",
+    "url": "https://www.queenelizabetholympicpark.co.uk/transfer-planning-powers",
+    "status": "downloaded",
+    "http_status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "bytes_written": 132065,
+    "sha256": "1672de70005a81b399d9a7b2d41c790eeb545c56482dfe84528662fa4b1961b1",
+    "local_path": "raw/MDC-LLDC/planning_powers_transfer.html",
+    "file_type": "html",
+    "fetched_at_utc": "2027-01-01T22:37:27.634127+00:00",
+    "document_purpose": "planning powers transition evidence, not an IFS"
   }
 }
