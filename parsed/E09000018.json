@@ -38,36 +38,36 @@
       }
     },
     "para_1c_prior_receipts_unallocated": {
-      "amount_gbp": 150048.0,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 12,
-        "table_ref": "NCIL unallocated (p.12)",
-        "verbatim_row_label": "Total unallocated in previous years (NCIL)"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported in summary PDF",
+        "verbatim_row_label": null
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": 4564846.0,
+      "amount_gbp": 5519965.0,
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 16,
-        "table_ref": "Strategic CIL Expenditure in 2025/26",
-        "verbatim_row_label": "Total Spent (SCIL)"
+        "page_number": "7, 16, 19-20",
+        "table_ref": "CIL Summary (p.7), Strategic CIL Expenditure (p.16), Local CIL Expenditure (pp.19-20)",
+        "verbatim_row_label": "Total Spent"
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": 4679759.0,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 13,
-        "table_ref": "Strategic CIL Allocations (p.13)",
-        "verbatim_row_label": "Total Allocation"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported in summary PDF",
+        "verbatim_row_label": null
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -82,14 +82,14 @@
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": 1574614.0,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 7,
-        "table_ref": "CIL Summary 2025/26 (p.7)",
-        "verbatim_row_label": "Borough Strategic CIL (80%)"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported in summary PDF",
+        "verbatim_row_label": null
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -109,20 +109,20 @@
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 7,
-        "table_ref": "CIL Summary 2025/26 (p.7)",
-        "verbatim_row_label": "Borough Local CIL (15%)"
+        "page_number": 12,
+        "table_ref": "Local CIL available for allocation in next funding round (p.12)",
+        "verbatim_row_label": "Collected in 2025/26"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": 150048.0,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 12,
-        "table_ref": "NCIL unallocated (p.12)",
-        "verbatim_row_label": "Total unallocated in previous years (NCIL)"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported in summary PDF",
+        "verbatim_row_label": null
       }
     },
     "mayoral_cil_excluded_gbp": 1652786.0,
@@ -165,7 +165,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2338239.0,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
@@ -186,42 +186,22 @@
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 5514130.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 22,
-        "table_ref": "Derived sum: unallocated £3,175,891 + in-yr allocated unspent £2,338,239",
-        "verbatim_row_label": "unallocated (retained) £3,175,891 + allocated unspent £2,338,239"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Not reported in summary PDF",
+        "verbatim_row_label": null
       }
     }
   },
   "transport_and_active_travel_pots": [
     {
       "funding_stream": "Borough_CIL",
-      "category": "cycling_active_travel",
-      "status": "allocated_unspent",
-      "amount_gbp": 330000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Strategic CIL allocated for Priority Cycle Lanes borough-wide.",
-      "citation": {
-        "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 13,
-        "table_ref": "Strategic CIL Allocations (p.13)",
-        "verbatim_row_label": "4. £330,000 Priority Cycle Lanes"
-      }
-    },
-    {
-      "funding_stream": "Borough_CIL",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "spent_in_year",
       "amount_gbp": 1000000.0,
       "planning_ref": null,
       "site_address": null,
@@ -230,12 +210,12 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic CIL allocated for Pavement Pledge borough-wide.",
+      "description": "Strategic CIL allocated in 2025/26 (p.13 row 2) and spent in full during 2025/26 (p.15 row 9) for Pavement Pledge borough-wide.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
-        "page_number": 13,
-        "table_ref": "Strategic CIL Allocations (p.13)",
-        "verbatim_row_label": "2. £1,000,000 Pavement Pledge"
+        "page_number": "13, 15",
+        "table_ref": "2025/26 Strategic CIL Allocations (p.13 row 2); Strategic CIL Expenditure in 2025/26 (p.15 row 9)",
+        "verbatim_row_label": "9. £1,000,000 Pavement Pledge"
       }
     },
     {
@@ -303,19 +283,19 @@
       "category": "cycling_active_travel",
       "status": "allocated_unspent",
       "amount_gbp": 142243.0,
-      "planning_ref": null,
-      "site_address": null,
+      "planning_ref": "P/2022/1142",
+      "site_address": "Brentford High Street",
       "postcode": null,
       "ward": null,
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 allocated in 2025/26 for Cycling Provision.",
+      "description": "S106 allocated in 2025/26 for C9 or other active travel improvements on Brentford High Street (Cycling Provision, P/2022/1142).",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 39,
         "table_ref": "Highways Allocated 2025/26 (p.39)",
-        "verbatim_row_label": "1. £142,243 Cycling Provision"
+        "verbatim_row_label": "1. £142,243 C9 or other active travel improvements on Brentford High Street P/2022/1142 Cycling Provision"
       }
     },
     {
@@ -323,19 +303,19 @@
       "category": "highways_junctions",
       "status": "allocated_unspent",
       "amount_gbp": 50000.0,
-      "planning_ref": null,
-      "site_address": null,
+      "planning_ref": "P/2023/1974",
+      "site_address": "A4/Ealing Road junction",
       "postcode": null,
       "ward": null,
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 allocated for crossing improvements at the A4/Ealing Road junction.",
+      "description": "S106 allocated in 2025/26 for feasibility study for pedestrian crossing improvements at the A4/Ealing Road junction (Active Travel, P/2023/1974).",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 39,
         "table_ref": "Highways Allocated 2025/26 (p.39)",
-        "verbatim_row_label": "7. £50,000 crossing improvements at the A4/Ealing Road junction"
+        "verbatim_row_label": "7. £50,000 Feasibility study for pedestrian crossing improvements at the A4/Ealing Road junction P/2023/1974 Active Travel"
       }
     },
     {
@@ -370,7 +350,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic CIL expenditure in 2025/26 on Priority Cycle Lanes.",
+      "description": "Strategic CIL expenditure in 2025/26 on Priority Cycle Lanes borough-wide (p.15 row 6). Note: p.13 row 4 also lists a gross 2025/26 Strategic CIL allocation of £330,000 for Priority Cycle Lanes (omitted as a separate unspent pot to avoid double-counting; net remaining balance not separately stated by the Council).",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 15,
@@ -382,11 +362,19 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
       "MCIL_STRIPPED_1652786: £1,586,675 passed to Mayor + £66,111 4% admin (p.7)",
-      "S106_RETAINED_SUM_OF_PUBLISHED_PARTS_P22"
+      "HOUNSLOW_SOURCE_ERROR_S106_P22_662329: p.22 reports £7,596,839 S106 allocated in 2025/26 vs £4,596,271 allocated & spent + £2,338,239 allocated & unspent (= £6,934,510), leaving an unexplained £662,329 gap (>£1,000)",
+      "HOUNSLOW_SOURCE_ERROR_SCIL_SPEND_48284: pp.15-16 list 40 Strategic CIL spend rows summing to £4,516,562 vs printed Total Spent £4,564,846 (diff £48,284, >£1,000)",
+      "HOUNSLOW_SOURCE_ERROR_LCIL_PRIOR_SPEND_134998: pp.19-20 list 28 prior-allocated Local CIL spend rows (table total misprints count '25') summing to £667,636 vs printed Total Spent £802,634 (diff £134,998, >£1,000; alloc rows sum to £1,266,344 vs printed £1,266,343, diff £1)",
+      "HOUNSLOW_PARA_1E_TOTAL_BOROUGH_CIL_SPEND_5519965: Sum of printed Borough CIL expenditure totals: SCIL £4,564,846 (p.16) + LCIL 2025/26 £54,072 (p.19) + prior-allocated LCIL £802,634 (p.20) + 5% Borough CIL admin £98,413 (p.7) = £5,519,965 (individual row sums give £5,336,683, diff £183,282 due to the two Council PDF table errors above)",
+      "HOUNSLOW_PARA_1F_GROSS_ALLOC_NOT_RETAINED: p.13 Total Allocation £4,679,759 is gross in-year Strategic CIL allocations — at least £1,982,095 of listed projects were spent in 2025/26 on p.15 (£1,000,000 Pavement Pledge + £235,794 Priority Cycle Lanes + £107,227 Hostile Vehicle Mitigation + £51,734 Strand on the Green wall + £19,015 Green Fund + £568,325 New Brentford Fountain Leisure Centre) — and omits Local CIL & prior years; para_1f set null/not_reported",
+      "HOUNSLOW_PARTIAL_DISCLOSURES_1L_I_1C_1L_IV: para_1l_i set null/not_reported (p.7 £1,574,614 is gross 80% income, not year-end retained); para_1c set null/not_reported (p.12 £150,048 is NCIL-only, omitting £234,080 SCIL Unallocated Reserve on p.13); para_1l_iv set null/not_reported (p.12 £150,048 is unallocated NCIL only, omitting £130,959 allocated-unspent 2025/26 LCIL [£185,031 - £54,072, p.19] and £463,709 printed prior-year allocated-unspent LCIL [£1,266,343 - £802,634, pp.19-20])",
+      "HOUNSLOW_S106_3I_NULL_NO_MIXED_BASIS: Removed previously synthesised mixed-basis sum £5,514,130; p.22 does not report total cumulative retained S106 (omits prior-year allocated-unspent S106 and £662,329 allocation gap)",
+      "HOUNSLOW_S106_3C_SCOPE_CAVEAT: para_3c (£3,175,891, p.22) is reported as 'amount of unallocated (retained) S106 funds as of 31/03/2026' (total cumulative unallocated including 2025/26, rather than strictly prior-year receipts before 2025/26)",
+      "HOUNSLOW_PRIORITY_CYCLE_LANES_GROSS_ALLOC_DROPPED: Removed gross £330,000 Priority Cycle Lanes allocation (p.13 row 4) as a separate allocated_unspent pot to avoid double-counting against £235,794 spent in 2025/26 (p.15 row 6); residual £94,206 is not confirmed as unspent by the Council (cohort unstated)"
     ]
   }
 }

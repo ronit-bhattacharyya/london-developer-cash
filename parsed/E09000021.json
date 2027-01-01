@@ -56,7 +56,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 3,
         "table_ref": "CIL Report d)",
-        "verbatim_row_label": "d) prior receipts allocated in the reported period"
+        "verbatim_row_label": "d) The total amount of CIL collected prior to the reported period allocated in the reported period in relation to cash received is £22,741,578.59"
       }
     },
     "para_1e_expenditure_in_year": {
@@ -100,7 +100,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 14,
         "table_ref": "CIL Report m)(i)",
-        "verbatim_row_label": "m) i) CIL collected, not assigned for NCIL/Admin, for the reported year unspent"
+        "verbatim_row_label": "m) i) The amount of CIL collected, not assigned for Neighbourhood CIL or CIL Administration, for the reported year and that had not been spent is £1,932,042.81."
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -111,7 +111,7 @@
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 15,
         "table_ref": "CIL Report m)(ii)",
-        "verbatim_row_label": "ii) CIL collected, not assigned for NCIL/Admin, prior to reported year unspent"
+        "verbatim_row_label": "ii) The amount of CIL collected, not assigned for Neighbourhood CIL or CIL Administration, from 01 November 2015 to the start of the reported year that had not been spent is £6,481,863.20."
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -241,12 +241,12 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 allocated unspent for Kingston Town Centre Highways Regeneration (Part 1).",
+      "description": "S106 allocated unspent (£32,113.00 remaining of £130,000.00 allocated 13 October 2025) for Kingston Town Centre Highways Regeneration (Part 1) - Hostile Vehicle Mitigation.",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 28,
         "table_ref": "S106 Report g)",
-        "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1)"
+        "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"
       }
     },
     {
@@ -295,18 +295,18 @@
       "status": "spent_in_year",
       "amount_gbp": 53075.52,
       "planning_ref": null,
-      "site_address": null,
+      "site_address": "Cambridge Road / Kingston Road",
       "postcode": null,
       "ward": null,
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 drawdown in 2025/26 for NW 5 Cambridge Road GoCycle.",
+      "description": "S106 drawdown in 2025/26 (third-party spending) for NW 5 Cambridge Road/Kingston Road GoCycle (£53,075.52 tranche; see also adjacent £15,000.00 drawdown row on p.29).",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 29,
         "table_ref": "S106 Report h)(i)",
-        "verbatim_row_label": "NW 5 Cambridge Road Gocycle (S106)"
+        "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
       }
     },
     {
@@ -328,6 +328,26 @@
         "table_ref": "CIL Report g)(i)",
         "verbatim_row_label": "Fishponds Pathway Project (NCIL)"
       }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "amount_gbp": 15000.0,
+      "planning_ref": null,
+      "site_address": "Cambridge Road / Kingston Road",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 drawdown in 2025/26 (third-party spending) for NW 5 Cambridge Road/Kingston Road GoCycle (separate £15,000.00 tranche adjacent to £53,075.52 row on p.29).",
+      "citation": {
+        "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+        "page_number": 29,
+        "table_ref": "S106 Report h)(i)",
+        "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
+      }
     }
   ],
   "reconciliation_checks": {
@@ -336,7 +356,9 @@
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities"
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
+      "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
+      "NCIL_P15_P16_ROUNDING_0_01: p.15 m)(iii) prints £352,751.25 vs p.16 additional table £352,751.24 (£0.01 rounding difference)"
     ]
   }
 }

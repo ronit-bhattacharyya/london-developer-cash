@@ -6,8 +6,8 @@
     "mayoral_cil_contamination": 0.0,
     "abstention_accuracy": 1.0,
     "recall_at_5": 1.0,
-    "mrr": 0.9531,
-    "p95_latency_ms": 0.96
+    "mrr": 0.8906,
+    "p95_latency_ms": 0.79
   },
   "gates": {
     "borough_isolation_precision": {
@@ -36,12 +36,12 @@
       "passed": true
     },
     "mrr": {
-      "value": 0.9531,
+      "value": 0.8906,
       "rule": ">= 0.85",
       "passed": true
     },
     "p95_latency_ms": {
-      "value": 0.96,
+      "value": 0.79,
       "rule": "<= 150.0",
       "passed": true
     }
@@ -102,7 +102,7 @@
         "E09000032-POT-006",
         "E09000032-POT-007",
         "E09000032-POT-011",
-        "E09000032-POT-004"
+        "E09000032-POT-014"
       ],
       "expected_ids": [
         "E09000032-POT-005",
@@ -116,10 +116,10 @@
       "rr": 1.0,
       "returned_ids": [
         "E09000032-POT-003",
-        "E09000032-POT-004",
         "E09000032-POT-001",
-        "E09000032-POT-002",
-        "E09000032-POT-009"
+        "E09000032-POT-004",
+        "E09000032-POT-009",
+        "E09000032-POT-012"
       ],
       "expected_ids": [
         "E09000032-POT-003"
@@ -139,52 +139,47 @@
       ]
     },
     {
-      "id": "L07_brent_grand_union_canal_bridge",
+      "id": "L07_city_transforming_fleet_street",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000005-POT-001",
-        "E09000005-POT-003",
-        "E09000005-POT-005",
-        "E09000005-POT-007",
-        "E09000005-POT-006"
+        "E09000001-POT-001",
+        "E09000001-POT-003",
+        "E09000001-POT-005",
+        "E09000001-POT-002",
+        "E09000001-POT-006"
       ],
       "expected_ids": [
-        "E09000005-POT-001"
+        "E09000001-POT-001"
       ]
     },
     {
-      "id": "L08_bromley_cycle_pedestrian_s106",
+      "id": "L08_greenwich_peninsula_s106_unallocated",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000006-POT-001",
-        "E09000006-POT-005",
-        "E09000006-POT-009",
-        "E09000006-POT-006",
-        "E09000006-POT-007"
+        "E09000011-POT-003",
+        "E09000011-POT-006",
+        "E09000011-POT-007",
+        "E09000011-POT-004",
+        "E09000011-POT-005"
       ],
       "expected_ids": [
-        "E09000006-POT-001"
+        "E09000011-POT-003"
       ]
     },
     {
-      "id": "L09_hackney_cycle_and_lldc_s106",
+      "id": "L09_kingston_ewell_road_cycle_highway",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000012-POT-006",
-        "E09000012-POT-001",
-        "E09000012-POT-004",
-        "E09000012-POT-005",
-        "E09000012-POT-002"
+        "E09000021-POT-004"
       ],
       "expected_ids": [
-        "E09000012-POT-001",
-        "E09000012-POT-006"
+        "E09000021-POT-004"
       ]
     },
     {
@@ -198,48 +193,49 @@
       "passed": true
     },
     {
-      "id": "L12_havering_rainham_active_travel",
+      "id": "L12_southwark_wells_way_docking_ncil",
       "type": "retrieval",
       "recall_at_5": 1.0,
-      "rr": 1.0,
+      "rr": 0.5,
       "returned_ids": [
-        "E09000016-POT-001",
-        "E09000016-POT-004",
-        "E09000016-POT-006",
-        "E09000016-POT-005"
+        "E09000028-POT-009",
+        "E09000028-POT-008",
+        "E09000028-POT-007"
       ],
       "expected_ids": [
-        "E09000016-POT-001"
+        "E09000028-POT-008"
       ]
     },
     {
-      "id": "L13_hounslow_priority_cycle_lanes",
+      "id": "L13_wandsworth_town_centre_transformation",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000018-POT-001",
-        "E09000018-POT-002",
-        "E09000018-POT-003"
+        "E09000032-POT-009",
+        "E09000032-POT-001",
+        "E09000032-POT-003",
+        "E09000032-POT-004",
+        "E09000032-POT-005"
       ],
       "expected_ids": [
-        "E09000018-POT-001"
+        "E09000032-POT-009"
       ]
     },
     {
-      "id": "L14_rbkc_ncil_cycle_hangars",
+      "id": "L14_city_barbican_golden_lane_healthy_streets",
       "type": "retrieval",
       "recall_at_5": 1.0,
       "rr": 1.0,
       "returned_ids": [
-        "E09000020-POT-008",
-        "E09000020-POT-009",
-        "E09000020-POT-010",
-        "E09000020-POT-011",
-        "E09000020-POT-007"
+        "E09000001-POT-006",
+        "E09000001-POT-003",
+        "E09000001-POT-001",
+        "E09000001-POT-005",
+        "E09000001-POT-002"
       ],
       "expected_ids": [
-        "E09000020-POT-008"
+        "E09000001-POT-006"
       ]
     },
     {
@@ -251,6 +247,7 @@
         "E09000021-POT-001",
         "E09000021-POT-003",
         "E09000021-POT-002",
+        "E09000021-POT-007",
         "E09000021-POT-005"
       ],
       "expected_ids": [
@@ -258,19 +255,17 @@
       ]
     },
     {
-      "id": "L16_waltham_forest_leyton_blackhorse",
+      "id": "L16_wandsworth_burntwood_lane_corridor",
       "type": "retrieval",
       "recall_at_5": 1.0,
-      "rr": 1.0,
+      "rr": 0.5,
       "returned_ids": [
-        "E09000031-POT-008",
-        "E09000031-POT-007",
-        "E09000031-POT-006",
-        "E09000031-POT-010",
-        "E09000031-POT-009"
+        "E09000032-POT-010",
+        "E09000032-POT-011",
+        "E09000032-POT-012"
       ],
       "expected_ids": [
-        "E09000031-POT-008"
+        "E09000032-POT-011"
       ]
     },
     {

@@ -48,6 +48,17 @@
         "verbatim_row_label": "no OPDC CIL was collected prior to the reporting period"
       }
     },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+        "page_number": 7,
+        "table_ref": "Section 2, Para 2.7",
+        "verbatim_row_label": "no OPDC CIL funds have been allocated or spent as yet."
+      }
+    },
     "para_1e_expenditure_in_year": {
       "amount_gbp": 0.0,
       "reporting_basis": "in_year",
@@ -71,14 +82,14 @@
       }
     },
     "para_1g_iii_admin_expenses": {
-      "amount_gbp": 3075.17,
+      "amount_gbp": 0.0,
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 7,
-        "table_ref": "Section 2, Para 2.4",
-        "verbatim_row_label": "£3,075.17 (5%) will be ringfenced for administrative costs"
+        "table_ref": "Section 2, Para 2.7",
+        "verbatim_row_label": "no OPDC CIL funds have been allocated or spent as yet."
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -165,7 +176,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2053063.55,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -286,11 +297,11 @@
       "planning_ref": "SSP 2510",
       "site_address": "Wesley Estate / Park Royal Industrial CPZ",
       "postcode": null,
-      "ward": "Park Royal (LB Ealing / Brent OPDC boundary — exclude from E09000009 totals)",
+      "ward": "Park Royal / Wesley Estate (LB Brent & LB Ealing / OPDC boundary — exclude from E09000005 & E09000009 totals)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Reviewing the Wesley Estate CPZ in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent).",
+      "description": "[OPDC-BRENT/EALING OVERLAP: E09000005, E09000009 — do not double-count] Reviewing the Wesley Estate CPZ (LB Brent) in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 26,
@@ -726,10 +737,13 @@
     "needs_human_review": true,
     "flags": [
       "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: Table 3.1 (p.15) reports £39,554,293.58 vs Para 3.13 (p.31) £39,916,009.77",
+      "S106_TABLE_3_1_VS_3_5_ALLOCATIONS_GAP_8686_97: 23 itemised rows in Table 3.5 Allocations (pp.26-30, SSP 2508-2531, omitting SSP 2523) sum to £9,191,639.94 allocated and £2,044,376.58 unspent vs Table 3.1 (p.15) £9,200,326.91 and £2,053,063.55 (diff £8,686.97); SSP 2520 Spent printed as £87.96 on p.28 vs £87.69 on p.33 (typo diff £0.27)",
+      "CIL_ADMIN_RINGFENCED_UNSPENT_3075_17: Para 2.4 (p.7) ringfences £3,075.17 (5% of £61,503.48) for administrative costs, but Para 2.7 (p.7) confirms no OPDC CIL funds have been spent yet (para_1g_iii = £0.00)",
       "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
-      "PDF_TYPO_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed '2024/25' despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
-      "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
+      "PDF_TYPO_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed 2024/25 despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
+      "OPDC_DELEGATED_HOST_BOROUGH_S106_13345852_24: Table 3.1 (p.15) Total S106 retained (£39,554,293.58) comprises £26,208,441.34 held by OPDC plus £13,345,852.24 held by host boroughs (LB Ealing/LB Brent) under delegated authority — exclude from host-borough totals to prevent double-counting",
+      "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Wesley Estate CPZ (SSP 2510) tagged E09000005 & E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
       "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)"
     ]
   }

@@ -82,14 +82,14 @@
       }
     },
     "para_1g_iii_admin_expenses": {
-      "amount_gbp": 81274.14,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": false,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
         "page_number": 23,
         "table_ref": "Section 5.1 CIL Expenditure 2025/26",
-        "verbatim_row_label": "administrative expenses pursuant to regulation 61 (4.6%)"
+        "verbatim_row_label": "Summary details of the amount of CIL spent on administrative expenses pursuant to regulation 61, and that amount expressed as a percentage of CIL collected in that year in accordance with that regulation"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -115,25 +115,25 @@
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
         "page_number": 23,
         "table_ref": "Section 5.1 CIL Retained 2025/26",
-        "verbatim_row_label": "CIL receipts recovered from a parish council in 2025/26 — None"
+        "verbatim_row_label": "CIL receipts recovered from a parish council in 2025/26 which were retained at the end of the reporting year"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
         "page_number": 23,
         "table_ref": "Section 5.1 CIL Retained 2025/26",
-        "verbatim_row_label": "CIL receipts recovered from a parish council in previous years — None"
+        "verbatim_row_label": "CIL receipts recovered from a parish council in previous years retained at the end of 2025/26"
       }
     },
     "mayoral_cil_excluded_gbp": 730630.68,
@@ -204,7 +204,7 @@
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
         "page_number": 30,
         "table_ref": "Section 6.2 Allocation and Expenditure 2025/26",
-        "verbatim_row_label": "The total amount of money (received under any planning obligations) ... retained at the end of the reported year"
+        "verbatim_row_label": "The total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer-term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held"
       }
     }
   },
@@ -371,13 +371,19 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": 1444799.18,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
-      "MCIL_DERIVED_EXACT: £1,771,608.71 (incl MCIL) - £1,040,978.03 (excl MCIL) = £730,630.68 (p.23)"
+      "MCIL_DERIVED_EXACT: £1,771,608.71 (incl MCIL) - £1,040,978.03 (excl MCIL) = £730,630.68 (p.23)",
+      "PARA_1G_III_INCLUDES_4PCT_MCIL_ADMIN_29225_23: p.23 prints £81,274.14 (4.6% of £1,771,608.71 incl. MCIL; 7.81% of £1,040,978.03 BCIL, exceeding Reg 61's 5% cap). Arithmetic check: 5% × £1,040,978.03 (BCIL) = £52,048.90 + 4% × £730,630.68 (MCIL) = £29,225.23 = £81,274.13 (within £0.01). Borough-only Reg 61 admin is not separately reported; set to null / not_reported with excludes_mayoral_cil: false.",
+      "NCIL_REG59F_RETAINED_OMITTED_P23_P33: p.23 reports Reg 59E parish recovery ('None') only and omits Reg 59F unparished NCIL retained balances; p.33 proves active NCIL (£156,146.70 allocated in 2025/26, £0 passed to parish councils, £253,315.75 passed to third parties > in-year allocation, proving prior-year NCIL reserves). para_1l_iii and para_1l_iv set to null / not_reported; total_unspent_borough_cil_gbp (£8,339,800.57) covers Strategic CIL (1(l)(1)+1(l)(2)) only.",
+      "SCIL_REMAINING_VS_1F_PRIDE_IN_PLACE_1500000_00: pp.24-26 Strategic CIL allocation table (36 rows) remaining allocations sum to £8,886,294.71 vs 1(f) £7,386,294.71 (+£1,500,000.00); p.26 states £1.5 million Pride in Place funding is co-mingled in Cabinet's £2,883,640 allocation to 12 projects.",
+      "SCIL_SPEND_TABLE_VS_1E_DRIFT_1992_11: pp.24-26 Strategic CIL allocation table 'Spend in 2025/26' sums to £1,411,496.93 vs 1(e) £1,413,489.04 (-£1,992.11).",
+      "S106_ITEM3_SPEND_VS_3F_DRIFT_92920_31: p.30 S106 Item 3 spend breakdown (7 rows) sums to £1,104,878.15 vs 3(f) £1,197,798.46 (-£92,920.31).",
+      "S106_3C_PLUS_3E_VS_3I_GAP_1444799_18: p.29 3(c) (£6,787.03) + p.30 3(e) (£5,528,068.59) = £5,534,855.62 vs 3(i) retained £6,979,654.80 (gap £1,444,799.18; commuted sums not separately stated)."
     ]
   }
 }
