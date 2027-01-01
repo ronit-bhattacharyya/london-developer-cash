@@ -180,57 +180,58 @@ def list_boroughs():
 
 
 def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None:
-    """
-    H4.3: Build a status-aware councillor question draft preferring unspent pots
-    and using round(distance_m) to match UI hotspot distance rounding.
-    """
+    """Build a question for a cited record without asserting a current balance."""
     if not results:
         return None
-    spendable = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), None)
-    target = spendable if spendable is not None else results[0]
+    target = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), results[0])
+    citation = target.get("citation") or {}
+    if not target.get("lpa_name") or any(
+        citation.get(key) in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
+    ):
+        return None
 
-    hs = target.get("nearest_hotspot")
-    hs_note = (
-        f" — located {round(float(hs['distance_m']))}m from LCC Danger Hotspot '{hs['name']}'"
-        if hs and hs.get("distance_m") is not None
-        else ""
-    )
-    claw_note = (
-        f" (clawback deadline: {target['clawback_expiry_date']})"
-        if target.get("clawback_expiry_date")
-        else ""
-    )
-    loc = target.get("site_address") or target.get("ward") or target["citation"]["verbatim_row_label"]
-    stream = str(target["funding_stream"]).replace("_", " ")
-    pot_status = str(target.get("status") or "")
-    header = (
-        f"According to {target['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
-        f"(p.{target['citation']['page_number']}, '{target['citation']['verbatim_row_label']}'), "
-        f"£{target['amount_gbp']:,.0f} in {stream} funding"
-    )
+    questions = {
+        "allocated_unspent": (
+            "was reported as allocated but unspent.",
+            "When is delivery planned, and does the commitment remain in place?",
+        ),
+        "unallocated": (
+            "was reported as unallocated.",
+            "What uses, if any, are eligible for this funding, and how could it be used?",
+        ),
+        "spent_in_year": (
+            "was reported as spent.",
+            "What was delivered with this expenditure, and when?",
+        ),
+        "secured_not_received": (
+            "was reported as secured but not yet received.",
+            "When and under what conditions does the council expect to collect this contribution?",
+        ),
+        "allocation_reported": (
+            "was reported as allocated, but the source does not state whether it remained unspent at year end.",
+            "What was delivered or is planned, and what is the current status of the allocation?",
+        ),
+        "unverified": (
+            "was reported, but its status and remaining balance have not been verified.",
+            "Can the council clarify the status and reconcile any remaining balance?",
+        ),
+    }
+    status_text = questions.get(str(target.get("status") or ""))
+    if not status_text:
+        return None
 
-    if pot_status == "spent_in_year":
-        return (
-            f"{header} was reported as spent in 2025/26 at {loc}{hs_note}. "
-            f"Can the Cabinet Member publish the itemised delivery audit and confirm what LTN 1/20-compliant "
-            f"cycling infrastructure was delivered on-street with this expenditure?"
-        )
-    if pot_status == "secured_not_received":
-        return (
-            f"{header} has been secured under planning obligations (not yet received) at {loc}{hs_note}{claw_note}. "
-            f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
-            f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
-        )
-    if pot_status == "unverified":
-        return (
-            f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
-            f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
-            f"available for new cycle safety improvements?"
-        )
+    year = target.get("reporting_year")
+    year_text = f" for {year}" if year else ""
+    project = target.get("site_address") or target.get("ward") or citation["verbatim_row_label"]
+    stream = str(target.get("funding_stream") or "").replace("_", " ")
+    amount = target.get("amount_gbp")
+    amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
+    funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
     return (
-        f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
-        f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
-        f"to LTN 1/20-compliant cycle safety improvements?"
+        f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
+        f"{funding} for {project} {status_text[0]} {status_text[1]} "
+        f"Source: {citation['source_url']}; page {citation['page_number']}; "
+        f"row: {citation['verbatim_row_label']}."
     )
 
 
@@ -309,6 +310,9 @@ def search_pots(req: SearchRequest):
         )
         for result in out["results"]:
             _decorate_finding(result)
+            record_draft = build_councillor_question_draft([result])
+            if record_draft:
+                result["councillor_question_draft"] = record_draft
         draft = build_councillor_question_draft(out.get("results") or [])
         if draft:
             out["councillor_question_draft"] = draft

@@ -1,0 +1,47 @@
+"""Drafts use the chosen cited record and avoid implying a current balance."""
+from __future__ import annotations
+
+import pytest
+from api.main import build_councillor_question_draft
+
+
+@pytest.mark.parametrize(("status", "phrase"), [
+    ("unallocated", "What uses, if any, are eligible"),
+    ("allocated_unspent", "When is delivery planned"),
+    ("spent_in_year", "What was delivered"),
+    ("secured_not_received", "expect to collect"),
+    ("allocation_reported", "does not state whether it remained unspent"),
+    ("unverified", "status and remaining balance have not been verified"),
+])
+def test_status_question_includes_the_same_record_evidence(status: str, phrase: str) -> None:
+    record = {"lpa_name": "Southwark", "reporting_year": "2025/26", "site_address": "Second project",
+              "funding_stream": "S106", "status": status, "amount_gbp": 12,
+              "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Second row"}}
+    draft = build_councillor_question_draft([record])
+    assert draft is not None and phrase in draft
+    assert all(value in draft for value in ("Southwark", "2025/26", "Second project", "https://example.test/source", "page 4", "Second row"))
+    assert "currently" not in draft and "March capital budget" not in draft and "LTN" not in draft
+
+
+def test_missing_citation_does_not_create_a_draft() -> None:
+    assert build_councillor_question_draft([{"lpa_name": "Southwark", "status": "unallocated"}]) is None
+
+def test_api_attaches_a_question_to_each_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    import api.main as api_main
+    from fastapi.testclient import TestClient
+
+    def row(name: str, status: str) -> dict:
+        return {"lpa_name": "Southwark", "site_address": name, "funding_stream": "S106", "status": status,
+                "amount_gbp": 12, "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": name}}
+
+    class Engine:
+        def search(self, **kwargs):
+            return {"results": [row("First", "spent_in_year"), row("Second", "allocated_unspent")]}
+        def close(self):
+            pass
+
+    monkeypatch.setattr(api_main, "_get_engine", Engine)
+    body = TestClient(api_main.app).post("/api/search", json={"query": "cycling"}).json()
+    first, second = body["results"]
+    assert "First" in first["councillor_question_draft"] and "What was delivered" in first["councillor_question_draft"]
+    assert "Second" in second["councillor_question_draft"] and "When is delivery planned" in second["councillor_question_draft"]
