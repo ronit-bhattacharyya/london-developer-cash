@@ -4,8 +4,11 @@ Daily Incremental Tracker Refresh for London Developer Cash Search Engine.
 
 Workflow:
   1. Checks HTTP ETag / Last-Modified / SHA-256 for seeded IFS URLs in config/london_lpas.csv
-     (when --check-remote is enabled) and logs newly published or updated IFS statements.
-  2. Runs Stage 2 validation (scripts/extract_and_validate.py).
+     (when --check-remote is enabled) and logs newly published or updated IFS statements
+     without overwriting existing sha256/local_path provenance in raw/manifest.json.
+  2. Runs Stage 2 validation (scripts/extract_and_validate.py, auto-enabling --raw-dir when
+     downloaded council binaries exist locally) and geocode cache provenance verification
+     (scripts/geocode_pots.py --verify-cache).
   3. Rebuilds staging hybrid index (scripts/retrieval_engine.py build -> data/lcc_search.staging.db).
   4. Runs blocking CI quality gates (eval/eval_retrieval.py --enforce-gates).
   5. ONLY if gates exit 0, atomically swaps staging DB -> data/lcc_search.db and appends
@@ -23,13 +26,27 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 
 
-def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict]:
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-    changes = []
+def has_downloaded_raw_files(raw_dir: Path) -> bool:
+    """Return True if raw_dir contains downloaded council source binaries (gitignored in CI)."""
+    if not raw_dir.exists():
+        return False
+    for p in raw_dir.rglob("*"):
+        if p.is_file() and p.suffix.lower() in RAW_DOC_EXTENSIONS:
+            return True
+    return False
+
+
+def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, Any]]:
+    manifest: dict[str, Any] = (
+        json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    )
+    changes: list[dict[str, Any]] = []
     with lpas_csv.open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
             url = (row.get("seed_ifs_2025_26_url") or "").strip()
@@ -41,43 +58,71 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict]:
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     etag = resp.headers.get("ETag")
                     last_mod = resp.headers.get("Last-Modified")
-                    prev = manifest.get(code, {})
-                    if prev.get("etag") != etag or prev.get("last_modified") != last_mod:
+                    prev = manifest.get(code)
+                    had_prev = isinstance(prev, dict) and bool(prev)
+                    prev_dict = prev if isinstance(prev, dict) else {}
+                    known_etag = prev_dict.get("remote_etag") if "remote_etag" in prev_dict else prev_dict.get("etag")
+                    known_last_mod = (
+                        prev_dict.get("remote_last_modified")
+                        if "remote_last_modified" in prev_dict
+                        else prev_dict.get("last_modified")
+                    )
+
+                    if known_etag != etag or known_last_mod != last_mod:
                         changes.append(
                             {
                                 "lpa_code": code,
                                 "lpa_name": row["lpa_name"],
                                 "url": url,
-                                "event": "document_updated" if prev else "document_discovered",
+                                "event": "document_updated" if had_prev else "document_discovered",
                                 "etag": etag,
                                 "last_modified": last_mod,
                             }
                         )
-                        manifest[code] = {
-                            "url": url,
-                            "etag": etag,
-                            "last_modified": last_mod,
-                            "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                        }
+                        # H5.1: Merge in place so sha256, local_path, bytes_written & status are preserved
+                        entry = manifest.setdefault(code, {})
+                        if not isinstance(entry, dict):
+                            entry = {}
+                            manifest[code] = entry
+                        entry.setdefault("lpa_name", row["lpa_name"])
+                        entry.update(
+                            {
+                                "url": url,
+                                "remote_etag": etag,
+                                "remote_last_modified": last_mod,
+                                "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                            }
+                        )
             except Exception as exc:
-                changes.append({"lpa_code": code, "lpa_name": row["lpa_name"], "url": url, "event": "head_check_error", "error": str(exc)})
+                changes.append(
+                    {
+                        "lpa_code": code,
+                        "lpa_name": row["lpa_name"],
+                        "url": url,
+                        "event": "head_check_error",
+                        "error": str(exc),
+                    }
+                )
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return changes
 
 
-def snapshot_db_summary(db_path: Path) -> dict:
+def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
     if not db_path.exists():
         return {"pots": {}, "compliance": {}}
     conn = sqlite3.connect(str(db_path))
-    pots = {r[0]: {"lpa_code": r[1], "amount_gbp": r[2], "status": r[3]} for r in conn.execute("SELECT pot_id, lpa_code, amount_gbp, status FROM pots")}
+    pots = {
+        r[0]: {"lpa_code": r[1], "amount_gbp": r[2], "status": r[3]}
+        for r in conn.execute("SELECT pot_id, lpa_code, amount_gbp, status FROM pots")
+    }
     comp = {r[0]: r[1] for r in conn.execute("SELECT lpa_code, compliance_status FROM lpas")}
     conn.close()
     return {"pots": pots, "compliance": comp}
 
 
-def compute_diff(old_snap: dict, new_snap: dict) -> dict:
+def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str, Any]:
     new_pots = sorted(set(new_snap["pots"]) - set(old_snap["pots"]))
     removed_pots = sorted(set(old_snap["pots"]) - set(new_snap["pots"]))
     status_changes = [
@@ -93,17 +138,62 @@ def compute_diff(old_snap: dict, new_snap: dict) -> dict:
     }
 
 
-def run_step(cmd: list[str], label: str) -> None:
+def run_step(cmd: list[str], label: str, cwd: Path = REPO_ROOT) -> None:
     print(f"\n>>> [{label}] {' '.join(cmd)}")
-    proc = subprocess.run(cmd, cwd=str(REPO_ROOT))
+    proc = subprocess.run(cmd, cwd=str(cwd))
     if proc.returncode != 0:
         raise RuntimeError(f"Step '{label}' failed with exit code {proc.returncode}")
+
+
+def build_stage2_validation_commands(
+    parsed_dir: Path,
+    raw_dir: Path,
+    cache_path: Path,
+    *,
+    is_fixture_run: bool = False,
+) -> list[tuple[list[str], str]]:
+    """Construct Stage 2.2 validation & provenance commands (H5.2)."""
+    val_cmd = [
+        sys.executable,
+        "scripts/extract_and_validate.py",
+        "--parsed-dir",
+        str(parsed_dir),
+        "--schema",
+        "config/ifs_schema.json",
+    ]
+    if not is_fixture_run and has_downloaded_raw_files(raw_dir):
+        val_cmd.extend(["--raw-dir", str(raw_dir)])
+
+    steps: list[tuple[list[str], str]] = [(val_cmd, "Stage 2.2a Schema & Reconciliation")]
+    if not is_fixture_run and cache_path.exists():
+        steps.append(
+            (
+                [
+                    sys.executable,
+                    "scripts/geocode_pots.py",
+                    "--parsed-dir",
+                    str(parsed_dir),
+                    "--cache",
+                    str(cache_path),
+                    "--verify-cache",
+                ],
+                "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
+            )
+        )
+    return steps
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
     parser.add_argument("--parsed-dir", default="parsed", type=str)
-    parser.add_argument("--golden", default=None, type=str, help="Golden queries JSON (auto-selects fixtures suite for sample_data/parsed)")
+    parser.add_argument(
+        "--golden",
+        default=None,
+        type=str,
+        help="Golden queries JSON (auto-selects fixtures suite for sample_data/parsed)",
+    )
+    parser.add_argument("--raw-dir", default="raw", type=str, help="Local raw/ directory for SHA-256 & page checks")
+    parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
     parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
     args = parser.parse_args()
 
@@ -112,28 +202,35 @@ def main() -> int:
         print(f"No live JSONs in {parsed_dir}; falling back to sample_data/parsed for smoke sync.")
         parsed_dir = REPO_ROOT / "sample_data" / "parsed"
 
+    is_fixture_run = parsed_dir.resolve() == (REPO_ROOT / "sample_data" / "parsed").resolve()
+
     if args.golden:
         golden_path = args.golden
-    elif parsed_dir.resolve() == (REPO_ROOT / "sample_data" / "parsed").resolve():
+    elif is_fixture_run:
         golden_path = "eval/golden_queries_fixtures.json"
     else:
         golden_path = "eval/golden_queries.json"
 
+    raw_dir = REPO_ROOT / args.raw_dir
+    cache_path = REPO_ROOT / args.cache
     staging_db = REPO_ROOT / "data" / "lcc_search.staging.db"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
 
     remote_events = []
     if args.check_remote:
-        remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "raw" / "manifest.json")
+        remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
 
     old_snap = snapshot_db_summary(prod_db)
 
-    # Stage 2.2: Validate schema & Reg 121A arithmetic
-    run_step(
-        [sys.executable, "scripts/extract_and_validate.py", "--parsed-dir", str(parsed_dir), "--schema", "config/ifs_schema.json"],
-        "Stage 2.2 Schema & Reconciliation",
-    )
+    # Stage 2.2: Validate schema, Reg 121A arithmetic, optional raw binaries & geocode cache provenance
+    for cmd, label in build_stage2_validation_commands(
+        parsed_dir,
+        raw_dir,
+        cache_path,
+        is_fixture_run=is_fixture_run,
+    ):
+        run_step(cmd, label)
 
     # Stage 2.3: Build staging hybrid index
     run_step(
@@ -141,10 +238,14 @@ def main() -> int:
             sys.executable,
             "scripts/retrieval_engine.py",
             "build",
-            "--parsed-dir", str(parsed_dir),
-            "--lpas", "config/london_lpas.csv",
-            "--hotspots", "config/lcc_danger_hotspots_2026.json",
-            "--db", str(staging_db),
+            "--parsed-dir",
+            str(parsed_dir),
+            "--lpas",
+            "config/london_lpas.csv",
+            "--hotspots",
+            "config/lcc_danger_hotspots_2026.json",
+            "--db",
+            str(staging_db),
         ],
         "Stage 2.3 Build Staging Hybrid Index",
     )
@@ -154,10 +255,13 @@ def main() -> int:
         [
             sys.executable,
             "eval/eval_retrieval.py",
-            "--db", str(staging_db),
-            "--golden", golden_path,
+            "--db",
+            str(staging_db),
+            "--golden",
+            golden_path,
             "--enforce-gates",
-            "--report-out", "data/last_eval_report.json",
+            "--report-out",
+            "data/last_eval_report.json",
         ],
         "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
     )
