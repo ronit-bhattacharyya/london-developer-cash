@@ -163,11 +163,26 @@ def list_boroughs():
                     pass
             b["reconciliation_flags"] = flags
             legacy_transition = b.get("compliance_status") == "legacy_transition"
-            if legacy_transition:
+            period_ineligible = b.get("compliance_status") in {"legacy_transition", "missing_2025_26"}
+            stored_unspent_borough_cil = b.get("unspent_borough_cil_gbp")
+            stored_retained_s106 = b.get("retained_s106_gbp")
+            stored_mayoral_cil = b.get("mayoral_cil_excluded_gbp")
+            stored_transport_stats = pot_stats.get(
+                b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None}
+            )
+            if period_ineligible:
                 b["unspent_borough_cil_gbp"] = None
                 b["retained_s106_gbp"] = None
                 b["mayoral_cil_excluded_gbp"] = None
                 b["ncil_open_bidding_window"] = None
+                b["reporting_period_data_withheld"] = bool(
+                    stored_unspent_borough_cil is not None
+                    or stored_retained_s106 is not None
+                    or stored_mayoral_cil is not None
+                    or stored_transport_stats["pot_count"]
+                    or stored_transport_stats["unspent_transport_gbp"] is not None
+                )
+            if legacy_transition:
                 b["legacy_transition_data_withheld"] = True
             scalar_citation_complete = bool(b.get("unspent_borough_cil_citation_complete", 0))
             scalar_unverified = b.get("unspent_borough_cil_gbp") is not None and not scalar_citation_complete
@@ -183,8 +198,8 @@ def list_boroughs():
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
             st = (
                 {"pot_count": 0, "unspent_transport_gbp": None}
-                if legacy_transition
-                else pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None})
+                if period_ineligible
+                else stored_transport_stats
             )
             b["indexed_transport_pots"] = st["pot_count"]
             global_quarantine = b["quarantined"] and not b["quarantined_funding_streams"]
@@ -193,7 +208,10 @@ def list_boroughs():
             )
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
-                legacy_transition or b["unspent_borough_cil_withheld"] or cil_quarantined or scalar_unverified
+                (period_ineligible and stored_unspent_borough_cil is not None)
+                or b["unspent_borough_cil_withheld"]
+                or cil_quarantined
+                or scalar_unverified
             )
             if b["unspent_borough_cil_withheld"]:
                 b["unspent_borough_cil_gbp"] = None
@@ -203,14 +221,24 @@ def list_boroughs():
             retained_withheld_by_reconciliation = any(
                 flag.startswith("S106_RETAINED_TOTAL_WITHHELD:") for flag in flags
             )
+            retained_citation_complete = bool(b.get("retained_s106_citation_complete", 0))
+            retained_evidence_incomplete = bool(
+                b.get("retained_s106_evidence_withheld", 0)
+                or (stored_retained_s106 is not None and not retained_citation_complete)
+            )
             b["retained_s106_withheld"] = bool(
-                legacy_transition or s106_quarantined or retained_withheld_by_reconciliation
+                (period_ineligible and stored_retained_s106 is not None)
+                or s106_quarantined
+                or retained_withheld_by_reconciliation
+                or retained_evidence_incomplete
             )
             if b["retained_s106_withheld"]:
                 b["retained_s106_gbp"] = None
             b["retained_s106_not_reported"] = b.get("retained_s106_gbp") is None and not b["retained_s106_withheld"]
             b["indexed_unspent_transport_withheld"] = bool(
-                legacy_transition or global_quarantine or b["quarantined_funding_streams"]
+                (period_ineligible and (stored_transport_stats["pot_count"] > 0 or stored_transport_stats["unspent_transport_gbp"] is not None))
+                or global_quarantine
+                or b["quarantined_funding_streams"]
             )
             b["indexed_unspent_transport_not_reported"] = (
                 not b["indexed_unspent_transport_withheld"]

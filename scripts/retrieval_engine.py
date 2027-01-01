@@ -30,7 +30,8 @@ from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|funding\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available)|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
-    r"|\bhow\s+much(?:\s+(?:of\s+(?:it|that|this|the\s+(?:allocation|money|funding))|money))?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b",
+    r"|\bhow\s+much(?:\s+(?:of\s+(?:it|that|this|the\s+(?:allocation|money|funding))|money))?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b"
+    r"|\bwhat(?:['’]s|\s+is)\s+(?:left|remaining)\b",
     re.IGNORECASE,
 )
 PLANNING_REF_QUERY_RE = re.compile(
@@ -167,6 +168,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             unspent_borough_cil_gbp REAL,
             unspent_borough_cil_citation_complete INTEGER NOT NULL DEFAULT 0,
             retained_s106_gbp REAL,
+            retained_s106_citation_complete INTEGER NOT NULL DEFAULT 0,
+            retained_s106_evidence_withheld INTEGER NOT NULL DEFAULT 0,
             mayoral_cil_excluded_gbp REAL,
             ncil_open_bidding_window TEXT,
             needs_human_review INTEGER NOT NULL DEFAULT 0,
@@ -275,6 +278,8 @@ def build_index(
                 "unspent_borough_cil_gbp": None,
                 "unspent_borough_cil_citation_complete": 0,
                 "retained_s106_gbp": None,
+                "retained_s106_citation_complete": 0,
+                "retained_s106_evidence_withheld": 0,
                 "mayoral_cil_excluded_gbp": None,
                 "ncil_open_bidding_window": None,
                 "needs_human_review": 0,
@@ -364,6 +369,10 @@ def build_index(
                     or retained_withheld_by_reconciliation
                     or not retained_citation_complete
                     else retained.get("amount_gbp"),
+                    "retained_s106_citation_complete": int(retained_citation_complete),
+                    "retained_s106_evidence_withheld": int(
+                        retained.get("amount_gbp") is not None and not retained_citation_complete
+                    ),
                     "mayoral_cil_excluded_gbp": None
                     if period_ineligible or cil_is_quarantined
                     else cil.get("mayoral_cil_excluded_gbp"),
@@ -504,9 +513,16 @@ def build_index(
     for info in lpa_registry.values():
         conn.execute(
             """
-            INSERT INTO lpas VALUES (
+            INSERT INTO lpas (
+                lpa_code, lpa_name, authority_type, primary_domain, compliance_status,
+                publication_date, unspent_borough_cil_gbp, unspent_borough_cil_citation_complete,
+                retained_s106_gbp, retained_s106_citation_complete, retained_s106_evidence_withheld,
+                mayoral_cil_excluded_gbp, ncil_open_bidding_window, needs_human_review,
+                reconciliation_flags_json, quarantined_funding_streams_json, source_url
+            ) VALUES (
                 :lpa_code, :lpa_name, :authority_type, :primary_domain, :compliance_status,
-                :publication_date, :unspent_borough_cil_gbp, :unspent_borough_cil_citation_complete, :retained_s106_gbp,
+                :publication_date, :unspent_borough_cil_gbp, :unspent_borough_cil_citation_complete,
+                :retained_s106_gbp, :retained_s106_citation_complete, :retained_s106_evidence_withheld,
                 :mayoral_cil_excluded_gbp, :ncil_open_bidding_window, :needs_human_review,
                 :reconciliation_flags_json, :quarantined_funding_streams_json, :source_url
             )
@@ -560,6 +576,19 @@ class LCCRetrievalEngine:
                     columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
                     if "quarantined_funding_streams_json" not in columns and "readonly" not in str(exc).lower():
                         raise
+            for column, definition in (
+                ("retained_s106_citation_complete", "INTEGER NOT NULL DEFAULT 0"),
+                ("retained_s106_evidence_withheld", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if column not in columns:
+                    try:
+                        self.conn.execute(f"ALTER TABLE lpas ADD COLUMN {column} {definition}")
+                        self.conn.commit()
+                        columns.add(column)
+                    except sqlite3.OperationalError as exc:
+                        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+                        if column not in columns and "readonly" not in str(exc).lower():
+                            raise
             self._has_quarantine_column = "quarantined_funding_streams_json" in columns
         else:
             self._has_quarantine_column = False
@@ -682,7 +711,14 @@ class LCCRetrievalEngine:
             ref_owners: dict[str, set[str]] = {}
             ref_labels: dict[str, str] = {}
             ref_rows = (
-                self.conn.execute("SELECT lpa_code, planning_ref FROM planning_ref_owners").fetchall()
+                self.conn.execute(
+                    """
+                    SELECT owners.lpa_code, owners.planning_ref
+                    FROM planning_ref_owners AS owners
+                    JOIN lpas ON lpas.lpa_code = owners.lpa_code
+                    WHERE lpas.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
+                    """
+                ).fetchall()
                 if planning_ref_index is not None
                 else []
             )
