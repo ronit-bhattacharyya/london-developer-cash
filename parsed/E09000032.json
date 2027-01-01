@@ -221,7 +221,7 @@
     {
       "funding_stream": "Neighbourhood_CIL",
       "category": "cycling_active_travel",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 500000.0,
       "planning_ref": null,
       "site_address": "Wandsworth Bridge (North Battersea NCIL)",
@@ -236,7 +236,8 @@
         "page_number": 8,
         "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
         "verbatim_row_label": "North Battersea — Wandsworth Bridge Cycleways"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -301,7 +302,7 @@
     {
       "funding_stream": "Neighbourhood_CIL",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 150000.0,
       "planning_ref": null,
       "site_address": "Tooting Triangle, Tooting",
@@ -316,12 +317,13 @@
         "page_number": 8,
         "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
         "verbatim_row_label": "Tooting — Enable better use of space by improving access to Tooting Triangle"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "Neighbourhood_CIL",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 370000.0,
       "planning_ref": null,
       "site_address": "Balham",
@@ -336,12 +338,13 @@
         "page_number": 8,
         "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
         "verbatim_row_label": "South Battersea & Balham — Balham Safer Streets"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "Neighbourhood_CIL",
       "category": "highways_junctions",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 40000.0,
       "planning_ref": null,
       "site_address": "Garratt Lane (Henry Prince Estate)",
@@ -356,7 +359,8 @@
         "page_number": 8,
         "table_ref": "Table 13: Neighbourhood CIL allocated to projects in 2025/26",
         "verbatim_row_label": "New push button crossing on the Henry Prince Estate on Garratt Lane"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "Borough_CIL",

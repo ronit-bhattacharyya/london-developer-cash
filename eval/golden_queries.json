@@ -30,7 +30,8 @@
       "expected_pot_ids": [
         "E09000032-POT-001",
         "E09000032-POT-002"
-      ]
+      ],
+      "excluded_pot_ids": ["E09000032-POT-002"]
     },
     {
       "id": "L04_wandsworth_tooting_hotspot_area",
@@ -40,7 +41,8 @@
       "expected_pot_ids": [
         "E09000032-POT-005",
         "E09000032-POT-006"
-      ]
+      ],
+      "excluded_pot_ids": ["E09000032-POT-006"]
     },
     {
       "id": "L05_wandsworth_inferred_bike_hangars",
@@ -140,9 +142,7 @@
       "borough": "Kingston upon Thames",
       "funding_stream": "S106",
       "expected_lpa_code": "E09000021",
-      "expected_pot_ids": [
-        "E09000021-POT-001"
-      ]
+        "expect_abstain": true
     },
     {
       "id": "L16_waltham_forest_leyton_blackhorse",
@@ -178,13 +178,41 @@
       "id": "L19_camden_missing_abstention",
       "query": "unspent cycling S106 and CIL in Camden",
       "borough": "Camden",
+      "expected_lpa_code": "E09000007",
       "expect_abstain": true
     },
     {
       "id": "L20_enfield_missing_abstention",
       "query": "unspent cycling S106 and CIL in Enfield",
       "borough": "Enfield",
+      "expected_lpa_code": "E09000010",
       "expect_abstain": true
+    },
+    {
+      "id": "L21_opdc_alias_quarantine_abstention",
+      "query": "unspent cycling S106 in OPDC",
+      "borough": "OPDC",
+      "expected_lpa_code": "MDC-OPDC",
+      "expect_abstain": true
+    },
+    {
+      "id": "L22_croydon_quarantine_abstention",
+      "query": "unspent cycling S106 and CIL in Croydon",
+      "borough": "Croydon",
+      "expected_lpa_code": "E09000008",
+      "expect_abstain": true
+    },
+    {
+      "id": "L23_lldc_alias_zero_cross_borough_leak",
+      "query": "cycling S106 active travel",
+      "borough": "LLDC",
+      "expected_lpa_code": "MDC-LLDC"
+    },
+    {
+      "id": "L24_unknown_borough_fail_closed",
+      "query": "cycling S106 active travel",
+      "borough": "NonExistentBorough",
+      "expected_lpa_code": "__UNRESOLVED__"
     }
   ]
 }
