@@ -552,10 +552,7 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
                 continue
 
             if not any(_district_matches(lpa_code, lpa_name, e.get("admin_district")) for _, e in matched_entries):
-                found_districts = sorted({str(e.get("admin_district")) for _, e in matched_entries})
-                errors.append(
-                    f"{lpa_code} pot[{idx}]: coordinate admin_district {found_districts} does not match {lpa_name}"
-                )
+                errors.append(f"{lpa_code} pot[{idx}]: coordinate admin district does not match the borough")
 
     return len(errors) == 0, errors, checked
 

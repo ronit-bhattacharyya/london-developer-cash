@@ -206,12 +206,12 @@ def test_h3_3_verify_cache_provenance_detects_uncached_and_cross_borough(tmp_pat
 
     # 2. Cross-borough district in cache -> mismatch failure
     cache_path.write_text(
-        json.dumps({"pc:SE15GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Lambeth"}}),
+        json.dumps({"pc:SE15GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Lambeth, Example address"}}),
         encoding="utf-8",
     )
     ok_cross, errs_cross, _ = geocoder.verify_cache_provenance(parsed_dir, cache_path)
     assert ok_cross is False
-    assert any("does not match Southwark" in e for e in errs_cross)
+    assert errs_cross == ["E09000028 pot[0]: coordinate admin district does not match the borough"]
 
     # 3. Verified in-borough cache entry -> passes
     cache_path.write_text(
