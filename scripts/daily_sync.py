@@ -240,7 +240,7 @@ def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict
     return bool(
         old and new and old.get("compliance_status") in published and new.get("compliance_status") in published
         and review_clear(old) and review_clear(new)
-        and old.get("source_url") and old.get("source_url") == new.get("source_url")
+        and _safe_source_url(old.get("source_url")) and old.get("source_url") == new.get("source_url")
         and old.get("reporting_year") and old.get("reporting_year") == new.get("reporting_year")
         and _years(previous).issubset({str(old["reporting_year"])})
         and _years(current).issubset({str(old["reporting_year"])})
@@ -320,10 +320,14 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
         changed_metadata = [field for field in before_coverage if before_coverage[field] is not None
                             and after_coverage[field] is not None and before_coverage[field] != after_coverage[field]]
         became_unknown = [field for field in before_coverage if before_coverage[field] is not None and after_coverage[field] is None]
+        became_known = [field for field in before_coverage if before_coverage[field] is None and after_coverage[field] is not None]
         if any((before_coverage[field] is None) != (after_coverage[field] is None) for field in before_coverage):
             incomplete.append(code)
         if became_unknown:
             events.append({**common, "kind": "coverage_metadata_unknown", "changed_fields": became_unknown,
+                           "source_url": _safe_source_url(current_lpa.get("source_url"))})
+        if became_known:
+            events.append({**common, "kind": "coverage_metadata_available", "changed_fields": became_known,
                            "source_url": _safe_source_url(current_lpa.get("source_url"))})
         if changed_metadata:
             events.append({**common, "kind": "coverage_changed", "source_url": _safe_source_url(current_lpa.get("source_url")),
@@ -572,8 +576,8 @@ class GateFailureError(RuntimeError):
 
 
 class PromotionFailedError(RuntimeError):
-    def __init__(self, promotion_id: str):
-        super().__init__("Staged index promotion failed")
+    def __init__(self, promotion_id: str, detail: str = "Staged index promotion failed"):
+        super().__init__(detail)
         self.promotion_id = promotion_id
 
 
@@ -665,6 +669,25 @@ def _validate_live_files(destination: Path) -> None:
             continue
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise UnsafeDestinationError(f"Live SQLite file {path.name} is linked or not a regular file")
+
+
+def _check_live_writable(destination: Path) -> None:
+    """Check that SQLite can start a real, rolled-back write before journaling a run."""
+    if not destination.exists():
+        return
+    if not destination.stat().st_mode & 0o222:
+        raise PublicationPreflightError("Live index must be writable by the refresh account")
+    try:
+        conn = sqlite3.connect(f"{destination.resolve().as_uri()}?mode=rw", uri=True, timeout=1)
+        try:
+            version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(f"PRAGMA user_version={version}")
+            conn.rollback()
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as exc:
+        raise PublicationPreflightError(f"Live index is not writable or is busy; check permissions and retry: {exc}") from exc
 
 def _publish_snapshot(snapshot: sqlite3.Connection, destination: Path, *, timeout: float = 30.0) -> None:
     """Commit a consistent source snapshot using SQLite's transactional backup API."""
@@ -798,6 +821,7 @@ def _run_daily_refresh() -> int:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
 
     _validate_live_files(prod_db)
+    _check_live_writable(prod_db)
     recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
     _read_changelog_history(changelog_path)
     old_snap = snapshot_db_summary(prod_db)
@@ -856,12 +880,13 @@ def _run_daily_refresh() -> int:
             }
             try:
                 _validate_live_files(prod_db)
+                _check_live_writable(prod_db)
                 _atomic_write_json(
                     pending_changelog_path,
                     {"promotion_id": promotion_id, "entry": entry},
                 )
             except Exception as exc:
-                raise PromotionFailedError(promotion_id) from exc
+                raise PromotionFailedError(promotion_id, str(exc)) from exc
             try:
                 _publish_snapshot(staged_snapshot, prod_db)
                 _sync_directory(prod_db.parent)
@@ -869,7 +894,7 @@ def _run_daily_refresh() -> int:
                 pending_changelog_path.unlink(missing_ok=True)
                 _sync_directory(pending_changelog_path.parent)
             except PublicationPreflightError as exc:
-                raise PromotionFailedError(promotion_id) from exc
+                raise PromotionFailedError(promotion_id, str(exc)) from exc
             except Exception as exc:
                 raise ProductionPublicationPendingError(
                     f"Production publication may have committed; changelog recovery is pending: {exc}"
