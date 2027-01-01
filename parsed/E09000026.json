@@ -137,7 +137,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": 1182549.77,
-    "total_unspent_borough_cil_gbp": 9202000.0,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Redbridge Borough-wide NCIL (£1.387m retained, pp.2.4.6-2.4.7)",
     "mayoral_cil_excluded_gbp_citation": {
       "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
@@ -269,7 +269,8 @@
       "PARA_1F_OMITTED_BY_COUNCIL: HTML IFS does not report Reg 121A Sch 2 para 1(f) cumulative CIL allocated but not spent.",
       "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL: HTML IFS omits S106 para 3(c), 3(e), and 3(i) balances.",
       "S106_HIGHWAYS_37000_FLOW_ONLY_REMOVED: Section 3.1.1 reports £0.037m (£37,000) Highways S106 receipts received in 2025/26 (with '-' spent in Section 3.3.1); because Redbridge omits S106 allocation status and retained balances, this single-year flow is removed from unallocated spendable pots.",
-      "ROUNDING_NOTE: Sections 2.3.2, 2.4.1, 3.1.1, and 3.3.1 report figures rounded to £0.001m (Section 3.1.1 2025/26 rows sum to £1.508m vs printed Total £1.509m)."
+      "ROUNDING_NOTE: Sections 2.3.2, 2.4.1, 3.1.1, and 3.3.1 report figures rounded to £0.001m (Section 3.1.1 2025/26 rows sum to £1.508m vs printed Total £1.509m).",
+      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Sections 2.4.4-2.4.7 report retained components of £1.026m, £6.789m, £0.200m, and £1.187m, each rounded to £0.001m. Their displayed sum is £9.202m, but the IFS does not publish a penny-precise total; total_unspent_borough_cil_gbp is null."
     ]
   }
 }
