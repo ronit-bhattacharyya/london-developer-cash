@@ -114,6 +114,9 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2", "Total receipts including Mayoral Community Infrastructure Levy",
         "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
+        "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts",
+        "Total CIL receipts including Elizabeth Line contributions",
+        "TfL pass-through not included in the administration subtotal but included in this pot",
         "Mayoral CIL excluded in part", "Total CIL receipts excluding Mayoral CIL only in part", "Total receipts not fully excluding Mayoral CIL", "Total receipts include not only Borough CIL but also Mayoral CIL",
         "Total unspent Borough CIL/MCIL2", "Total receipts including pass-through remittance from TfL", "Total CIL receipts including (Mayoral CIL)",
         "Total CIL receipts including Borough CIL, Mayoral CIL and interest",

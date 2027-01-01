@@ -64,8 +64,8 @@ TFL_PASSTHROUGH_RE = re.compile(
 
 # Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
 _MCIL_TERM_RE = re.compile(
-    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)"
-    r"|elizabeth\s+line\s+(?:cil|levy)|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)"
+    r"|elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
@@ -80,13 +80,15 @@ _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:in
 
 def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
     prefix, tail = text[max(0, start - 45) : start], text[end:]
-    if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+exclud\w*\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b", prefix, re.IGNORECASE):
+    if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|\b(?:but\s+(?:is\s+)?included|included\s+in\s+this)\b", prefix + " " + tail[:60], re.IGNORECASE):
         return False
     if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
         return False
+    if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!this\s+(?:pot|total|amount|figure)\b)))\b", tail, re.IGNORECASE):
+        return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
         return True
-    return bool(_UNAMB_NEG_AFTER_RE.search(tail) and not re.match(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?)\s+(?:in\s+part|partially|partly|from\s+(?!this\s+pot\b)))\b", tail, re.IGNORECASE))
+    return bool(_UNAMB_NEG_AFTER_RE.search(tail))
 
 
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
