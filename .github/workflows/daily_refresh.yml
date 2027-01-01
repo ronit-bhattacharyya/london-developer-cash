@@ -25,9 +25,9 @@ jobs:
 
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         run: |
-          python scripts/daily_sync.py --parsed-dir parsed
+          python scripts/daily_sync.py --parsed-dir parsed --no-promote
           python eval/eval_retrieval.py \
-            --db data/lcc_search.db \
+            --db data/lcc_search.staging.db \
             --golden eval/golden_queries.json \
             --enforce-gates \
             --report-out data/last_eval_report.json
@@ -38,6 +38,6 @@ jobs:
         with:
           name: lcc-daily-tracker-artifacts
           path: |
-            data/lcc_search.db
+            data/lcc_search.staging.db
             data/last_eval_report.json
             data/daily_changelog.json

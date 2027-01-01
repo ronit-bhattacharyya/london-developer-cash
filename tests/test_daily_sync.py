@@ -108,3 +108,38 @@ def test_h5_2_stage2_validation_commands_auto_wire_raw_dir_and_verify_cache(tmp_
     fix_steps = daily_sync.build_stage2_validation_commands(parsed_dir, raw_dir, cache_path, is_fixture_run=True)
     assert len(fix_steps) == 1
     assert "--raw-dir" not in fix_steps[0][0]
+
+    # A live run never silently skips geocode provenance when the cache is missing.
+    missing_cache_steps = daily_sync.build_stage2_validation_commands(
+        parsed_dir, raw_dir, tmp_path / "missing-cache.json", is_fixture_run=False
+    )
+    assert len(missing_cache_steps) == 2
+    assert "--verify-cache" in missing_cache_steps[1][0]
+
+
+def test_fixture_sync_never_replaces_production_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / "sample_data" / "parsed").mkdir(parents=True)
+    (repo / "sample_data" / "parsed" / "fixture.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "build_stage2_validation_commands", lambda *a, **k: [])
+    monkeypatch.setattr(daily_sync, "run_step", lambda *a, **k: None)
+    promoted: list[tuple[Path, Path]] = []
+    monkeypatch.setattr(daily_sync.os, "replace", lambda src, dst: promoted.append((src, dst)))
+    monkeypatch.setattr("sys.argv", ["daily_sync.py"])
+
+    assert daily_sync.main() == 0
+    assert promoted == []
+
+
+def test_live_sync_requires_raw_verification_before_promotion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / "parsed").mkdir(parents=True)
+    (repo / "parsed" / "live.json").write_text("{}", encoding="utf-8")
+    (repo / "data").mkdir()
+    (repo / "data" / "geocode_cache.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr("sys.argv", ["daily_sync.py"])
+
+    with pytest.raises(RuntimeError, match="requires downloaded raw source documents"):
+        daily_sync.main()

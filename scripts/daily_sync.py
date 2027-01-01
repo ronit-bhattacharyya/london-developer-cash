@@ -167,7 +167,7 @@ def build_stage2_validation_commands(
         val_cmd.extend(["--raw-dir", str(raw_dir)])
 
     steps: list[tuple[list[str], str]] = [(val_cmd, "Stage 2.2a Schema & Reconciliation")]
-    if not is_fixture_run and cache_path.exists():
+    if not is_fixture_run:
         steps.append(
             (
                 [
@@ -197,6 +197,11 @@ def main() -> int:
     parser.add_argument("--raw-dir", default="raw", type=str, help="Local raw/ directory for SHA-256 & page checks")
     parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
     parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
+    parser.add_argument(
+        "--no-promote",
+        action="store_true",
+        help="Build and gate a staging index without replacing the production database",
+    )
     args = parser.parse_args()
 
     parsed_dir = REPO_ROOT / args.parsed_dir
@@ -218,6 +223,12 @@ def main() -> int:
     staging_db = REPO_ROOT / "data" / "lcc_search.staging.db"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
+
+    if not is_fixture_run and not args.no_promote:
+        if not has_downloaded_raw_files(raw_dir):
+            raise RuntimeError("Live database promotion requires downloaded raw source documents for row-level verification")
+        if not cache_path.exists():
+            raise RuntimeError(f"Live database promotion requires geocode provenance cache at {cache_path}")
 
     remote_events = []
     if args.check_remote:
@@ -268,7 +279,12 @@ def main() -> int:
         "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
     )
 
-    # Stage 2.5: Atomic promotion ONLY after --enforce-gates passes
+    if is_fixture_run or args.no_promote:
+        label = "fixture smoke run" if is_fixture_run else "--no-promote requested"
+        print(f"\nSUCCESS: Staging build and gates passed; production database was not replaced ({label}).")
+        return 0
+
+    # Stage 2.5: Atomic promotion only after source, provenance, and retrieval gates pass.
     new_snap = snapshot_db_summary(staging_db)
     diff = compute_diff(old_snap, new_snap)
     os.replace(staging_db, prod_db)
