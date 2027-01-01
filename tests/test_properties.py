@@ -30,24 +30,15 @@ def _m(amt: float | None, basis: str = "in_year", lbl: str = "Row", excl: bool |
 
 
 def _rec() -> dict[str, Any]:
-    return {
-        "lpa_code": "E09000099", "lpa_name": "Test Borough", "reporting_year": "2025/26", "compliance_status": "published_on_time", "publication_date": "2026-12-15",
-        "source_documents": [{"url": URL, "file_type": "html", "sha256": "0" * 64, "local_path": "raw/E09000099/ifs.html", "doc_role": "main_ifs"}],
-        "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": _m(1_200_000.0), "para_1b_receipts_in_year": _m(1_000_000.0), "para_1c_prior_receipts_unallocated": _m(200_000.0, "cumulative"), "para_1e_expenditure_in_year": _m(300_000.0), "para_1f_allocated_not_spent": _m(500_000.0, "cumulative", "CIL receipts, whenever collected, allocated not spent"), "para_1g_iii_admin_expenses": _m(50_000.0), "para_1l_i_retained_in_year_strategic": _m(600_000.0), "para_1l_ii_retained_prior_strategic": _m(400_000.0, "cumulative"), "para_1l_iii_retained_in_year_ncil": _m(150_000.0), "para_1l_iv_retained_prior_ncil": _m(100_000.0, "cumulative"), "mayoral_cil_excluded_gbp": 700_000.0, "total_unspent_borough_cil_gbp": 1_250_000.0, "ncil_open_bidding_window": None},
-        "s106_schedule_2_para_3": {"para_3a_secured_in_year": _m(2_000_000.0, excl=None), "para_3b_received_in_year": _m(900_000.0, excl=None), "para_3c_prior_received_unallocated": _m(500_000.0, "cumulative", excl=None), "para_3e_allocated_not_spent": _m(1_500_000.0, "cumulative", "Total allocated unspent", excl=None), "para_3f_spent_in_year": _m(400_000.0, excl=None), "para_3i_total_retained_end_of_year": _m(2_000_000.0, "cumulative", excl=None)},
-        "transport_and_active_travel_pots": [{"funding_stream": "S106", "category": "cycling_active_travel", "status": "allocated_unspent", "source_table_type": "remaining_balance", "amount_gbp": 250_000.0, "description": "Cycleway on High Rd", "citation": {"source_url": URL, "page_number": 1, "table_ref": "T4", "verbatim_row_label": "High Rd Cycleway"}}],
-        "reconciliation_checks": {"arithmetic_passed": True, "needs_human_review": False, "flags": []},
-    }
+    hc = {"source_url": URL, "page_number": 1, "table_ref": "T1", "verbatim_row_label": "Headline"}
+    return {"lpa_code": "E09000099", "lpa_name": "Test Borough", "reporting_year": "2025/26", "compliance_status": "published_on_time", "publication_date": "2026-12-15", "source_documents": [{"url": URL, "file_type": "html", "sha256": "0" * 64, "local_path": "raw/E09000099/ifs.html", "doc_role": "main_ifs"}], "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": _m(1_200_000.0), "para_1b_receipts_in_year": _m(1_000_000.0), "para_1c_prior_receipts_unallocated": _m(200_000.0, "cumulative"), "para_1e_expenditure_in_year": _m(300_000.0), "para_1f_allocated_not_spent": _m(500_000.0, "cumulative", "CIL receipts, whenever collected, allocated not spent"), "para_1g_iii_admin_expenses": _m(50_000.0), "para_1l_i_retained_in_year_strategic": _m(600_000.0), "para_1l_ii_retained_prior_strategic": _m(400_000.0, "cumulative"), "para_1l_iii_retained_in_year_ncil": _m(150_000.0), "para_1l_iv_retained_prior_ncil": _m(100_000.0, "cumulative"), "mayoral_cil_excluded_gbp": 700_000.0, "mayoral_cil_excluded_gbp_citation": dict(hc), "total_unspent_borough_cil_gbp": 1_250_000.0, "total_unspent_borough_cil_gbp_citation": dict(hc), "ncil_open_bidding_window": None}, "s106_schedule_2_para_3": {"para_3a_secured_in_year": _m(2_000_000.0, excl=None), "para_3b_received_in_year": _m(900_000.0, excl=None), "para_3c_prior_received_unallocated": _m(500_000.0, "cumulative", excl=None), "para_3e_allocated_not_spent": _m(1_500_000.0, "cumulative", "Total allocated unspent", excl=None), "para_3f_spent_in_year": _m(400_000.0, excl=None), "para_3i_total_retained_end_of_year": _m(2_000_000.0, "cumulative", excl=None)}, "transport_and_active_travel_pots": [{"funding_stream": "S106", "category": "cycling_active_travel", "status": "allocated_unspent", "source_table_type": "remaining_balance", "amount_gbp": 250_000.0, "description": "Cycleway on High Rd", "citation": {"source_url": URL, "page_number": 1, "table_ref": "T4", "verbatim_row_label": "High Rd Cycleway"}}], "reconciliation_checks": {"arithmetic_passed": True, "needs_human_review": False, "flags": []}}
 
 
 def _missing_rec() -> dict[str, Any]:
-    r = _rec()
+    r, ec = _rec(), {"source_url": "", "page_number": None, "table_ref": None, "verbatim_row_label": None}
     r["compliance_status"], r["publication_date"], r["source_documents"], r["transport_and_active_travel_pots"] = "missing_2025_26", None, [], []
     for sec in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
-        r[sec] = {k: _m(None, excl=None) if isinstance(v, dict) else None for k, v in r[sec].items()}
-        for value in r[sec].values():
-            if isinstance(value, dict):
-                value["citation"] = {"source_url": "", "page_number": None, "table_ref": None, "verbatim_row_label": None}
+        r[sec] = {k: ((_m(None, excl=None) | {"citation": dict(ec)}) if isinstance(v, dict) else None) for k, v in r[sec].items() if not k.endswith("_citation")}
     return r
 
 
@@ -55,7 +46,8 @@ def _missing_rec() -> dict[str, Any]:
 def test_cil_1l_reconciliation_exact_1000_boundary(delta: float, expect_fail: bool) -> None:
     rec = _rec()
     rec["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = round(1_250_000.0 + delta, 2)
-    assert any("CIL reconciliation drift" in e for e in validate_record(rec, audit_strict=True)[1]) is expect_fail
+    ok, errs, _ = validate_record(rec, audit_strict=True)
+    assert ok is (not expect_fail) and (any("CIL reconciliation drift" in e for e in errs) is expect_fail)
 
 
 @settings(max_examples=75, deadline=None)
@@ -69,10 +61,7 @@ def test_prop_cil_1l_sum_reconciliation_boundary(p1: float, p2: float, p3: float
     cil["total_unspent_borough_cil_gbp"] = round(total + delta, 2)
     ok, errs, _ = validate_record(rec, audit_strict=True)
     diff = abs(total - cil["total_unspent_borough_cil_gbp"])
-    if diff > 1000.0 + 1e-6:
-        assert not ok and any("CIL reconciliation drift" in e for e in errs)
-    elif diff < 1000.0 - 1e-6:
-        assert not any("CIL reconciliation drift" in e for e in errs)
+    assert (diff <= 1000.0 + 1e-6 or (not ok and any("CIL reconciliation drift" in e for e in errs))) and (diff >= 1000.0 - 1e-6 or not any("CIL reconciliation drift" in e for e in errs))
 
 
 @settings(max_examples=60, deadline=None)
@@ -128,71 +117,49 @@ def test_prop_editorial_brackets_in_label_always_flagged(note: str) -> None:
     assert not validate_record(rec, audit_strict=True)[0] and any("[H1.2]" in e and "editorial commentary" in e for e in validate_record(rec, audit_strict=True)[1])
 
 
-@settings(max_examples=30, deadline=None)
-@given(target=st.sampled_from(["pots", "cil.para_1b_receipts_in_year", "cil.total_unspent_borough_cil_gbp", "cil.total_str", "cil.bad_sec", "cil.bad_basis", "cil.unknown_citation", "cil.extra_row_key", "cil.bad_window", "cil.active_window", "cil.mayoral_cil_excluded_gbp", "s106.para_3i_total_retained_end_of_year"]), amount=GBP_POS)
-def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: float) -> None:
+@pytest.mark.parametrize("target", ["pots", "omit_cil", "null_cil", "empty_cil", "omit_row", "bad_sec", "active_window", "unknown_cit", "extra_key", "total_str", "bad_basis", "mcil_scalar", "s106_3i", "pots_false"])
+def test_missing_2025_26_rejects_omitted_and_fabricated_fields(target: str) -> None:
     clean = _missing_rec()
     assert validate_record(clean, audit_strict=True)[0] is True
     bad = copy.deepcopy(clean)
-    if target == "pots":
-        bad["transport_and_active_travel_pots"] = [_rec()["transport_and_active_travel_pots"][0]]
-    elif target == "cil.bad_sec":
-        bad["cil_schedule_2_para_1"] = ["malformed"]
-    elif target in ("cil.unknown_citation", "cil.extra_row_key", "cil.bad_window", "cil.active_window"):
-        if target == "cil.active_window":
-            bad["cil_schedule_2_para_1"]["ncil_open_bidding_window"] = "open"
-        else:
-            {"cil.unknown_citation": bad["cil_schedule_2_para_1"], "cil.bad_window": bad["cil_schedule_2_para_1"], "cil.extra_row_key": bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]}[target][{"cil.unknown_citation": "extra_citation", "cil.bad_window": "ncil_open_bidding_window", "cil.extra_row_key": "hidden_amount"}[target]] = amount if target == "cil.extra_row_key" else {"amount_gbp": amount}
+    cil = bad["cil_schedule_2_para_1"]
+    if target == "omit_cil":
+        bad.pop("cil_schedule_2_para_1")
+    elif target == "omit_row":
+        cil.pop("para_1b_receipts_in_year")
+    elif target in ("pots", "pots_false"):
+        bad["transport_and_active_travel_pots"] = [_rec()["transport_and_active_travel_pots"][0]] if target == "pots" else False
+    elif target in ("null_cil", "empty_cil", "bad_sec"):
+        bad["cil_schedule_2_para_1"] = {"null_cil": None, "empty_cil": {}, "bad_sec": ["malformed"]}[target]
+    elif target == "s106_3i":
+        bad["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"] = _m(100.0, excl=None)
+    elif target == "extra_key":
+        cil["para_1b_receipts_in_year"]["hidden_amount"] = 100.0
     else:
-        sec_key, fld = target.split(".")
-        sec = "cil_schedule_2_para_1" if sec_key == "cil" else "s106_schedule_2_para_3"
-        bad[sec][{"total_str": "total_unspent_borough_cil_gbp", "bad_basis": "para_1b_receipts_in_year"}.get(fld, fld)] = str(amount) if fld == "total_str" else (_m(None, excl=None) | {"reporting_basis": "in_year"} if fld == "bad_basis" else (_m(amount, excl=None) if isinstance(clean[sec][fld], dict) else amount))
+        k, v = {"active_window": ("ncil_open_bidding_window", "open"), "unknown_cit": ("extra_citation", {"amount_gbp": 100.0}), "total_str": ("total_unspent_borough_cil_gbp", "100.0"), "bad_basis": ("para_1b_receipts_in_year", _m(None, excl=None) | {"reporting_basis": "in_year"}), "mcil_scalar": ("mayoral_cil_excluded_gbp", 100.0)}[target]
+        cil[k] = v
     assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA" in e for e in validate_record(bad, audit_strict=True)[1])
 
 
-@pytest.mark.parametrize("value", [123.45, "123.45", [123.45], {"reporting_basis": "not_reported"}, {"amount_gbp": 0.0, "reporting_basis": "not_reported"}, {"amount_gbp": 123.45, "reporting_basis": "not_reported"}])
-def test_missing_2025_26_rejects_malformed_money_rows(value: object) -> None:
+@pytest.mark.parametrize("value", [123.45, "123.45", [123.45], {"reporting_basis": "not_reported"}, {"amount_gbp": 0.0, "reporting_basis": "not_reported"}, {"amount_gbp": None, "reporting_basis": "not_reported", "is_derived": True, "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}}, {"amount_gbp": None, "reporting_basis": "not_reported", "derivation_note": "est", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}}, {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": URL, "page_number": 4, "verbatim_row_label": "Unverified"}}, {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": None, "table_ref": "Table 4", "verbatim_row_label": None}}, {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None, "amount_gbp": 1.0}}])
+def test_missing_2025_26_rejects_malformed_or_unverified_rows(value: object) -> None:
     bad = _missing_rec()
-    bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = value
+    bad["source_documents"], bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = [{"url": URL, "file_type": "html", "sha256": "0" * 64, "local_path": "raw/E09000099/ifs.html", "doc_role": "main_ifs"}], value
     assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in e for e in validate_record(bad, audit_strict=True)[1])
 
 
-@pytest.mark.parametrize("value", [None, False, 0, "", {}, ()])
+@pytest.mark.parametrize("value", [None, False, 0, "", {}, (), 123.45, "123.45", [123.45]])
 def test_missing_2025_26_requires_pots_to_be_an_empty_list(value: object) -> None:
     bad = _missing_rec()
     bad["transport_and_active_travel_pots"] = value
     assert not validate_record(bad, audit_strict=True)[0]
 
 
-@pytest.mark.parametrize(
-    "row",
-    [
-        {"amount_gbp": None, "reporting_basis": "not_reported", "is_derived": True, "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
-        {"amount_gbp": None, "reporting_basis": "not_reported", "derivation_note": "estimated from prior year", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None}},
-        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": {"number": 4}, "verbatim_row_label": None}},
-        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": URL, "page_number": 4, "verbatim_row_label": "Unlisted source row"}},
-        {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"source_url": "", "page_number": None, "verbatim_row_label": None, "amount_gbp": 123.45}},
-    ],
-)
-def test_missing_2025_26_rejects_claims_inside_null_rows(row: dict[str, object]) -> None:
-    bad = _missing_rec()
-    bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = row
-    ok, errors, _ = validate_record(bad, audit_strict=True)
-    assert not ok and any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in e for e in errors)
-
-
-def test_missing_2025_26_allows_a_table_locator_without_an_amount() -> None:
-    clean = _missing_rec()
-    clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["table_ref"] = "Schedule 2 Summary"
-    assert validate_record(clean, audit_strict=True)[0]
-
-
 @settings(max_examples=60, deadline=None)
 @given(amount=st.floats(100.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)), fmt=st.sampled_from(["comma", "plain", "dot", "space"]))
 def test_prop_amount_appears_on_page_matches_and_rejects_absent(amount: float, fmt: str) -> None:
     rendered = {"comma": f"£{amount:,.2f}", "plain": f"£{amount:.2f}", "dot": f"£{amount:,.2f}".replace(",", "."), "space": f"£{amount:,.2f}".replace(",", " ")}[fmt]
-    assert _amount_appears_on_page(amount, f"Row {rendered} end.") is True
-    assert _amount_appears_on_page(amount, "Row £0.00 end.") is False
+    assert _amount_appears_on_page(amount, f"Row {rendered} end.") is True and _amount_appears_on_page(amount, "Row £0.00 end.") is False
     other = round(amount + 12345.67, 2)
     assume(f"{amount:.2f}" not in f"{other:,.2f}" and f"{amount:.0f}" not in f"{other:,.2f}")
     assert _amount_appears_on_page(amount, f"Row £{other:,.2f} end.") is False
@@ -210,8 +177,7 @@ def test_prop_duplicate_pot_always_detected(stream: str, cat: str, status: str, 
 @given(lat1=LATS, lon1=LONS, lat2=LATS, lon2=LONS, lat3=LATS, lon3=LONS)
 def test_prop_haversine_metric_and_engine_parity(lat1: float, lon1: float, lat2: float, lon2: float, lat3: float, lon3: float) -> None:
     d12, d21, d23, d13 = geocoder._haversine_m(lat1, lon1, lat2, lon2), geocoder._haversine_m(lat2, lon2, lat1, lon1), geocoder._haversine_m(lat2, lon2, lat3, lon3), geocoder._haversine_m(lat1, lon1, lat3, lon3)
-    assert geocoder._haversine_m(lat1, lon1, lat1, lon1) == pytest.approx(0.0, abs=1e-9) and d12 >= 0.0
-    assert d12 == pytest.approx(d21, abs=1e-6) and d13 <= d12 + d23 + 1e-6 and d12 == pytest.approx(retrieval_engine.haversine_m(lat1, lon1, lat2, lon2), abs=1e-6)
+    assert geocoder._haversine_m(lat1, lon1, lat1, lon1) == pytest.approx(0.0, abs=1e-9) and d12 >= 0.0 and d12 == pytest.approx(d21, abs=1e-6) and d13 <= d12 + d23 + 1e-6 and d12 == pytest.approx(retrieval_engine.haversine_m(lat1, lon1, lat2, lon2), abs=1e-6)
 
 
 @settings(max_examples=40, deadline=None)
@@ -271,9 +237,7 @@ def test_prop_search_unknown_borough_always_fails_closed(tmp_path: Path, suffix:
         retrieval_engine.build_index(REPO_ROOT / "sample_data" / "parsed", REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db)
     eng = retrieval_engine.LCCRetrievalEngine(db)
     try:
-        assert eng.resolve_borough(invalid) is None
-        out = eng.search("cycling S106", borough=invalid)
-        assert out["borough_unresolved"] is True and out["lpa_code"] is None and out["results"] == []
+        assert eng.resolve_borough(invalid) is None and eng.search("cycling S106", borough=invalid)["borough_unresolved"] is True and eng.search("cycling S106", borough=invalid)["lpa_code"] is None and eng.search("cycling S106", borough=invalid)["results"] == []
     finally:
         eng.close()
 
@@ -282,9 +246,8 @@ def test_prop_search_unknown_borough_always_fails_closed(tmp_path: Path, suffix:
 @given(st_name=st.sampled_from(["spent_in_year", "secured_not_received", "unallocated", "allocated_unspent"]), dist_m=st.floats(0.0, 2500.0, allow_nan=False, allow_infinity=False), amount=GBP_POS)
 def test_prop_councillor_question_draft_status_aware_and_rounded(st_name: str, dist_m: float, amount: float) -> None:
     draft = api_main.build_councillor_question_draft([{"lpa_name": "Southwark", "funding_stream": "S106", "status": st_name, "amount_gbp": amount, "site_address": "Mandela Way", "ward": "OKR", "clawback_expiry_date": "2028-03-31", "nearest_hotspot": {"id": "HS-01", "name": "OKR", "distance_m": dist_m}, "citation": {"page_number": "4", "verbatim_row_label": "Mandela Way"}}])
-    assert draft is not None and f"{round(dist_m)}m" in draft
     req, ban = {"spent_in_year": ("spent in 2025/26", "commit to allocating these funds"), "secured_not_received": ("not yet received", "commit to allocating these funds"), "unallocated": ("commit to allocating these funds", None), "allocated_unspent": ("allocated unspent", None)}[st_name]
-    assert req in draft and (ban is None or ban not in draft)
+    assert draft is not None and f"{round(dist_m)}m" in draft and req in draft and (ban is None or ban not in draft)
 
 
 @settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
