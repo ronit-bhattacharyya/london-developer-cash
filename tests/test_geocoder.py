@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import scripts.geocode_pots as geocoder
@@ -32,7 +34,8 @@ def test_h3_2_rejects_commercial_shop_poi_janets_uk(monkeypatch: pytest.MonkeyPa
     """#37 / #136: Commercial shop/office/amenity/tourism Nominatim hits are rejected & recorded."""
 
     def fake_http_get_json(url: str, timeout: int = 12) -> Any:
-        if "nominatim.openstreetmap.org" in url:
+        host = urlsplit(url).hostname
+        if host == "nominatim.openstreetmap.org":
             return [
                 {
                     "lat": "51.525601",
@@ -42,7 +45,7 @@ def test_h3_2_rejects_commercial_shop_poi_janets_uk(monkeypatch: pytest.MonkeyPa
                     "display_name": "Janets Uk, 86-90, Paul Street, Shoreditch, Hackney, EC2A 4NE",
                 }
             ]
-        return {"status": 200, "result": [{"admin_district": "Hackney", "admin_ward": "Hoxton", "postcode": "EC2A 4NE"}]}
+        pytest.fail(f"Unexpected HTTP host: {host}")
 
     monkeypatch.setattr(geocoder, "_http_get_json", fake_http_get_json)
     cache: dict[str, Any] = {}
@@ -58,8 +61,9 @@ def test_h3_1_rejects_intra_borough_ambiguous_streets_over_500m(monkeypatch: pyt
     """#38 / #135: Havering 'North Street' (Romford vs Hornchurch, 3.14km apart) is rejected as ambiguous."""
 
     def fake_http_get_json(url: str, timeout: int = 12) -> Any:
-        if "nominatim.openstreetmap.org" in url:
-            assert "limit=5" in url
+        request = urlsplit(url)
+        if request.hostname == "nominatim.openstreetmap.org":
+            assert parse_qs(request.query)["limit"] == ["5"]
             return [
                 {
                     "lat": "51.565096",
@@ -76,6 +80,7 @@ def test_h3_1_rejects_intra_borough_ambiguous_streets_over_500m(monkeypatch: pyt
                     "display_name": "North Street, Romford, London Borough of Havering",
                 },
             ]
+        assert request.hostname == "api.postcodes.io"
         return {"status": 200, "result": [{"admin_district": "Havering", "admin_ward": "Romford", "postcode": "RM1 1BP"}]}
 
     monkeypatch.setattr(geocoder, "_http_get_json", fake_http_get_json)
@@ -92,7 +97,8 @@ def test_h3_1_allows_unambiguous_single_street_segments_under_500m(monkeypatch: 
     """#135: Two adjacent segments of Totterdown Street (<150m apart) in Wandsworth succeed."""
 
     def fake_http_get_json(url: str, timeout: int = 12) -> Any:
-        if "nominatim.openstreetmap.org" in url:
+        host = urlsplit(url).hostname
+        if host == "nominatim.openstreetmap.org":
             return [
                 {
                     "lat": "51.42810",
@@ -109,6 +115,7 @@ def test_h3_1_allows_unambiguous_single_street_segments_under_500m(monkeypatch: 
                     "display_name": "Totterdown Street, Tooting, London Borough of Wandsworth",
                 },
             ]
+        assert host == "api.postcodes.io"
         return {"status": 200, "result": [{"admin_district": "Wandsworth", "admin_ward": "Tooting Broadway", "postcode": "SW17 8TA"}]}
 
     monkeypatch.setattr(geocoder, "_http_get_json", fake_http_get_json)
@@ -117,6 +124,54 @@ def test_h3_1_allows_unambiguous_single_street_segments_under_500m(monkeypatch: 
     assert res is not None
     assert res["admin_district"] == "Wandsworth"
     assert res["class"] == "highway"
+
+
+def test_geocoder_cli_keeps_lookup_details_out_of_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    lpa_file = parsed_dir / "E09000028.json"
+    lpa_doc = {
+        "lpa_code": "E09000028",
+        "lpa_name": "Southwark",
+        "transport_and_active_travel_pots": [
+            {"postcode": "SE1 5GG"},
+            {"site_address": "Mandela Way"},
+            {"site_address": "Unmatched Street"},
+        ],
+    }
+    lpa_file.write_text(json.dumps(lpa_doc), encoding="utf-8")
+    cache_path = tmp_path / "geocode_cache.json"
+    cache = {
+        "pc:SE15GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Southwark"},
+        "nom:E09000028:mandela way, southwark, london, uk": {
+            "lat": 51.4913,
+            "lon": -0.0786,
+            "admin_district": "Southwark",
+            "class": "highway",
+            "validation_rules_version": 2,
+        },
+    }
+    cache_path.write_text(json.dumps(cache), encoding="utf-8")
+
+    def fail_lookup(url: str, timeout: int = 12) -> Any:
+        raise OSError("request details")
+
+    monkeypatch.setattr(geocoder, "_http_get_json", fail_lookup)
+    monkeypatch.setattr(geocoder.time, "sleep", lambda _: None)
+    monkeypatch.setattr(sys, "argv", ["geocode_pots.py", "--parsed-dir", str(parsed_dir), "--cache", str(cache_path)])
+
+    assert geocoder.main() == 0
+
+    captured = capsys.readouterr()
+    assert "[T1] E09000028 pot[0]" in captured.out
+    assert "[T2] E09000028 pot[1]" in captured.out
+    assert "[SKIP] E09000028 pot[2]" in captured.out
+    assert "Nominatim lookup failed for E09000028 (OSError)" in captured.out
+    for detail in ("SE1 5GG", "51.4912", "-0.0785", "51.4913", "-0.0786", "Mandela Way", "Unmatched Street", "request details"):
+        assert detail not in captured.out
+        assert detail not in captured.err
 
 
 def test_h3_3_verify_cache_provenance_detects_uncached_and_cross_borough(tmp_path: Path) -> None:
@@ -146,15 +201,17 @@ def test_h3_3_verify_cache_provenance_detects_uncached_and_cross_borough(tmp_pat
     assert ok_empty is False
     assert checked == 1
     assert any("no provenance entry" in e for e in errs_empty)
+    assert "51.4912" not in errs_empty[0]
+    assert "-0.0785" not in errs_empty[0]
 
     # 2. Cross-borough district in cache -> mismatch failure
     cache_path.write_text(
-        json.dumps({"pc:SE15GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Lambeth"}}),
+        json.dumps({"pc:SE15GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Lambeth, Example address"}}),
         encoding="utf-8",
     )
     ok_cross, errs_cross, _ = geocoder.verify_cache_provenance(parsed_dir, cache_path)
     assert ok_cross is False
-    assert any("does not match Southwark" in e for e in errs_cross)
+    assert errs_cross == ["E09000028 pot[0]: coordinate admin district does not match the borough"]
 
     # 3. Verified in-borough cache entry -> passes
     cache_path.write_text(
