@@ -1,5 +1,6 @@
 FROM python:3.12-slim
 
+# Mount GCS FUSE london-developer-cash-ifs-raw (ro) at /raw; set RAW_DIR=/raw & RAW_REQUIRE_MOUNT=true.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8080

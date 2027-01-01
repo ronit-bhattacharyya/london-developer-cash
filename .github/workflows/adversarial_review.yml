@@ -75,7 +75,7 @@ jobs:
               except urllib.error.HTTPError as e:
                   if e.code in (406, 422): diff_text, diff_trunc = "", True
                   else: raise
-              if len(diff_text) > 120000: diff_text, diff_trunc = diff_text[:120000], True
+              if len(diff_text) > 200000: diff_text, diff_trunc = diff_text[:200000], True
               diff_trunc = diff_trunc or files_trunc
               deadline, latest = time.monotonic() + 360, {}
               while True:

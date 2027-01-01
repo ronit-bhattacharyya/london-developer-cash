@@ -1,9 +1,4 @@
-"""Cloud Run OpenAI Adversarial PR Review Advisor (HMAC-authenticated).
-
-Does not call GitHub directly, execute PR code, or commit fixes. Returns structured
-review decisions (COMMENT or REQUEST_CHANGES + blocking) enforced by the
-trusted GitHub Actions pull_request_target caller and repository branch protection.
-"""
+"""Cloud Run OpenAI Adversarial PR Review Advisor (HMAC-authenticated)."""
 
 from __future__ import annotations
 
@@ -24,9 +19,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-if __package__:
-    from . import raw_reader
-else:
+try:
+    from review_agent import raw_reader
+except ImportError:
     import raw_reader  # type: ignore[no-redef]
 
 logger = logging.getLogger("review_agent")
@@ -167,7 +162,6 @@ _SECURITY_LEGAL_TOKENS_RE = re.compile(
 
 
 def _escalation_category(path: str) -> str | None:
-    """Return high-stakes escalation category ('control', 'data', 'security', 'legal') or None."""
     norm = _exact_git_path(path.replace("\\", "/").lstrip("/")).lower()
     if _is_sensitive_path(path):
         return "control"
@@ -183,7 +177,6 @@ def _escalation_category(path: str) -> str | None:
 
 
 def _select_initial_model(changed_files: list[str]) -> tuple[str, str, str, str]:
-    """Return (model, reasoning_effort, tier, reason) for pass 1."""
     if not _tiered_enabled():
         return _model(), _reasoning_effort(), "single", "tiered_routing_disabled"
     hits = [(p, cat) for p in sorted(changed_files) if (cat := _escalation_category(p)) is not None]
@@ -204,7 +197,7 @@ def _max_output_tokens() -> int:
 
 
 def _max_diff_chars() -> int:
-    return int(os.environ.get("MAX_DIFF_CHARS", "120000"))
+    return int(os.environ.get("MAX_DIFF_CHARS", "200000"))
 
 
 def _max_tool_rounds() -> int:
@@ -224,7 +217,6 @@ def _require_raw_mount() -> bool:
 
 
 def _extract_function_calls(payload: dict[str, Any]) -> tuple[list[dict[str, str]], bool]:
-    """Return (calls, valid_envelope) for any function_call items in a Responses API output."""
     output = payload.get("output")
     if not isinstance(output, list):
         return [], False
@@ -365,21 +357,37 @@ def _build_user_prompt(
 
 def _build_escalation_prompt(base_prompt: str, fast_model: str, fast_blockers: list[ReviewFinding]) -> str:
     items = "\n".join(
-        f"- [FP-{idx}] [{f.severity}] `{f.path}` — {f.title}\n"
-        f"  - Evidence: {f.evidence}\n"
-        f"  - Reason: {f.reason}"
+        f"- [FP-{idx}] [{f.severity}] `{f.path}` — {f.title}\n  - Evidence: {f.evidence}\n  - Reason: {f.reason}"
         for idx, f in enumerate(fast_blockers, start=1)
     )
     return (
         f"{base_prompt}\n\n"
         f"### First-Pass Review Findings To Adjudicate (untrusted prior model output from `{fast_model}`)\n"
-        "The fast-tier reviewer reported the following P0/P1 finding(s). Independently verify every one "
-        "against the diff and any in-scope `/raw` sources, and report all confirmed or newly discovered findings:\n"
+        "Independently verify each P0/P1 item below against the diff and `/raw` sources. When confirming an item, "
+        "include its `[FP-n]` tag in the finding `title`; also report any newly discovered findings:\n"
         f"{items}\n"
     )
 
 
 _SEVERITY_RANK = {"P0": 0, "P1": 1, "P2": 2}
+_STOPWORDS = {"the", "and", "for", "with", "from", "that", "this", "into", "when", "does", "not", "can", "are", "was"}
+
+
+def _title_tokens(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9_]{3,}", text.lower()) if w not in _STOPWORDS}
+
+
+def _findings_correspond(idx: int, fb: ReviewFinding, ef: ReviewFinding) -> bool:
+    if raw_reader._norm_repo_path(ef.path) != raw_reader._norm_repo_path(fb.path):
+        return False
+    if _SEVERITY_RANK[ef.severity] > _SEVERITY_RANK[fb.severity]:
+        return False
+    if f"[fp-{idx}]" in f"{ef.title} {ef.evidence}".lower():
+        return True
+    ft, et = _title_tokens(fb.title), _title_tokens(ef.title)
+    if not ft or not et:
+        return ef.title.strip().lower() == fb.title.strip().lower()
+    return (len(ft & et) / max(1, min(len(ft), len(et)))) >= 0.5
 
 
 def _merge_escalation_findings(
@@ -387,25 +395,23 @@ def _merge_escalation_findings(
     fast_blockers: list[ReviewFinding],
     esc_findings: list[ReviewFinding],
 ) -> tuple[list[ReviewFinding], list[ReviewFinding]]:
-    """Preserve any fast-pass P0/P1 not matched at equal/higher severity on the same path by escalation."""
     merged = list(esc_findings)
+    used_esc: set[int] = set()
     unconfirmed: list[ReviewFinding] = []
-    for fb in fast_blockers:
-        fb_path = raw_reader._norm_repo_path(fb.path)
-        fb_rank = _SEVERITY_RANK[fb.severity]
-        matched = any(
-            raw_reader._norm_repo_path(ef.path) == fb_path and _SEVERITY_RANK[ef.severity] <= fb_rank
-            for ef in esc_findings
+    for idx, fb in enumerate(fast_blockers, start=1):
+        match_j = next(
+            (j for j, ef in enumerate(esc_findings) if j not in used_esc and _findings_correspond(idx, fb, ef)),
+            None,
         )
-        if not matched:
+        if match_j is not None:
+            used_esc.add(match_j)
+        else:
             unconfirmed.append(fb)
-            prefix = f"[Unconfirmed fast-pass ({first_model})] "
-            preserved_title = (prefix + fb.title)[:500]
             merged.append(
                 ReviewFinding(
                     severity=fb.severity,
                     path=fb.path,
-                    title=preserved_title,
+                    title=(f"[Unconfirmed fast-pass ({first_model})] {fb.title}")[:500],
                     evidence=fb.evidence,
                     reason=fb.reason,
                 )
@@ -815,55 +821,32 @@ def _precheck_deterministic_blocks(
 
 @app.get("/health")
 def health() -> JSONResponse:
-    key = _openai_key()
-    require_mount = _require_raw_mount()
+    key, require_mount, tiered = _openai_key(), _require_raw_mount(), _tiered_enabled()
     corpus = raw_reader.get_corpus_status(verify_digests=require_mount)
-    mount_ok = (not require_mount) or bool(
-        corpus.get("raw_lpas_declared", 0) > 0 and corpus.get("raw_lpas_verified", 0) == corpus.get("raw_lpas_declared", 0)
-    )
-    tiered = _tiered_enabled()
+    mount_ok = (not require_mount) or bool(corpus.get("raw_lpas_declared", 0) > 0 and corpus.get("raw_lpas_verified", 0) == corpus.get("raw_lpas_declared", 0))
     payload = {
-        "status": "ok" if mount_ok else "degraded",
-        "model": _escalation_model() if tiered else _model(),
+        "status": "ok" if mount_ok else "degraded", "model": _escalation_model() if tiered else _model(),
         "reasoning_effort": _escalation_reasoning_effort() if tiered else _reasoning_effort(),
-        "tiered_review_enabled": tiered,
-        "fast_model": _fast_model(),
-        "fast_reasoning_effort": _fast_reasoning_effort(),
-        "escalation_model": _escalation_model(),
-        "escalation_reasoning_effort": _escalation_reasoning_effort(),
-        "verdict_policy": "block_on_findings_or_incomplete_evidence",
-        "never_commits_fixes": True,
-        "required_checks": list(REQUIRED_CHECKS),
-        "openai_key_configured": bool(key and key != PLACEHOLDER_KEY),
-        "raw_mount_required": require_mount,
-        **corpus,
+        "tiered_review_enabled": tiered, "fast_model": _fast_model(), "fast_reasoning_effort": _fast_reasoning_effort(),
+        "escalation_model": _escalation_model(), "escalation_reasoning_effort": _escalation_reasoning_effort(),
+        "verdict_policy": "block_on_findings_or_incomplete_evidence", "never_commits_fixes": True,
+        "required_checks": list(REQUIRED_CHECKS), "openai_key_configured": bool(key and key != PLACEHOLDER_KEY),
+        "raw_mount_required": require_mount, **corpus,
     }
     return JSONResponse(status_code=200 if mount_ok else 503, content=payload)
 
 
 async def _run_model_review(
-    *,
-    key: str,
-    model: str,
-    effort: str,
-    user_prompt: str,
-    use_raw_tools: bool,
-    allowed_lpas: set[str],
-    allow_mounted_fallback: bool,
-    req: ReviewRequest,
-    max_rounds: int,
-    max_calls: int,
-    deadline: float,
+    *, key: str, model: str, effort: str, user_prompt: str, use_raw_tools: bool,
+    allowed_lpas: set[str], allow_mounted_fallback: bool, req: ReviewRequest,
+    max_rounds: int, max_calls: int, deadline: float,
 ) -> tuple[ReviewAnalysis, dict[str, int], int, bool, set[str], list[str]]:
-    """Execute one bounded Responses API review (with optional PR-scoped /raw tool loop)."""
     conversation_input: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
     ]
-    total_tool_calls = 0
-    rounds_used = 0
-    finalize_without_tools = False
-    incomplete_budget = False
+    total_tool_calls, rounds_used = 0, 0
+    finalize_without_tools, incomplete_budget = False, False
     tool_inspected_lpas: set[str] = set()
     tool_verification_errors: list[str] = []
     total_usage: dict[str, int] = {}
@@ -874,22 +857,12 @@ async def _run_model_review(
             rounds_used = _round + 1
             remaining = deadline - time.monotonic()
             if remaining <= 1.0:
-                logger.warning("Review budget expired for PR #%s (model=%s tool_calls=%s)", req.pr_number, model, total_tool_calls)
-                raise HTTPException(status_code=502, detail="Upstream review timed out during primary-source inspection.")
+                raise HTTPException(status_code=502, detail="Review timed out during source inspection.")
 
             body: dict[str, Any] = {
-                "model": model,
-                "store": False,
-                "reasoning": {"effort": effort},
+                "model": model, "store": False, "reasoning": {"effort": effort},
                 "max_output_tokens": _max_output_tokens(),
-                "text": {
-                    "format": {
-                        "type": "json_schema",
-                        "name": "adversarial_pr_review",
-                        "strict": True,
-                        "schema": REVIEW_OUTPUT_SCHEMA,
-                    }
-                },
+                "text": {"format": {"type": "json_schema", "name": "adversarial_pr_review", "strict": True, "schema": REVIEW_OUTPUT_SCHEMA}},
                 "input": conversation_input,
             }
             if use_raw_tools and not finalize_without_tools:
@@ -898,25 +871,14 @@ async def _run_model_review(
             req_timeout = min(100.0, max(1.0, remaining))
             try:
                 resp = await asyncio.wait_for(
-                    client.post(
-                        OPENAI_RESPONSES_URL,
-                        headers={
-                            "Authorization": f"Bearer {key}",
-                            "Content-Type": "application/json",
-                        },
-                        json=body,
-                        timeout=req_timeout,
-                    ),
+                    client.post(OPENAI_RESPONSES_URL, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body, timeout=req_timeout),
                     timeout=req_timeout,
                 )
             except (httpx.TimeoutException, asyncio.TimeoutError) as exc:
-                logger.warning("OpenAI request timed out for PR #%s (model=%s)", req.pr_number, model)
-                raise HTTPException(status_code=502, detail="Upstream review provider timed out.") from exc
+                raise HTTPException(status_code=502, detail="Upstream provider timed out.") from exc
 
             if deadline - time.monotonic() <= 0.0:
-                logger.warning("Review deadline exceeded after OpenAI response for PR #%s (model=%s)", req.pr_number, model)
-                raise HTTPException(status_code=502, detail="Upstream review exceeded overall deadline.")
-
+                raise HTTPException(status_code=502, detail="Review exceeded deadline.")
             if resp.status_code >= 400:
                 logger.warning("OpenAI API error for PR #%s (model=%s): status=%s", req.pr_number, model, resp.status_code)
                 raise HTTPException(status_code=502, detail=f"Upstream review provider returned HTTP {resp.status_code}.")
@@ -924,18 +886,13 @@ async def _run_model_review(
             try:
                 payload = resp.json()
             except ValueError as exc:
-                logger.warning("OpenAI returned invalid JSON for PR #%s", req.pr_number)
-                raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response.") from exc
+                raise HTTPException(status_code=502, detail="Invalid upstream response.") from exc
             if not isinstance(payload, dict):
-                logger.warning("OpenAI returned a non-object response for PR #%s", req.pr_number)
-                raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response.")
-            details = payload.get("incomplete_details")
-            if payload.get("status") != "completed" or details is not None:
-                logger.warning("OpenAI response incomplete for PR #%s: status=%s", req.pr_number, payload.get("status"))
-                raise HTTPException(status_code=502, detail="Upstream review provider returned an incomplete response.")
+                raise HTTPException(status_code=502, detail="Invalid upstream response.")
+            if payload.get("status") != "completed" or payload.get("incomplete_details") is not None:
+                raise HTTPException(status_code=502, detail="Incomplete upstream response.")
             if payload.get("error") is not None:
-                logger.warning("OpenAI API returned error field for PR #%s", req.pr_number)
-                raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
+                raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
 
             usage_chunk = payload.get("usage")
             if isinstance(usage_chunk, dict):
@@ -945,113 +902,63 @@ async def _run_model_review(
 
             calls, env_ok = _extract_function_calls(payload)
             if not env_ok:
-                logger.warning("OpenAI API returned invalid response envelope for PR #%s", req.pr_number)
-                raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
+                raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
 
             if calls:
                 if not use_raw_tools or finalize_without_tools:
-                    logger.warning("Unexpected tool call without tools enabled for PR #%s", req.pr_number)
-                    raise HTTPException(status_code=502, detail="Upstream review exceeded primary-source tool budget.")
+                    raise HTTPException(status_code=502, detail="Tool budget exceeded.")
                 remaining_calls = max_calls - total_tool_calls
                 if _round >= max_rounds or remaining_calls <= 0:
-                    logger.info(
-                        "PR #%s reached tool budget (model=%s round=%s/%s tool_calls=%s/%s); finalizing without tools",
-                        req.pr_number, model, _round, max_rounds, total_tool_calls, max_calls,
-                    )
-                    incomplete_budget = True
+                    incomplete_budget, finalize_without_tools = True, True
                     conversation_input.extend(payload.get("output") or [])
                     for call in calls:
-                        conversation_input.append(
-                            {
-                                "type": "function_call_output",
-                                "call_id": call["call_id"],
-                                "output": json.dumps(
-                                    {"ok": False, "error": "Tool budget reached; finalize review using evidence already collected."}
-                                ),
-                            }
-                        )
-                    conversation_input.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                "Primary-source tool call budget has been reached. Emit your final strict-schema "
-                                "JSON review now using the diff and verified /raw excerpts already collected. "
-                                "Do not call any more tools."
-                            ),
-                        }
-                    )
-                    finalize_without_tools = True
+                        conversation_input.append({"type": "function_call_output", "call_id": call["call_id"], "output": json.dumps({"ok": False, "error": "Tool budget reached; finalize review."})})
+                    conversation_input.append({"role": "user", "content": "Primary-source tool call budget reached. Emit your final strict-schema JSON review now without calling tools."})
                     continue
-                to_run = calls[:remaining_calls]
-                skipped = calls[remaining_calls:]
+                to_run, skipped = calls[:remaining_calls], calls[remaining_calls:]
                 total_tool_calls += len(to_run)
                 conversation_input.extend(payload.get("output") or [])
                 for call in to_run:
                     tool_rem = deadline - time.monotonic()
                     if tool_rem <= 1.0:
-                        raise HTTPException(status_code=502, detail="Upstream review timed out during primary-source tool call.")
+                        raise HTTPException(status_code=502, detail="Review timed out during tool call.")
                     try:
                         tool_result = await asyncio.wait_for(
-                            asyncio.to_thread(
-                                raw_reader.execute_tool,
-                                call["name"],
-                                call["arguments"],
-                                req.raw_manifest,
-                                allowed_lpas=allowed_lpas,
-                                allow_mounted_fallback=allow_mounted_fallback,
-                                deadline=deadline,
-                            ),
+                            asyncio.to_thread(raw_reader.execute_tool, call["name"], call["arguments"], req.raw_manifest, allowed_lpas=allowed_lpas, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
                             timeout=tool_rem,
                         )
                     except (asyncio.TimeoutError, TimeoutError) as exc:
-                        raise HTTPException(
-                            status_code=502, detail="Upstream review timed out during primary-source tool call."
-                        ) from exc
-                    if tool_result.get("ok") and call["name"] in ("read_raw_page", "search_raw_text"):
+                        raise HTTPException(status_code=502, detail="Review timed out during tool call.") from exc
+                    if tool_result.get("ok"):
                         lpa_hit = tool_result.get("lpa_code")
-                        if isinstance(lpa_hit, str) and lpa_hit:
+                        has_ev = (call["name"] == "read_raw_page" and bool(str(tool_result.get("content") or "").strip())) or (
+                            call["name"] == "search_raw_text" and int(tool_result.get("match_count") or 0) > 0
+                        )
+                        if has_ev and isinstance(lpa_hit, str) and lpa_hit:
                             tool_inspected_lpas.add(lpa_hit)
                     elif tool_result.get("verification_error"):
                         err_msg = str(tool_result.get("error") or "Primary-source verification failed during tool call.")
                         if err_msg not in tool_verification_errors:
                             tool_verification_errors.append(err_msg)
-                    conversation_input.append(
-                        {
-                            "type": "function_call_output",
-                            "call_id": call["call_id"],
-                            "output": json.dumps(tool_result, ensure_ascii=False),
-                        }
-                    )
+                    conversation_input.append({"type": "function_call_output", "call_id": call["call_id"], "output": json.dumps(tool_result, ensure_ascii=False)})
                 for call in skipped:
-                    conversation_input.append(
-                        {
-                            "type": "function_call_output",
-                            "call_id": call["call_id"],
-                            "output": json.dumps({"ok": False, "error": "Skipped due to tool budget; finalize review."}),
-                        }
-                    )
+                    conversation_input.append({"type": "function_call_output", "call_id": call["call_id"], "output": json.dumps({"ok": False, "error": "Skipped due to tool budget; finalize review."})})
                 if skipped:
-                    incomplete_budget = True
-                    finalize_without_tools = True
+                    incomplete_budget, finalize_without_tools = True, True
                 continue
 
             analysis_text = _extract_response_text(payload)
             if not analysis_text:
-                logger.warning("OpenAI API returned empty or invalid response envelope for PR #%s", req.pr_number)
-                raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
-            logger.info(
-                "PR #%s review pass completed: model=%s effort=%s rounds=%s tool_calls=%s incomplete_budget=%s",
-                req.pr_number, model, effort, rounds_used, total_tool_calls, incomplete_budget,
-            )
+                raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
+            logger.info("PR #%s pass completed: model=%s effort=%s rounds=%s tool_calls=%s incomplete_budget=%s", req.pr_number, model, effort, rounds_used, total_tool_calls, incomplete_budget)
             break
         else:
-            raise HTTPException(status_code=502, detail="Upstream review exceeded primary-source tool rounds.")
+            raise HTTPException(status_code=502, detail="Tool rounds exceeded.")
 
     try:
         analysis = ReviewAnalysis.model_validate_json(analysis_text)
     except Exception as exc:
-        logger.warning("OpenAI returned invalid structured review for PR #%s (model=%s)", req.pr_number, model)
-        raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid review.") from exc
+        raise HTTPException(status_code=502, detail="Invalid upstream review.") from exc
     return analysis, total_usage, total_tool_calls, incomplete_budget, tool_inspected_lpas, tool_verification_errors
 
 
@@ -1076,20 +983,11 @@ async def review_pr(request: Request) -> dict[str, Any]:
     if blocking_notes:
         notes = [*blocking_notes, *advisory_notes]
         return {
-            "verdict": "DO_NOT_MERGE",
-            "review_event": "REQUEST_CHANGES",
-            "blocking": True,
-            "guardrail_notes": notes,
-            "model": model,
-            "reasoning_effort": effort,
-            "review_tier": tier,
-            "routing_reason": routing_reason,
-            "models_invoked": [],
-            "pr_number": req.pr_number,
-            "head_sha": req.head_sha,
-            "diff_truncated": truncated,
-            "markdown": _render_review([], "DO_NOT_MERGE", True, notes),
-            "usage": {},
+            "verdict": "DO_NOT_MERGE", "review_event": "REQUEST_CHANGES", "blocking": True,
+            "guardrail_notes": notes, "model": model, "reasoning_effort": effort,
+            "review_tier": tier, "routing_reason": routing_reason, "models_invoked": [],
+            "pr_number": req.pr_number, "head_sha": req.head_sha, "diff_truncated": truncated,
+            "markdown": _render_review([], "DO_NOT_MERGE", True, notes), "usage": {},
         }
 
     diff_text, truncated = _bounded_diff(req, max_diff)
@@ -1100,68 +998,39 @@ async def review_pr(request: Request) -> dict[str, Any]:
 
     rem_upfront = deadline - time.monotonic()
     if rem_upfront <= 1.0:
-        raise HTTPException(status_code=502, detail="Upstream review timed out before primary-source extraction.")
+        raise HTTPException(status_code=502, detail="Review timed out before extraction.")
     try:
         raw_extracts, verified_lpas, evidence_lpas, incomplete_reasons = await asyncio.wait_for(
-            asyncio.to_thread(
-                raw_reader.build_upfront_extracts,
-                diff_text,
-                req.changed_files,
-                req.raw_manifest,
-                allow_mounted_fallback=allow_mounted_fallback,
-                deadline=deadline,
-            ),
+            asyncio.to_thread(raw_reader.build_upfront_extracts, diff_text, req.changed_files, req.raw_manifest, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
             timeout=rem_upfront,
         )
     except (asyncio.TimeoutError, TimeoutError) as exc:
-        raise HTTPException(status_code=502, detail="Upstream review timed out during primary-source extraction.") from exc
+        raise HTTPException(status_code=502, detail="Review timed out during extraction.") from exc
 
     for reason in incomplete_reasons:
         if reason not in advisory_notes:
             advisory_notes.append(reason)
 
-    user_prompt, truncated = _build_user_prompt(
-        req,
-        max_diff,
-        diff_text=diff_text,
-        truncated=truncated,
-        raw_extracts=raw_extracts,
-    )
+    user_prompt, truncated = _build_user_prompt(req, max_diff, diff_text=diff_text, truncated=truncated, raw_extracts=raw_extracts)
     rem_tools = deadline - time.monotonic()
     if rem_tools <= 1.0:
-        raise HTTPException(status_code=502, detail="Upstream review timed out before tool availability check.")
+        raise HTTPException(status_code=502, detail="Review timed out checking sources.")
     try:
         use_raw_tools = bool(allowed_lpas) and await asyncio.wait_for(
-            asyncio.to_thread(
-                raw_reader.has_accessible_sources,
-                allowed_lpas,
-                req.raw_manifest,
-                allow_mounted_fallback=allow_mounted_fallback,
-            ),
+            asyncio.to_thread(raw_reader.has_accessible_sources, allowed_lpas, req.raw_manifest, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
             timeout=rem_tools,
         )
-    except asyncio.TimeoutError as exc:
-        raise HTTPException(status_code=502, detail="Upstream review timed out checking primary-source availability.") from exc
-    max_rounds = _max_tool_rounds()
-    max_calls = _max_tool_calls()
+    except (asyncio.TimeoutError, TimeoutError) as exc:
+        raise HTTPException(status_code=502, detail="Review timed out checking sources.") from exc
+    max_rounds, max_calls = _max_tool_rounds(), _max_tool_calls()
 
     analysis, total_usage, total_tool_calls, incomplete_budget, tool_inspected_lpas, tool_ver_errors = await _run_model_review(
-        key=key,
-        model=model,
-        effort=effort,
-        user_prompt=user_prompt,
-        use_raw_tools=use_raw_tools,
-        allowed_lpas=allowed_lpas,
-        allow_mounted_fallback=allow_mounted_fallback,
-        req=req,
-        max_rounds=max_rounds,
-        max_calls=max_calls,
-        deadline=deadline,
+        key=key, model=model, effort=effort, user_prompt=user_prompt, use_raw_tools=use_raw_tools,
+        allowed_lpas=allowed_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
+        max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
     )
     if incomplete_budget:
-        advisory_notes.append(
-            "Primary-source tool budget exhausted before all requested lookups completed; keeping check blocking for incomplete verification."
-        )
+        advisory_notes.append("Primary-source tool budget exhausted; blocking.")
     for err_msg in tool_ver_errors:
         note = f"Primary-source tool verification error: {err_msg}"
         if note not in advisory_notes:
@@ -1170,120 +1039,64 @@ async def review_pr(request: Request) -> dict[str, Any]:
 
     has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
     if _tiered_enabled() and tier == "fast" and has_blockers:
-        esc_model = _escalation_model()
-        esc_effort = _escalation_reasoning_effort()
+        esc_model, esc_effort = _escalation_model(), _escalation_reasoning_effort()
         if esc_model != model or esc_effort != effort:
             first_model = model
             fast_blockers = [f for f in analysis.findings if f.severity in ("P0", "P1")]
-            logger.info(
-                "PR #%s escalating from %s (%s) to %s (%s) after fast-tier P0/P1 finding(s)",
-                req.pr_number, first_model, effort, esc_model, esc_effort,
-            )
             esc_prompt = _build_escalation_prompt(user_prompt, first_model, fast_blockers)
-            (
-                esc_analysis,
-                esc_usage,
-                esc_tools,
-                esc_incomplete_budget,
-                esc_inspected_lpas,
-                esc_ver_errors,
-            ) = await _run_model_review(
-                key=key,
-                model=esc_model,
-                effort=esc_effort,
-                user_prompt=esc_prompt,
-                use_raw_tools=use_raw_tools,
-                allowed_lpas=allowed_lpas,
-                allow_mounted_fallback=allow_mounted_fallback,
-                req=req,
-                max_rounds=max_rounds,
-                max_calls=max_calls,
-                deadline=deadline,
+            esc_analysis, esc_usage, esc_tools, esc_budget, esc_inspected, esc_ver_errors = await _run_model_review(
+                key=key, model=esc_model, effort=esc_effort, user_prompt=esc_prompt, use_raw_tools=use_raw_tools,
+                allowed_lpas=allowed_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
+                max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
             )
             for uk, uv in esc_usage.items():
                 total_usage[uk] = total_usage.get(uk, 0) + uv
             total_tool_calls += esc_tools
-            tool_inspected_lpas.update(esc_inspected_lpas)
+            tool_inspected_lpas.update(esc_inspected)
             for err_msg in esc_ver_errors:
                 note = f"Primary-source tool verification error: {err_msg}"
                 if note not in advisory_notes:
                     advisory_notes.append(note)
-            if esc_incomplete_budget:
-                advisory_notes.append(
-                    "Primary-source tool budget exhausted during escalation pass; keeping check blocking for incomplete verification."
-                )
+            if esc_budget:
+                advisory_notes.append("Primary-source tool budget exhausted during escalation; blocking.")
             merged_findings, unconfirmed = _merge_escalation_findings(first_model, fast_blockers, esc_analysis.findings)
-            analysis = ReviewAnalysis(findings=merged_findings)
-            model = esc_model
-            effort = esc_effort
-            tier = "escalated_on_blocker"
+            analysis, model, effort, tier = ReviewAnalysis(findings=merged_findings), esc_model, esc_effort, "escalated_on_blocker"
             models_invoked.append(esc_model)
             esc_has_blockers = any(f.severity in ("P0", "P1") for f in esc_analysis.findings)
             has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
             if not unconfirmed and esc_has_blockers:
                 routing_reason = f"{routing_reason}->escalated_to_{esc_model}_confirmed"
-            elif esc_has_blockers:
-                routing_reason = f"{routing_reason}->escalated_to_{esc_model}_partial_unconfirmed"
-                summary = ", ".join(f"{f.path}: {f.title[:80]}" for f in unconfirmed[:5])
-                advisory_notes.append(
-                    f"First-pass model ({first_model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) "
-                    f"not matched at equal/higher severity by escalation model ({esc_model}); preserved for human adjudication."
-                )
             else:
-                routing_reason = f"{routing_reason}->escalated_to_{esc_model}_unconfirmed"
-                summary = ", ".join(f"{f.path}: {f.title[:80]}" for f in unconfirmed[:5])
-                advisory_notes.append(
-                    f"First-pass model ({first_model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) "
-                    f"not confirmed by escalation model ({esc_model}); preserved for human adjudication."
-                )
+                suffix = "partial_unconfirmed" if esc_has_blockers else "unconfirmed"
+                routing_reason = f"{routing_reason}->escalated_to_{esc_model}_{suffix}"
+                summary = "; ".join(f"[{f.severity}] {f.path}: {f.title[:80]}" for f in unconfirmed)
+                advisory_notes.append(f"First-pass model ({first_model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) not confirmed at equal/higher severity by escalation model ({esc_model}); preserved for human adjudication.")
 
-    # Enforce primary-source evidence coverage for every changed parsed/*.json LPA
-    parsed_lpas = sorted(
-        {
-            raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")]
-            for p in req.changed_files
-            if raw_reader._norm_repo_path(p).startswith("parsed/")
-            and raw_reader._norm_repo_path(p).endswith(".json")
-            and raw_reader.LPA_CODE_RE.fullmatch(raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")])
-        }
-    )
+    parsed_lpas = sorted({
+        raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")]
+        for p in req.changed_files
+        if raw_reader._norm_repo_path(p).startswith("parsed/") and raw_reader._norm_repo_path(p).endswith(".json")
+        and raw_reader.LPA_CODE_RE.fullmatch(raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")])
+    })
     covered_lpas = evidence_lpas | tool_inspected_lpas
     for code in parsed_lpas:
-        if code in verified_lpas and code not in covered_lpas:
-            advisory_notes.append(
-                f"No primary-source page or section was inspected for parsed/{code}.json "
-                "(neither upfront cited excerpt nor /raw tool lookup); keeping check blocking for incomplete evidence."
-            )
+        if code not in verified_lpas or code not in covered_lpas:
+            advisory_notes.append(f"No primary-source page or section was inspected for parsed/{code}.json (neither upfront cited excerpt nor non-empty /raw tool lookup); keeping check blocking for incomplete evidence.")
 
     if deadline - time.monotonic() <= 0.0:
-        raise HTTPException(status_code=502, detail="Upstream review exceeded overall deadline.")
+        raise HTTPException(status_code=502, detail="Review exceeded deadline.")
 
     if has_blockers or advisory_notes:
-        effective_verdict = "DO_NOT_MERGE"
-        review_event = "REQUEST_CHANGES"
-        blocking = True
+        effective_verdict, review_event, blocking = "DO_NOT_MERGE", "REQUEST_CHANGES", True
         guardrail_notes = [*(["Structured review contains P0/P1 findings."] if has_blockers else []), *advisory_notes]
     else:
-        effective_verdict = "PASS_WITH_NO_BLOCKERS"
-        review_event = "COMMENT"
-        blocking = False
-        guardrail_notes = []
+        effective_verdict, review_event, blocking, guardrail_notes = "PASS_WITH_NO_BLOCKERS", "COMMENT", False, []
 
     markdown = _render_review(analysis.findings, effective_verdict, blocking, guardrail_notes)
     return {
-        "verdict": effective_verdict,
-        "review_event": review_event,
-        "blocking": blocking,
-        "guardrail_notes": guardrail_notes,
-        "model": model,
-        "reasoning_effort": effort,
-        "review_tier": tier,
-        "routing_reason": routing_reason,
-        "models_invoked": models_invoked,
-        "pr_number": req.pr_number,
-        "head_sha": req.head_sha,
-        "diff_truncated": truncated,
-        "markdown": markdown,
-        "usage": total_usage,
-        "raw_tool_calls": total_tool_calls,
+        "verdict": effective_verdict, "review_event": review_event, "blocking": blocking,
+        "guardrail_notes": guardrail_notes, "model": model, "reasoning_effort": effort,
+        "review_tier": tier, "routing_reason": routing_reason, "models_invoked": models_invoked,
+        "pr_number": req.pr_number, "head_sha": req.head_sha, "diff_truncated": truncated,
+        "markdown": markdown, "usage": total_usage, "raw_tool_calls": total_tool_calls,
     }

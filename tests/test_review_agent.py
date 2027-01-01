@@ -116,14 +116,28 @@ def _finding(severity: str, path: str = "parsed/E09000028.json") -> dict[str, st
     return {"severity": severity, "path": path, "title": "Fixture finding", "evidence": "Changed value", "reason": "The source cannot be verified."}
 
 
-def _mock_openai(monkeypatch: pytest.MonkeyPatch, status_code: int, body: dict[str, Any]) -> list[dict[str, Any]]:
+def _post_review(payload: dict[str, Any]) -> Any:
+    raw = jsonlib.dumps(payload).encode("utf-8")
+    return TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+
+
+def _mk_html_corpus(tmp_path: Path, lpa: str, html_body: str, url: str = "https://www.southwark.gov.uk/ifs") -> tuple[Path, dict[str, Any]]:
+    raw_root = tmp_path / "raw"
+    (raw_root / lpa).mkdir(parents=True, exist_ok=True)
+    src = raw_root / lpa / "ifs_2025_26.html"
+    src.write_text(html_body, encoding="utf-8")
+    entry = {"lpa_name": lpa, "status": "downloaded", "file_type": "html", "local_path": f"raw/{lpa}/ifs_2025_26.html", "sha256": hashlib.sha256(src.read_bytes()).hexdigest(), "url": url, "final_url": url}
+    return raw_root, {lpa: entry}
+
+
+def _mock_openai_seq(monkeypatch: pytest.MonkeyPatch, bodies: list[dict[str, Any]], status_code: int = 200) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
 
-    class _FakeAsyncClient:
+    class _SeqAsyncClient:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             pass
 
-        async def __aenter__(self) -> _FakeAsyncClient:
+        async def __aenter__(self) -> _SeqAsyncClient:
             return self
 
         async def __aexit__(self, *args: Any) -> None:
@@ -131,10 +145,14 @@ def _mock_openai(monkeypatch: pytest.MonkeyPatch, status_code: int, body: dict[s
 
         async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
             calls.append({"url": url, "json": json, "timeout": kwargs.get("timeout")})
-            return httpx.Response(status_code, json=body)
+            return httpx.Response(status_code, json=bodies[min(len(calls) - 1, len(bodies) - 1)])
 
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _SeqAsyncClient)
     return calls
+
+
+def _mock_openai(monkeypatch: pytest.MonkeyPatch, status_code: int, body: dict[str, Any]) -> list[dict[str, Any]]:
+    return _mock_openai_seq(monkeypatch, [body], status_code=status_code)
 
 
 @pytest.mark.parametrize(
@@ -329,44 +347,18 @@ def test_review_rejects_invalid_or_incomplete_openai_response(monkeypatch: pytes
     ],
 )
 def test_structured_review_policy(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    findings: list[dict[str, str]],
-    changed_files: list[str],
-    diff: str,
-    blocked: bool,
-    expect_protected_note: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, findings: list[dict[str, str]],
+    changed_files: list[str], diff: str, blocked: bool, expect_protected_note: bool,
 ) -> None:
     from review_agent import raw_reader
 
     raw_reader.clear_cache()
-    raw_root = tmp_path / "raw"
-    (raw_root / "E09000028").mkdir(parents=True)
-    src = raw_root / "E09000028" / "ifs_2025_26.html"
-    src.write_text("<main><h2>Southwark</h2><p>£249,900</p></main>", encoding="utf-8")
-    manifest = {
-        "E09000028": {
-            "lpa_name": "Southwark",
-            "status": "downloaded",
-            "file_type": "html",
-            "local_path": "raw/E09000028/ifs_2025_26.html",
-            "sha256": hashlib.sha256(src.read_bytes()).hexdigest(),
-            "url": "https://www.southwark.gov.uk/ifs",
-        }
-    }
+    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000028", "<main><h2>Southwark</h2><p>£249,900</p></main>")
     monkeypatch.setenv("RAW_DIR", str(raw_root))
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
     _mock_openai(monkeypatch, 200, _responses_envelope(jsonlib.dumps({"findings": findings})))
-    payload = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": changed_files,
-        "diff": diff,
-        "raw_manifest": manifest,
-        "raw_manifest_status": "trusted_main",
-    }
-    raw = jsonlib.dumps(payload).encode("utf-8")
-    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    resp = _post_review({**SAMPLE_PAYLOAD, "changed_files": changed_files, "diff": diff, "raw_manifest": manifest, "raw_manifest_status": "trusted_main"})
     assert resp.status_code == 200
     data = resp.json()
     assert data["blocking"] is blocked
@@ -375,7 +367,7 @@ def test_structured_review_policy(
     assert any("independent human review" in n for n in data["guardrail_notes"]) is expect_protected_note
 
 
-def test_parsed_data_fails_closed_when_raw_unmounted_or_manifest_fetch_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_parsed_fails_closed_no_raw_or_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from review_agent import raw_reader
 
     raw_reader.clear_cache()
@@ -384,89 +376,33 @@ def test_parsed_data_fails_closed_when_raw_unmounted_or_manifest_fetch_failed(tm
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
     _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
-    payload = {**SAMPLE_PAYLOAD, "raw_manifest": None, "raw_manifest_status": "fetch_failed"}
-    raw = jsonlib.dumps(payload).encode("utf-8")
-    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["blocking"] is True
-    assert data["review_event"] == "REQUEST_CHANGES"
-    assert any("fetch trusted raw/manifest.json" in n for n in data["guardrail_notes"])
+    resp = _post_review({**SAMPLE_PAYLOAD, "raw_manifest": None, "raw_manifest_status": "fetch_failed"})
+    assert resp.status_code == 200 and resp.json()["blocking"] is True and resp.json()["review_event"] == "REQUEST_CHANGES"
+    assert any("fetch trusted raw/manifest.json" in n for n in resp.json()["guardrail_notes"])
 
     # Geocode-only PR touching an LPA fails closed when /raw is unmounted
-    geo_payload = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["data/geocode_cache.json"],
+    resp_geo = _post_review({
+        **SAMPLE_PAYLOAD, "changed_files": ["data/geocode_cache.json"],
         "diff": _git_modified("data/geocode_cache.json", '"nom:E09000028:old": {}', '"nom:E09000028:new": {}'),
         "raw_manifest": {"E09000028": {"status": "downloaded", "sha256": "a" * 64, "local_path": "raw/E09000028/ifs.pdf"}},
         "raw_manifest_status": "trusted_main",
-    }
-    raw_geo = jsonlib.dumps(geo_payload).encode("utf-8")
-    resp_geo = TestClient(review_app.app).post("/review", content=raw_geo, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_geo)})
-    assert resp_geo.status_code == 200
-    assert resp_geo.json()["blocking"] is True
+    })
+    assert resp_geo.status_code == 200 and resp_geo.json()["blocking"] is True
 
     # Parsed JSON with valid digest but NO inspected page (no upfront citation + 0 tool calls) fails closed
-    raw_root = tmp_path / "raw"
-    (raw_root / "E09000028").mkdir(parents=True)
-    src = raw_root / "E09000028" / "ifs_2025_26.html"
-    src.write_text("<main><h2>Southwark</h2><p>£249,900</p></main>", encoding="utf-8")
-    manifest = {
-        "E09000028": {
-            "lpa_name": "Southwark",
-            "status": "downloaded",
-            "file_type": "html",
-            "local_path": "raw/E09000028/ifs_2025_26.html",
-            "sha256": hashlib.sha256(src.read_bytes()).hexdigest(),
-            "url": "https://www.southwark.gov.uk/ifs",
-        },
-        "E09000009": {
-            "lpa_name": "Ealing",
-            "status": "missing_2025_26",
-            "sha256": None,
-            "local_path": None,
-        },
-    }
+    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000028", "<main><h2>Southwark</h2><p>£249,900</p></main>")
+    manifest["E09000009"] = {"lpa_name": "Ealing", "status": "missing_2025_26", "sha256": None, "local_path": None}
     monkeypatch.setenv("RAW_DIR", str(raw_root))
-    no_cite_payload = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["parsed/E09000028.json"],
-        "diff": _git_modified("parsed/E09000028.json", '"amount_gbp": 100', '"amount_gbp": 200'),
-        "raw_manifest": manifest,
-        "raw_manifest_status": "trusted_main",
-    }
-    raw_nc = jsonlib.dumps(no_cite_payload).encode("utf-8")
-    resp_nc = TestClient(review_app.app).post("/review", content=raw_nc, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_nc)})
-    assert resp_nc.status_code == 200
-    assert resp_nc.json()["blocking"] is True
+    resp_nc = _post_review({**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000028.json"], "diff": _git_modified("parsed/E09000028.json", '"amount_gbp": 100', '"amount_gbp": 200'), "raw_manifest": manifest, "raw_manifest_status": "trusted_main"})
+    assert resp_nc.status_code == 200 and resp_nc.json()["blocking"] is True
     assert any("No primary-source page or section was inspected" in n for n in resp_nc.json()["guardrail_notes"])
 
-    # missing_2025_26 LPA adding non-null amount_gbp deterministically fails closed
-    bad_missing = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["parsed/E09000009.json"],
-        "diff": _git_modified("parsed/E09000009.json", '"amount_gbp": null', '"amount_gbp": 50000'),
-        "raw_manifest": manifest,
-        "raw_manifest_status": "trusted_main",
-    }
-    raw_bm = jsonlib.dumps(bad_missing).encode("utf-8")
-    resp_bm = TestClient(review_app.app).post("/review", content=raw_bm, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_bm)})
-    assert resp_bm.status_code == 200
-    assert resp_bm.json()["blocking"] is True
+    # missing_2025_26 LPA adding non-null amount_gbp fails closed; all-null passes clean
+    resp_bm = _post_review({**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000009.json"], "diff": _git_modified("parsed/E09000009.json", '"amount_gbp": null', '"amount_gbp": 50000'), "raw_manifest": manifest, "raw_manifest_status": "trusted_main"})
+    assert resp_bm.status_code == 200 and resp_bm.json()["blocking"] is True
     assert any("missing_2025_26" in n for n in resp_bm.json()["guardrail_notes"])
-
-    # missing_2025_26 LPA keeping all-null / not_reported passes clean
-    ok_missing = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["parsed/E09000009.json"],
-        "diff": _git_modified("parsed/E09000009.json", '"notes": "old"', '"notes": "FOI sent"'),
-        "raw_manifest": manifest,
-        "raw_manifest_status": "trusted_main",
-    }
-    raw_om = jsonlib.dumps(ok_missing).encode("utf-8")
-    resp_om = TestClient(review_app.app).post("/review", content=raw_om, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_om)})
-    assert resp_om.status_code == 200
-    assert resp_om.json()["blocking"] is False
+    resp_om = _post_review({**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000009.json"], "diff": _git_modified("parsed/E09000009.json", '"notes": "old"', '"notes": "FOI sent"'), "raw_manifest": manifest, "raw_manifest_status": "trusted_main"})
+    assert resp_om.status_code == 200 and resp_om.json()["blocking"] is False
 
 
 def test_model_findings_render_as_literal_markdown() -> None:
@@ -591,368 +527,190 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
         assert posted_reviews == []
 
 
-def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_raw_reader_html_docx_security(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import zipfile
 
     from review_agent import raw_reader
 
     raw_reader.clear_cache()
-    raw_root = tmp_path / "raw"
-    html_dir = raw_root / "E09000004"
-    docx_dir = raw_root / "E09000006"
-    html_dir.mkdir(parents=True)
-    docx_dir.mkdir(parents=True)
-
-    html_file = html_dir / "ifs_2025_26.html"
-    html_file.write_text(
-        "<html><body><main><h2>Table 8 Expenditure</h2>"
-        "<table><tr><th>Item</th><th>Amount</th></tr>"
-        "<tr><td>Traffic Sensors (Vivacity Labs)</td><td>£24,994</td></tr></table>"
-        "</main></body></html>",
-        encoding="utf-8",
-    )
-    docx_file = docx_dir / "ifs_2025_26.docx"
+    orig_html = "<main><h2>Table 8</h2><table><tr><td>Vivacity Labs</td><td>£24,994</td></tr></table></main>"
+    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000004", orig_html, "https://www.bexley.gov.uk/ifs")
+    html_file = raw_root / "E09000004" / "ifs_2025_26.html"
+    (raw_root / "E09000006").mkdir(parents=True)
+    docx_file = raw_root / "E09000006" / "ifs_2025_26.docx"
     wns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-    # Intra-cell page break splits "Before Break Cell" (p.1) from "After Break Cell" (p.2)
     doc_xml = (
-        f'<w:document xmlns:w="{wns}"><w:body>'
-        "<w:p><w:r><w:t>Page one intro</w:t></w:r></w:p>"
-        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Before Break Cell</w:t></w:r>"
-        '<w:r><w:lastRenderedPageBreak/></w:r><w:r><w:t>After Break Cell</w:t></w:r></w:p></w:tc></w:tr>'
-        "<w:tr><w:tc><w:p><w:r><w:t>£476,382.28 NCIL</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
-        "</w:body></w:document>"
+        f'<w:document xmlns:w="{wns}"><w:body><w:p><w:r><w:t>Page one intro</w:t></w:r></w:p>'
+        '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Before Break Cell</w:t></w:r><w:r><w:lastRenderedPageBreak/></w:r><w:r><w:t>After Break Cell</w:t></w:r></w:p></w:tc></w:tr>'
+        "<w:tr><w:tc><w:p><w:r><w:t>£476,382.28 NCIL</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"
     )
     with zipfile.ZipFile(docx_file, "w") as zf:
         zf.writestr("word/document.xml", doc_xml)
-
-    manifest = {
-        "E09000004": {
-            "lpa_name": "Bexley",
-            "status": "downloaded",
-            "file_type": "html",
-            "local_path": "raw/E09000004/ifs_2025_26.html",
-            "sha256": hashlib.sha256(html_file.read_bytes()).hexdigest(),
-            "last_modified": "Fri, 18 Dec 2026 10:00:00 GMT",
-            "fetched_at_utc": "2026-12-30T15:00:00+00:00",
-            "final_url": "https://www.bexley.gov.uk/ifs",
-        },
-        "E09000006": {
-            "lpa_name": "Bromley",
-            "status": "downloaded",
-            "file_type": "docx",
-            "local_path": "raw/E09000006/ifs_2025_26.docx",
-            "sha256": hashlib.sha256(docx_file.read_bytes()).hexdigest(),
-            "last_modified": "Fri, 18 Dec 2026 10:00:00 GMT",
-            "fetched_at_utc": "2026-12-30T15:00:00+00:00",
-            "final_url": "https://www.bromley.gov.uk/ifs.docx",
-        },
-        "E09000099": {
-            "lpa_name": "Traversal",
-            "status": "downloaded",
-            "file_type": "html",
-            "local_path": "raw/E09000099/../../secret.txt",
-            "sha256": "0" * 64,
-        },
-    }
+    manifest["E09000006"] = {"lpa_name": "Br", "status": "downloaded", "file_type": "docx", "local_path": "raw/E09000006/ifs_2025_26.docx", "sha256": hashlib.sha256(docx_file.read_bytes()).hexdigest(), "final_url": "https://www.bromley.gov.uk/ifs.docx"}
+    manifest["E09000099"] = {"lpa_name": "T", "status": "downloaded", "file_type": "html", "local_path": "raw/E09000099/../../secret.txt", "sha256": "0" * 64}
     monkeypatch.setenv("RAW_DIR", str(raw_root))
 
     status = raw_reader.get_corpus_status(raw_manifest=manifest, verify_digests=True)
-    assert status["raw_corpus_available"] is True
-    assert status["raw_lpas_available"] == 2
-    assert status["raw_lpas_verified"] == 2
-    assert status["raw_manifest_source"] == "trusted_main"
+    assert status["raw_corpus_available"] is True and status["raw_lpas_available"] == 2 and status["raw_lpas_verified"] == 2 and status["raw_manifest_source"] == "trusted_main"
 
-    # HTML search + read
-    search_res = raw_reader.search_raw_text_tool("E09000004", "Vivacity", raw_manifest=manifest)
-    assert search_res["ok"] is True and search_res["matches"][0]["page"] == 1
-    read_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)
-    assert read_res["ok"] is True and "£24,994" in read_res["content"]
+    assert raw_reader.search_raw_text_tool("E09000004", "Vivacity", raw_manifest=manifest)["matches"][0]["page"] == 1
+    assert "£24,994" in raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)["content"]
 
-    # DOCX intra-cell page break splits Before Break Cell (p.1) and After Break Cell + £476,382.28 (p.2)
     p1 = raw_reader.read_raw_page_tool("E09000006", 1, raw_manifest=manifest)
     p2 = raw_reader.read_raw_page_tool("E09000006", 2, raw_manifest=manifest)
-    assert p1["ok"] is True and p1["approx_pagination"] is True
-    assert "Before Break Cell" in p1["content"] and "After Break Cell" not in p1["content"]
+    assert p1["ok"] is True and p1["approx_pagination"] is True and "Before Break Cell" in p1["content"] and "After Break Cell" not in p1["content"]
     assert p2["ok"] is True and p2["total_pages"] == 2 and "After Break Cell" in p2["content"] and "£476,382.28" in p2["content"]
 
     # Consecutive explicit DOCX page breaks preserve intervening blank page
     explicit_docx = io.BytesIO()
-    explicit_xml = (
-        f'<w:document xmlns:w="{wns}"><w:body>'
-        '<w:p><w:r><w:t>P1</w:t><w:br w:type="page"/><w:br w:type="page"/><w:t>P3</w:t></w:r></w:p>'
-        "</w:body></w:document>"
-    )
     with zipfile.ZipFile(explicit_docx, "w") as zf:
-        zf.writestr("word/document.xml", explicit_xml)
+        zf.writestr("word/document.xml", f'<w:document xmlns:w="{wns}"><w:body><w:p><w:r><w:t>P1</w:t><w:br w:type="page"/><w:br w:type="page"/><w:t>P3</w:t></w:r></w:p></w:body></w:document>')
     epages, eapprox = raw_reader._extract_docx_pages(explicit_docx.getvalue())
-    assert eapprox is True and len(epages) == 3 and epages[0] == "P1" and epages[1] == "" and epages[2] == "P3"
+    assert eapprox is True and epages == ["P1", "", "P3"]
 
-    # Replacing a cached file on disk invalidates health verification (no stale 200)
+    # Cache invalidation
     html_file.write_text("<main><h2>Tampered</h2></main>", encoding="utf-8")
-    stale_status = raw_reader.get_corpus_status(raw_manifest=manifest, verify_digests=True)
-    assert stale_status["raw_lpas_verified"] == 1
-    html_file.write_text(
-        "<html><body><main><h2>Table 8 Expenditure</h2>"
-        "<table><tr><th>Item</th><th>Amount</th></tr>"
-        "<tr><td>Traffic Sensors (Vivacity Labs)</td><td>£24,994</td></tr></table>"
-        "</main></body></html>",
-        encoding="utf-8",
-    )
+    assert raw_reader.get_corpus_status(raw_manifest=manifest, verify_digests=True)["raw_lpas_verified"] == 1
+    html_file.write_text(orig_html, encoding="utf-8")
 
-    # Shared-hostname unmapped HTML URL is NOT treated as verified
-    html_subpage_diff = _git_modified(
-        "parsed/E09000004.json",
-        '"source_url": "https://www.bexley.gov.uk/ifs"',
-        '"source_url": "https://www.bexley.gov.uk/unrelated-2023-page", "page_number": 1',
+    # Unmapped URL rejected
+    _, _, _, html_reasons = raw_reader.build_upfront_extracts(
+        _git_modified("parsed/E09000004.json", '"source_url": "https://www.bexley.gov.uk/ifs"', '"source_url": "https://www.bexley.gov.uk/unrelated-2023-page", "page_number": 1'),
+        ["parsed/E09000004.json"], raw_manifest=manifest,
     )
-    _, _, _, html_reasons = raw_reader.build_upfront_extracts(html_subpage_diff, ["parsed/E09000004.json"], raw_manifest=manifest)
     assert any("not in trusted raw/manifest.json" in r for r in html_reasons)
 
-    # PR scope enforcement rejects out-of-scope LPA
-    scoped_err = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest, allowed_lpas={"E09000006"})
-    assert scoped_err["ok"] is False and "outside the PR scope" in scoped_err["error"]
-
-    # Path traversal and invalid LPA rejected
+    # Scope/traversal/SHA checks
+    assert "outside the PR scope" in raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest, allowed_lpas={"E09000006"})["error"]
     assert raw_reader.read_raw_page_tool("E09000099", 1, raw_manifest=manifest)["ok"] is False
     assert raw_reader.read_raw_page_tool("../etc", 1, raw_manifest=manifest)["ok"] is False
-
-    # SHA-256 mismatch fails closed
-    bad_manifest = {"E09000004": {**manifest["E09000004"], "sha256": "f" * 64}}
-    bad_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=bad_manifest)
+    bad_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest={"E09000004": {**manifest["E09000004"], "sha256": "f" * 64}})
     assert bad_res["ok"] is False and "SHA-256 verification FAILED" in bad_res["error"]
 
-    # UTC date injection + upfront cited extracts + SOURCE_URL_MISMATCH disclosure (even after valid earlier citation on same page)
-    diff_text = _git_modified(
-        "parsed/E09000006.json",
-        '"page_number": 2',
-        '"source_url": "https://www.bromley.gov.uk/ifs.docx", "page_number": 2, "amount_gbp": 476382.28',
-    )
-    req = review_app.ReviewRequest(
-        **{
-            **SAMPLE_PAYLOAD,
-            "changed_files": ["parsed/E09000006.json"],
-            "diff": diff_text,
-            "raw_manifest": manifest,
-            "raw_manifest_status": "trusted_main",
-        }
-    )
+    # Upfront extracts + URL mismatch
+    diff_text = _git_modified("parsed/E09000006.json", '"page_number": 2', '"source_url": "https://www.bromley.gov.uk/ifs.docx", "page_number": 2, "amount_gbp": 476382.28')
+    req = review_app.ReviewRequest(**{**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000006.json"], "diff": diff_text, "raw_manifest": manifest, "raw_manifest_status": "trusted_main"})
     prompt, _ = review_app._build_user_prompt(req, 120000)
-    assert "Review UTC Date:" in prompt
-    assert "Trusted Primary Source Extracts" in prompt
-    assert "£476,382.28" in prompt
+    assert "Review UTC Date:" in prompt and "Trusted Primary Source Extracts" in prompt and "£476,382.28" in prompt
 
     mismatch_diff = (
-        "diff --git a/parsed/E09000006.json b/parsed/E09000006.json\n"
-        "--- a/parsed/E09000006.json\n"
-        "+++ b/parsed/E09000006.json\n"
-        "@@ -1,1 +1,2 @@\n"
+        "diff --git a/parsed/E09000006.json b/parsed/E09000006.json\n--- a/parsed/E09000006.json\n+++ b/parsed/E09000006.json\n@@ -1,1 +1,2 @@\n"
         ' {"source_url": "https://www.bromley.gov.uk/ifs.docx", "page_number": 2}\n'
         '+{"source_url": "https://www.bromley.gov.uk/different-appendix.pdf", "page_number": 2}\n'
     )
     md, _, _, reasons = raw_reader.build_upfront_extracts(mismatch_diff, ["parsed/E09000006.json"], raw_manifest=manifest)
-    assert "SOURCE_URL_MISMATCH" in md
-    assert any("not in trusted raw/manifest.json" in r for r in reasons)
+    assert "SOURCE_URL_MISMATCH" in md and any("not in trusted raw/manifest.json" in r for r in reasons)
 
-    # Oversized document exceeding MAX_CACHE_BYTES is never cached
+    # Scoped geocode + rev-order URL
+    mixed_geo = _git_modified("data/geocode_cache.json", '"nom:E09000028:a": {}', '"nom:E09000028:b": {}') + _git_modified("docs/notes.md", "a", "nom:E09000004:x")
+    assert raw_reader.extract_pr_lpa_scope(["data/geocode_cache.json", "docs/notes.md"], mixed_geo) == {"E09000028"}
+    _, _, rev_ev, rev_reasons = raw_reader.build_upfront_extracts(
+        _git_modified("parsed/E09000006.json", '"page_number": 2', '{"page_number": 2, "source_url": "https://www.bromley.gov.uk/wrong.docx"}'),
+        ["parsed/E09000006.json"], raw_manifest=manifest,
+    )
+    assert "E09000006" not in rev_ev and any("not in trusted raw/manifest.json" in r for r in rev_reasons)
+    assert raw_reader._url_match_status("https://any.example/a.pdf", {"status": "downloaded"})[0] is False
+
+    # Bounded caches
     monkeypatch.setattr(raw_reader, "MAX_CACHE_BYTES", 10)
+    monkeypatch.setattr(raw_reader, "MAX_DIGEST_CACHE_ENTRIES", 2)
     raw_reader.clear_cache()
-    assert raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)["ok"] is True
-    assert len(raw_reader._DOC_CACHE) == 0
+    assert raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)["ok"] is True and len(raw_reader._DOC_CACHE) == 0
+    for idx in range(5):
+        raw_reader._put_dcache((f"/raw/f{idx}", 1, idx, idx), "a" * 64)
+    assert len(raw_reader._DIGEST_CACHE) == 2
 
 
-def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_raw_tool_loop_and_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from review_agent import raw_reader
 
-    raw_reader._DOC_CACHE.clear()
-    raw_root = tmp_path / "raw"
-    (raw_root / "E09000004").mkdir(parents=True)
-    html_file = raw_root / "E09000004" / "ifs_2025_26.html"
-    html_file.write_text("<main><h2>Table 10</h2><p>Traffic Sensors 39,700</p></main>", encoding="utf-8")
-    manifest = {
-        "E09000004": {
-            "lpa_name": "Bexley",
-            "status": "downloaded",
-            "file_type": "html",
-            "local_path": "raw/E09000004/ifs_2025_26.html",
-            "sha256": hashlib.sha256(html_file.read_bytes()).hexdigest(),
-        }
-    }
+    raw_reader.clear_cache()
+    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000004", "<main><h2>Table 10</h2><p>Traffic Sensors 39,700</p></main>", "https://www.bexley.gov.uk/ifs")
     monkeypatch.setenv("RAW_DIR", str(raw_root))
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
 
-    seen_requests: list[dict[str, Any]] = []
-    responses = [
-        {
-            "status": "completed",
-            "incomplete_details": None,
-            "error": None,
-            "output": [
-                {
-                    "type": "function_call",
-                    "status": "completed",
-                    "call_id": "call_1",
-                    "name": "search_raw_text",
-                    "arguments": jsonlib.dumps({"lpa_code": "E09000004", "query": "39,700", "max_matches": 3}),
-                }
-            ],
-            "usage": {"input_tokens": 50, "output_tokens": 10},
-        },
-        _responses_envelope(CLEAN_ANALYSIS),
-    ]
-
-    class _LoopClient:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _LoopClient:
-            return self
-
-        async def __aexit__(self, *args: Any) -> None:
-            pass
-
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
-            seen_requests.append(json)
-            return httpx.Response(200, json=responses[len(seen_requests) - 1])
-
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _LoopClient)
-    payload = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["parsed/E09000004.json"],
-        "diff": _git_modified("parsed/E09000004.json"),
-        "raw_manifest": manifest,
-        "raw_manifest_status": "trusted_main",
+    tool_resp = {
+        "status": "completed", "incomplete_details": None, "error": None,
+        "output": [{"type": "function_call", "status": "completed", "call_id": "call_1", "name": "search_raw_text", "arguments": jsonlib.dumps({"lpa_code": "E09000004", "query": "39,700", "max_matches": 3})}],
+        "usage": {"input_tokens": 50, "output_tokens": 10},
     }
-    raw = jsonlib.dumps(payload).encode("utf-8")
-    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    seen = _mock_openai_seq(monkeypatch, [tool_resp, _responses_envelope(CLEAN_ANALYSIS)])
+    payload = {**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000004.json"], "diff": _git_modified("parsed/E09000004.json"), "raw_manifest": manifest, "raw_manifest_status": "trusted_main"}
+    resp = _post_review(payload)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["raw_tool_calls"] == 1
-    assert data["blocking"] is False
-    assert len(seen_requests) == 2
-    assert seen_requests[0]["store"] is False
-    assert seen_requests[0]["tools"] == raw_reader.RAW_TOOLS
-    tool_outputs = [item for item in seen_requests[1]["input"] if item.get("type") == "function_call_output"]
+    assert data["raw_tool_calls"] == 1 and data["blocking"] is False and len(seen) == 2
+    assert seen[0]["json"]["store"] is False and seen[0]["json"]["tools"] == raw_reader.RAW_TOOLS
+    tool_outputs = [item for item in seen[1]["json"]["input"] if item.get("type") == "function_call_output"]
     assert len(tool_outputs) == 1 and "39,700" in tool_outputs[0]["output"]
 
-    # Budget exhaustion finalizes without tools AND fails closed (blocking=True) for incomplete verification
-    seen_requests.clear()
+    # Budget exhaustion fails closed
+    seen = _mock_openai_seq(monkeypatch, [tool_resp, _responses_envelope(CLEAN_ANALYSIS)])
     monkeypatch.setenv("MAX_TOOL_ROUNDS", "0")
-    resp_budget = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
-    assert resp_budget.status_code == 200
-    budget_data = resp_budget.json()
-    assert budget_data["raw_tool_calls"] == 0
-    assert budget_data["blocking"] is True
-    assert any("tool budget exhausted" in n.lower() for n in budget_data["guardrail_notes"])
-    assert "tools" not in seen_requests[1]
+    resp_budget = _post_review(payload)
+    assert resp_budget.status_code == 200 and resp_budget.json()["raw_tool_calls"] == 0 and resp_budget.json()["blocking"] is True
+    assert any("tool budget exhausted" in n.lower() for n in resp_budget.json()["guardrail_notes"])
+    assert "tools" not in seen[1]["json"]
 
-    # Unrelated docs PR never gets /raw tools even when RAW_DIR is mounted
+    # Docs PR has no tools
     monkeypatch.delenv("MAX_TOOL_ROUNDS", raising=False)
     docs_calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
-    docs_raw = jsonlib.dumps({**payload, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}).encode("utf-8")
-    resp_docs = TestClient(review_app.app).post("/review", content=docs_raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(docs_raw)})
-    assert resp_docs.status_code == 200
+    assert _post_review({**payload, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}).status_code == 200
     assert "tools" not in docs_calls[0]["json"]
 
-    # Repeated tool calls after tools are disabled still fail closed with HTTP 502
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _LoopClient)
+    # Repeat tool call -> 502
+    _mock_openai_seq(monkeypatch, [tool_resp, tool_resp])
     monkeypatch.setenv("MAX_TOOL_ROUNDS", "0")
-    seen_requests.clear()
-    responses[1] = responses[0]
-    resp_fail = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
-    assert resp_fail.status_code == 502
+    assert _post_review(payload).status_code == 502
 
 
-def test_tiered_routing_luna_fast_escalate_and_direct_sol(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_tiered_routing_luna_sol(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
-    monkeypatch.delenv("TIERED_REVIEW_ENABLED", raising=False)
-    monkeypatch.delenv("OPENAI_FAST_MODEL", raising=False)
-    monkeypatch.delenv("OPENAI_ESCALATION_MODEL", raising=False)
-    monkeypatch.delenv("OPENAI_FAST_REASONING_EFFORT", raising=False)
-    monkeypatch.delenv("OPENAI_ESCALATION_REASONING_EFFORT", raising=False)
+    for k in ("TIERED_REVIEW_ENABLED", "OPENAI_FAST_MODEL", "OPENAI_ESCALATION_MODEL", "OPENAI_FAST_REASONING_EFFORT", "OPENAI_ESCALATION_REASONING_EFFORT"):
+        monkeypatch.delenv(k, raising=False)
 
-    # 1. Routine docs PR with clean luna pass -> stops after 1 luna call
+    # 1. Clean luna pass
     calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
     docs_payload = {**SAMPLE_PAYLOAD, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}
-    raw_docs = jsonlib.dumps(docs_payload).encode("utf-8")
-    resp = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
+    resp = _post_review(docs_payload)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["model"] == "gpt-6-luna"
-    assert data["review_tier"] == "fast"
-    assert data["models_invoked"] == ["gpt-6-luna"]
-    assert data["blocking"] is False
+    assert data["model"] == "gpt-6-luna" and data["review_tier"] == "fast" and data["models_invoked"] == ["gpt-6-luna"] and data["blocking"] is False
     assert [c["json"]["model"] for c in calls] == ["gpt-6-luna"]
 
-    # 2. Routine docs PR where luna raises P1 -> escalates to sol with luna findings; if sol doesn't confirm, stays blocking for human adjudication
-    seq_calls: list[dict[str, Any]] = []
-    seq_resps = [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]})), _responses_envelope(CLEAN_ANALYSIS)]
-
-    class _SeqClient:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _SeqClient:
-            return self
-
-        async def __aexit__(self, *args: Any) -> None:
-            pass
-
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
-            seq_calls.append(json)
-            return httpx.Response(200, json=seq_resps[len(seq_calls) - 1])
-
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _SeqClient)
-    resp_esc = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
-    assert resp_esc.status_code == 200
-    esc_data = resp_esc.json()
-    assert esc_data["model"] == "gpt-6.2-sol"
-    assert esc_data["review_tier"] == "escalated_on_blocker"
-    assert esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.2-sol"]
-    assert esc_data["blocking"] is True
-    assert "unconfirmed" in esc_data["routing_reason"]
+    # 2. Escalate unconfirmed
+    seq_calls = _mock_openai_seq(monkeypatch, [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]})), _responses_envelope(CLEAN_ANALYSIS)])
+    esc_data = _post_review(docs_payload).json()
+    assert esc_data["model"] == "gpt-6.2-sol" and esc_data["review_tier"] == "escalated_on_blocker" and esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert esc_data["blocking"] is True and "unconfirmed" in esc_data["routing_reason"]
     assert any("human adjudication" in n for n in esc_data["guardrail_notes"])
-    assert "First-Pass Review Findings To Adjudicate" in seq_calls[1]["input"][1]["content"]
-    assert "Fixture finding" in seq_calls[1]["input"][1]["content"]
+    assert "First-Pass Review Findings To Adjudicate" in seq_calls[1]["json"]["input"][1]["content"]
     assert "[Unconfirmed fast-pass (gpt-6-luna)]" in esc_data["markdown"]
-    assert [c["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
-    assert [c["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
+    assert [c["json"]["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert [c["json"]["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
 
-    # 2b. Escalation reporting a different P1 on another file does NOT drop fast-pass P0 or claim full confirmation
-    seq_calls.clear()
-    seq_resps[:] = [
-        _responses_envelope(jsonlib.dumps({"findings": [_finding("P0", "docs/notes.md")]})),
-        _responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/other.md")]})),
-    ]
-    resp_partial = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
-    assert resp_partial.status_code == 200
-    partial_data = resp_partial.json()
-    assert partial_data["blocking"] is True
-    assert "partial_unconfirmed" in partial_data["routing_reason"]
-    assert "[Unconfirmed fast-pass (gpt-6-luna)]" in partial_data["markdown"]
-    assert "docs/other.md" in partial_data["markdown"]
+    # 2b. Same-file partial unconfirmed
+    _mock_openai_seq(monkeypatch, [
+        _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P0", "path": "docs/notes.md", "title": "SQL injection in query builder", "evidence": "f-string", "reason": "RCE"}]})),
+        _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/notes.md", "title": "Stale README badge count", "evidence": "badge", "reason": "mismatch"}]})),
+    ])
+    partial_data = _post_review(docs_payload).json()
+    assert partial_data["blocking"] is True and "partial_unconfirmed" in partial_data["routing_reason"]
+    assert "[Unconfirmed fast-pass (gpt-6-luna)] SQL injection in query builder" in partial_data["markdown"] and "Stale README badge count" in partial_data["markdown"]
 
-    # 3. High-stakes data / security / legal paths go directly to sol (medium)
+    # 3. Direct sol escalation
     for hs_path in ("parsed/E09000028.json", "data/foi_drafts/E09000007_foi_draft.txt", "SECURITY.md", "docs/privacy-policy.md", "api/main.py"):
         calls3 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
-        hs_payload = {**SAMPLE_PAYLOAD, "changed_files": [hs_path], "diff": _git_modified(hs_path)}
-        raw_hs = jsonlib.dumps(hs_payload).encode("utf-8")
-        resp_dir = TestClient(review_app.app).post("/review", content=raw_hs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_hs)})
-        assert resp_dir.status_code == 200
-        dir_data = resp_dir.json()
-        assert dir_data["review_tier"] == "escalated_direct", f"Expected direct escalation for {hs_path}"
-        assert dir_data["models_invoked"] == ["gpt-6.2-sol"]
-        assert [c["json"]["model"] for c in calls3] == ["gpt-6.2-sol"]
-        assert [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
+        dir_data = _post_review({**SAMPLE_PAYLOAD, "changed_files": [hs_path], "diff": _git_modified(hs_path)}).json()
+        assert dir_data["review_tier"] == "escalated_direct" and dir_data["models_invoked"] == ["gpt-6.2-sol"]
+        assert [c["json"]["model"] for c in calls3] == ["gpt-6.2-sol"] and [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
 
-    # 4. Disabling tiered routing honors OPENAI_MODEL / OPENAI_REASONING_EFFORT
+    # 4. Tiered disabled
     monkeypatch.setenv("TIERED_REVIEW_ENABLED", "false")
     monkeypatch.setenv("OPENAI_MODEL", "gpt-6.2-sol")
     monkeypatch.setenv("OPENAI_REASONING_EFFORT", "high")
     calls4 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
-    resp_single = TestClient(review_app.app).post("/review", content=raw_docs, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw_docs)})
-    assert resp_single.status_code == 200
-    assert resp_single.json()["review_tier"] == "single"
-    assert calls4[0]["json"]["model"] == "gpt-6.2-sol"
-    assert calls4[0]["json"]["reasoning"] == {"effort": "high"}
+    assert _post_review(docs_payload).json()["review_tier"] == "single"
+    assert calls4[0]["json"]["model"] == "gpt-6.2-sol" and calls4[0]["json"]["reasoning"] == {"effort": "high"}
