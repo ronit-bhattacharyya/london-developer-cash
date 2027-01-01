@@ -252,7 +252,7 @@ def reject_destination_sidecars(db_path: Path) -> None:
 
 
 def replace_with_rollback(pairs: list[tuple[Path, Path]], backup_dir: Path) -> None:
-    """Replace a group of output files, rolling back prior swaps if any replacement fails."""
+    """Replace a group of output files, attempting full best-effort rollback if any swap fails."""
     backups: list[tuple[Path, Path | None]] = []
     for idx, (_src, dst) in enumerate(pairs):
         if dst.exists():
@@ -266,12 +266,20 @@ def replace_with_rollback(pairs: list[tuple[Path, Path]], backup_dir: Path) -> N
         for src, dst in pairs:
             os.replace(src, dst)
             replaced += 1
-    except Exception:
+    except Exception as swap_exc:
+        rollback_errors: list[str] = []
         for dst, saved_bak in reversed(backups[:replaced]):
-            if saved_bak is not None:
-                os.replace(saved_bak, dst)
-            elif dst.exists():
-                dst.unlink()
+            try:
+                if saved_bak is not None:
+                    os.replace(saved_bak, dst)
+                elif dst.exists():
+                    dst.unlink()
+            except Exception as rb_exc:
+                rollback_errors.append(f"{dst.name}: {rb_exc}")
+        if rollback_errors:
+            raise RuntimeError(
+                f"Replacement failed ({swap_exc}); rollback also had errors: {'; '.join(rollback_errors)}"
+            ) from swap_exc
         raise
 
 
@@ -330,6 +338,12 @@ def main() -> int:
     parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
     parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
     parser.add_argument("--no-promote", action="store_true", help="Evaluate a staging index without replacing production")
+    parser.add_argument(
+        "--diag-report-out",
+        default=None,
+        type=str,
+        help="Optional path to preserve evaluation report even when --enforce-gates fails (never promotes DB)",
+    )
     args = parser.parse_args()
 
     parsed_dir = REPO_ROOT / args.parsed_dir
@@ -364,11 +378,16 @@ def main() -> int:
             raise RuntimeError("Production promotion requires a raw manifest and downloaded sources")
         if not cache_path.is_file():
             raise RuntimeError("Production promotion requires the geocode cache")
-        for path in (REPO_ROOT / "parsed", REPO_ROOT / "eval" / "golden_queries.json", cache_path,
+        for path in (parsed_dir, REPO_ROOT / golden_path, cache_path,
+                     REPO_ROOT / "parsed", REPO_ROOT / "eval" / "golden_queries.json",
+                     REPO_ROOT / "data" / "geocode_cache.json",
                      raw_dir, raw_dir / "manifest.json",
                      REPO_ROOT / "config" / "ifs_schema.json", REPO_ROOT / "config" / "london_lpas.csv",
                      REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json"):
             reject_redirected_input(path)
+        parsed_dir = REPO_ROOT / "parsed"
+        golden_path = "eval/golden_queries.json"
+        cache_path = REPO_ROOT / "data" / "geocode_cache.json"
         if any(p.is_symlink() for p in parsed_dir.rglob("*")):
             raise RuntimeError("Canonical parsed records must not contain symlinks")
 
@@ -435,14 +454,20 @@ def main() -> int:
         finalize_sqlite(staging_db)
         with staging_db.open("rb") as staged_file:
             staged_digest = hashlib.file_digest(staged_file, "sha256").hexdigest()
-        run_step(
-            [
-                sys.executable, "eval/eval_retrieval.py", "--db", str(staging_db),
-                "--golden", str(golden), "--enforce-gates",
-                "--report-out", str(staging_report),
-            ],
-            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-        )
+        try:
+            run_step(
+                [
+                    sys.executable, "eval/eval_retrieval.py", "--db", str(staging_db),
+                    "--golden", str(golden), "--enforce-gates",
+                    "--report-out", str(staging_report),
+                ],
+                "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+            )
+        finally:
+            if args.diag_report_out and staging_report.is_file():
+                diag_dest = Path(args.diag_report_out)
+                diag_dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(staging_report, diag_dest)
         verify_closed_sqlite(staging_db)
         if snapshot_digest(inputs, snapshot) != captured_digest:
             raise RuntimeError("Captured inputs changed during retrieval evaluation")
