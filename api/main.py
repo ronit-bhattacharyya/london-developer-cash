@@ -144,7 +144,7 @@ def list_boroughs():
             for r in eng.conn.execute(
                 """
                 SELECT lpa_code, COUNT(*) AS cnt,
-                       COALESCE(SUM(CASE WHEN status IN ('unallocated', 'allocated_unspent') THEN amount_gbp ELSE 0 END), 0) AS total_amt
+                       SUM(CASE WHEN status IN ('unallocated', 'allocated_unspent') THEN amount_gbp END) AS total_amt
                 FROM pots
                 GROUP BY lpa_code
                 """
@@ -172,10 +172,31 @@ def list_boroughs():
             b["quarantined"] = bool(b.get("needs_human_review"))
             if b["quarantined"]:
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
-            st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": 0.0})
+            st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None})
             b["indexed_transport_pots"] = st["pot_count"]
-            # Null means withheld; zero would assert the audited balance is actually zero.
-            b["indexed_unspent_transport_gbp"] = None if b["quarantined"] else st["unspent_transport_gbp"]
+            global_quarantine = b["quarantined"] and not b["quarantined_funding_streams"]
+            cil_quarantined = global_quarantine or any(
+                stream in b["quarantined_funding_streams"] for stream in ("Borough_CIL", "Neighbourhood_CIL")
+            )
+            s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
+            b["unspent_borough_cil_withheld"] = bool(
+                b["unspent_borough_cil_withheld"] or cil_quarantined
+            )
+            b["unspent_borough_cil_not_reported"] = (
+                b.get("unspent_borough_cil_gbp") is None and not b["unspent_borough_cil_withheld"]
+            )
+            b["retained_s106_withheld"] = s106_quarantined
+            b["retained_s106_not_reported"] = b.get("retained_s106_gbp") is None and not s106_quarantined
+            b["indexed_unspent_transport_withheld"] = bool(global_quarantine or b["quarantined_funding_streams"])
+            b["indexed_unspent_transport_not_reported"] = (
+                not b["indexed_unspent_transport_withheld"]
+                and (st["pot_count"] == 0 or st["unspent_transport_gbp"] is None)
+            )
+            b["indexed_unspent_transport_gbp"] = (
+                None
+                if b["indexed_unspent_transport_withheld"] or b["indexed_unspent_transport_not_reported"]
+                else st["unspent_transport_gbp"]
+            )
             b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
         return {"count": len(lpas), "boroughs": lpas}
     finally:
@@ -309,22 +330,39 @@ Yours faithfully,
 def map_data():
     eng = _get_engine()
     try:
+        lpa_rows = eng.conn.execute(
+            "SELECT lpa_code, needs_human_review, quarantined_funding_streams_json FROM lpas"
+        ).fetchall()
+        withheld_by_lpa: dict[str, list[str]] = {}
+        for row in lpa_rows:
+            try:
+                streams = json.loads(row["quarantined_funding_streams_json"] or "[]")
+            except (TypeError, json.JSONDecodeError):
+                streams = []
+            if int(row["needs_human_review"] or 0) == 1:
+                withheld_by_lpa[row["lpa_code"]] = streams or ["ALL_FUNDING_STREAMS"]
+
         pot_rows = eng.conn.execute(
             """
             SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
-                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label
+                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
+                   l.needs_human_review, l.quarantined_funding_streams_json
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
             WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
-              AND l.needs_human_review = 0
               AND p.status != 'unverified'
             ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
-        pots = [
-            {
+        pots = []
+        for r in pot_rows:
+            if int(r["needs_human_review"] or 0) == 1:
+                streams = withheld_by_lpa.get(r["lpa_code"], ["ALL_FUNDING_STREAMS"])
+                if "ALL_FUNDING_STREAMS" in streams or r["funding_stream"] in streams:
+                    continue
+            pots.append({
                 "pot_id": r["pot_id"],
                 "lpa_code": r["lpa_code"],
                 "lpa_name": r["lpa_name"],
@@ -347,9 +385,7 @@ def map_data():
                     "table_ref": r["table_ref"],
                     "verbatim_row_label": r["verbatim_row_label"],
                 },
-            }
-            for r in pot_rows
-        ]
+            })
         hs_rows = eng.conn.execute(
             """
             SELECT id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period
@@ -362,6 +398,7 @@ def map_data():
             "counts": {"geocoded_pots": len(pots), "hotspots": len(hotspots)},
             "pots": pots,
             "hotspots": hotspots,
+            "withheld_funding_streams_by_lpa": withheld_by_lpa,
         }
     finally:
         eng.close()

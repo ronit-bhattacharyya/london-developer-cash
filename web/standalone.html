@@ -373,14 +373,21 @@
         ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
         : "";
       const cilSummary = b.unspent_borough_cil_withheld
-        ? "Withheld: field citation missing"
-        : b.needs_human_review
-          ? "Withheld pending audit"
+        ? "Withheld"
+        : b.unspent_borough_cil_not_reported
+          ? "Not reported"
           : gbp(b.unspent_borough_cil_gbp);
-      const transportSummary = b.needs_human_review
+      const s106Summary = b.retained_s106_withheld
+        ? "Withheld"
+        : b.retained_s106_not_reported
+          ? "Not reported"
+          : gbp(b.retained_s106_gbp);
+      const transportSummary = b.indexed_unspent_transport_withheld
         ? "Withheld pending audit"
-        : gbp(b.indexed_unspent_transport_gbp);
-      el.innerHTML = `Unspent Borough CIL: <strong>${cilSummary}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong> &bull; Indexed unspent transport: <strong>${transportSummary}</strong>${caveat}`;
+        : b.indexed_unspent_transport_not_reported
+          ? "Not reported"
+          : gbp(b.indexed_unspent_transport_gbp);
+      el.innerHTML = `Unspent Borough CIL: <strong>${cilSummary}</strong> &bull; Retained S106: <strong>${s106Summary}</strong> &bull; Indexed unspent transport: <strong>${transportSummary}</strong>${caveat}`;
     }
 
     async function fetchHealth() {
@@ -640,8 +647,8 @@
           <td class="mono">${esc(b.lpa_code)}</td>
           <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
           <td>${statusBadge(b)}</td>
-          <td class="num">${gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
-          <td class="num">${gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${b.unspent_borough_cil_withheld ? "Withheld" : b.unspent_borough_cil_not_reported ? "Not reported" : gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${b.retained_s106_withheld ? "Withheld" : b.retained_s106_not_reported ? "Not reported" : gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? qCaveat : ""}</td>
           <td class="num">${esc(b.indexed_transport_pots)}</td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>

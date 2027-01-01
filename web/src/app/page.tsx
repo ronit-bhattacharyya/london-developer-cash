@@ -44,8 +44,13 @@ interface BoroughRow {
   reconciliation_flags?: string[];
   quarantined_funding_streams?: string[];
   unspent_borough_cil_withheld?: boolean;
+  unspent_borough_cil_not_reported?: boolean;
   unspent_borough_cil_gbp?: number | null;
+  retained_s106_withheld?: boolean;
+  retained_s106_not_reported?: boolean;
   retained_s106_gbp?: number | null;
+  indexed_unspent_transport_withheld?: boolean;
+  indexed_unspent_transport_not_reported?: boolean;
   indexed_unspent_transport_gbp?: number | null;
   indexed_transport_pots: number;
   ncil_open_bidding_window?: string | null;
@@ -201,12 +206,18 @@ export default function LCCBoroughSearchPage() {
             <div className="ml-auto text-slate-600">
               Unspent Borough CIL: <strong>
                 {activeBoroughMeta.unspent_borough_cil_withheld
-                  ? "Withheld: field citation missing"
-                  : activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined
-                  ? "Withheld pending audit"
+                  ? "Withheld"
+                  : activeBoroughMeta.unspent_borough_cil_not_reported
+                  ? "Not reported"
                   : gbp(activeBoroughMeta.unspent_borough_cil_gbp)}
               </strong> • Retained S106:{" "}
-              <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
+              <strong>
+                {activeBoroughMeta.retained_s106_withheld
+                  ? "Withheld"
+                  : activeBoroughMeta.retained_s106_not_reported
+                  ? "Not reported"
+                  : gbp(activeBoroughMeta.retained_s106_gbp)}
+              </strong>
               {Boolean(activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined) && (
                 <span
                   title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}

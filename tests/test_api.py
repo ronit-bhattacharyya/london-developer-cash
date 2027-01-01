@@ -79,6 +79,8 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert isinstance(b.get("quarantined"), bool)
     assert by_code["E09000002"]["unspent_borough_cil_gbp"] is None
     assert set(by_code["E09000002"]["quarantined_funding_streams"]) == {"Borough_CIL", "Neighbourhood_CIL"}
+    assert by_code["E09000007"]["indexed_unspent_transport_gbp"] is None
+    assert by_code["E09000007"]["indexed_unspent_transport_not_reported"] is True
 
     # #81 / #139: Croydon & OPDC must expose quarantine status, flags, and caveat
     for q_code in ("E09000008", "MDC-OPDC"):
@@ -99,11 +101,14 @@ def test_map_endpoint(client: TestClient) -> None:
     assert data["counts"]["geocoded_pots"] > 0
     for pot in data["pots"]:
         assert pot["status"] != "unverified"
-        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"}
+        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "MDC-OPDC"}
+        assert not (pot["lpa_code"] == "E09000021" and pot["funding_stream"] in {"Borough_CIL", "Neighbourhood_CIL"})
         cit = pot["citation"]
         assert cit["source_url"]
         assert cit["page_number"] not in (None, "")
         assert cit["verbatim_row_label"]
+    assert "Borough_CIL" in data["withheld_funding_streams_by_lpa"]["E09000021"]
+    assert any(pot["lpa_code"] == "E09000021" and pot["funding_stream"] == "S106" for pot in data["pots"])
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
@@ -191,6 +196,13 @@ def test_stream_scoped_quarantine_preserves_kingston_s106(client: TestClient) ->
     assert s106["results"]
     assert s106["results"][0]["pot_id"] == "E09000021-POT-001"
 
+    london_wide = client.post(
+        "/api/search", json={"query": "Canbury Park Road Contraflow Cycle Path S106"}
+    ).json()
+    assert london_wide["abstained"] is False
+    assert "E09000021-POT-001" in {result["pot_id"] for result in london_wide["results"]}
+    assert london_wide["withheld_funding_streams_by_lpa"]["E09000021"] == ["Borough_CIL", "Neighbourhood_CIL"]
+
     cil = client.post(
         "/api/search",
         json={
@@ -222,6 +234,16 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
     ).json()
     assert "E09000032-POT-002" not in {result["pot_id"] for result in unspent["results"]}
 
+    for phrase, pot_id in (
+        ("unspent Wandsworth Bridge Cycleways", "E09000032-POT-002"),
+        ("unspent Totterdown Street pedestrianisation", "E09000032-POT-006"),
+    ):
+        explicitly_reported = client.post(
+            "/api/search",
+            json={"query": phrase, "borough": "Wandsworth", "status": "allocation_reported"},
+        ).json()
+        assert pot_id not in {result["pot_id"] for result in explicitly_reported["results"]}
+
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
@@ -231,7 +253,7 @@ def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     assert body["results"] == []
 
 
-def test_cross_authority_planning_reference_collision_fails_closed(tmp_path: Path) -> None:
+def test_same_planning_reference_in_distinct_authorities_does_not_block_index(tmp_path: Path) -> None:
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     for code in ("E09000001", "E09000002"):
@@ -239,13 +261,52 @@ def test_cross_authority_planning_reference_collision_fails_closed(tmp_path: Pat
         record["transport_and_active_travel_pots"] = [{"planning_ref": "22/00001/FUL"}]
         (parsed_dir / f"{code}.json").write_text(json.dumps(record), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="attributed to multiple authorities"):
-        build_index(
-            parsed_dir=parsed_dir,
-            lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
-            hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
-            db_path=tmp_path / "should_not_be_built.db",
-        )
+    result = build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=tmp_path / "same_ref_is_allowed.db",
+    )
+    assert result["lpas_total"] == 35
+
+
+def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    scoped = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    scoped["reconciliation_checks"].update(
+        {"needs_human_review": True, "quarantined_funding_streams": ["S106"], "flags": []}
+    )
+    scoped["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 12345.0
+    scoped["s106_schedule_2_para_3"].setdefault("para_3i_total_retained_end_of_year", {})["amount_gbp"] = 67890.0
+    (parsed_dir / "E09000021.json").write_text(json.dumps(scoped), encoding="utf-8")
+
+    global_record = json.loads((REPO_ROOT / "parsed" / "E09000004.json").read_text(encoding="utf-8"))
+    global_record["reconciliation_checks"].update(
+        {"needs_human_review": True, "quarantined_funding_streams": [], "flags": []}
+    )
+    global_record["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 23456.0
+    global_record["s106_schedule_2_para_3"].setdefault("para_3i_total_retained_end_of_year", {})["amount_gbp"] = 78901.0
+    (parsed_dir / "E09000004.json").write_text(json.dumps(global_record), encoding="utf-8")
+
+    db_path = tmp_path / "scorecard.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    rows = {row["lpa_code"]: row for row in api_main.list_boroughs()["boroughs"]}
+
+    assert rows["E09000021"]["unspent_borough_cil_gbp"] == 12345.0
+    assert rows["E09000021"]["unspent_borough_cil_withheld"] is False
+    assert rows["E09000021"]["retained_s106_gbp"] is None
+    assert rows["E09000021"]["retained_s106_withheld"] is True
+    assert rows["E09000004"]["unspent_borough_cil_gbp"] is None
+    assert rows["E09000004"]["unspent_borough_cil_withheld"] is True
+    assert rows["E09000004"]["retained_s106_gbp"] is None
+    assert rows["E09000004"]["retained_s106_withheld"] is True
 
 
 def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:
@@ -256,7 +317,11 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result["status"] != "unverified" for result in default["results"])
 
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
-    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"} for result in unscoped["results"])
+    withheld = unscoped["withheld_funding_streams_by_lpa"]
+    for result in unscoped["results"]:
+        streams = withheld.get(result["lpa_code"], [])
+        assert "ALL_FUNDING_STREAMS" not in streams
+        assert result["funding_stream"] not in streams
 
     explicit = client.post(
         "/api/search",

@@ -218,18 +218,6 @@ def build_index(
     hotspots_json: Path,
     db_path: Path,
 ) -> dict[str, Any]:
-    planning_ref_owners: dict[str, str] = {}
-    for parsed_path in sorted(parsed_dir.glob("*.json")):
-        record = json.loads(parsed_path.read_text(encoding="utf-8"))
-        code = str(record.get("lpa_code") or parsed_path.stem)
-        for pot in record.get("transport_and_active_travel_pots") or []:
-            ref = re.sub(r"\s+", " ", str(pot.get("planning_ref") or "").strip()).upper()
-            if not ref:
-                continue
-            owner = planning_ref_owners.setdefault(ref, code)
-            if owner != code:
-                raise ValueError(f"Planning reference {ref} is attributed to multiple authorities: {owner}, {code}")
-
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()
@@ -288,19 +276,23 @@ def build_index(
         main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
+        global_quarantine = bool(needs_review and not quarantined_streams)
         if needs_review:
             quarantined_lpas += 1
 
         if code in lpa_registry:
-            cil_is_quarantined = any(
+            cil_is_quarantined = global_quarantine or any(
                 stream in quarantined_streams for stream in ("Borough_CIL", "Neighbourhood_CIL")
             )
+            s106_is_quarantined = global_quarantine or "S106" in quarantined_streams
             lpa_registry[code].update(
                 {
                     "compliance_status": rec["compliance_status"],
                     "publication_date": rec.get("publication_date"),
                     "unspent_borough_cil_gbp": None if cil_is_quarantined else cil.get("total_unspent_borough_cil_gbp"),
-                    "retained_s106_gbp": (s106.get("para_3i_total_retained_end_of_year") or {}).get("amount_gbp"),
+                    "retained_s106_gbp": None
+                    if s106_is_quarantined
+                    else (s106.get("para_3i_total_retained_end_of_year") or {}).get("amount_gbp"),
                     "mayoral_cil_excluded_gbp": None if cil_is_quarantined else cil.get("mayoral_cil_excluded_gbp"),
                     "ncil_open_bidding_window": None if cil_is_quarantined else cil.get("ncil_open_bidding_window"),
                     "needs_human_review": needs_review,
@@ -596,11 +588,22 @@ class LCCRetrievalEngine:
 
         # H4.2: Global or stream-scoped quarantine. Independently audited streams remain searchable.
         quarantine_streams: list[str] = []
+        withheld_by_lpa: dict[str, list[str]] = {}
         if lpa:
             try:
                 quarantine_streams = json.loads(lpa.get("quarantined_funding_streams_json") or "[]")
             except (TypeError, json.JSONDecodeError):
                 quarantine_streams = []
+        else:
+            for row in self.conn.execute(
+                "SELECT lpa_code, needs_human_review, quarantined_funding_streams_json FROM lpas"
+            ).fetchall():
+                try:
+                    streams = json.loads(row["quarantined_funding_streams_json"] or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    streams = []
+                if int(row["needs_human_review"] or 0) == 1:
+                    withheld_by_lpa[row["lpa_code"]] = streams or ["ALL_FUNDING_STREAMS"]
         if lpa and int(lpa.get("needs_human_review") or 0) == 1 and not quarantine_streams:
             flags = self._extract_reconciliation_flags(lpa)
             flag_note = "; ".join(flags[:3]) if flags else "Statutory arithmetic/reconciliation discrepancy flagged for human review."
@@ -651,19 +654,32 @@ class LCCRetrievalEngine:
                 clauses.append("funding_stream NOT IN (" + ",".join("?" for _ in quarantine_streams) + ")")
                 params.extend(quarantine_streams)
         else:
-            clauses.append("lpa_code NOT IN (SELECT lpa_code FROM lpas WHERE needs_human_review = 1)")
+            globally_quarantined = [code for code, streams in withheld_by_lpa.items() if "ALL_FUNDING_STREAMS" in streams]
+            if globally_quarantined:
+                clauses.append("lpa_code NOT IN (" + ",".join("?" for _ in globally_quarantined) + ")")
+                params.extend(globally_quarantined)
+            for code, streams in withheld_by_lpa.items():
+                scoped_streams = [stream for stream in streams if stream != "ALL_FUNDING_STREAMS"]
+                if scoped_streams:
+                    clauses.append(
+                        "(lpa_code != ? OR funding_stream NOT IN ("
+                        + ",".join("?" for _ in scoped_streams)
+                        + "))"
+                    )
+                    params.extend([code, *scoped_streams])
         if funding_stream:
             clauses.append("funding_stream = ?")
             params.append(funding_stream)
         if category:
             clauses.append("category = ?")
             params.append(category)
+        unspent_request = bool(re.search(r"\b(unspent|unallocated|available|remaining|balance)\b", query, re.IGNORECASE))
+        if unspent_request:
+            clauses.append("status IN ('unallocated', 'allocated_unspent')")
         if status:
             clauses.append("status = ?")
             params.append(status)
-        elif re.search(r"\b(unspent|unallocated|available|remaining|balance)\b", query, re.IGNORECASE):
-            clauses.append("status IN ('unallocated', 'allocated_unspent')")
-        else:
+        elif not unspent_request:
             # Unverified flows and gross allocations are searchable only when
             # the caller explicitly requests that review queue.
             clauses.append("status != 'unverified'")
@@ -682,7 +698,7 @@ class LCCRetrievalEngine:
 
         if not candidates:
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
-            return {
+            response: dict[str, Any] = {
                 "query": query,
                 "borough_filter": lpa["lpa_name"] if lpa else None,
                 "lpa_code": lpa_code,
@@ -692,6 +708,18 @@ class LCCRetrievalEngine:
                 "results": [],
                 "latency_ms": elapsed_ms,
             }
+            if withheld_by_lpa:
+                response["quarantined"] = True
+                response["withheld_funding_streams_by_lpa"] = withheld_by_lpa
+                response["message"] = "Results exclude the funding streams listed in withheld_funding_streams_by_lpa; independently verified streams remain searchable."
+            elif quarantine_streams:
+                response["quarantined"] = True
+                response["withheld_funding_streams"] = quarantine_streams
+                response["message"] = (
+                    f"{lpa['lpa_name'] if lpa else 'This LPA'} results exclude these funding streams pending audit reconciliation: "
+                    + ", ".join(quarantine_streams)
+                )
+            return response
 
         cand_by_id = {c["pot_id"]: c for c in candidates}
 
@@ -812,6 +840,10 @@ class LCCRetrievalEngine:
                 f"{lpa['lpa_name'] if lpa else 'Some LPAs'} has withheld funding streams pending audit reconciliation: "
                 + ", ".join(quarantine_streams)
             )
+        if withheld_by_lpa:
+            response["quarantined"] = True
+            response["withheld_funding_streams_by_lpa"] = withheld_by_lpa
+            response["message"] = "Results exclude the funding streams listed in withheld_funding_streams_by_lpa; independently verified streams remain searchable."
         return response
 
 

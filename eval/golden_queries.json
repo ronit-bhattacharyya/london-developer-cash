@@ -43,6 +43,32 @@
       ]
     },
     {
+      "id": "L23_wandsworth_unspent_bridge_cycleways_excludes_reported",
+      "query": "unspent Wandsworth Bridge Cycleways funding",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-001",
+        "E09000032-POT-002"
+      ],
+      "excluded_pot_ids": [
+        "E09000032-POT-002"
+      ]
+    },
+    {
+      "id": "L24_wandsworth_unspent_tooting_excludes_reported",
+      "query": "unspent Totterdown Street pedestrianisation Tooting Triangle",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": [
+        "E09000032-POT-005",
+        "E09000032-POT-006"
+      ],
+      "excluded_pot_ids": [
+        "E09000032-POT-006"
+      ]
+    },
+    {
       "id": "L05_wandsworth_inferred_bike_hangars",
       "query": "Show me Wandsworth WESS Bike Hangars CIL funding",
       "borough": null,
