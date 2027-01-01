@@ -16,8 +16,9 @@ def test_rejects_pdf_with_wrong_digest(tmp_path: Path) -> None:
         evidence.main(source)
 
 
-def test_extracts_selected_pages_and_reconciles_fixture_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("swap_values", [False, True])
+def test_extracts_selected_pages_and_checks_fixture_label_amount_pairs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], swap_values: bool
 ) -> None:
     writer = PdfWriter()
     font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"),
@@ -28,8 +29,15 @@ def test_extracts_selected_pages_and_reconciles_fixture_rows(
         if number not in (23, 30, 31):
             continue
         page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})})
-        lines = (["1.00"] * 14 + ["5,528,054.59"]) if number == 31 else [str(number)]
-        operators = [f"(\\243{line}) Tj 0 -18 Td" for line in lines]
+        if number == 31:
+            pairs = list(evidence.EXPECTED_CATEGORIES.items())
+            if swap_values:
+                pairs[0] = (pairs[0][0], pairs[1][1])
+                pairs[1] = (pairs[1][0], evidence.EXPECTED_CATEGORIES[pairs[0][0]])
+            lines = [f"{label} \\243{value}" for label, value in pairs]
+        else:
+            lines = [str(number)]
+        operators = [f"({line}) Tj 0 -18 Td" for line in lines]
         stream = DecodedStreamObject()
         stream.set_data(("BT /F1 12 Tf 72 750 Td " + " ".join(operators) + " ET").encode("ascii"))
         page[NameObject("/Contents")] = writer._add_object(stream)
@@ -37,7 +45,11 @@ def test_extracts_selected_pages_and_reconciles_fixture_rows(
     with source.open("wb") as out:
         writer.write(out)
     monkeypatch.setattr(evidence, "EXPECTED_SHA256", hashlib.sha256(source.read_bytes()).hexdigest())
+    if swap_values:
+        with pytest.raises(ValueError, match="label–amount"):
+            evidence.main(source)
+        return
     evidence.main(source)
     output = capsys.readouterr().out
     assert "--- PDF page 23 ---" in output and "--- PDF page 30 ---" in output
-    assert "Page 31 currency tokens: 15; sum: £5,528,068.59" in output
+    assert "Page 31 label–amount pairs: 15; sum: £5,528,068.59" in output
