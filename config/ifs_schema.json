@@ -59,9 +59,10 @@
         },
         "derivation_components": {
           "type": "array",
+          "minItems": 2,
           "items": {
             "type": "object",
-            "required": ["amount_gbp", "citation", "reporting_basis", "cohort"],
+            "required": ["amount_gbp", "citation", "reporting_basis", "cohort", "funding_stream", "scope"],
             "additionalProperties": false,
             "properties": {
               "amount_gbp": {"type": "number"},
@@ -70,14 +71,28 @@
                 "type": "string",
                 "enum": ["in_year", "cumulative", "unknown", "not_reported"]
               },
-              "cohort": {"type": "string", "minLength": 1}
+              "cohort": {"type": "string", "minLength": 1},
+              "funding_stream": {"type": "string", "enum": ["Borough_CIL", "Neighbourhood_CIL", "S106"]},
+              "scope": {"type": "string", "const": "authority_total"}
             }
           }
         },
         "citation": {
           "$ref": "#/$defs/citation"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {"is_derived": {"const": true}},
+            "required": ["is_derived"]
+          },
+          "then": {
+            "required": ["derivation_note", "derivation_components"],
+            "properties": {"derivation_note": {"type": "string", "minLength": 10}}
+          }
+        }
+      ]
     },
     "citation": {
       "type": "object",

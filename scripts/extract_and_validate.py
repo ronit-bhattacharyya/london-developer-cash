@@ -230,8 +230,15 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
             soup = BeautifulSoup(raw_html, "html.parser")
             block_names = ["p", "li", "h1", "h2", "h3", "h4", "div", "section", "article", "blockquote"]
             lines: list[str] = []
-            for element in soup.find_all(True):
-                if element.name == "table":
+
+            def _flush_prose(parts: list[str]) -> None:
+                value = re.sub(r"\s+", " ", " ".join(part.strip() for part in parts if part.strip())).strip()
+                if value:
+                    lines.append(value)
+
+            def _walk_html(element: Any) -> None:
+                name = getattr(element, "name", None)
+                if name == "table":
                     lines.append(_TABLE_BREAK)
                     for row in element.find_all("tr"):
                         if row.find_parent("table") is not element:
@@ -242,11 +249,25 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
                         if value.strip():
                             lines.append(value)
                     lines.append(_TABLE_BREAK)
-                elif element.name in block_names and element.find_parent("table") is None:
-                    if element.find(block_names + ["table"]) is None:
-                        value = element.get_text(" ", strip=True)
-                        if value:
-                            lines.append(value)
+                    return
+                if name in block_names and element.find_parent("table") is None:
+                    parts: list[str] = []
+                    for child in element.children:
+                        child_name = getattr(child, "name", None)
+                        if isinstance(child, str):
+                            parts.append(str(child))
+                        elif child_name == "table" or child_name in block_names:
+                            _flush_prose(parts)
+                            parts = []
+                            _walk_html(child)
+                        elif child_name not in {"script", "style", "noscript"}:
+                            parts.append(child.get_text(" ", strip=True))
+                    _flush_prose(parts)
+                    return
+                for child in getattr(element, "children", []):
+                    _walk_html(child)
+
+            _walk_html(soup)
             return {"all": "\n".join(lines)}
         plain = re.sub(r"(?i)</(?:td|th)\s*>", "\t", raw_html)
         plain = re.sub(r"(?i)</(?:tr|p|li|h[1-6])\s*>", "\n", plain)
@@ -317,6 +338,8 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
         escaped = re.escape(cand.lower()).replace(r"\ ", r"\s+")
         pattern = rf"(?<![-−+£(/%\d,.])(?P<sign>[−-]?)\s*(?P<currency>£?)\s*{escaped}(?![\w,/%]|\.(?=\d)|\s*(?:m|million|bn|billion)\b)"
         for match in re.finditer(pattern, compact_text):
+            if not match.group("currency") and re.fullmatch(r"\d+", cand):
+                continue
             if not match.group("currency") and re.search(r"\d[\d,.]*$", compact_text[: match.start()].rstrip()):
                 continue
             is_negative = match.group("sign") in {"-", "−"}
@@ -353,7 +376,7 @@ def _citation_row_contains(
             return False
         if reporting_basis == "cumulative" and row_current and not row_prior:
             return False
-        if len(cells) == 1 or reporting_basis not in {"in_year", "cumulative"}:
+        if len(cells) == 1:
             return True
         amount_cells = [idx for idx, cell in enumerate(cells) if _amount_appears_on_page(amount, cell)]
         if not amount_cells:
@@ -368,6 +391,22 @@ def _citation_row_contains(
             prior_cells = prior_line.split("\t")
             if len(prior_cells) == len(cells):
                 header_cells = [f"{old} {new}" for old, new in zip(header_cells, prior_cells, strict=True)]
+        label_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", label, re.IGNORECASE))
+        label_is_borough = bool(re.search(r"\bborough\b", label, re.IGNORECASE))
+        compatible_amount_cells: list[int] = []
+        for idx in amount_cells:
+            header = header_cells[idx]
+            column_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", header, re.IGNORECASE))
+            column_is_borough = bool(re.search(r"\bborough\b", header, re.IGNORECASE))
+            if column_is_mayoral and (not label_is_mayoral or label_is_borough):
+                continue
+            if column_is_borough and label_is_mayoral:
+                continue
+            compatible_amount_cells.append(idx)
+        if not compatible_amount_cells:
+            return False
+        if reporting_basis not in {"in_year", "cumulative"}:
+            return True
         expected_columns: list[int] = []
         for idx, header in enumerate(header_cells):
             normalized_header = header.lower().replace("-", " ")
@@ -376,20 +415,7 @@ def _citation_row_contains(
             if current != prior and ((reporting_basis == "in_year" and current) or (reporting_basis == "cumulative" and prior)):
                 expected_columns.append(idx)
         if expected_columns:
-            label_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", label, re.IGNORECASE))
-            label_is_borough = bool(re.search(r"\bborough\b", label, re.IGNORECASE))
-            for idx in expected_columns:
-                if idx not in amount_cells:
-                    continue
-                header = header_cells[idx]
-                column_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", header, re.IGNORECASE))
-                column_is_borough = bool(re.search(r"\bborough\b", header, re.IGNORECASE))
-                if column_is_mayoral and (not label_is_mayoral or label_is_borough):
-                    continue
-                if column_is_borough and label_is_mayoral:
-                    continue
-                return True
-            return False
+            return any(idx in compatible_amount_cells for idx in expected_columns)
 
         has_explicit_basis = any(
             re.search(r"\b(current|in year|reporting year|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", header.lower())
@@ -413,7 +439,7 @@ def _citation_row_contains(
             or re.search(r"\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+\.\d{2}\b", cell)
             or re.fullmatch(r"\s*[−-]?\s*\d[\d,]*(?:\.\d+)?m?\s*", cell, re.IGNORECASE)
         ]
-        return len(monetary_cells) == 1
+        return len(monetary_cells) == 1 and monetary_cells[0] in compatible_amount_cells
 
     def _label_spans_lines(left: str, right: str) -> bool:
         stopwords = {"the", "and", "for", "from", "with", "that", "this", "which", "were", "was"}
@@ -448,6 +474,8 @@ def _citation_row_contains(
                 nearby_prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", nearby_context, re.IGNORECASE))
                 if nearby_current and nearby_prior:
                     continue
+                previous_is_text = idx > 0 and lines[idx - 1] != _TABLE_BREAK and bool(re.search(r"[a-z]{3,}", lines[idx - 1], re.IGNORECASE))
+                following_is_text = idx + 1 < len(lines) and lines[idx + 1] != _TABLE_BREAK and bool(re.search(r"[a-z]{3,}", lines[idx + 1], re.IGNORECASE))
                 for width in (1, 2):
                     prior_labels = lines[idx - width : idx] if idx >= width else []
                     next_labels = lines[idx + 1 : idx + width + 1]
@@ -457,15 +485,15 @@ def _citation_row_contains(
                     next_context = " ".join(next_labels)
                     prior_basis_ok = _TABLE_BREAK not in prior_labels and _amount_column_matches(idx, prior_context)
                     next_basis_ok = _TABLE_BREAK not in next_labels and _amount_column_matches(idx, next_context)
-                    prior_spans_label = width == 1 or (
+                    prior_spans_label = width == 1 or (len(prior_labels) == width and
                         _label_spans_lines(prior_labels[0], prior_labels[1])
                     )
                     next_spans_label = width == 1 or (len(next_labels) == width and
                         _label_spans_lines(next_labels[0], next_labels[1])
                     )
-                    if prior_is_text and prior_spans_label and prior_basis_ok and _label_token_overlap(label, prior_context) == 1.0:
+                    if prior_is_text and not following_is_text and prior_spans_label and prior_basis_ok and _label_token_overlap(label, prior_context) == 1.0:
                         return True
-                    if next_is_text and next_spans_label and next_basis_ok and _label_token_overlap(label, next_context) == 1.0:
+                    if next_is_text and not previous_is_text and next_spans_label and next_basis_ok and _label_token_overlap(label, next_context) == 1.0:
                         return True
     return False
 
@@ -887,22 +915,27 @@ def validate_record(
                 if not isinstance(components, list) or len(components) != len(operands):
                     emit_audit(f"[H1.2] {path}: every derived operand requires its own amount and field-level citation in derivation_components")
                     return
-                cohorts: set[str] = set()
-                reporting_bases: set[str] = set()
+                expected_stream = (
+                    "S106"
+                    if path.startswith("s106.")
+                    else "Neighbourhood_CIL"
+                    if "ncil" in path.lower() or "neighbourhood" in path.lower()
+                    else "Borough_CIL"
+                )
+                expected_basis = str(obj.get("reporting_basis") or "")
+                expected_cohort = f"{data.get('lpa_code')}|{expected_stream}|{expected_basis}|authority_total"
                 for operand, component in zip(operands, components, strict=True):
                     if not isinstance(component, dict) or not isinstance(component.get("citation"), dict):
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) is missing its own citation")
                         continue
                     cohort = str(component.get("cohort") or "").strip()
-                    if not cohort:
-                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) requires a nonempty cohort")
-                    else:
-                        cohorts.add(cohort.casefold())
+                    if cohort.casefold() != expected_cohort.casefold():
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) cohort must match this authority, fund, period, and authority-wide total scope")
                     reporting_basis = str(component.get("reporting_basis") or "")
-                    if reporting_basis not in {"in_year", "cumulative"}:
-                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) requires an explicit in_year or cumulative reporting_basis")
-                    else:
-                        reporting_bases.add(reporting_basis)
+                    if reporting_basis not in {"in_year", "cumulative"} or reporting_basis != expected_basis:
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) reporting_basis must match the destination field")
+                    if component.get("funding_stream") != expected_stream or component.get("scope") != "authority_total":
+                        emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) must have the destination funding stream and authority_total scope")
                     raw_component_amount = component.get("amount_gbp")
                     if not isinstance(raw_component_amount, (int, float)):
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) has no numeric component amount")
@@ -915,6 +948,15 @@ def validate_record(
                     component_url = str(component_cit.get("source_url") or "")
                     component_label = str(component_cit.get("verbatim_row_label") or "")
                     component_page = component_cit.get("page_number")
+                    label_has_aggregate = bool(re.search(r"\b(total|aggregate|aggregated|overall)\b", component_label, re.IGNORECASE))
+                    if expected_stream == "S106":
+                        label_has_fund = bool(re.search(r"\bs106\b|\bsection\s+106\b", component_label, re.IGNORECASE))
+                    elif expected_stream == "Neighbourhood_CIL":
+                        label_has_fund = bool(re.search(r"\bncil\b|\bneighbourhood\b.*\bcil\b", component_label, re.IGNORECASE))
+                    else:
+                        label_has_fund = bool(re.search(r"\bborough\b.*\bcil\b|\bcil\b.*\bborough\b", component_label, re.IGNORECASE))
+                    if not label_has_aggregate or not label_has_fund:
+                        emit_audit(f"[H1.2] {path}: derived operand citation must identify an authority-wide aggregate for the destination fund")
                     component_doc = pages_by_url.get(component_url)
                     if not component_url or component_page in (None, "") or not component_label or component_doc is None:
                         emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) citation must resolve to a verified source URL, page, and row label")
@@ -939,10 +981,6 @@ def validate_record(
                         for component_text in component_texts
                     ):
                         emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found with its own cited row label on cited page {component_page}")
-                if len(cohorts) > 1:
-                    emit_audit(f"[H1.2] {path}: derived operands must belong to the same cohort")
-                if len(reporting_bases) > 1:
-                    emit_audit(f"[H1.2] {path}: derived operands must use the same reporting_basis")
             elif not any(
                 _citation_row_contains(
                     lbl,

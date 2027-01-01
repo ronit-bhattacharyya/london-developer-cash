@@ -472,7 +472,7 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
@@ -480,7 +480,7 @@
       "BROMLEY_1L_II_IV_CUMULATIVE_WORDING: cited retained CIL rows provide cumulative totals only; prior-only amounts are not reported",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: the statement reports administration for other charging authorities, not a Mayoral CIL total",
       "DOCX_TYPO_TABLE_9: Table 9 contains a numeric formatting discrepancy; affected figure is omitted from parsed output",
-      "S106_3F_ROUNDING_NOTE: Para 3(f) does not reconcile to the Table 29 sum plus TfL transfer; retained figure is omitted from parsed output",
+      "S106_3F_ROUNDING_NOTE: Para 3(f) spend differs from the Table 29 sum plus TfL transfer; no reconciliation residual is published",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
     ]
   }

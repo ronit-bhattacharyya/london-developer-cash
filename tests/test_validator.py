@@ -142,8 +142,26 @@ def test_clean_record_and_story_h2_schema_extensions() -> None:
     rec = _valid_base_record()
     rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["is_derived"] = True
     rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["derivation_note"] = (
-        "£1,000,000 cumulative - £600,000 in-year = £400,000 prior-only"
+        "Derived from authority-wide cumulative totals: £1,000,000 cumulative - £600,000 cumulative = £400,000 prior-only"
     )
+    rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["derivation_components"] = [
+        {
+            "amount_gbp": 1_000_000.0,
+            "reporting_basis": "cumulative",
+            "cohort": "E09000099|Borough_CIL|cumulative|authority_total",
+            "funding_stream": "Borough_CIL",
+            "scope": "authority_total",
+            "citation": copy.deepcopy(rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["citation"]),
+        },
+        {
+            "amount_gbp": 600_000.0,
+            "reporting_basis": "cumulative",
+            "cohort": "E09000099|Borough_CIL|cumulative|authority_total",
+            "funding_stream": "Borough_CIL",
+            "scope": "authority_total",
+            "citation": copy.deepcopy(rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["citation"]),
+        },
+    ]
     ok, errs, warns = validate_record(rec, SCHEMA, audit_strict=True)
     assert ok is True, errs
     assert warns == []
@@ -193,6 +211,7 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
     assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways £1,500.01")
     assert not _amount_appears_on_page(1500.0, "North Battersea — Wandsworth Bridge Cycleways -£1,500.00")
     assert not _amount_appears_on_page(2025.0, "Total CIL receipts £2,025/26")
+    assert not _amount_appears_on_page(2025.0, "CIL receipts for 2025 were £6,000.00")
     assert not _amount_appears_on_page(5.0, "Admin expenses 5%")
     assert _amount_appears_on_page(1500.0, "Headline balance £1,500.00.")
     assert not _amount_appears_on_page(1500.0, "Total (£1,500.00)")
@@ -232,6 +251,9 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
         "Funding stream\tIn-year Borough CIL\tIn-year MCIL2\nCIL retained\t£100.00\t£1,500.00",
         reporting_basis="in_year",
     )
+    assert not _citation_row_contains(
+        "CIL retained", 1500.0, "Funding stream\tMCIL2\nCIL retained\t£1,500.00", reporting_basis="in_year"
+    )
     table_rows = "Funding stream\tCurrent year\tPrior years\nBorough CIL\t£1,500.00\t£500.00"
     assert _citation_row_contains("Borough CIL", 1500.0, table_rows, reporting_basis="in_year")
     assert not _citation_row_contains("Borough CIL", 500.0, table_rows, reporting_basis="in_year")
@@ -263,6 +285,9 @@ def test_h1_2_raw_amount_boundaries_and_same_row_label_matching() -> None:
         "Wandsworth Bridge Cycleways\nBattersea Footbridge\n£1,500.00",
         allow_pdf_wrap=True,
     )
+    assert not _citation_row_contains(
+        "Borough CIL retained", 1500.0, "Other project balance\n£1,500.00\nBorough CIL retained", allow_pdf_wrap=True
+    )
 
 
 def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> None:
@@ -275,9 +300,18 @@ def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> 
     )
     extracted = _extract_document_pages(html_file, "html")["all"]
     assert "Headline balance £1,500.00" in " ".join(extracted.split())
-    assert "Table row\t£2,500.00" in extracted
+    assert "Table row £2,500.00" in " ".join(extracted.split())
     assert "Borough CIL retained\nMayoral payment £3,500.00" in extracted
     assert not _citation_row_contains("CIL retained", 3500.0, extracted)
+    container_file = tmp_path / "container-prose.html"
+    container_file.write_text(
+        "<div>Container headline <strong>balance £4,500.00</strong><table>"
+        "<tr><td>Nested table</td><td>£5,500.00</td></tr></table></div>",
+        encoding="utf-8",
+    )
+    container_text = _extract_document_pages(container_file, "html")["all"]
+    assert "Container headline balance £4,500.00" in " ".join(container_text.split())
+    assert _citation_row_contains("Container headline balance", 4500.0, container_text)
     multi_table_file = tmp_path / "multiple-tables.html"
     multi_table_file.write_text(
         "<table><tr><th>Funding stream</th><th>Current year</th></tr><tr><td>Other</td><td>£100.00</td></tr></table>"
@@ -307,21 +341,26 @@ def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: py
     derived = copy.deepcopy(rec["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"])
     derived.update({
         "is_derived": True,
-        "derivation_note": "Derived from the High Road Cycleway 2025/26 allocation: £1,000,000.00 - £500,000.00 = £500,000.00",
+        "reporting_basis": "in_year",
+        "derivation_note": "Derived from authority-wide Borough CIL allocation and expenditure for 2025/26: £1,000,000.00 - £500,000.00 = £500,000.00",
     })
-    derived["citation"]["verbatim_row_label"] = "Derived from separately cited allocation and spend rows"
+    derived["citation"]["verbatim_row_label"] = "Derived from separately cited authority-wide Borough CIL totals"
     derived["derivation_components"] = [
         {
             "amount_gbp": 1_000_000.0,
             "reporting_basis": "in_year",
-            "cohort": "High Road Cycleway / 2025/26 allocation",
-            "citation": {"source_url": "https://example.gov.uk/ifs-2025-26.pdf", "page_number": 1, "verbatim_row_label": "Allocated to High Road Cycleway for 2025/26"},
+            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "funding_stream": "Borough_CIL",
+            "scope": "authority_total",
+            "citation": {"source_url": "https://example.gov.uk/ifs-2025-26.pdf", "page_number": 1, "verbatim_row_label": "Total Borough CIL allocated during the reported year"},
         },
         {
             "amount_gbp": 500_000.0,
             "reporting_basis": "in_year",
-            "cohort": "High Road Cycleway / 2025/26 allocation",
-            "citation": {"source_url": "https://example.gov.uk/ifs-2025-26.pdf", "page_number": 2, "verbatim_row_label": "Spent on High Road Cycleway for 2025/26"},
+            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "funding_stream": "Borough_CIL",
+            "scope": "authority_total",
+            "citation": {"source_url": "https://example.gov.uk/ifs-2025-26.pdf", "page_number": 2, "verbatim_row_label": "Total Borough CIL expenditure against reported-year allocations"},
         },
     ]
     derived["citation"]["page_number"] = "1-2"
@@ -401,8 +440,8 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>Total unspent Borough CIL £1,250,000.00</p><p>Total CIL expenditure £300,000.00</p>"
         "<p>CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
         "<p>Printed components £1,000,000.00 - £500,000.00 = £500,000.00</p>"
-        "<p>Allocated to High Road Cycleway for 2025/26 £1,000,000.00</p>"
-        "<p>Spent on High Road Cycleway for 2025/26 £500,000.00</p>"
+        "<p>Total Borough CIL allocated during the reported year £1,000,000.00</p>"
+        "<p>Total Borough CIL expenditure against reported-year allocations £500,000.00</p>"
         "<p>Admin expenses (5%) £50,000.00</p><p>Retained strategic in-year £600,000.00</p>"
         "<p>Retained strategic prior years £400,000.00</p><p>Retained NCIL in-year £150,000.00</p>"
         "<p>Retained NCIL prior years £100,000.00</p><p>Secured S106 £2,000,000.00</p>"
@@ -441,40 +480,54 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     derived = copy.deepcopy(rec)
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["is_derived"] = True
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_note"] = (
-        "Derived from the High Road Cycleway 2025/26 allocation: £1,000,000.00 - £500,000.00 = £500,000.00"
+        "Derived from authority-wide Borough CIL allocation and expenditure for 2025/26: £1,000,000.00 - £500,000.00 = £500,000.00"
     )
+    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["reporting_basis"] = "in_year"
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["citation"]["verbatim_row_label"] = (
-        "Derived from separately cited allocation and spend rows"
+        "Derived from separately cited authority-wide Borough CIL totals"
     )
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"] = [
         {
             "amount_gbp": 1_000_000.0,
             "reporting_basis": "in_year",
-            "cohort": "High Road Cycleway / 2025/26 allocation",
+            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "funding_stream": "Borough_CIL",
+            "scope": "authority_total",
             "citation": {
                 "source_url": rec["source_documents"][0]["url"],
                 "page_number": 1,
-                "verbatim_row_label": "Allocated to High Road Cycleway for 2025/26",
+                "verbatim_row_label": "Total Borough CIL allocated during the reported year",
             },
         },
         {
             "amount_gbp": 500_000.0,
             "reporting_basis": "in_year",
-            "cohort": "High Road Cycleway / 2025/26 allocation",
+            "cohort": "E09000099|Borough_CIL|in_year|authority_total",
+            "funding_stream": "Borough_CIL",
+            "scope": "authority_total",
             "citation": {
                 "source_url": rec["source_documents"][0]["url"],
                 "page_number": 1,
-                "verbatim_row_label": "Spent on High Road Cycleway for 2025/26",
+                "verbatim_row_label": "Total Borough CIL expenditure against reported-year allocations",
             },
         },
     ]
     ok_formula, errs_formula, _ = validate_record(derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_formula is True, errs_formula
 
-    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = "Different project / prior years"
+    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][0]["citation"]["verbatim_row_label"] = (
+        "Allocated to High Road Cycleway"
+    )
+    ok_project_scope, errs_project_scope, _ = validate_record(
+        derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+    )
+    assert ok_project_scope is False
+    assert any("authority-wide aggregate" in error for error in errs_project_scope)
+
+    derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][1]["cohort"] = "E09000099|Borough_CIL|cumulative|authority_total"
     ok_cohort, errs_cohort, _ = validate_record(derived, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_cohort is False
-    assert any("same cohort" in error for error in errs_cohort)
+    assert any("authority, fund, period, and authority-wide total scope" in error for error in errs_cohort)
 
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["amount_gbp"] = 500_000.01
     ok_formula_mismatch, errs_formula_mismatch, _ = validate_record(

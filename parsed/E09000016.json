@@ -372,7 +372,7 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
