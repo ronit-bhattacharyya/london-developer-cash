@@ -6,6 +6,7 @@ import copy
 import datetime as dt
 import json
 import math
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -197,7 +198,7 @@ def test_prop_nominatim_intra_borough_ambiguity_threshold(d_lat: float) -> None:
     assume(abs(spread - geocoder.MAX_INTRA_BOROUGH_SPREAD_M) > 10.0)
 
     def fake_http(url: str, timeout: int = 12) -> Any:
-        if "nominatim.openstreetmap.org" in url:
+        if urllib.parse.urlparse(url).hostname == "nominatim.openstreetmap.org":
             return [{"lat": str(lat1), "lon": str(lon1), "class": "highway", "type": "residential", "display_name": "A"}, {"lat": str(lat2), "lon": str(lon1), "class": "highway", "type": "residential", "display_name": "B"}]
         return {"status": 200, "result": [{"admin_district": "Southwark", "admin_ward": "Faraday", "postcode": "SE17 1AA"}]}
 
