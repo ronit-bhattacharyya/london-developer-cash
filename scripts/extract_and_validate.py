@@ -287,27 +287,34 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
     if status == "allocated_unspent":
         if re.search(r"\bunallocated\b|\bnot\s+(?:yet\s+)?allocated\b", folded):
             return False
-        return bool(re.search(r"\b(?:allocated|allocation|commissioned)\b", folded)) and bool(
-            re.search(r"\b(?:unspent|not\s+spent|remaining|balance|retained)\b", folded)
-        )
+        has_allocation = bool(re.search(r"\b(?:allocated|allocation|commissioned)\b", folded))
+        has_unspent_measure = bool(re.search(r"\b(?:unspent|not\s+(?:yet\s+)?spent)\b", folded))
+        has_contradictory_spend = bool(re.search(r"(?<!un)\bspent\b|\bexpenditure\b", folded)) and not has_unspent_measure
+        return has_allocation and has_unspent_measure and not has_contradictory_spend
     if status == "unallocated":
         if re.search(r"\b(?:spent|expenditure)\b", folded):
             return False
         return bool(re.search(r"\bunallocated\b", folded))
     if status == "secured_not_received":
         has_not_received = bool(re.search(r"\b(?:not\s+(?:yet\s+)?received|unreceived|to\s+be\s+provided|secured\s+agreement)\b", folded))
-        has_contradictory_receipt = bool(re.search(r"\b(?:received|collected|paid|spent)\b", folded)) and not bool(
-            re.search(r"\bnot\s+(?:yet\s+)?received\b", folded)
-        )
+        without_negated_receipt = re.sub(r"\bnot\s+(?:yet\s+)?received\b|\bunreceived\b", "", folded)
+        has_contradictory_receipt = bool(re.search(r"\b(?:received|collected|paid|spent)\b", without_negated_receipt))
         if has_contradictory_receipt:
             return False
         return bool(re.search(r"\bsecured\b", folded)) and has_not_received
     if status == "spent_in_year":
         has_spend = bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded))
         in_year = bool(
-            re.search(r"\b(?:during|in)\s+(?:the\s+)?(?:reported|reporting)\s+year\b|\bcurrent year\b|\bin year\b|\b2025/26\b", folded)
+            re.search(
+                r"\b(?:during|in)\s+(?:the\s+)?(?:reported|reporting)\s+year\b|\bcurrent year\b|"
+                r"\bin[- ]year\b|\b(?:during|in)\s+(?:the\s+)?2025/26(?:\s+year)?\b|"
+                r"\b1\s+april\s+2025\s+(?:to|through|[-–])\s+31\s+march\s+2026\b",
+                folded,
+            )
         )
-        prior_or_cumulative = bool(re.search(r"\b(?:prior|previous|cumulative|all years|2024/25|2023/24)\b", folded))
+        prior_or_cumulative = bool(
+            re.search(r"\b(?:prior|previous|cumulative|all years|to date|since|2024/25|2023/24)\b", folded)
+        )
         explicitly_unspent = bool(
             re.search(r"\b(?:unspent|not\s+(?:yet\s+)?spent|not\s+yet\s+expended|allocated\s+but\s+not\s+spent)\b", folded)
         )
@@ -317,54 +324,42 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
 
 
 def _citation_label_supports_borough_cil(label: str, table_ref: str | None = None) -> bool:
-    folded = re.sub(r"\s+", " ", f"{label} {table_ref or ''}".casefold())
+    row = re.sub(r"\s+", " ", label.casefold())
+    table = re.sub(r"\s+", " ", str(table_ref or "").casefold())
+    folded = f"{row} {table}"
     if re.search(r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through)\b", folded):
         return False
-    if re.search(r"\b(?:opening|combined|mayoral\s+and\s+borough|borough\s+and\s+mayoral)\b", folded):
+    if re.search(r"\b(?:opening|combined|prior|previous|cumulative|2024/25|2023/24|to date)\b", folded):
         return False
-    borough_scope = bool(
-        re.search(
-            r"\b(?:borough|local|authority|council|strategic)\b.{0,48}\bcil\b|"
-            r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic)\b|\bscil\b",
-            folded,
-        )
-    )
-    closing_measure = bool(
-        re.search(r"\b(?:total\s+unspent|closing|year[- ]end|end of (?:the )?(?:reported|reporting) year|as at 31\s+march\s+2026)\b", folded)
-    )
-    return borough_scope and closing_measure
+    borough_scope_in_row = bool(re.search(r"\b(?:borough\s+cil|bcil)\b", row))
+    borough_scope_in_table = bool(re.search(r"\b(?:borough\s+cil|bcil)\b", table))
+    closing_measure = bool(re.search(r"\b(?:total\s+unspent|closing\s+balance|year[- ]end\s+balance)\b", row))
+    current_period = bool(re.search(r"\b2025/26\b|\b31\s+march\s+2026\b", f"{row} {table}"))
+    return borough_scope_in_row and borough_scope_in_table and closing_measure and current_period
 
 
 def _citation_supports_funding_stream(funding_stream: str, label: str, table_ref: str | None = None) -> bool:
-    """Require cited row/table text to reject Mayoral/TfL pass-through and not contradict funding_stream."""
-    combined = re.sub(r"\s+", " ", f"{label} {table_ref or ''}".casefold())
-    if re.search(r"\b(?:mcil\d*|mayoral\s+cil|tfl\s+pass[ -]?through|pass[ -]?through|crossrail|elizabeth\s+line\s+cil)\b", combined):
+    """Require the cited row and its table context to positively identify one funding stream."""
+    row = re.sub(r"\s+", " ", label.casefold())
+    table = re.sub(r"\s+", " ", str(table_ref or "").casefold())
+    combined = f"{row} {table}"
+    if re.search(r"\b(?:mcil\d*|mayoral|tfl|pass[ -]?through|crossrail|elizabeth\s+line|combined|mixed)\b", combined):
         return False
     if funding_stream == "Borough_CIL":
-        return bool(
-            re.search(
-                r"\b(?:borough|local|authority|council|strategic)\b.{0,48}\bcil\b|"
-                r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic)\b|\bscil\b",
-                combined,
-            )
-        )
+        return bool(re.search(r"\b(?:borough\s+cil|bcil)\b", row) and re.search(r"\b(?:borough\s+cil|bcil)\b", table))
     if funding_stream == "Neighbourhood_CIL":
-        return bool(
-            re.search(r"\bncil\b|\bneighbou?rhood\b.{0,48}\bcil\b|\bcil\b.{0,48}\bneighbou?rhood\b|\breg(?:ulation)?\s*59f\b", combined)
-        )
+        pattern = r"\bncil\b|\bneighbou?rhood\s+cil\b|\breg(?:ulation)?\s*59f\b"
+        return bool(re.search(pattern, row) and re.search(pattern, table))
     if funding_stream == "S106":
-        return bool(re.search(r"\bs106\b|\bsection\s+106\b|planning\s+obligations?", combined))
+        pattern = r"\bs106\b|\bsection\s+106\b"
+        return bool(re.search(pattern, row) and re.search(pattern, table))
     if funding_stream == "S278":
-        return bool(re.search(r"\bs278\b|\bsection\s+278\b", combined))
+        pattern = r"\bs278\b|\bsection\s+278\b"
+        return bool(re.search(pattern, row) and re.search(pattern, table))
     if funding_stream == "Local_CIL":
-        return bool(
-            re.search(
-                r"\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b.{0,48}\bcil\b|"
-                r"\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b|\bscil\b|\bncil\b",
-                combined,
-            )
-        )
-    return True
+        pattern = r"\b(?:borough|local)\s+cil\b|\b(?:bcil|scil)\b"
+        return bool(re.search(pattern, row) and re.search(pattern, table))
+    return False
 
 
 def _derived_formula(note: str) -> tuple[list[float], float] | None:

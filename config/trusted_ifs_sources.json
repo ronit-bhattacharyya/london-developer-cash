@@ -63,8 +63,8 @@
       "sha256": "ac5767c91b0773b6ee0b80499ba73fe4c01230790fb6cdfa01e0e7f6d72b8e7f",
       "publisher_domain": "royalgreenwich.gov.uk",
       "source_role": "main_ifs",
-      "manual_review_required": true,
-      "publisher_evidence_url": "https://www.royalgreenwich.gov.uk/planning-and-building-control/planning-policy-and-strategy/community-infrastructure-levy-cil"
+        "publisher_evidence_url": "https://committees.royalgreenwich.gov.uk/ieListDocuments.aspx?CId=157&MId=2634&Ver=4",
+        "publisher_document_id": "s21962"
     },
     "E09000012": {
       "reporting_year": "2025/26",
@@ -75,7 +75,8 @@
       "publisher_domain": "hackney.gov.uk",
       "source_role": "main_ifs",
       "source_host_override": "drive.google.com",
-      "publisher_evidence_url": "https://www.hackney.gov.uk/planning-and-building/planning-policies-and-local-plan/planning-policies"
+        "publisher_evidence_url": "https://www.hackney.gov.uk/planning-and-building/planning-policies-and-local-plan/planning-policies",
+        "publisher_document_id": "1vhPIvvUGv6YubYmd-HnMZk_MuLyx1tzg"
     },
     "E09000013": {
       "reporting_year": "2025/26",

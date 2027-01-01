@@ -49,6 +49,15 @@ def _promotion_record(
     return record
 
 
+def _write_live_snapshot_inputs(repo: Path) -> None:
+    config_dir = repo / "config"
+    raw_dir = repo / "raw"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "trusted_ifs_sources.json").write_text('{"sources":{}}', encoding="utf-8")
+    (raw_dir / "manifest.json").write_text("{}", encoding="utf-8")
+
+
 def _run_real_daily_sync_command(cmd: list[str], label: str) -> str:
     project_root = Path(__file__).resolve().parent.parent
     completed = subprocess.run(cmd, cwd=project_root, capture_output=True, text=True, check=False)
@@ -67,6 +76,62 @@ class _DummyHeadResponse:
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         return None
+
+
+def test_trusted_remote_check_hashes_bytes_even_when_manifest_has_validators(monkeypatch: pytest.MonkeyPatch) -> None:
+    body = b"official source bytes"
+    digest = hashlib.sha256(body).hexdigest()
+    source_url = "https://borough.gov.uk/ifs.pdf"
+    calls: list[str] = []
+    remote_body = [body]
+
+    class Response:
+        headers: dict[str, str] = {}
+
+        def __init__(self, content: bytes = b"") -> None:
+            self.content = content
+
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+            return None
+
+        def geturl(self) -> str:
+            return source_url
+
+        def read(self, _size: int = -1) -> bytes:
+            content, self.content = self.content, b""
+            return content
+
+    def fake_urlopen(request: urllib.request.Request, timeout: int = 30) -> Response:
+        calls.append(request.get_method())
+        return Response(remote_body[0] if request.get_method() == "GET" else b"")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    trusted = {"sources": {"E09000099": {"source_url": source_url, "final_url": source_url, "sha256": digest}}}
+    manifest = {"E09000099": {"sha256": digest, "etag": 'W/"unchanged-but-not-byte-proof"'}}
+
+    daily_sync.check_trusted_source_remotes(trusted, manifest)
+
+    assert calls == ["HEAD", "GET"]
+    remote_body[0] = b"changed remote bytes with the same ETag"
+    with pytest.raises(RuntimeError, match="remote bytes differ"):
+        daily_sync.check_trusted_source_remotes(trusted, manifest)
+    assert calls == ["HEAD", "GET", "HEAD", "GET"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://borough.gov.uk\\@attacker.example/ifs.pdf",
+        "https://user@borough.gov.uk/ifs.pdf",
+        "https://borough.gov.uk:443/ifs.pdf",
+        "https://borough.gov.uk/ifs.pdf#fragment",
+    ],
+)
+def test_trusted_source_url_rejects_ambiguous_https_syntax(url: str) -> None:
+    assert daily_sync._is_unambiguous_https_url(url) is False
 
 
 def test_h5_1_check_remote_headers_preserves_sha256_and_local_path(
@@ -228,6 +293,7 @@ def test_live_promotion_fails_when_one_batch_record_has_missing_raw_document(
     (parsed_dir / "E09000001.json").write_text(json.dumps(valid), encoding="utf-8")
     (parsed_dir / "E09000002.json").write_text(json.dumps(missing), encoding="utf-8")
     (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
+    _write_live_snapshot_inputs(repo)
     production = data_dir / "lcc_search.db"
     production.write_bytes(b"production database marker")
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
@@ -260,6 +326,7 @@ def test_live_promotion_aborts_if_raw_files_disappear_before_strict_audit(
     data_dir = repo / "data"
     data_dir.mkdir()
     (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
+    _write_live_snapshot_inputs(repo)
     production = data_dir / "lcc_search.db"
     production.write_bytes(b"production database marker")
 
@@ -298,7 +365,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     data_dir.mkdir(parents=True)
     raw_file = raw_dir / "ifs.html"
     raw_file.write_text(
-        "<html><body><p>Total unspent Borough CIL balance £100.00.</p>"
+        "<html><body><p>Total unspent Borough CIL closing balance for 2025/26 £100.00.</p>"
         "<p>Borough CIL approved cycleway works allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",
     )
@@ -323,7 +390,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
             "citation": {
                 "source_url": "https://example.test/e01.html",
                 "page_number": 1,
-                "table_ref": "Table 1",
+                "table_ref": "Borough CIL Table 1",
                 "verbatim_row_label": "Borough CIL approved cycleway works allocated but unspent",
             },
         }
@@ -331,6 +398,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
     cache_path = data_dir / "geocode_cache.json"
     cache_path.write_text("{}", encoding="utf-8")
+    _write_live_snapshot_inputs(repo)
     production = data_dir / "lcc_search.db"
     production.write_bytes(b"production database marker")
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
@@ -372,7 +440,7 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
     raw_file = raw_lpa_dir / "ifs.html"
     raw_file.write_text(
         "<html><body><p>Infrastructure Funding Statement 2025/26.</p>"
-        "<p>Total unspent Borough CIL balance £100.00.</p>"
+        "<p>Total unspent Borough CIL closing balance for 2025/26 £100.00.</p>"
         "<p>Mandela Way cycle infrastructure Old Kent Road S106 allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",
     )
@@ -386,8 +454,8 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
             "total_unspent_borough_cil_gbp_citation": {
                 "source_url": source_url,
                 "page_number": 1,
-                "table_ref": "Table 1",
-                "verbatim_row_label": "Total unspent Borough CIL balance £100.00",
+                "table_ref": "Borough CIL year-end 2025/26 Table 1",
+                "verbatim_row_label": "Total unspent Borough CIL closing balance for 2025/26 £100.00",
             },
         }
     )
@@ -409,7 +477,7 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
             "citation": {
                 "source_url": source_url,
                 "page_number": 1,
-                "table_ref": "Table 1",
+                "table_ref": "S106 Table 1",
                 "verbatim_row_label": "Mandela Way cycle infrastructure Old Kent Road S106 allocated but unspent £100.00",
             },
         }
@@ -536,6 +604,33 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
         amt = conn.execute("SELECT amount_gbp FROM pots WHERE pot_id='E09000028-POT-001'").fetchone()[0]
         assert amt == 100.0
 
+    bad_record = copy.deepcopy(record)
+    bad_record["transport_and_active_travel_pots"][0]["citation"]["source_url"] = "https://attacker.example/ifs.pdf"
+    bad_parsed_dir = tmp_path / "unapproved-citation"
+    bad_parsed_dir.mkdir()
+    (bad_parsed_dir / "E09000028.json").write_text(json.dumps(bad_record), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="outside its trusted document inventory"):
+        daily_sync.validate_trusted_source_inventory(
+            bad_parsed_dir,
+            repo / "raw",
+            config_dir / "london_lpas.csv",
+            repo / "raw" / "manifest.json",
+            config_dir / "trusted_ifs_sources.json",
+        )
+
+    duplicate_parsed_dir = tmp_path / "duplicate-authority"
+    duplicate_parsed_dir.mkdir()
+    (duplicate_parsed_dir / "first.json").write_text(json.dumps(record), encoding="utf-8")
+    (duplicate_parsed_dir / "second.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Duplicate published authority record"):
+        daily_sync.validate_trusted_source_inventory(
+            duplicate_parsed_dir,
+            repo / "raw",
+            config_dir / "london_lpas.csv",
+            repo / "raw" / "manifest.json",
+            config_dir / "trusted_ifs_sources.json",
+        )
+
 
 def test_staging_path_rejects_lock_changelog_and_sidecar_collisions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -550,7 +645,7 @@ def test_staging_path_rejects_lock_changelog_and_sidecar_collisions(
             "sys.argv",
             ["daily_sync.py", "--parsed-dir", "parsed", "--no-promote", "--skip-evaluation", "--staging-db", bad_target],
         )
-        with pytest.raises(RuntimeError, match="must not collide"):
+        with pytest.raises(RuntimeError, match="must be a new file under"):
             daily_sync.main()
 
 
@@ -576,18 +671,64 @@ def test_changelog_replace_failure_rolls_back_production_database(
     changelog.write_text('[{"run_at_utc":"prior"}]', encoding="utf-8")
     original_changelog = changelog.read_bytes()
     real_replace = daily_sync.os.replace
+    failed_once = False
 
     def fail_changelog_replace(source: str | Path, target: str | Path) -> None:
-        if Path(target) == changelog:
+        nonlocal failed_once
+        if Path(target) == changelog and not failed_once:
+            failed_once = True
             raise OSError("simulated read-only changelog")
         real_replace(source, target)
 
     monkeypatch.setattr(daily_sync.os, "replace", fail_changelog_replace)
-    with pytest.raises(RuntimeError, match="production DB was rolled back"):
+    with pytest.raises(RuntimeError, match="production DB and changelog were restored"):
         daily_sync._promote_db_with_changelog(staging, production, changelog, [{"run_at_utc": "new"}])
 
     assert production.read_bytes() == b"previous production database"
     assert changelog.read_bytes() == original_changelog
+
+
+def test_interrupted_changelog_swap_recovers_both_outputs_after_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    production = tmp_path / "lcc_search.db"
+    staging = tmp_path / "staging.db"
+    changelog = tmp_path / "daily_changelog.json"
+    production.write_bytes(b"previous production database")
+    staging.write_bytes(b"evaluated staging database")
+    changelog.write_text('[{"run_at_utc":"prior"}]', encoding="utf-8")
+    original_changelog = changelog.read_bytes()
+    real_replace = daily_sync.os.replace
+
+    def interrupt_after_database_swap(source: str | Path, target: str | Path) -> None:
+        if Path(target) == changelog:
+            raise KeyboardInterrupt("simulated process termination")
+        real_replace(source, target)
+
+    monkeypatch.setattr(daily_sync.os, "replace", interrupt_after_database_swap)
+    with pytest.raises(KeyboardInterrupt, match="simulated process termination"):
+        daily_sync._promote_db_with_changelog(staging, production, changelog, [{"run_at_utc": "new"}])
+
+    monkeypatch.setattr(daily_sync.os, "replace", real_replace)
+    recovery_path = production.with_name(f".{production.name}.promotion-recovery.json")
+    assert recovery_path.exists()
+    daily_sync._recover_interrupted_promotion(recovery_path)
+
+    assert production.read_bytes() == b"previous production database"
+    assert changelog.read_bytes() == original_changelog
+    assert not recovery_path.exists()
+
+
+def test_sqlite_sidecar_blocks_production_database_replacement(tmp_path: Path) -> None:
+    production = tmp_path / "lcc_search.db"
+    production.write_bytes(b"production database marker")
+    sidecar = Path(f"{production}-wal")
+    sidecar.write_bytes(b"uncheckpointed WAL marker")
+
+    with pytest.raises(RuntimeError, match="Production SQLite sidecars exist"):
+        daily_sync._require_sqlite_quiescent(production)
+
+    assert production.read_bytes() == b"production database marker"
 
 
 def test_failed_live_retrieval_gate_keeps_production_database(
@@ -606,12 +747,13 @@ def test_failed_live_retrieval_gate_keeps_production_database(
     (raw_dir / "source.html").write_text("verified fixture bytes", encoding="utf-8")
     (data_dir / "geocode_cache.json").write_text("{}", encoding="utf-8")
     (config_dir / "trusted_ifs_sources.json").write_text('{"sources":{}}', encoding="utf-8")
+    (repo / "raw" / "manifest.json").write_text("{}", encoding="utf-8")
     production = data_dir / "lcc_search.db"
     production.write_bytes(b"production database marker")
 
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _: {"pots": {}, "compliance": {}})
-    monkeypatch.setattr(daily_sync, "validate_trusted_source_inventory", lambda *args: None)
+    monkeypatch.setattr(daily_sync, "validate_trusted_source_inventory", lambda *args, **kwargs: None)
     monkeypatch.setattr(daily_sync, "check_remote_headers", lambda *args, **kwargs: [])
     monkeypatch.setattr(daily_sync, "check_trusted_source_remotes", lambda *_: None)
     monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--check-remote"])
@@ -671,7 +813,7 @@ def test_staging_path_must_not_alias_production_database(tmp_path: Path, monkeyp
     )
     steps: list[str] = []
     monkeypatch.setattr(daily_sync, "run_step", lambda _cmd, label: steps.append(label))
-    with pytest.raises(RuntimeError, match="must not collide"):
+    with pytest.raises(RuntimeError, match="must be a new file under"):
         daily_sync.main()
     assert steps == []
     assert production.read_bytes() == old_bytes

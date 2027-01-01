@@ -55,13 +55,22 @@ def _money(
 
 
 def test_live_pot_audit_requires_positive_funding_and_status_evidence() -> None:
-    assert _citation_supports_funding_stream("Borough_CIL", "Total Borough CIL receipts")
+    assert _citation_supports_funding_stream(
+        "Borough_CIL", "Total Borough CIL receipts", "Borough CIL receipts table"
+    )
     assert not _citation_supports_funding_stream("Borough_CIL", "S106 contributions received")
     assert not _citation_supports_funding_stream("Borough_CIL", "Transport allocations", "Table 1")
-    assert _citation_supports_funding_stream("Neighbourhood_CIL", "Kelsey Park spend", "Regulation 59F")
+    assert _citation_supports_funding_stream(
+        "Neighbourhood_CIL", "Kelsey Park Neighbourhood CIL spend", "Neighbourhood CIL Regulation 59F"
+    )
+    assert not _citation_supports_funding_stream(
+        "Borough_CIL", "Borough CIL S106 mixed project", "Borough CIL and S106 table"
+    )
     assert not _citation_supports_funding_stream("S106", "Borough CIL allocated spend")
 
-    assert _citation_label_supports_borough_cil("Total unspent Borough CIL balance at year-end")
+    assert _citation_label_supports_borough_cil(
+        "Total unspent Borough CIL closing balance for 2025/26", "Borough CIL year-end table"
+    )
     assert not _citation_label_supports_borough_cil("Opening Borough CIL balance")
     assert not _citation_label_supports_borough_cil("Total combined Borough CIL balance", "Mayoral CIL")
 
@@ -113,8 +122,8 @@ def _valid_base_record() -> dict[str, Any]:
             "total_unspent_borough_cil_gbp_citation": {
                 "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
                 "page_number": 1,
-                "table_ref": "Table 1",
-                "verbatim_row_label": "Total unspent Borough CIL £1,250,000.00",
+                "table_ref": "Borough CIL year-end 2025/26 Table 1",
+                "verbatim_row_label": "Total unspent Borough CIL closing balance for 2025/26 £1,250,000.00",
             },
             "ncil_open_bidding_window": null_or_str(None),
         },
@@ -137,7 +146,7 @@ def _valid_base_record() -> dict[str, Any]:
                 "citation": {
                     "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
                     "page_number": 1,
-                    "table_ref": "Table 4",
+                    "table_ref": "S106 Table 4",
                     "verbatim_row_label": "S106 High Road Segregated Cycleway allocated but unspent",
                 },
             }
@@ -192,7 +201,12 @@ def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> No
 
 
 def test_raw_measure_labels_require_stream_status_and_reporting_period() -> None:
-    assert _citation_label_supports_borough_cil("Total unspent Borough CIL balance")
+    assert _citation_label_supports_borough_cil(
+        "Total unspent Borough CIL closing balance for 2025/26", "Borough CIL year-end 2025/26"
+    )
+    assert not _citation_label_supports_borough_cil(
+        "Total unspent Borough CIL closing balance for 2024/25", "Borough CIL year-end 2024/25"
+    )
     assert not _citation_label_supports_borough_cil("Mayoral CIL balance")
     assert not _citation_label_supports_borough_cil("TfL pass-through balance")
     assert not _citation_label_supports_pot_status("unallocated", "Pipeline allocation")
@@ -205,7 +219,9 @@ def test_raw_measure_labels_require_stream_status_and_reporting_period() -> None
     assert not _citation_label_supports_pot_status("spent_in_year", "S106 transferred to project")
     assert _citation_label_supports_pot_status("spent_in_year", "S106 spent during reported year")
     assert not _citation_supports_funding_stream("Borough_CIL", "TfL pass-through cycleway allocated but unspent", "Table 2")
-    assert _citation_supports_funding_stream("Borough_CIL", "Strategic CIL cycleway allocated but unspent", "Table 2")
+    assert _citation_supports_funding_stream(
+        "Borough_CIL", "Borough CIL cycleway allocated but unspent", "Borough CIL Table 2"
+    )
 
 
 def test_h1_2_strict_requires_field_level_citations_for_headline_amounts() -> None:
@@ -278,7 +294,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     html_content = (
         "<html><body>"
         "<p>Demand notices £1,200,000.00 Total CIL receipts £1,000,000.00 Prior unallocated CIL £200,000.00 "
-        "Mayoral CIL excluded £700,000.00 Total unspent Borough CIL £1,250,000.00</p>"
+        "Mayoral CIL excluded £700,000.00 Total unspent Borough CIL closing balance for 2025/26 £1,250,000.00</p>"
         "<p>Total CIL expenditure £300,000.00 CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
         "<p>Admin expenses (5%) £50,000.00 Retained strategic in-year £600,000.00 Retained strategic prior years £400,000.00</p>"
         "<p>Retained NCIL in-year £150,000.00 Retained NCIL prior years £100,000.00</p>"

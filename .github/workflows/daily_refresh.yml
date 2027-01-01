@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
     env:
-      STAGING_DB: data/lcc_search.staging.${{ github.run_id }}.${{ github.run_attempt }}.db
+      STAGING_DB: data/staging/lcc_search.staging.${{ github.run_id }}.${{ github.run_attempt }}.db
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
