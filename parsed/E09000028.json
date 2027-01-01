@@ -413,13 +413,14 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: the statement reports administration and collection costs for other authorities, not a Mayoral CIL total",
       "NCIL_RETAINED_NOTE_P15: the report's retained NCIL schedule conflicts with its narrative balance; amount withheld pending reconciliation",
       "EXPLICIT_CLAWBACK_DATES_NOT_PUBLISHED_IN_SUMMARY_PDF",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "RECONCILIATION_PARTIAL_CHECK: arithmetic_passed set to null (unknown) because retained NCIL schedule conflicts with narrative and amount is withheld; existing verified pots remain published."
     ]
   }
 }

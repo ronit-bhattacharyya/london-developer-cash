@@ -459,7 +459,7 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 prints None for commuted sums; retained S106 total remains unreported",
@@ -467,7 +467,8 @@
       "GREENWICH_HEADLINE_YEAR_TYPO: PDF p.2 prints heading 'Key headlines (2024/25)' above verified 2025/26 figures",
       "MCIL_STRIPPED: Table 8 (PDF p.6 / doc p.11) identifies MCIL1 and MCIL2 components; scalar withheld pending field-level citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "RECONCILIATION_PARTIAL_CHECK: arithmetic_passed set to null (unknown) because retained S106 total is unreported and NCIL split is withheld; existing verified pots remain published."
     ]
   }
 }

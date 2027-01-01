@@ -72,18 +72,18 @@ def _valid_base_record() -> dict[str, Any]:
             }
         ],
         "cil_schedule_2_para_1": {
-            "para_1a_demand_notices_issued": _money(1_200_000.0, "in_year", "Demand notices"),
-            "para_1b_receipts_in_year": _money(1_000_000.0, "in_year", "Total CIL receipts"),
-            "para_1c_prior_receipts_unallocated": _money(200_000.0, "cumulative", "Prior unallocated CIL"),
-            "para_1e_expenditure_in_year": _money(300_000.0, "in_year", "Total CIL expenditure"),
+            "para_1a_demand_notices_issued": _money(1_200_000.0, "in_year", "Borough CIL demand notices"),
+            "para_1b_receipts_in_year": _money(1_000_000.0, "in_year", "Total Borough CIL receipts"),
+            "para_1c_prior_receipts_unallocated": _money(200_000.0, "cumulative", "Prior unallocated Borough CIL"),
+            "para_1e_expenditure_in_year": _money(300_000.0, "in_year", "Total Borough CIL expenditure"),
             "para_1f_allocated_not_spent": _money(
                 500_000.0,
                 "in_year",
-                "CIL receipts, whenever collected, allocated but not spent during the reported year",
+                "Borough CIL receipts, whenever collected, allocated but not spent during the reported year",
             ),
-            "para_1g_iii_admin_expenses": _money(50_000.0, "in_year", "Admin expenses (5%)"),
-            "para_1l_i_retained_in_year_strategic": _money(600_000.0, "in_year", "Retained strategic in-year"),
-            "para_1l_ii_retained_prior_strategic": _money(400_000.0, "cumulative", "Retained strategic prior years"),
+            "para_1g_iii_admin_expenses": _money(50_000.0, "in_year", "Borough CIL admin expenses (5%)"),
+            "para_1l_i_retained_in_year_strategic": _money(600_000.0, "in_year", "Retained strategic CIL in-year"),
+            "para_1l_ii_retained_prior_strategic": _money(400_000.0, "cumulative", "Retained strategic CIL prior years"),
             "para_1l_iii_retained_in_year_ncil": _money(150_000.0, "in_year", "Retained NCIL in-year"),
             "para_1l_iv_retained_prior_ncil": _money(100_000.0, "cumulative", "Retained NCIL prior years"),
             "mayoral_cil_excluded_gbp": 700_000.0,
@@ -528,11 +528,11 @@ def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: py
     rec["source_documents"][0]["sha256"] = hashlib.sha256(raw_file.read_bytes()).hexdigest()
     rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["page_number"] = "1-2"
 
-    monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total CIL receipts", 2: "£1,000,000.00"})
+    monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total Borough CIL receipts", 2: "£1,000,000.00"})
     _, errors, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=tmp_path)
     assert any("cil.para_1b_receipts_in_year" in error and "not found together" in error for error in errors)
 
-    monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total CIL receipts £1,000,000.00", 2: ""})
+    monkeypatch.setattr(validator, "_extract_document_pages", lambda *_: {1: "Total Borough CIL receipts £1,000,000.00", 2: ""})
     _, errors, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=tmp_path)
     assert not any("cil.para_1b_receipts_in_year" in error and "not found together" in error for error in errors)
 
@@ -652,16 +652,16 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
 
     html_content = (
         "<html><body><p>Community Infrastructure Levy Matters</p>"
-        "<p>Demand notices £1,200,000.00</p><p>Total CIL receipts £1,000,000.00</p>"
-        "<p>Prior unallocated CIL £200,000.00</p><p>Mayoral CIL excluded £700,000.00</p>"
-        "<p>Total unspent Borough CIL £1,250,000.00</p><p>Total CIL expenditure £300,000.00</p>"
-        "<p>CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
+        "<p>Borough CIL demand notices £1,200,000.00</p><p>Total Borough CIL receipts £1,000,000.00</p>"
+        "<p>Prior unallocated Borough CIL £200,000.00</p><p>Mayoral CIL excluded £700,000.00</p>"
+        "<p>Total unspent Borough CIL £1,250,000.00</p><p>Total Borough CIL expenditure £300,000.00</p>"
+        "<p>Borough CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"
         "<p>Printed components £1,000,000.00 - £500,000.00 = £500,000.00</p>"
         "<p>Total Borough CIL allocated during the reported year £1,000,000.00</p>"
         "<p>Total Borough CIL receipts during the reported year £1,000,000.00</p>"
         "<p>Total Borough CIL expenditure against reported-year allocations £500,000.00</p>"
-        "<p>Admin expenses (5%) £50,000.00</p><p>Retained strategic in-year £600,000.00</p>"
-        "<p>Retained strategic prior years £400,000.00</p><p>London Neighbourhood CIL retained in-year £150,000.00</p>"
+        "<p>Borough CIL admin expenses (5%) £50,000.00</p><p>Retained strategic CIL in-year £600,000.00</p>"
+        "<p>Retained strategic CIL prior years £400,000.00</p><p>London Neighbourhood CIL retained in-year £150,000.00</p>"
         "<p>Retained NCIL prior years £100,000.00</p><p>Secured S106 £2,000,000.00</p>"
         "<p>Received S106 £900,000.00</p><p>Prior unallocated S106 £500,000.00</p>"
         "<p>S106 allocated but unspent at year-end £1,500,000.00</p><p>Spent S106 £400,000.00</p>"
@@ -909,3 +909,48 @@ def test_h1_4_cross_pot_lifecycle_collision_and_source_table_type() -> None:
     assert ok is False
     assert any("pavement pledge" in e and "both spendable" in e for e in errs), errs
     assert any("source_table_type='gross_allocation'" in e for e in errs), errs
+
+
+def test_review12_sibling_local_cil_none_and_nested_html_guards(tmp_path: Path) -> None:
+    # 1. Sibling monetary column must not supply status/measure evidence
+    assert not _citation_row_contains(
+        "Grand Union Canal Bridge",
+        500.0,
+        "Grand Union Canal Bridge\t£500.00\tRemaining £100.00",
+        expected_measure="unspent_balance",
+    )
+    # 2. Disclosure-gap "None reported" must not verify numeric zero
+    assert not validator._amount_appears_on_page(0.0, "Total retained NCIL: None reported")
+    assert validator._amount_appears_on_page(0.0, "Total retained NCIL: £0.00")
+    # 3. Local_CIL rejects ambiguous "Total CIL" without affirmative local scope
+    assert not _citation_row_contains(
+        "Total CIL",
+        1000.0,
+        "Total CIL\t£1,000.00",
+        expected_funding_stream="Local_CIL",
+    )
+    # 4. Undated table row rejected when reporting_basis requires period evidence
+    assert not _citation_row_contains(
+        "Total Borough CIL receipts",
+        1000.0,
+        "Scheme\tAmount\nTotal Borough CIL receipts\t£1,000.00",
+        reporting_basis="in_year",
+        expected_funding_stream="Borough_CIL",
+    )
+    # 5. Nested HTML table text must stay isolated from outer row cells
+    nested_html = tmp_path / "nested.html"
+    nested_html.write_text(
+        "<table><tr><td>Outer Row</td><td><table><tr><td>Inner Label</td><td>£999.00</td></tr></table></td></tr></table>",
+        encoding="utf-8",
+    )
+    extracted = str(validator._extract_document_pages(nested_html, "html")["all"])
+    outer_lines = [line for line in extracted.splitlines() if "Outer Row" in line]
+    assert outer_lines and "£999.00" not in outer_lines[0]
+    assert any("Inner Label" in line and "£999.00" in line for line in extracted.splitlines())
+    # 6. Statutory unspent allocation field rejects expenditure-only row
+    assert not _citation_row_contains(
+        "spent during the reported year",
+        4_461_106.51,
+        "spent during the reported year; £4,461,106.51",
+        expected_measure="allocated_unspent",
+    )

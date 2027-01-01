@@ -410,7 +410,7 @@
       }
     },
     {
-      "funding_stream": "Borough_CIL",
+      "funding_stream": "Neighbourhood_CIL",
       "category": "healthy_streets_public_realm",
       "status": "spent_in_year",
       "amount_gbp": 476382.28,
@@ -421,7 +421,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Bromley retained Borough CIL under Regulation 59F spent on the Kelsey Park replacement footbridge.",
+      "description": "Bromley Neighbourhood CIL (Regulation 59F) spent on the Kelsey Park replacement footbridge.",
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
         "page_number": 9,

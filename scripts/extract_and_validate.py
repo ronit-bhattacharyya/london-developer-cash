@@ -256,10 +256,29 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
                             else:
                                 active_rowspans[column] = (value, rows_remaining - 1)
                         next_column = 0
+                        nested_tables: list[Any] = []
                         for cell in cells:
                             while next_column in expanded:
                                 next_column += 1
-                            value = cell.get_text(" ", strip=True)
+                            cell_parts: list[str] = []
+                            for descendant in cell.children:
+                                if getattr(descendant, "name", None) == "table":
+                                    nested_tables.append(descendant)
+                                elif isinstance(descendant, str):
+                                    cell_parts.append(str(descendant))
+                                elif getattr(descendant, "name", None) not in {"script", "style", "noscript"}:
+                                    for sub in descendant.descendants:
+                                        if getattr(sub, "name", None) == "table" and sub not in nested_tables:
+                                            nested_tables.append(sub)
+                                    cell_parts.append(
+                                        " ".join(
+                                            str(t).strip()
+                                            for t in descendant.find_all(string=True)
+                                            if t.find_parent("table") is element
+                                            and t.parent.name not in {"script", "style", "noscript"}
+                                        )
+                                    )
+                            value = re.sub(r"\s+", " ", " ".join(p.strip() for p in cell_parts if p.strip())).strip()
                             try:
                                 colspan = min(100, max(1, int(cell.get("colspan", 1))))
                                 rowspan = min(100, max(1, int(cell.get("rowspan", 1))))
@@ -274,6 +293,8 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
                         value = "\t".join(values) if values else row.get_text(" ", strip=True)
                         if value.strip():
                             lines.append(value)
+                        for nt in nested_tables:
+                            _walk_html(nt)
                     lines.append(_TABLE_BREAK)
                     return
                 if name in block_names and element.find_parent("table") is None:
@@ -359,6 +380,16 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                     if (amount < 0 and is_negative) or (amount >= 0 and not is_negative):
                         return True
             elif re.search(rf"(?<![\w]){re.escape(cand.lower())}(?![\w])", compact_text):
+                if cand == "none" and re.search(
+                    r"\bnone\s+(?:reported|stated|available|provided|published|disclosed|applicable|known|recorded)\b",
+                    compact_text,
+                ):
+                    continue
+                if cand in {"nil", "none"} and re.search(
+                    r"\b(?:not\s+reported|not\s+stated|not\s+available|no\s+data)\b",
+                    compact_text,
+                ):
+                    continue
                 return True
             continue
         escaped = re.escape(cand.lower()).replace(r"\ ", r"\s+")
@@ -384,6 +415,7 @@ def _citation_row_contains(
     expected_funding_stream: str | None = None,
     expected_status: str | None = None,
     expected_measure: str | None = None,
+    reporting_year: str | None = None,
 ) -> bool:
     """Require exact cited label tokens and amount in one row, or a numeric-only PDF wrap."""
     lines = [
@@ -425,7 +457,14 @@ def _citation_row_contains(
         if expected_funding_stream == "S278":
             return bool(re.search(r"\bs278\b|\bsection\s+278\b", folded))
         if expected_funding_stream == "Local_CIL":
-            return True
+            return bool(
+                re.search(
+                    r"\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b.{0,48}\bcil\b"
+                    r"|\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b"
+                    r"|\bscil\b|\bncil\b",
+                    folded,
+                )
+            )
         return bool(re.search(r"\bcil\b|community infrastructure levy", folded))
 
     def _status_matches(evidence: str) -> bool:
@@ -459,8 +498,18 @@ def _citation_row_contains(
     def _measure_matches(evidence: str) -> bool:
         if expected_measure is None:
             return True
+        folded = re.sub(r"\s+", " ", evidence.casefold())
         if expected_measure == "unspent_balance":
-            return bool(re.search(r"\b(?:unspent|remaining|balance|retained|not\s+spent)\b", evidence, re.IGNORECASE))
+            return bool(re.search(r"\b(?:unspent|remaining|balance|retained|not\s+spent)\b", folded))
+        if expected_measure == "allocated_unspent":
+            return bool(
+                re.search(r"\b(?:allocated|allocation|allocations)\b", folded)
+                and re.search(r"\b(?:unspent|remaining|balance|retained|not\s+spent)\b", folded)
+            )
+        if expected_measure == "expenditure":
+            return bool(re.search(r"\b(?:spent|spend|expenditure|admin(?:istration)?|expenses?|monitoring|applied|used)\b", folded))
+        if expected_measure == "receipts":
+            return bool(re.search(r"\b(?:received|receipts?|collected|income)\b", folded))
         return False
 
     def _amount_clause(evidence: str) -> str:
@@ -489,7 +538,13 @@ def _citation_row_contains(
             "prior year",
             row.lower().replace("-", " "),
         )
-        row_current = bool(re.search(r"\b(current|in year|reported year|reporting year|reported period|reporting period|2025/26)\b", normalized_row))
+        year_pattern = r"20\d{2}/(?:20)?\d{2}"
+        if reporting_year:
+            m_yr = re.match(r"^(20\d{2})\s*[-/]\s*(?:20)?(\d{2})$", reporting_year.strip())
+            if m_yr:
+                year_pattern = rf"{m_yr.group(1)}\s*[-/]\s*(?:20)?{m_yr.group(2)}"
+        current_re = rf"\b(current|in year|reported year|reporting year|reported period|reporting period|{year_pattern})\b"
+        row_current = bool(re.search(current_re, normalized_row))
         row_prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", normalized_row))
         cumulative_end_balance = reporting_basis == "cumulative" and bool(
             re.search(
@@ -563,10 +618,6 @@ def _citation_row_contains(
         table_start = max(
             (idx for idx, prior_line in enumerate(lines[:row_idx]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
             default=-1,
-        )
-        table_end = next(
-            (idx for idx in range(row_idx + 1, len(lines)) if lines[idx] in {_TABLE_BREAK, _PAGE_BREAK}),
-            len(lines),
         )
         header_start = table_start + 1 if table_start >= 0 else max(0, row_idx - 20)
         first_data_row = next(
@@ -644,23 +695,35 @@ def _citation_row_contains(
                     continue
             if expected_funding_stream == "Local_CIL" and has_funding_header:
                 column_has_local_scope = bool(
-                    re.search(r"\b(?:borough|local|authority|council)\b.{0,48}\bcil\b|\bcil\b.{0,48}\b(?:borough|local|authority|council)\b", column_evidence, re.IGNORECASE)
+                    re.search(
+                        r"\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b.{0,48}\bcil\b"
+                        r"|\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic|ncil|neighbou?rhood)\b",
+                        column_evidence,
+                        re.IGNORECASE,
+                    )
                 )
-                column_has_other_scope = bool(
-                    re.search(r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through|ncil|neighbou?rhood|s106|section\s+106|s278|section\s+278)\b", header, re.IGNORECASE)
-                )
-                if not column_has_local_scope and (column_has_other_scope or len(amount_cells) > 1):
+                if not column_has_local_scope:
                     continue
             status_cells = [
                 cells[status_idx]
                 for status_idx, status_header in enumerate(header_cells)
-                if status_idx != idx and re.search(r"\b(?:status|condition|spent|remaining|balance)\b", status_header, re.IGNORECASE)
+                if status_idx != idx
+                and re.search(r"\b(?:status|condition)\b", status_header, re.IGNORECASE)
+                and not _has_competing_amounts(cells[status_idx])
+                and not re.search(r"£\s*\d|\b\d{1,3}(?:[ ,]\d{3})+(?:\.\d{2})?\b", cells[status_idx])
             ]
-            status_cells.extend(
-                cell for status_idx, cell in enumerate(cells) if status_idx != idx and _status_matches(cell)
-            )
+            # Allow pure text (non-monetary) sibling status cells on headerless rows (never another amount column)
+            if not status_cells and expected_status not in {None, "unverified"}:
+                status_cells.extend(
+                    cell
+                    for status_idx, cell in enumerate(cells)
+                    if status_idx != idx
+                    and not re.search(r"£\s*\d|\b\d{1,3}(?:[ ,]\d{3})+(?:\.\d{2})?\b", cell)
+                    and _status_matches(cell)
+                )
             status_evidence = f"{label} {cells[idx]} {header} {' '.join(status_cells)}"
-            if not _status_matches(status_evidence) or not _measure_matches(status_evidence):
+            measure_evidence = f"{label} {header} {cells[idx]}"
+            if not _status_matches(status_evidence) or not _measure_matches(measure_evidence):
                 continue
             compatible_amount_cells.append(idx)
         if not compatible_amount_cells:
@@ -670,7 +733,7 @@ def _citation_row_contains(
         expected_columns: list[int] = []
         for idx, header in enumerate(header_cells):
             normalized_header = header.lower().replace("-", " ")
-            current = bool(re.search(r"\b(current|in year|reported year|reporting year|reported period|reporting period|2025/26)\b", normalized_header))
+            current = bool(re.search(current_re, normalized_header))
             prior = bool(re.search(r"\b(prior|previous|cumulative|all years|to date)\b", normalized_header))
             if current != prior and ((reporting_basis == "in_year" and current) or (reporting_basis == "cumulative" and prior)):
                 expected_columns.append(idx)
@@ -679,7 +742,7 @@ def _citation_row_contains(
 
         has_explicit_basis = any(
             re.search(
-                r"\b(current|in year|reported year|reporting year|reported period|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b",
+                rf"\b(current|in year|reported year|reporting year|reported period|reporting period|{year_pattern}|prior|previous|cumulative|all years|to date)\b",
                 re.sub(r"[-–—]", " ", header.lower()),
             )
             for header in header_cells
@@ -697,7 +760,7 @@ def _citation_row_contains(
         prior_context_text = " ".join(context_sentences[-2:]) if context_sentences else table_context
         context_current = bool(
             re.search(
-                r"\b(current|in year|reported year|reported period|reporting year|reporting period|2025/26)\b",
+                current_re,
                 latest_context_sentence,
                 re.IGNORECASE,
             )
@@ -715,23 +778,13 @@ def _citation_row_contains(
             if reporting_basis == "cumulative" and context_prior and not context_current:
                 return bool(compatible_amount_cells)
             return False
-        other_table_has_basis = any(
-            idx < table_start or idx > table_end
-            for idx, candidate in enumerate(lines)
-            if "\t" in candidate
-            and re.search(r"\b(current|in year|reported year|reporting year|reported period|reporting period|2025/26|prior|previous|cumulative|all years|to date)\b", candidate.lower())
-        )
-        if other_table_has_basis:
-            return False
-
-        monetary_cells = [
-            idx
-            for idx, cell in enumerate(cells)
-            if "£" in cell
-            or re.search(r"\d{1,3}(?:[ ,]\d{3})+(?:\.\d+)?|\d+\.\d{2}\b", cell)
-            or re.fullmatch(r"\s*[−-]?\s*\d[\d,]*(?:\.\d+)?m?\s*", cell, re.IGNORECASE)
-        ]
-        return len(monetary_cells) == 1 and monetary_cells[0] in compatible_amount_cells
+        # Accept when the row itself states unambiguous matching period/basis evidence
+        if reporting_basis == "in_year" and row_current and not row_prior:
+            return True
+        if reporting_basis == "cumulative" and row_prior and not row_current:
+            return True
+        # Require positive period/basis evidence rather than accepting undated single-amount rows.
+        return False
 
     def _label_spans_lines(*parts: str) -> bool:
         stopwords = {"the", "and", "for", "from", "with", "that", "this", "which", "were", "was"}
@@ -1217,6 +1270,12 @@ def validate_record(
                 return
 
             if "all" in page_map:
+                m_only_num = re.fullmatch(r"\s*(?:p\.?\s*)?(\d+)\s*", str(pnum), re.IGNORECASE)
+                if (isinstance(pnum, int) and pnum > 1) or (m_only_num and int(m_only_num.group(1)) > 1):
+                    emit_audit(
+                        f"[H1.2] {path}: numeric page_number '{pnum}' (>1) cited against unpaginated {ft} source"
+                    )
+                    return
                 page_texts = [str(page_map["all"])]
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
@@ -1330,7 +1389,8 @@ def validate_record(
                             )
                     component_is_project_specific = bool(
                         re.search(
-                            r"\b(?:for|on|toward(?:s)?)\s+(?:the\s+)?(?:project|scheme|cycleway|road|bridge|park|highways?|street|site|development|works?)\b",
+                            r"\b(?:for|on|toward(?:s)?)\s+(?:the\s+)?(?:project|scheme|cycleway|road|bridge|park|highways?|street|site|development|works?)\b"
+                            r"|\b(?:highways?|transport|cycleway|cycle|cycling|bridge|road|park|street|station|hangars?|corridor|crossing|junction|education|health|housing|open\s+space|green\s+space)\s*(?:[-–—:]\s*)?(?:total|sub[- ]?total)\b",
                             component_label,
                             re.IGNORECASE,
                         )
@@ -1389,7 +1449,18 @@ def validate_record(
                         else None
                     ),
                     expected_status=str(obj.get("status") or "") or None if path.startswith("pot[") else None,
-                    expected_measure="unspent_balance" if path == "cil.total_unspent_borough_cil_gbp" else None,
+                    expected_measure=(
+                        "unspent_balance"
+                        if path == "cil.total_unspent_borough_cil_gbp"
+                        else "allocated_unspent"
+                        if path in {"cil.para_1f_allocated_not_spent", "s106.para_3e_allocated_not_spent"}
+                        else "expenditure"
+                        if path in {"cil.para_1e_expenditure_in_year", "cil.para_1g_iii_admin_expenses", "s106.para_3f_spent_in_year"}
+                        else "receipts"
+                        if path in {"cil.para_1b_receipts_in_year", "s106.para_3b_received_in_year"}
+                        else None
+                    ),
+                    reporting_year=str(data.get("reporting_year") or "") or None,
                 )
                 for page_text in page_texts
             ):
