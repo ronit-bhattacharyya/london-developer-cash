@@ -197,7 +197,7 @@
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 10565146.42,
+      "amount_gbp": null,
       "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
@@ -313,7 +313,7 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": true,
     "quarantined_funding_streams": [
       "Borough_CIL",
@@ -322,8 +322,10 @@
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 reports an administration fee for other charging authorities; no Mayoral CIL total is reported",
       "REG_61_ADMIN_CAP_EXCEEDED: Borough_CIL and Neighbourhood_CIL are quarantined pending reconciliation",
-      "UNVERIFIED_POT_WITHHELD: NW 5 Cambridge Road GoCycle (£53,075.52) is labeled S106 but appears in a Borough CIL spending section with third-party-spending wording; funding stream and status remain unverified",
-      "RETAINED_SUM_DIAGNOSTIC_ONLY: arithmetic_passed records reconciliation outcome; difference fields are null because they are not reported source figures"
+      "UNVERIFIED_POT_WITHHELD: NW 5 Cambridge Road GoCycle has conflicting funding-stream and status evidence; the line is withheld from structured results",
+      "S106_RETAINED_TOTAL_WITHHELD: p.31 reports a retained total, but the source does not reconcile third-party Borough CIL spending in the S106 schedule with the S106 retained balance",
+      "RETAINED_SUM_DIAGNOSTIC_ONLY: retained component difference is null because the report does not supply enough reconciled components to test it",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: the S106 retained balance is withheld pending reconciliation"
     ]
   }
 }

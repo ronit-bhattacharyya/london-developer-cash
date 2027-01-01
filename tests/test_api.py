@@ -247,6 +247,7 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
         "How much is left for Wandsworth Bridge Cycleways?",
         "How much money remains for Wandsworth Bridge Cycleways?",
         "What was the reported allocation for Wandsworth Bridge Cycleways, and how much of it is left?",
+        "What was the reported allocation for Wandsworth Bridge Cycleways, and how much funding is left?",
     ):
         balance = client.post(
             "/api/search", json={"query": phrase, "borough": "Wandsworth"}
@@ -376,10 +377,11 @@ def test_legacy_index_without_reference_owners_abstains_on_compact_reference(tmp
         conn.execute("DROP TABLE planning_ref_owners")
     engine = LCCRetrievalEngine(db_path)
     try:
-        result = engine.search(query="2200001FUL")
-        assert result["abstained"] is True
-        assert result["compliance_status"] == "planning_reference_index_unavailable"
-        assert result["results"] == []
+        for query in ("2200001FUL", "22/00001/FUL", "22 00001 FUL"):
+            result = engine.search(query=query)
+            assert result["abstained"] is True
+            assert result["compliance_status"] == "planning_reference_index_unavailable"
+            assert result["results"] == []
     finally:
         engine.close()
 
@@ -498,7 +500,7 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     assert rows["E09000021"]["retained_s106_withheld"] is True
 
 
-def test_kingston_scorecard_keeps_s106_when_only_cil_streams_are_quarantined(
+def test_kingston_scorecard_keeps_s106_pots_but_withholds_unreconciled_retained_total(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     parsed_dir = tmp_path / "parsed"
@@ -514,9 +516,118 @@ def test_kingston_scorecard_keeps_s106_when_only_cil_streams_are_quarantined(
     )
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000021")
-    assert row["retained_s106_gbp"] == 10_565_146.42
-    assert row["retained_s106_withheld"] is False
+    assert row["retained_s106_gbp"] is None
+    assert row["retained_s106_withheld"] is True
     assert row["retained_s106_not_reported"] is False
+    assert all("53,075.52" not in flag for flag in row["reconciliation_flags"])
+
+
+@pytest.mark.parametrize("invalid_field", ["reporting_basis", "citation"])
+def test_retained_s106_scorecard_requires_cumulative_complete_citation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid_field: str
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    kingston = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    retained = kingston["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"]
+    if invalid_field == "reporting_basis":
+        retained["reporting_basis"] = "in_year"
+    else:
+        retained["citation"].pop("page_number", None)
+    (parsed_dir / "E09000021.json").write_text(json.dumps(kingston), encoding="utf-8")
+    db_path = tmp_path / "invalid_retained_scorecard.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000021")
+    assert row["retained_s106_gbp"] is None
+
+
+def test_index_builder_does_not_ingest_legacy_transition_amounts_or_references(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "legacy_transition"
+    record["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 98765.0
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_build.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM pots").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM planning_ref_owners").fetchone()[0] == 0
+        row = conn.execute("SELECT unspent_borough_cil_gbp FROM lpas WHERE lpa_code='E09000001'").fetchone()
+        assert row[0] is None
+
+
+def test_legacy_transition_data_is_excluded_from_old_index_surfaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 98765.0
+    record["compliance_status"] = "published_on_time"
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_transition.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE lpas SET compliance_status='legacy_transition', unspent_borough_cil_gbp=98765.0 "
+            "WHERE lpa_code='E09000001'"
+        )
+        conn.execute(
+            "UPDATE pots SET lat=51.51, lon=-0.12, status='allocated_unspent' WHERE lpa_code='E09000001'"
+        )
+        conn.commit()
+
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        assert engine.search(query="cycling")["results"] == []
+    finally:
+        engine.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    borough = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert borough["unspent_borough_cil_gbp"] is None
+    assert borough["unspent_borough_cil_withheld"] is True
+    assert borough["legacy_transition_data_withheld"] is True
+    assert borough["indexed_transport_pots"] == 0
+    assert borough["indexed_unspent_transport_withheld"] is True
+    assert not any(pot["lpa_code"] == "E09000001" for pot in api_main.map_data()["pots"])
+
+
+def test_map_excludes_geocoded_reported_allocations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    wandsworth = json.loads((REPO_ROOT / "parsed" / "E09000032.json").read_text(encoding="utf-8"))
+    (parsed_dir / "E09000032.json").write_text(json.dumps(wandsworth), encoding="utf-8")
+    db_path = tmp_path / "reported_allocation_map.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE pots SET lat=51.45, lon=-0.19 WHERE pot_id='E09000032-POT-002'"
+        )
+        conn.commit()
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    assert "E09000032-POT-002" not in {pot["pot_id"] for pot in api_main.map_data()["pots"]}
 
 
 def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:

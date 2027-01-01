@@ -410,7 +410,10 @@
           ]
         },
         "arithmetic_passed": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "needs_human_review": {
           "type": "boolean"

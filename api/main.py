@@ -162,6 +162,13 @@ def list_boroughs():
                 except json.JSONDecodeError:
                     pass
             b["reconciliation_flags"] = flags
+            legacy_transition = b.get("compliance_status") == "legacy_transition"
+            if legacy_transition:
+                b["unspent_borough_cil_gbp"] = None
+                b["retained_s106_gbp"] = None
+                b["mayoral_cil_excluded_gbp"] = None
+                b["ncil_open_bidding_window"] = None
+                b["legacy_transition_data_withheld"] = True
             scalar_citation_complete = bool(b.get("unspent_borough_cil_citation_complete", 0))
             scalar_unverified = b.get("unspent_borough_cil_gbp") is not None and not scalar_citation_complete
             b["unspent_borough_cil_withheld"] = any(
@@ -174,7 +181,11 @@ def list_boroughs():
             b["quarantined"] = bool(b.get("needs_human_review"))
             if b["quarantined"]:
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
-            st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None})
+            st = (
+                {"pot_count": 0, "unspent_transport_gbp": None}
+                if legacy_transition
+                else pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None})
+            )
             b["indexed_transport_pots"] = st["pot_count"]
             global_quarantine = b["quarantined"] and not b["quarantined_funding_streams"]
             cil_quarantined = global_quarantine or any(
@@ -182,18 +193,25 @@ def list_boroughs():
             )
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
-                b["unspent_borough_cil_withheld"] or cil_quarantined or scalar_unverified
+                legacy_transition or b["unspent_borough_cil_withheld"] or cil_quarantined or scalar_unverified
             )
             if b["unspent_borough_cil_withheld"]:
                 b["unspent_borough_cil_gbp"] = None
             b["unspent_borough_cil_not_reported"] = (
                 b.get("unspent_borough_cil_gbp") is None and not b["unspent_borough_cil_withheld"]
             )
-            b["retained_s106_withheld"] = bool(s106_quarantined)
+            retained_withheld_by_reconciliation = any(
+                flag.startswith("S106_RETAINED_TOTAL_WITHHELD:") for flag in flags
+            )
+            b["retained_s106_withheld"] = bool(
+                legacy_transition or s106_quarantined or retained_withheld_by_reconciliation
+            )
             if b["retained_s106_withheld"]:
                 b["retained_s106_gbp"] = None
             b["retained_s106_not_reported"] = b.get("retained_s106_gbp") is None and not b["retained_s106_withheld"]
-            b["indexed_unspent_transport_withheld"] = bool(global_quarantine or b["quarantined_funding_streams"])
+            b["indexed_unspent_transport_withheld"] = bool(
+                legacy_transition or global_quarantine or b["quarantined_funding_streams"]
+            )
             b["indexed_unspent_transport_not_reported"] = (
                 not b["indexed_unspent_transport_withheld"]
                 and (st["pot_count"] == 0 or st["unspent_transport_gbp"] is None)
@@ -368,7 +386,8 @@ def map_data():
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
             WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
-              AND p.status != 'unverified'
+              AND p.status NOT IN ('unverified', 'allocation_reported')
+              AND l.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
             ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
