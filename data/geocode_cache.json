@@ -111,6 +111,15 @@
   "nom:E09000016:at hornchurch station, havering, london, uk": null,
   "nom:E09000016:beam parkway a1306, havering, london, uk": null,
   "nom:E09000016:north street - romford ring road, havering, london, uk": null,
+  "nom:E09000016:north street romford, havering, london, uk": {
+    "admin_district": "Havering",
+    "display_name": "North Street, Romford, London Borough of Havering, Greater London, England, United Kingdom",
+    "lat": 51.579137,
+    "lon": 0.179862,
+    "postcode": "RM1 1BP",
+    "source": "postcodes.io_reverse_verified_issue_38",
+    "ward": "St Edward's"
+  },
   "nom:E09000016:north street, havering, london, uk": {
     "admin_district": "Havering",
     "display_name": "North Street, Hornchurch, London Borough of Havering, Greater London, England, RM11 1SS, United Kingdom",
@@ -484,6 +493,11 @@
     "admin_district": "Havering",
     "postcode": "RM11 1TB",
     "ward": "St Andrew's"
+  },
+  "rev:51.5791,0.1799": {
+    "admin_district": "Havering",
+    "postcode": "RM1 1BP",
+    "ward": "St Edward's"
   },
   "rev:51.5900,-0.0128": {
     "admin_district": "Waltham Forest",

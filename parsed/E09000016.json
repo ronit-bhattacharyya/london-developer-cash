@@ -315,7 +315,7 @@
       "status": "allocated_unspent",
       "amount_gbp": 15480.15,
       "planning_ref": null,
-      "site_address": null,
+      "site_address": "North Street Romford",
       "postcode": null,
       "ward": "St Edward's",
       "lat": 51.579137,
