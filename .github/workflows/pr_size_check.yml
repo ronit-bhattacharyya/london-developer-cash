@@ -68,7 +68,7 @@ jobs:
           if not event_head_sha or not api_head_sha or api_head_sha != event_head_sha:
               msg = (
                   f"Head SHA mismatch (event={event_head_sha or 'missing'}, "
-                  f"api={api_head_sha or 'missing'}); failing closed so a newer push is re-evaluated."
+                  f"api={api_head_sha or 'missing'}); failing closed for this run."
               )
               print(f"::error::{msg}")
               sys.exit(1)
