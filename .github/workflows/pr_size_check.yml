@@ -37,7 +37,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import json, os, sys, time, urllib.request
+          import json, os, sys, time, urllib.error, urllib.request
 
           repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
           event_name = os.environ["EVENT_NAME"]
@@ -59,8 +59,19 @@ jobs:
               )
               if data is not None:
                   req.add_header("Content-Type", "application/json")
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  return json.loads(response.read().decode())
+              for attempt in range(3):
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as response:
+                          return json.loads(response.read().decode())
+                  except urllib.error.HTTPError as exc:
+                      limited = exc.code == 429 or (
+                          exc.code == 403 and (exc.headers.get("X-RateLimit-Remaining") == "0" or
+                                               exc.headers.get("Retry-After") is not None))
+                      if not limited or attempt == 2:
+                          raise
+                      wait = int(exc.headers.get("Retry-After") or "0")
+                      reset = int(exc.headers.get("X-RateLimit-Reset") or "0")
+                      time.sleep(min(max(wait, reset - int(time.time()), 1), 60))
 
           def valid_count(value):
               return isinstance(value, int) and not isinstance(value, bool) and value >= 0
@@ -109,90 +120,108 @@ jobs:
                   raise RuntimeError("The immutable compare file list is incomplete or duplicated.")
               return files
 
-          def evaluate(pr_number, candidate):
-              url = f"/pulls/{pr_number}"
-              pr = gh(url)
-              if revision(pr) != candidate:
-                  raise RuntimeError(f"PR #{pr_number} revision changed before evaluation.")
+          class UnverifiedCandidate(RuntimeError):
+              pass
+
+          def evaluate(candidate, rows):
+              if not all(candidate):
+                  raise UnverifiedCandidate("Candidate is missing its immutable base, head, or merge SHA.")
               base, head, merge = candidate
-              if [p.get("sha") for p in gh(f"/commits/{merge}").get("parents", [])] != [base, head]:
-                  raise RuntimeError(f"PR #{pr_number} merge candidate does not match its base and head.")
-              additions, deletions, changed = (pr.get("additions"), pr.get("deletions"), pr.get("changed_files"))
+              try:
+                  parents = [p.get("sha") for p in gh(f"/commits/{merge}").get("parents", [])]
+              except Exception as exc:
+                  raise UnverifiedCandidate(f"Could not verify merge candidate parents: {exc}")
+              if parents != [base, head]:
+                  raise UnverifiedCandidate("Merge candidate parents do not match the listed base and head.")
+
+              for pr in rows:
+                  if revision(pr) != candidate:
+                      raise UnverifiedCandidate(f"PR #{pr['number']} changed before evaluation.")
+              additions, deletions, changed = (rows[0].get("additions"), rows[0].get("deletions"),
+                                                rows[0].get("changed_files"))
               if not all(valid_count(x) for x in (additions, deletions, changed)):
-                  raise RuntimeError(f"PR #{pr_number} has invalid line or file counts.")
-              # Compare returns at most 300 files; the PR count lets us prove an exact 300-file response.
+                  raise RuntimeError("PR has invalid line or file counts.")
+              # Compare returns at most 300 files; the PR count proves an exact 300-file response.
               if changed > 300:
-                  raise RuntimeError(f"PR #{pr_number} has too many files for a complete compare response.")
+                  raise RuntimeError("PR has too many files for a complete compare response.")
 
               files = compare_files(base, head, changed)
               for file in files:
                   a, d, c = (file.get("additions"), file.get("deletions"), file.get("changes"))
                   if not all(valid_count(x) for x in (a, d, c)) or c != a + d:
-                      raise RuntimeError(f"PR #{pr_number} has invalid per-file change counts.")
-              if (sum(f["additions"] for f in files), sum(f["deletions"] for f in files)) != (additions, deletions):
-                  raise RuntimeError(f"PR #{pr_number} totals disagree with the immutable file diff.")
+                      raise RuntimeError("Immutable diff has invalid per-file counts.")
+              file_counts = (sum(f["additions"] for f in files), sum(f["deletions"] for f in files))
+              for pr in rows:
+                  counts = (pr.get("additions"), pr.get("deletions"), pr.get("changed_files"))
+                  if not all(valid_count(x) for x in counts) or counts != (*file_counts, changed):
+                      raise RuntimeError(f"PR #{pr['number']} totals disagree with the immutable file diff.")
+              return file_counts
 
-              latest = gh(url)
-              counts = (latest.get("additions"), latest.get("deletions"), latest.get("changed_files"))
-              if revision(latest) != candidate or not all(valid_count(x) for x in counts) or counts != (additions, deletions, changed):
-                  raise RuntimeError(f"PR #{pr_number} revisions or counts changed during evaluation.")
-              return additions, deletions
-
-          def process(candidate, numbers):
-              if not all(candidate):
-                  raise RuntimeError("A candidate is missing its immutable base, head, or merge SHA.")
-              results, errors = [], []
-              for number in sorted(numbers):
+          def process(candidate, rows):
+              try:
+                  additions, deletions = evaluate(candidate, rows)
+              except UnverifiedCandidate:
+                  raise
+              except Exception as exc:
+                  print(f"::error::Candidate {candidate[2]} could not be measured: {exc}")
                   try:
-                      additions, deletions = evaluate(number, candidate)
-                      results.append((number, additions, deletions))
-                  except Exception as exc:
-                      errors.append(f"PR #{number}: {exc}")
-              oversized = [n for n, a, d in results if a + d > max_lines]
-              for number, additions, deletions in results:
-                  print(f"PR #{number}: {additions + deletions} changed lines (limit {max_lines}).")
-              if errors:
-                  state, reason = "failure", "error"
-                  for error in errors:
-                      print(f"::error::{error}")
-              elif oversized:
-                  state, reason = "failure", "limit"
-                  for number in oversized:
-                      print(f"::error::PR #{number} exceeds the {max_lines}-line limit.")
-              else:
-                  state, reason = "success", "ok"
+                      current = latest_status(candidate[2])
+                      if not current or current.get("state") != "failure":
+                          write_status(candidate[2], "failure", "PR size guard failure: error")
+                  except Exception as status_error:
+                      print(f"::error::Could not publish candidate failure: {status_error}")
+                  return False
+              total = additions + deletions
+              state = "success" if total <= max_lines else "failure"
+              reason = "ok" if state == "success" else "limit"
+              for pr in rows:
+                  print(f"PR #{pr['number']}: {total} changed lines (limit {max_lines}).")
+              if state == "failure":
+                  for pr in rows:
+                      print(f"::error::PR #{pr['number']} exceeds the {max_lines}-line limit.")
               summary = ["### Trusted PR size guard", "",
                          f"Candidate: {candidate[2]} (base {candidate[0]}, head {candidate[1]})", ""]
-              summary.extend(f"- PR #{n}: {a + d} changed lines ({a} added, {d} deleted)."
-                             for n, a, d in results)
+              summary.extend(f"- PR #{pr['number']}: {total} changed lines ({additions} added, {deletions} deleted)."
+                             for pr in rows)
               summary.extend(["", f"Result: {state}."])
-              summary.extend(f"- {error}" for error in errors)
               summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
               if summary_path:
                   with open(summary_path, "a", encoding="utf-8") as stream:
                       stream.write("\n".join(summary) + "\n")
-              current = latest_status(candidate[2])
+              try:
+                  current = latest_status(candidate[2])
+              except Exception:
+                  current = None
               if not current or current.get("state") != state:
                   write_status(candidate[2], state, f"PR size guard {state}: {reason}")
               return state == "success"
 
           prs = open_prs(event_base if event_name in ("push", "schedule") else "")
+          initial_revisions = {pr["number"]: revision(pr) for pr in prs}
           groups = {}
           for pr in prs:
-              groups.setdefault(revision(pr), set()).add(pr["number"])
+              groups.setdefault(revision(pr), []).append(pr)
 
           all_passed = True
-          for candidate, numbers in sorted(groups.items()):
+          for candidate, rows in sorted(groups.items()):
               if event_name in ("push", "schedule") and candidate[0] != event_base:
                   print(f"::error::PR candidate on stale base {candidate[0]} was not refreshed.")
                   all_passed = False
                   continue
               try:
-                  passed = process(candidate, numbers)
+                  passed = process(candidate, rows)
+              except UnverifiedCandidate as exc:
+                  print(f"::error::Candidate {candidate[2] or '(unknown)'} is not ready: {exc}")
+                  passed = False
               except Exception as exc:
                   print(f"::error::Candidate {candidate[2] or '(unknown)'} failed: {exc}")
                   passed = False
               all_passed = passed and all_passed
+          latest_revisions = {pr["number"]: revision(pr) for pr in open_prs()}
+          if any(latest_revisions.get(number) != rev for number, rev in initial_revisions.items()
+                 if number in latest_revisions) or set(latest_revisions) - set(initial_revisions):
+              print("::error::At least one open PR changed revisions during the sweep.")
+              all_passed = False
           if not all_passed:
               sys.exit(1)
           PY
