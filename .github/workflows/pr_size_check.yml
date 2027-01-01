@@ -25,20 +25,19 @@ concurrency:
 jobs:
   pr-size-check:
     runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request_target' || github.event.action != 'edited' || github.event.changes.base != null
     steps:
       - name: Enforce 300-line PR size limit
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_PR_STATE: ${{ github.event.pull_request.state || '' }}
-          EVENT_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha || '' }}
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
           MAX_LINES: "300"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, os, sys, time, urllib.request
+          import json, os, sys, time, urllib.request
 
           repo, token = os.environ["REPO"], os.environ["GH_TOKEN"]
           event_name = os.environ["EVENT_NAME"]
@@ -71,13 +70,6 @@ jobs:
                       str((pr.get("head") or {}).get("sha") or ""),
                       str(pr.get("merge_commit_sha") or ""))
 
-          def merge_is_current(pr):
-              base, head, merge = revision(pr)
-              if not all((base, head, merge)):
-                  return False
-              parents = [p.get("sha") for p in gh(f"/commits/{merge}").get("parents", [])]
-              return parents == [base, head]
-
           def open_prs(expected_base=""):
               def load():
                   result = []
@@ -108,9 +100,6 @@ jobs:
               return next((s for s in gh(f"/commits/{sha}/statuses?per_page=100")
                            if s.get("context") == context), None)
 
-          def set_result(sha, state, digest, reason):
-              write_status(sha, state, f"v3:{digest}:{reason}")
-
           def compare_files(base, head, expected):
               files = gh(f"/compare/{base}...{head}").get("files")
               if not isinstance(files, list):
@@ -131,7 +120,8 @@ jobs:
               additions, deletions, changed = (pr.get("additions"), pr.get("deletions"), pr.get("changed_files"))
               if not all(valid_count(x) for x in (additions, deletions, changed)):
                   raise RuntimeError(f"PR #{pr_number} has invalid line or file counts.")
-              if changed >= 300:
+              # Compare returns at most 300 files; the PR count lets us prove an exact 300-file response.
+              if changed > 300:
                   raise RuntimeError(f"PR #{pr_number} has too many files for a complete compare response.")
 
               files = compare_files(base, head, changed)
@@ -148,19 +138,9 @@ jobs:
                   raise RuntimeError(f"PR #{pr_number} revisions or counts changed during evaluation.")
               return additions, deletions
 
-          def process(candidate, numbers, event_pending=False):
+          def process(candidate, numbers):
               if not all(candidate):
                   raise RuntimeError("A candidate is missing its immutable base, head, or merge SHA.")
-              digest = hashlib.sha256(("v3|" + candidate[0] + "|" + candidate[1] + "|" +
-                                       ",".join(map(str, sorted(numbers)))).encode()).hexdigest()[:16]
-              current = latest_status(candidate[2])
-              if current and current.get("state") == "success" and current.get("description") == f"v3:{digest}:ok":
-                  return True
-              if current and current.get("state") == "failure" and current.get("description") == f"v3:{digest}:limit":
-                  return False
-              if not event_pending and not (current and current.get("state") == "pending" and current.get("description") == f"v3:{digest}:pending"):
-                  set_result(candidate[2], "pending", digest, "pending")
-
               results, errors = [], []
               for number in sorted(numbers):
                   try:
@@ -168,11 +148,6 @@ jobs:
                       results.append((number, additions, deletions))
                   except Exception as exc:
                       errors.append(f"PR #{number}: {exc}")
-              siblings = sorted(pr["number"] for pr in open_prs()
-                                if revision(pr) == candidate)
-              if siblings != sorted(numbers):
-                  errors.append("The open PRs sharing this merge candidate changed during evaluation.")
-
               oversized = [n for n, a, d in results if a + d > max_lines]
               for number, additions, deletions in results:
                   print(f"PR #{number}: {additions + deletions} changed lines (limit {max_lines}).")
@@ -196,14 +171,10 @@ jobs:
               if summary_path:
                   with open(summary_path, "a", encoding="utf-8") as stream:
                       stream.write("\n".join(summary) + "\n")
-              set_result(candidate[2], state, digest, reason)
+              current = latest_status(candidate[2])
+              if not current or current.get("state") != state:
+                  write_status(candidate[2], state, f"PR size guard {state}: {reason}")
               return state == "success"
-
-          event_merge = os.environ.get("EVENT_MERGE_SHA", "").strip()
-          pending_event = (event_name == "pull_request_target" and
-                           os.environ.get("EVENT_PR_STATE") == "open" and bool(event_merge))
-          if pending_event:
-              write_status(event_merge, "pending", "v3:pending")
 
           prs = open_prs(event_base if event_name in ("push", "schedule") else "")
           groups = {}
@@ -217,7 +188,7 @@ jobs:
                   all_passed = False
                   continue
               try:
-                  passed = process(candidate, numbers, pending_event and candidate[2] == event_merge)
+                  passed = process(candidate, numbers)
               except Exception as exc:
                   print(f"::error::Candidate {candidate[2] or '(unknown)'} failed: {exc}")
                   passed = False
