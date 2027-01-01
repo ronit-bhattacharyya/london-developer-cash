@@ -6,7 +6,7 @@
   <link rel="icon" href="/favicon.ico" type="image/svg+xml" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
-  <title>LCC Borough Developer Cash Search &amp; Daily Tracker</title>
+  <title>London IFS Tracker — Searchable Developer Funding Records</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -68,6 +68,39 @@
     .pill.amber { background: #fef3c7; color: #92400e; }
     .pill.indigo { background: var(--indigo-bg); color: var(--indigo-text); }
     .pill.red { background: #fee2e2; color: var(--red-text); }
+    .hero-card {
+      margin-top: 18px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow);
+    }
+    .hero-card h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -0.015em; }
+    .hero-lead { margin: 0; font-size: 14px; color: var(--muted); max-width: 78ch; }
+    .legal-details { margin-top: 12px; }
+    .legal-details summary {
+      cursor: pointer; font-size: 13px; font-weight: 600; color: var(--brand);
+      list-style: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .legal-details summary::-webkit-details-marker { display: none; }
+    .legal-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px; margin-top: 12px;
+    }
+    .legal-item {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+      padding: 11px 13px; font-size: 12.5px; color: var(--muted);
+    }
+    .legal-item strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 3px; }
+    .notice-bar {
+      margin-top: 14px; padding: 11px 14px; border-radius: 10px; font-size: 12.5px;
+      background: var(--brand-soft); border: 1px solid #bfdbfe; color: #1e3a8a;
+    }
+    .notice-bar a { color: var(--brand); font-weight: 600; }
+    footer.site-footer {
+      margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border);
+      font-size: 12px; color: var(--subtle); display: flex; flex-wrap: wrap;
+      justify-content: space-between; gap: 10px;
+    }
+    footer.site-footer a { color: var(--brand); text-decoration: none; font-weight: 500; }
+    footer.site-footer a:hover { text-decoration: underline; }
     .tabs {
       display: flex; gap: 8px; margin-top: 20px; border-bottom: 1px solid var(--border);
     }
@@ -178,19 +211,50 @@
   <div class="container">
     <header>
       <div>
-        <span class="badge-top">Daily Updated Tracker &bull; CIL Reg 121A (2025/26)</span>
-        <h1>LCC Borough Developer Cash Search</h1>
-        <p class="subtitle">Audit-grade, citation-backed S106, Borough CIL &amp; NCIL search joined to 2026 LCC Danger Hotspots.</p>
+        <span class="badge-top">londonifs.org.uk &bull; Scheduled Daily Sync &bull; 2025/26</span>
+        <h1>London IFS Tracker</h1>
+        <p class="subtitle">Search indexed developer-funding records with source citations to council statements. Citations are shown for indexed rows; the tracker does not independently certify every classification.</p>
       </div>
       <div class="health-box" id="healthBox">
         <div>Loading index status&hellip;</div>
       </div>
     </header>
 
+    <section class="hero-card" aria-label="What this is">
+      <h2>What this is</h2>
+      <p class="hero-lead">
+        When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; see the coverage scorecard for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
+      </p>
+      <details class="legal-details" open>
+        <summary>Key legal provisions (plain-English guide) &#9662;</summary>
+        <div class="legal-grid">
+          <div class="legal-item">
+            <strong>Infrastructure Funding Statements (IFS)</strong>
+            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Not every authority has published 2025/26 data; missing statements are flagged rather than estimated.
+          </div>
+          <div class="legal-item">
+            <strong>Section 106 (S106)</strong>
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require developers to carry out works or make financial contributions. For monetary obligations, any unspent repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s specific spending and repayment terms.
+          </div>
+          <div class="legal-item">
+            <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
+            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists; where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+          </div>
+          <div class="legal-item">
+            <strong>Mayoral CIL handling (project policy)</strong>
+            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
+          </div>
+        </div>
+      </details>
+      <div class="notice-bar" role="note">
+        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
+      </div>
+    </section>
+
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
       <button class="tab-btn" data-tab="map" role="tab">Map View</button>
-      <button class="tab-btn" data-tab="scorecard" role="tab">35-LPA Scorecard</button>
+      <button class="tab-btn" data-tab="scorecard" role="tab">Coverage Scorecard</button>
       <button class="tab-btn" data-tab="changelog" role="tab">Daily Changelog</button>
     </nav>
 
@@ -201,7 +265,7 @@
           <div>
             <label for="boroughSelect">Borough / LPA</label>
             <select id="boroughSelect">
-              <option value="">All 35 London LPAs</option>
+              <option value="">All coverage entries</option>
             </select>
           </div>
           <div>
@@ -277,13 +341,14 @@
       </div>
     </section>
 
-    <!-- Tab 3: 35-LPA Scorecard -->
+    <!-- Coverage register. Quarantined authorities are listed but not indexed. -->
     <section id="tab-scorecard" class="panel">
       <div class="card">
+        <p class="status-note">Authority counts include 34 current planning authorities and one legacy LLDC entry. Published statements under human review remain visible here but are excluded from search. Authority counts and indexed-pots counts are different measures.</p>
         <div class="filters" style="margin-top:0; margin-bottom:14px;">
           <label for="scoreFilter" style="margin:0;">Filter status:</label>
           <select id="scoreFilter">
-            <option value="">All 35 LPAs</option>
+            <option value="">All coverage entries</option>
             <option value="published_on_time">Published 2025/26</option>
             <option value="missing_2025_26">Missing 2025/26 (FOI)</option>
             <option value="legacy_transition">Legacy transition</option>
@@ -318,6 +383,11 @@
         <div id="changelogBody" class="status-note">Loading changelog&hellip;</div>
       </div>
     </section>
+
+    <footer class="site-footer">
+      <span><strong>London IFS Tracker</strong> (<code>londonifs.org.uk</code>) — Independent pro bono civic-data tracker. Not affiliated with the GLA or any London council.</span>
+      <span>Road safety incident? <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> &bull; Non-emergency: <strong>101</strong> &bull; Emergency: <strong>999</strong></span>
+    </footer>
   </div>
 
   <script>
@@ -399,7 +469,7 @@
       const qCount = Number(h.quarantined_lpas || 0);
       document.getElementById("healthBox").innerHTML = `
         <div><strong>Last CI-Gated Sync:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
-        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (MCIL stripped: ${esc(h.skipped_mcil)})</div>
+        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (matching MCIL labels filtered: ${esc(h.skipped_mcil)})</div>
         <div class="health-stats">
           <span class="pill green">${esc(cb.published_on_time || 0)} published</span>
           <span class="pill red">${esc(qCount)} quarantined</span>
@@ -416,7 +486,7 @@
       state.boroughs = d.boroughs || [];
       const sel = document.getElementById("boroughSelect");
       const prev = sel.value || "Southwark";
-      sel.innerHTML = '<option value="">All 35 London LPAs</option>' + state.boroughs.map((b) => {
+      sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs.map((b) => {
         const suffix = b.compliance_status === "missing_2025_26"
           ? " (IFS Missing)"
           : (b.needs_human_review ? " (Quarantined)" : (b.compliance_status === "legacy_transition" ? " (Legacy)" : ""));
@@ -719,7 +789,7 @@
       }
       const canvas = document.getElementById("mapCanvas");
       if (!window.maplibregl) {
-        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and 35-LPA Scorecard tabs instead.</div>';
+        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and Coverage Scorecard tabs instead.</div>';
         return;
       }
       state.mapInitialized = true;

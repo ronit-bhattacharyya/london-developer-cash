@@ -35,7 +35,14 @@ def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
 def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "LCC Borough Developer Cash Search" in resp.text
+    assert "London IFS Tracker" in resp.text
+    assert "londonifs.org.uk" in resp.text
+    assert "Reg 121A" in resp.text
+    assert 'href="https://www.met.police.uk/"' in resp.text
+    assert "Not an incident-reporting tool" in resp.text
+    assert "Coverage Scorecard" in resp.text
+    assert "Published statements under human review remain visible here but are excluded from search" in resp.text
+    assert "does not independently verify every differently labelled pass-through" in resp.text
     assert "/favicon.ico" in resp.text
     assert "h.quarantined_lpas" in resp.text
     assert "run.run_at_utc" in resp.text
@@ -92,6 +99,22 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert len(qb["reconciliation_flags"]) >= 1
         assert "Quarantined" in qb.get("quarantine_caveat", "")
         assert qb["indexed_unspent_transport_gbp"] is None
+
+
+def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) -> None:
+    coverage = client.get("/api/boroughs").json()
+    rows = {row["lpa_code"]: row for row in coverage["boroughs"]}
+    assert len(rows) == 35
+    assert {"E09000008", "MDC-OPDC"} <= {code for code, row in rows.items() if row["needs_human_review"]}
+    assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000008", "MDC-OPDC"))
+    assert sum(row["indexed_transport_pots"] for row in rows.values()) == client.get("/api/health").json()["pots_indexed"]
+    for code in ("E09000008", "MDC-OPDC"):
+        search = client.post(
+            "/api/search",
+            json={"query": "cycling transport", "borough": rows[code]["lpa_name"]},
+        ).json()
+        assert search["lpa_code"] == code
+        assert search["results"] == []
 
 
 def test_map_endpoint(client: TestClient) -> None:
