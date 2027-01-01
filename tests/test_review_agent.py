@@ -4,27 +4,100 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import json as jsonlib
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from review_agent import app as review_app
 
 SECRET = "test-hmac-secret-123"
 REPO_ROOT = Path(__file__).resolve().parents[1]
+BASE_SHA = "b" * 40
+HEAD_SHA = "a" * 40
 CLEAN_ANALYSIS = jsonlib.dumps({"findings": []})
+
+
+def _git_modified(path: str, old_line: str = "old", new_line: str = "new") -> str:
+    return (
+        f"diff --git a/{path} b/{path}\n"
+        f"index 1111111..2222222 100644\n"
+        f"--- a/{path}\n"
+        f"+++ b/{path}\n"
+        f"@@ -1,1 +1,1 @@\n"
+        f"-{old_line}\n"
+        f"+{new_line}\n"
+    )
+
+
+def _git_added(path: str, line: str = "fixture change") -> str:
+    return (
+        f"diff --git a/{path} b/{path}\n"
+        f"new file mode 100644\n"
+        f"index 0000000..1111111\n"
+        f"--- /dev/null\n"
+        f"+++ b/{path}\n"
+        f"@@ -0,0 +1 @@\n"
+        f"+{line}\n"
+    )
+
+
+def _git_deleted(path: str, line: str = "removed") -> str:
+    return (
+        f"diff --git a/{path} b/{path}\n"
+        f"deleted file mode 100644\n"
+        f"index 1111111..0000000\n"
+        f"--- a/{path}\n"
+        f"+++ /dev/null\n"
+        f"@@ -1,1 +0,0 @@\n"
+        f"-{line}\n"
+    )
+
+
+def _git_rename_only(old_path: str, new_path: str) -> str:
+    return (
+        f"diff --git a/{old_path} b/{new_path}\n"
+        f"similarity index 100%\n"
+        f"rename from {old_path}\n"
+        f"rename to {new_path}\n"
+    )
+
+
+def _git_mode_only(path: str, old_mode: str = "100644", new_mode: str = "100755") -> str:
+    return f"diff --git a/{path} b/{path}\nold mode {old_mode}\nnew mode {new_mode}\n"
+
+
+def _responses_envelope(text: str, **extra: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "status": "completed",
+        "incomplete_details": None,
+        "error": None,
+        "output_text": text,
+        "output": [
+            {"type": "reasoning", "status": "completed"},
+            {"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": text}]},
+        ],
+        "usage": {"input_tokens": 100, "output_tokens": 25},
+    }
+    payload.update(extra)
+    return payload
+
+
 SAMPLE_PAYLOAD: dict[str, Any] = {
-    "repo": "ronit-bhattacharyya/london-developer-cash",
+    "repo": "ronit-bhattacharyya/london-ifs-tracker",
     "pr_number": 42,
     "pr_title": "Update Southwark S106 pot",
     "pr_body": "Verify Mandela Way row.",
-    "base_sha": "b" * 40,
-    "head_sha": "a" * 40,
+    "base_sha": BASE_SHA,
+    "head_sha": HEAD_SHA,
     "changed_files": ["parsed/E09000028.json"],
-    "diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n@@ -1,0 +1 @@\n+ amount_gbp: 249900\n",
+    "diff": _git_modified("parsed/E09000028.json", '"amount_gbp": 249800', '"amount_gbp": 249900'),
     "diff_truncated": False,
     "sandbox_checks": [
         {"name": "lint-typecheck-test", "exit_code": 0, "output_tail": "passed"},
@@ -42,25 +115,76 @@ def _finding(severity: str, path: str = "parsed/E09000028.json") -> dict[str, st
     return {"severity": severity, "path": path, "title": "Fixture finding", "evidence": "Changed value", "reason": "The source cannot be verified."}
 
 
-def _diff_for_paths(paths: list[str]) -> str:
-    return "".join(f"diff --git a/{path} b/{path}\n@@ -0,0 +1 @@\n+fixture change\n" for path in paths)
+def _mock_openai(monkeypatch: pytest.MonkeyPatch, status_code: int, body: dict[str, Any]) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+
+    class _FakeAsyncClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _FakeAsyncClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
+            calls.append({"url": url, "json": json})
+            return httpx.Response(status_code, json=body)
+
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
+    return calls
 
 
-@pytest.mark.parametrize("path,header", [
-    ("folder/name with spaces.txt", "diff --git a/folder/name with spaces.txt b/folder/name with spaces.txt"),
-    ("folder/name with spaces.txt", r'diff --git "a/folder/name\040with\040spaces.txt" "b/folder/name\040with\040spaces.txt"'),
-])
-def test_git_diff_headers_match_manifest_paths(path: str, header: str) -> None:
-    patch = f"{header}\n@@ -0,0 +1 @@\n+new content\n"
-    assert review_app._diff_paths(patch, {path}) == {path}
+@pytest.mark.parametrize(
+    ("patch", "expected_paths"),
+    [
+        (_git_modified("parsed/a.json") + "\\ No newline at end of file\n", {"parsed/a.json"}),
+        (_git_added("docs/new.md"), {"docs/new.md"}),
+        (_git_deleted("docs/old.md"), {"docs/old.md"}),
+        (_git_rename_only("docs/old.md", "docs/new.md"), {"docs/old.md", "docs/new.md"}),
+        (_git_mode_only("scripts/run.sh"), {"scripts/run.sh"}),
+        (
+            'diff --git "a/folder/name\\040with\\040spaces.txt" "b/folder/name\\040with\\040spaces.txt"\n'
+            'new file mode 100644\n--- /dev/null\n+++ "b/folder/name\\040with\\040spaces.txt"\n@@ -0,0 +1 @@\n+new\n',
+            {"folder/name with spaces.txt"},
+        ),
+        (
+            "diff --git a/folder/name with spaces.txt b/folder/name with spaces.txt\n"
+            "new file mode 100644\n--- /dev/null\n+++ b/folder/name with spaces.txt\n@@ -0,0 +1 @@\n+new\n",
+            {"folder/name with spaces.txt"},
+        ),
+    ],
+)
+def test_validate_diff_accepts_real_git_formats(patch: str, expected_paths: set[str]) -> None:
+    paths, err = review_app._validate_diff(patch, expected_paths)
+    assert err is None
+    assert paths == expected_paths
+
+
+@pytest.mark.parametrize(
+    ("patch", "expected_paths"),
+    [
+        ("diff --git a/a.txt b/a.txt\n@@ -0,0 +1 @@\n+missing file headers\n", {"a.txt"}),
+        ("diff --git a/a.txt b/a.txt\n--- a/other.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-old\n+new\n", {"a.txt"}),
+        ("diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-old\n+new\njunk line\n", {"a.txt"}),
+        ("diff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\n", {"img.png"}),
+        ("diff --git a/img.png b/img.png\nGIT binary patch\nliteral 0\n", {"img.png"}),
+        ("diff --git a/a.txt b/a.txt\n", {"a.txt"}),
+        ("diff --git a/a.txt b/a.txt\nunknown header foo\n", {"a.txt"}),
+    ],
+)
+def test_validate_diff_rejects_malformed_or_binary_patches(patch: str, expected_paths: set[str]) -> None:
+    paths, err = review_app._validate_diff(patch, expected_paths)
+    assert paths is None
+    assert err is not None
 
 
 def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", review_app.PLACEHOLDER_KEY)
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.delenv("OPENAI_MODEL", raising=False)
-    client = TestClient(review_app.app)
-    resp = client.get("/health")
+    resp = TestClient(review_app.app).get("/health")
     assert resp.status_code == 200
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("cache-control") == "no-store"
@@ -78,173 +202,125 @@ def test_review_rejects_missing_and_invalid_hmac(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     client = TestClient(review_app.app)
     raw = jsonlib.dumps(SAMPLE_PAYLOAD).encode("utf-8")
-
-    r_missing = client.post("/review", content=raw, headers={"Content-Type": "application/json"})
-    assert r_missing.status_code == 401
-
-    r_bad = client.post(
-        "/review",
-        content=raw,
-        headers={"Content-Type": "application/json", "X-Review-Signature": "sha256=deadbeef"},
-    )
-    assert r_bad.status_code == 401
+    assert client.post("/review", content=raw, headers={"Content-Type": "application/json"}).status_code == 401
+    assert client.post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": "sha256=deadbeef"}).status_code == 401
 
 
 def test_review_returns_503_when_key_is_placeholder(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", review_app.PLACEHOLDER_KEY)
-    client = TestClient(review_app.app)
     raw = jsonlib.dumps(SAMPLE_PAYLOAD).encode("utf-8")
-
-    resp = client.post(
-        "/review",
-        content=raw,
-        headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)},
-    )
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp.status_code == 503
 
 
-def test_review_comment_only_and_diff_truncation(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"diff_truncated": True},
+        {"diff": "x" * 200},
+        {"sandbox_checks": []},
+        {"diff": "diff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\n", "changed_files": ["img.png"]},
+    ],
+)
+def test_prechecks_short_circuit_before_openai(monkeypatch: pytest.MonkeyPatch, overrides: dict[str, Any]) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
-    monkeypatch.setenv("MAX_DIFF_CHARS", "50")
-    monkeypatch.delenv("OPENAI_MODEL", raising=False)
-
-    captured: dict[str, Any] = {}
-
-    class _FakeAsyncClient:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _FakeAsyncClient:
-            return self
-
-        async def __aexit__(self, *args: Any) -> None:
-            pass
-
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
-            captured["url"] = url
-            captured["json"] = json
-            return httpx.Response(
-                200,
-                json={
-                    "status": "completed",
-                    "output_text": jsonlib.dumps({"findings": [_finding("P1")]}),
-                    "usage": {"input_tokens": 100, "output_tokens": 25},
-                },
-            )
-
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
-
-    big_payload = dict(SAMPLE_PAYLOAD)
-    big_payload["diff"] = "x" * 200
-    raw = jsonlib.dumps(big_payload).encode("utf-8")
-    client = TestClient(review_app.app)
-    resp = client.post(
-        "/review",
-        content=raw,
-        headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)},
-    )
+    monkeypatch.setenv("MAX_DIFF_CHARS", "120")
+    calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    raw = jsonlib.dumps({**SAMPLE_PAYLOAD, **overrides}).encode("utf-8")
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp.status_code == 200
     data = resp.json()
+    assert calls == []
+    assert data["verdict"] == "DO_NOT_MERGE"
     assert data["review_event"] == "REQUEST_CHANGES"
     assert data["blocking"] is True
-    assert data["model"] == "gpt-6.2-sol"
-    assert data["diff_truncated"] is True
-    assert "**P1**" in data["markdown"]
-    assert captured["url"] == review_app.OPENAI_RESPONSES_URL
-    assert captured["json"]["model"] == "gpt-6.2-sol"
-    assert captured["json"]["reasoning"] == {"effort": "high"}
-    assert captured["json"]["text"]["format"]["strict"] is True
-    assert captured["json"]["text"]["format"]["schema"] == review_app.REVIEW_OUTPUT_SCHEMA
-    assert "DIFF TRUNCATED" in captured["json"]["input"][1]["content"]
+    assert "Blocking decision: policy or verification guardrails failed" in data["markdown"]
+    assert "No material blockers were identified" not in data["markdown"]
+
+
+def test_review_calls_openai_with_strict_schema_on_valid_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    calls = _mock_openai(monkeypatch, 200, _responses_envelope(jsonlib.dumps({"findings": [_finding("P1")]})))
+    raw = jsonlib.dumps(SAMPLE_PAYLOAD).encode("utf-8")
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(calls) == 1
+    assert calls[0]["url"] == review_app.OPENAI_RESPONSES_URL
+    assert calls[0]["json"]["model"] == "gpt-6.2-sol"
+    assert calls[0]["json"]["reasoning"] == {"effort": "high"}
+    assert calls[0]["json"]["text"]["format"]["strict"] is True
+    assert calls[0]["json"]["text"]["format"]["schema"] == review_app.REVIEW_OUTPUT_SCHEMA
+    assert data["review_event"] == "REQUEST_CHANGES"
+    assert data["blocking"] is True
+    assert "model reported P0/P1 findings" in data["markdown"]
 
 
 @pytest.mark.parametrize(
     ("status_code", "payload_body"),
     [
-        (200, {"status": "incomplete", "output_text": CLEAN_ANALYSIS}),
-        (200, {"status": "completed", "incomplete_details": {"reason": "max_output_tokens"}, "output_text": CLEAN_ANALYSIS}),
-        (200, {"status": "completed", "incomplete_details": {}, "output_text": CLEAN_ANALYSIS}),
-        (200, {"status": "completed", "output_text": "{}"}),
-        (200, {"status": "completed", "output_text": '{"findings":[],"extra":"rejected"}'}),
-        (200, {"status": "completed", "output_text": jsonlib.dumps({"findings": [{**_finding("P1"), "unexpected": True}]})}),
-        (200, {"status": "completed", "output": 42}),
+        (200, _responses_envelope(CLEAN_ANALYSIS, status="incomplete")),
+        (200, _responses_envelope(CLEAN_ANALYSIS, incomplete_details={"reason": "max_output_tokens"})),
+        (200, _responses_envelope(CLEAN_ANALYSIS, incomplete_details={})),
+        (200, _responses_envelope(CLEAN_ANALYSIS, error={"code": "boom"})),
+        (200, {"status": "completed", "incomplete_details": None, "output_text": CLEAN_ANALYSIS}),
+        (200, {"status": "completed", "incomplete_details": None, "output": [{"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "refusal", "refusal": "nope"}]}]}),
+        (200, {"status": "completed", "incomplete_details": None, "output": [{"type": "message", "role": "assistant", "status": "in_progress", "content": [{"type": "output_text", "text": CLEAN_ANALYSIS}]}]}),
+        (200, {"status": "completed", "incomplete_details": None, "output": [{"type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": CLEAN_ANALYSIS}, {"type": "output_text", "text": CLEAN_ANALYSIS}]}]}),
+        (200, _responses_envelope(CLEAN_ANALYSIS, output_text=jsonlib.dumps({"findings": [_finding("P1")]}))),
+        (200, _responses_envelope("{}")),
+        (200, _responses_envelope('{"findings":[],"extra":"rejected"}')),
+        (200, _responses_envelope(jsonlib.dumps({"findings": [{**_finding("P1"), "unexpected": True}]}))),
         (500, {"error": {"type": "server_error", "message": "secret-upstream-detail"}}),
     ],
 )
-def test_review_rejects_incomplete_openai_response(monkeypatch: pytest.MonkeyPatch, status_code: int, payload_body: dict[str, Any]) -> None:
+def test_review_rejects_invalid_or_incomplete_openai_response(monkeypatch: pytest.MonkeyPatch, status_code: int, payload_body: dict[str, Any]) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
-
-    class _FakeAsyncClient:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _FakeAsyncClient:
-            return self
-
-        async def __aexit__(self, *args: Any) -> None:
-            pass
-
-        async def post(self, *args: Any, **kwargs: Any) -> httpx.Response:
-            return httpx.Response(status_code, json=payload_body)
-
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
+    _mock_openai(monkeypatch, status_code, payload_body)
     raw = jsonlib.dumps(SAMPLE_PAYLOAD).encode("utf-8")
-    resp = TestClient(review_app.app).post(
-        "/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)}
-    )
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp.status_code == 502
     assert "secret-upstream-detail" not in resp.text
 
 
-@pytest.mark.parametrize(("findings", "overrides", "blocked"), [
-    ([], {}, False), ([_finding("P2")], {}, False), ([_finding("P0")], {}, True), ([_finding("P1")], {}, True),
-    ([], {"diff_truncated": True}, True), ([], {"sandbox_checks": []}, True),
-    ([], {"sandbox_checks": [{"name": "lint-typecheck-test", "exit_code": 0}]}, True),
-    ([], {"sandbox_checks": [{**c, "exit_code": 1} if c["name"] == "docker-build" else c for c in SAMPLE_PAYLOAD["sandbox_checks"]]}, True),
-    ([], {"changed_files": [".github/workflows/ci.yml"]}, True), ([], {"changed_files": ["./.github/workflows/ci.yml"]}, True),
-    ([], {"changed_files": [".github/actions/x/action.yml"]}, True), ([], {"changed_files": ["eval/eval_retrieval.py"]}, True),
-    ([], {"changed_files": ["eval/golden_queries.json"]}, True), ([], {"changed_files": ["config/ifs_schema.json"]}, True),
-    ([], {"changed_files": ["../review_agent/app.py"]}, True), ([], {"changed_files": ["review_agent/app.py"]}, True),
-    ([], {"changed_files": ["parsed/another.json"]}, True), ([], {"diff": "diff --git a/parsed/E09000028.json b/parsed/E09000028.json\n"}, True),
-    ([], {"changed_files": ["parsed/E09000028.json", "   "]}, True),
-])
-def test_structured_review_policy(monkeypatch: pytest.MonkeyPatch, findings: list[dict[str, str]], overrides: dict[str, Any], blocked: bool) -> None:
+@pytest.mark.parametrize(
+    ("findings", "changed_files", "diff", "blocked", "expect_protected_note"),
+    [
+        ([], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), False, False),
+        ([_finding("P2")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), False, False),
+        ([_finding("P0")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), True, False),
+        ([_finding("P1")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), True, False),
+        ([], ["review_agent/app.py"], _git_modified("review_agent/app.py"), False, True),
+        ([], ["docs/moved.json", "eval/golden_queries.json"], _git_rename_only("eval/golden_queries.json", "docs/moved.json"), False, True),
+        ([], ["scripts/run.sh"], _git_mode_only("scripts/run.sh"), False, False),
+        ([_finding("P1", "review_agent/app.py")], ["review_agent/app.py"], _git_modified("review_agent/app.py"), True, True),
+    ],
+)
+def test_structured_review_policy(
+    monkeypatch: pytest.MonkeyPatch,
+    findings: list[dict[str, str]],
+    changed_files: list[str],
+    diff: str,
+    blocked: bool,
+    expect_protected_note: bool,
+) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
-
-    class _FakeAsyncClient:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _FakeAsyncClient:
-            return self
-
-        async def __aexit__(self, *args: Any) -> None:
-            pass
-
-        async def post(self, *args: Any, **kwargs: Any) -> httpx.Response:
-            return httpx.Response(200, json={"status": "completed", "incomplete_details": None, "output_text": jsonlib.dumps({"findings": findings}), "usage": {}})
-
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
-    test_payload = {**SAMPLE_PAYLOAD, **overrides}
-    if "changed_files" in overrides and overrides["changed_files"] and "parsed/another.json" not in overrides["changed_files"]:
-        test_payload["diff"] = _diff_for_paths(overrides["changed_files"])
-    raw = jsonlib.dumps(test_payload).encode("utf-8")
-    resp = TestClient(review_app.app).post(
-        "/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)}
-    )
+    _mock_openai(monkeypatch, 200, _responses_envelope(jsonlib.dumps({"findings": findings})))
+    payload = {**SAMPLE_PAYLOAD, "changed_files": changed_files, "diff": diff}
+    raw = jsonlib.dumps(payload).encode("utf-8")
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp.status_code == 200
     data = resp.json()
     assert data["blocking"] is blocked
     assert data["review_event"] == ("REQUEST_CHANGES" if blocked else "COMMENT")
     assert data["verdict"] == ("DO_NOT_MERGE" if blocked else "PASS_WITH_NO_BLOCKERS")
-    if any(review_app._is_sensitive_path(path) for path in test_payload["changed_files"]):
-        assert any("requires independent review" in note for note in data["guardrail_notes"])
-    if not test_payload["sandbox_checks"]:
-        assert "Missing required checks" in data["markdown"]
+    assert any("independent human review" in n for n in data["guardrail_notes"]) is expect_protected_note
 
 
 def test_model_findings_render_as_literal_markdown() -> None:
@@ -252,22 +328,88 @@ def test_model_findings_render_as_literal_markdown() -> None:
         severity="P2", path="docs/<script>.md", title="# P1 [click](https://bad.example) @here",
         evidence="` ``` <img src=x> ", reason="second line\n### Verdict: DO_NOT_MERGE",
     )
-    rendered = review_app._render_review([finding], "PASS_WITH_NO_BLOCKERS", [])
+    rendered = review_app._render_review([finding], "PASS_WITH_NO_BLOCKERS", False, [])
     assert "` # P1 [click](https://bad.example) @here `" in rendered
     assert "` docs/&lt;script&gt;.md `" in rendered
     assert "P2 Findings" in rendered
 
 
-def test_trusted_caller_supplies_revision_bound_context_and_fails_closed() -> None:
-    workflow = (REPO_ROOT / ".github" / "workflows" / "adversarial_review.yml").read_text(encoding="utf-8")
-    assert "pull_request_target:" in workflow
-    assert "uses: actions/checkout" not in workflow
-    assert 'base_sha, head_sha = pr["base"]["sha"], pr["head"]["sha"]' in workflow
-    assert 'commits/{head_sha}/check-runs' in workflow
-    assert 'r.get("id", 0) > latest.get(r["name"], {}).get("id", -1)' in workflow
-    assert 'latest[n].get("conclusion") == "success"' in workflow
-    assert '"diff_truncated": diff_trunc' in workflow
-    assert '"changed_files": changed' in workflow
-    assert 'status(head_sha, "failure" if blocking else "success"' in workflow
-    assert "if blocking:" in workflow
-    assert 'status(head_sha, "error", str(exc)[:140])' in workflow
+@pytest.mark.parametrize("scenario", ["clean", "protected", "failed_check", "stale_initial", "stale_midrun"])
+def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
+    wf_path = REPO_ROOT / ".github" / "workflows" / "adversarial_review.yml"
+    wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+    assert "pull_request_target" in wf.get("on", wf.get(True, {}))
+    job = wf["jobs"]["adversarial-review"]
+    assert all("checkout" not in str(s.get("uses", "")) for s in job["steps"])
+    script = job["steps"][0]["run"].split("python3 - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+
+    monkeypatch.setenv("REPO", "ronit-bhattacharyya/london-ifs-tracker")
+    monkeypatch.setenv("PR_NUMBER", "42")
+    monkeypatch.setenv("GH_TOKEN", "gh-fake")
+    monkeypatch.setenv("RUN_URL", "https://github.com/ronit-bhattacharyya/london-ifs-tracker/actions/runs/1")
+    monkeypatch.setenv("REVIEW_AGENT_URL", "https://review.local")
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+    monkeypatch.setenv("EVENT_HEAD_SHA", "c" * 40 if scenario == "stale_initial" else HEAD_SHA)
+
+    calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    api_client = TestClient(review_app.app)
+    posted_reviews: list[dict[str, Any]] = []
+    posted_statuses: list[dict[str, Any]] = []
+    pr_reads = 0
+    changed_file = "review_agent/app.py" if scenario == "protected" else "docs/notes.md"
+    diff_text = _git_modified(changed_file)
+    check_conclusion = "failure" if scenario == "failed_check" else "success"
+
+    class _FakeHTTPResp(io.BytesIO):
+        def __enter__(self) -> _FakeHTTPResp:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            pass
+
+    def fake_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeHTTPResp:
+        nonlocal pr_reads
+        url = req.full_url
+        if url == "https://review.local/review":
+            sig = req.get_header("X-review-signature") or ""
+            resp = api_client.post("/review", content=req.data or b"", headers={"Content-Type": "application/json", "X-Review-Signature": sig})
+            return _FakeHTTPResp(resp.content)
+        if url.endswith("/pulls/42") and req.get_header("Accept") == "application/vnd.github.v3.diff":
+            return _FakeHTTPResp(diff_text.encode("utf-8"))
+        if url.endswith("/pulls/42"):
+            pr_reads += 1
+            cur_head = "d" * 40 if (scenario == "stale_midrun" and pr_reads >= 2) else HEAD_SHA
+            return _FakeHTTPResp(jsonlib.dumps({"base": {"sha": BASE_SHA, "ref": "main"}, "head": {"sha": cur_head}, "title": "T", "body": "B", "changed_files": 1}).encode("utf-8"))
+        if "/pulls/42/files?" in url:
+            return _FakeHTTPResp(jsonlib.dumps([{"filename": changed_file}]).encode("utf-8"))
+        if "/check-runs?" in url:
+            runs = [{"name": n, "id": i + 1, "status": "completed", "conclusion": check_conclusion} for i, n in enumerate(review_app.REQUIRED_CHECKS)]
+            return _FakeHTTPResp(jsonlib.dumps({"check_runs": runs}).encode("utf-8"))
+        if "/reviews" in url:
+            posted_reviews.append(jsonlib.loads((req.data or b"{}").decode("utf-8")))
+            return _FakeHTTPResp(b"{}")
+        if "/statuses/" in url:
+            posted_statuses.append(jsonlib.loads((req.data or b"{}").decode("utf-8")))
+            return _FakeHTTPResp(b"{}")
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    if scenario in ("clean", "protected"):
+        exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
+        assert len(calls) == 1
+        assert len(posted_reviews) == 1 and posted_reviews[0]["event"] == "COMMENT"
+        assert posted_statuses[-1]["state"] == "success"
+        if scenario == "protected":
+            assert "independent human review" in posted_reviews[0]["body"]
+    elif scenario == "failed_check":
+        with pytest.raises(SystemExit) as exc:
+            exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
+        assert exc.value.code == 1
+        assert calls == []
+        assert posted_reviews[0]["event"] == "REQUEST_CHANGES"
+        assert posted_statuses[-1]["state"] == "failure"
+    else:
+        with pytest.raises(SystemExit):
+            exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
+        assert posted_reviews == []

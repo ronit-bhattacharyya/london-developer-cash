@@ -24,7 +24,7 @@ logger = logging.getLogger("review_agent")
 PLACEHOLDER_KEY = "REPLACE_WITH_OPENAI_API_KEY"
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 
-SYSTEM_PROMPT = """You are a hostile, zero-trust adversarial PR reviewer for the London Developer Cash Tracker (`london-developer-cash`).
+SYSTEM_PROMPT = """You are a hostile, zero-trust adversarial PR reviewer for the London IFS Tracker (`london-ifs-tracker`).
 Your sole job is to find flaws, fabrications, omissions, security bugs, and misleading claims across THREE pillars:
 
 1. **Data Trustworthiness (Highest Priority)**
@@ -142,24 +142,41 @@ def _verify_signature(raw_body: bytes, signature_header: str | None) -> None:
 
 
 def _extract_response_text(payload: dict[str, Any]) -> str:
-    if isinstance(payload.get("output_text"), str) and payload["output_text"].strip():
-        return payload["output_text"].strip("\r\n")
-    parts: list[str] = []
-    output = payload.get("output")
-    if not isinstance(output, list):
+    """Strictly validate the Responses API message envelope before returning output text."""
+    if payload.get("error") is not None:
         return ""
+    output = payload.get("output")
+    if not isinstance(output, list) or not output:
+        return ""
+    parts: list[str] = []
     for item in output:
         if not isinstance(item, dict):
+            return ""
+        item_type = item.get("type")
+        if item_type == "reasoning":
+            if "status" in item and item["status"] != "completed":
+                return ""
             continue
+        if item_type != "message":
+            return ""
+        if item.get("role") != "assistant" or item.get("status") != "completed":
+            return ""
         contents = item.get("content")
-        if not isinstance(contents, list):
-            continue
+        if not isinstance(contents, list) or not contents:
+            return ""
         for content in contents:
-            if isinstance(content, dict) and content.get("type") in ("output_text", "text"):
-                txt = content.get("text")
-                if isinstance(txt, str) and txt.strip():
-                    parts.append(txt.strip("\r\n"))
-    return "\n\n".join(parts).strip("\r\n")
+            if not isinstance(content, dict) or content.get("type") != "output_text":
+                return ""
+            txt = content.get("text")
+            if not isinstance(txt, str) or not txt.strip():
+                return ""
+            parts.append(txt.strip("\r\n"))
+    if len(parts) != 1:
+        return ""
+    top_text = payload.get("output_text")
+    if top_text is not None and (not isinstance(top_text, str) or top_text.strip() != parts[0].strip()):
+        return ""
+    return parts[0]
 
 
 def _build_user_prompt(req: ReviewRequest, max_diff_chars: int) -> tuple[str, bool]:
@@ -194,10 +211,12 @@ def _build_user_prompt(req: ReviewRequest, max_diff_chars: int) -> tuple[str, bo
     return prompt, truncated
 
 
-_VERDICT_RE = re.compile(r"Verdict: (PASS_WITH_NO_BLOCKERS|CONCERNS_FOUND|DO_NOT_MERGE)")
 _SENSITIVE_PREFIXES = (".github/", "review_agent/", "eval/", "config/ifs_schema.json")
 REQUIRED_CHECKS = ("lint-typecheck-test", "docker-build", "stage2-validate-index-and-eval")
-
+_MODE_RE = re.compile(r"^[0-7]{6}$")
+_INDEX_RE = re.compile(r"^[0-9a-f]+\.\.[0-9a-f]+(?: [0-7]{6})?$")
+_PCT_RE = re.compile(r"^\d{1,3}%$")
+_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 REVIEW_OUTPUT_SCHEMA = {
     "type": "object",
@@ -230,16 +249,23 @@ def _markdown_literal(value: str) -> str:
     return f"{fence} {html.escape(text, quote=True)} {fence}"
 
 
-def _render_review(findings: list[ReviewFinding], verdict: str, guardrail_notes: list[str]) -> str:
+def _render_review(
+    findings: list[ReviewFinding],
+    verdict: str,
+    blocking: bool,
+    guardrail_notes: list[str],
+) -> str:
     sections = [f"Verdict: {verdict}"]
     blockers = [f for f in findings if f.severity in ("P0", "P1")]
     minors = [f for f in findings if f.severity == "P2"]
-    if blockers:
-        sections.append("Material findings require changes before merge.")
+    if blocking and blockers:
+        sections.append("Blocking decision: model reported P0/P1 findings requiring changes before merge.")
+    elif blocking:
+        sections.append("Blocking decision: policy or verification guardrails failed (no P0/P1 model findings were reported).")
     elif minors:
-        sections.append("No material blockers were identified; minor findings follow.")
+        sections.append("Non-blocking advisory review: no P0/P1 model findings were reported; minor P2 model findings follow.")
     else:
-        sections.append("No material findings were identified.")
+        sections.append("Non-blocking advisory review: no model findings were reported.")
     if guardrail_notes:
         sections.append("### Policy Guardrails\n" + "\n".join(f"- {_markdown_literal(note)}" for note in guardrail_notes))
     for severity, group in (("P0/P1", blockers), ("P2", minors)):
@@ -254,10 +280,15 @@ def _render_review(findings: list[ReviewFinding], verdict: str, guardrail_notes:
     return "\n\n".join(sections)
 
 
-def _is_sensitive_path(path: str) -> bool:
-    norm = path.replace("\\", "/").lstrip("/")
+def _normalize_repo_path(path: str) -> str:
+    norm = path.replace("\\", "/")
     while norm.startswith("./"):
         norm = norm[2:]
+    return norm
+
+
+def _is_sensitive_path(path: str) -> bool:
+    norm = _normalize_repo_path(path.lstrip("/"))
     return ".." in norm.split("/") or norm.lower().startswith(_SENSITIVE_PREFIXES)
 
 
@@ -300,124 +331,241 @@ def _read_diff_token(line: str, index: int) -> tuple[str, int] | None:
     return None
 
 
+def _unquote_git_path(raw: str) -> str | None:
+    if not raw:
+        return None
+    if not raw.startswith('"'):
+        return raw
+    token = _read_diff_token(raw, 0)
+    if token is None or token[1] != len(raw):
+        return None
+    return token[0]
+
+
+def _strip_ab_prefix(raw: str, prefix: str) -> str | None:
+    if not raw.startswith(prefix):
+        return None
+    return _normalize_repo_path(raw[len(prefix) :])
+
+
 def _parse_diff_header(header: str, expected_paths: set[str]) -> tuple[str, str] | None:
-    rest = header[len("diff --git "):]
-    # Matching against the trusted manifest also handles unquoted paths with spaces.
+    rest = header[len("diff --git ") :]
     for old_path in expected_paths:
         prefix = f"a/{old_path} "
         if not rest.startswith(prefix):
             continue
-        new_path = rest[len(prefix):]
+        new_path = rest[len(prefix) :]
         if new_path.startswith("b/") and new_path[2:] in expected_paths:
-            return old_path, new_path[2:]
+            return _normalize_repo_path(old_path), _normalize_repo_path(new_path[2:])
     first = _read_diff_token(rest, 0)
     if first is None:
         return None
     second = _read_diff_token(rest, first[1])
     if second is None or second[1] != len(rest):
         return None
-    left, right = first[0], second[0]
-    if left.startswith("a/") and right.startswith("b/"):
-        return left[2:], right[2:]
+    left, right = _strip_ab_prefix(first[0], "a/"), _strip_ab_prefix(second[0], "b/")
+    if left is not None and right is not None:
+        return left, right
     return None
 
 
-def _diff_paths(diff: str, expected_paths: set[str]) -> set[str] | None:
-    """Extract both sides of every GitHub diff header; None means malformed or absent headers."""
-    paths: set[str] = set()
-    section: list[str] = []
+def _validate_section(section: list[str], expected_paths: set[str]) -> tuple[tuple[str, str] | None, str | None]:
+    pair = _parse_diff_header(section[0], expected_paths)
+    if pair is None:
+        return None, "Malformed diff --git header."
+    old_path, new_path = pair
+    lines = section[1:]
+    old_mode: str | None = None
+    new_mode: str | None = None
+    is_new_file = False
+    is_deleted_file = False
+    rename_from: str | None = None
+    rename_to: str | None = None
+    copy_from: str | None = None
+    copy_to: str | None = None
+    minus_path: str | None = None
+    plus_path: str | None = None
+
+    i = 0
+    while i < len(lines) and not lines[i].startswith("@@ "):
+        line = lines[i]
+        if line.startswith("Binary files ") or line == "GIT binary patch":
+            return None, "Diff contains binary or opaque changes that cannot be audited automatically."
+        if line.startswith("old mode ") and _MODE_RE.fullmatch(line[9:]):
+            old_mode = line[9:]
+        elif line.startswith("new mode ") and _MODE_RE.fullmatch(line[9:]):
+            new_mode = line[9:]
+        elif line.startswith("new file mode ") and _MODE_RE.fullmatch(line[14:]):
+            is_new_file = True
+        elif line.startswith("deleted file mode ") and _MODE_RE.fullmatch(line[18:]):
+            is_deleted_file = True
+        elif line.startswith("rename from "):
+            rename_from = _unquote_git_path(line[12:])
+            if rename_from is None:
+                return None, "Malformed rename from header."
+        elif line.startswith("rename to "):
+            rename_to = _unquote_git_path(line[10:])
+            if rename_to is None:
+                return None, "Malformed rename to header."
+        elif line.startswith("copy from "):
+            copy_from = _unquote_git_path(line[10:])
+            if copy_from is None:
+                return None, "Malformed copy from header."
+        elif line.startswith("copy to "):
+            copy_to = _unquote_git_path(line[8:])
+            if copy_to is None:
+                return None, "Malformed copy to header."
+        elif line.startswith("similarity index ") and _PCT_RE.fullmatch(line[17:]):
+            pass
+        elif line.startswith("dissimilarity index ") and _PCT_RE.fullmatch(line[20:]):
+            pass
+        elif line.startswith("index ") and _INDEX_RE.fullmatch(line[6:]):
+            pass
+        elif line.startswith("--- "):
+            minus_path = _unquote_git_path(line[4:])
+            if minus_path is None:
+                return None, "Malformed --- header."
+        elif line.startswith("+++ "):
+            plus_path = _unquote_git_path(line[4:])
+            if plus_path is None:
+                return None, "Malformed +++ header."
+        else:
+            return None, "Malformed diff section header."
+        i += 1
+
+    if rename_from is not None or rename_to is not None:
+        if rename_from is None or rename_to is None:
+            return None, "Incomplete rename headers in diff."
+        if _normalize_repo_path(rename_from) != old_path or _normalize_repo_path(rename_to) != new_path:
+            return None, "Rename headers do not match diff --git paths."
+    if copy_from is not None or copy_to is not None:
+        if copy_from is None or copy_to is None:
+            return None, "Incomplete copy headers in diff."
+        if _normalize_repo_path(copy_from) != old_path or _normalize_repo_path(copy_to) != new_path:
+            return None, "Copy headers do not match diff --git paths."
+
+    hunk_count = 0
+    while i < len(lines):
+        match = _HUNK_RE.match(lines[i])
+        if not match:
+            return None, "Malformed hunk header in diff."
+        hunk_count += 1
+        old_expected = int(match.group(2) if match.group(2) is not None else "1")
+        new_expected = int(match.group(4) if match.group(4) is not None else "1")
+        old_actual = 0
+        new_actual = 0
+        saw_content = False
+        i += 1
+        while i < len(lines) and not lines[i].startswith("@@ "):
+            hline = lines[i]
+            if hline.startswith(" "):
+                old_actual += 1
+                new_actual += 1
+                saw_content = True
+            elif hline.startswith("-"):
+                old_actual += 1
+                saw_content = True
+            elif hline.startswith("+"):
+                new_actual += 1
+                saw_content = True
+            elif hline == r"\ No newline at end of file" and saw_content:
+                pass
+            else:
+                return None, "Malformed line inside diff hunk."
+            i += 1
+        if (old_actual, new_actual) != (old_expected, new_expected):
+            return None, "Diff hunk line counts do not match header."
+
+    if hunk_count > 0:
+        if minus_path is None or plus_path is None:
+            return None, "Diff hunk section is missing ---/+++ headers."
+        if is_new_file:
+            valid_ends = minus_path == "/dev/null" and _strip_ab_prefix(plus_path, "b/") == new_path
+        elif is_deleted_file:
+            valid_ends = _strip_ab_prefix(minus_path, "a/") == old_path and plus_path == "/dev/null"
+        else:
+            valid_ends = _strip_ab_prefix(minus_path, "a/") == old_path and _strip_ab_prefix(plus_path, "b/") == new_path
+        if not valid_ends:
+            return None, "Diff ---/+++ headers do not match diff --git paths."
+    else:
+        if minus_path is not None or plus_path is not None:
+            return None, "Diff section has ---/+++ headers without hunks."
+        pure_rename = rename_from is not None and rename_to is not None
+        pure_mode = old_mode is not None and new_mode is not None and old_mode != new_mode and old_path == new_path
+        empty_add_del = (is_new_file or is_deleted_file) and old_path == new_path
+        if not (pure_rename or pure_mode or empty_add_del):
+            return None, "Diff section has no hunks and is not a valid rename, mode, or empty-file change."
+
+    return pair, None
+
+
+def _validate_diff(diff: str, expected_paths: set[str]) -> tuple[set[str] | None, str | None]:
+    """Validate Git unified diff structure in linear time and return all referenced paths."""
     sections: list[list[str]] = []
+    current: list[str] = []
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            if section:
-                sections.append(section)
-            section = [line]
-        elif section:
-            section.append(line)
+            if current:
+                sections.append(current)
+            current = [line]
+        elif current:
+            current.append(line)
         elif line.strip():
-            return None
-    if section:
-        sections.append(section)
+            return None, "Unexpected content before first diff --git header."
+    if current:
+        sections.append(current)
     if not sections:
-        return None
+        return None, "Diff contains no diff --git sections."
+
+    paths: set[str] = set()
     for section in sections:
-        pair = _parse_diff_header(section[0], expected_paths)
-        if pair is None:
-            return None
-        lines = section[1:]
-        hunks = [(index, line) for index, line in enumerate(lines) if line.startswith("@@ ")]
-        if not hunks and not any(line.startswith("Binary files ") for line in lines):
-            return None
-        for hunk_index, header in hunks:
-            match = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", header)
-            if not match:
-                return None
-            hunk_lines = []
-            for line in lines[hunk_index + 1 :]:
-                if line.startswith("@@ "):
-                    break
-                if line.startswith("diff --git "):
-                    break
-                hunk_lines.append(line)
-            old_expected = int(match.group(2) or "1")
-            new_expected = int(match.group(4) or "1")
-            old_actual = sum(line.startswith((" ", "-")) for line in hunk_lines)
-            new_actual = sum(line.startswith((" ", "+")) for line in hunk_lines)
-            if (old_actual, new_actual) != (old_expected, new_expected):
-                return None
-        for path in pair:
-            while path.startswith("./"):
-                path = path[2:]
-            paths.add(path)
-    return paths
+        pair, err = _validate_section(section, expected_paths)
+        if err is not None or pair is None:
+            return None, err or "Malformed diff section."
+        paths.update(pair)
+    return paths, None
 
 
-def _decide_review_action(
+def _precheck_deterministic_blocks(
     req: ReviewRequest,
-    diff_truncated: bool,
-    findings: list[ReviewFinding],
-) -> tuple[str, str, bool, list[str]]:
-    """Derive the effective review event from structured findings and trusted context."""
+    max_diff_chars: int,
+) -> tuple[bool, list[str], list[str]]:
+    """Run deterministic limits, check-run, manifest, and diff checks before calling OpenAI."""
+    size_truncated = len(req.diff) > max_diff_chars
+    truncated = req.diff_truncated is not False or size_truncated
+
     check_map = {c.name: c.exit_code for c in req.sandbox_checks}
     missing = [name for name in REQUIRED_CHECKS if name not in check_map]
     failing = [c.name for c in req.sandbox_checks if c.exit_code != 0]
-    check_notes = [
+    blocking_notes: list[str] = [
         *([f"Missing required checks ({', '.join(missing)})."] if missing else []),
         *([f"Checks failed ({', '.join(failing)})."] if failing else []),
     ]
-    if check_notes:
-        return ("DO_NOT_MERGE", "REQUEST_CHANGES", True, check_notes)
-    if any(f.severity in ("P0", "P1") for f in findings):
-        return ("DO_NOT_MERGE", "REQUEST_CHANGES", True, ["Structured review contains P0/P1 findings."])
+    advisory_notes: list[str] = []
 
-    notes: list[str] = []
-    if any(not f.strip() for f in req.changed_files):
-        notes.append("Changed-file manifest contains blank entries.")
-    manifest_paths = set()
-    for filename in req.changed_files:
-        normalized = filename.replace("\\", "/")
-        while normalized.startswith("./"):
-            normalized = normalized[2:]
-        if normalized.strip():
-            manifest_paths.add(normalized)
-    diff_paths = _diff_paths(req.diff, manifest_paths)
-    if diff_paths is None or diff_paths != manifest_paths:
-        notes.append("Diff file headers do not match the complete changed-file manifest.")
-    if notes:
-        return ("DO_NOT_MERGE", "REQUEST_CHANGES", True, [*check_notes, *notes])
-    if diff_truncated:
-        return ("DO_NOT_MERGE", "REQUEST_CHANGES", True, [*check_notes, "Diff or file list is incomplete; a clean review cannot be established."])
-    sensitive = [f for f in req.changed_files if _is_sensitive_path(f)]
+    has_blank = any(not f.strip() for f in req.changed_files)
+    if has_blank:
+        blocking_notes.append("Changed-file manifest contains blank entries.")
+    manifest_paths = {_normalize_repo_path(f) for f in req.changed_files if f.strip()}
+
+    diff_paths: set[str] | None = None
+    if truncated:
+        blocking_notes.append("Diff or file list is incomplete; a clean review cannot be established.")
+    elif not has_blank:
+        diff_paths, err = _validate_diff(req.diff, manifest_paths)
+        if err is not None:
+            blocking_notes.append(err)
+        elif diff_paths != manifest_paths:
+            blocking_notes.append("Diff file headers do not match the complete changed-file manifest.")
+
+    all_paths = manifest_paths | (diff_paths or set())
+    sensitive = sorted(p for p in all_paths if _is_sensitive_path(p))
     if sensitive:
-        return (
-            "DO_NOT_MERGE",
-            "REQUEST_CHANGES",
-            True,
-            [*check_notes, f"PR modifies protected control files ({', '.join(sensitive[:5])}); requires independent review."],
+        advisory_notes.append(
+            f"PR modifies protected control files ({', '.join(sensitive[:5])}); "
+            "independent human review is required before merge (this advisor never approves PRs)."
         )
-    # The model is an advisor: it can never create a GitHub approval. The trusted
-    # caller may publish a successful status only for a complete, clean review.
-    return ("PASS_WITH_NO_BLOCKERS", "COMMENT", False, notes)
+    return truncated, blocking_notes, advisory_notes
 
 
 @app.get("/health")
@@ -450,8 +598,24 @@ async def review_pr(request: Request) -> dict[str, Any]:
 
     model = _model()
     effort = _reasoning_effort()
-    user_prompt, truncated = _build_user_prompt(req, _max_diff_chars())
+    truncated, blocking_notes, advisory_notes = _precheck_deterministic_blocks(req, _max_diff_chars())
+    if blocking_notes:
+        notes = [*blocking_notes, *advisory_notes]
+        return {
+            "verdict": "DO_NOT_MERGE",
+            "review_event": "REQUEST_CHANGES",
+            "blocking": True,
+            "guardrail_notes": notes,
+            "model": model,
+            "reasoning_effort": effort,
+            "pr_number": req.pr_number,
+            "head_sha": req.head_sha,
+            "diff_truncated": truncated,
+            "markdown": _render_review([], "DO_NOT_MERGE", True, notes),
+            "usage": {},
+        }
 
+    user_prompt, truncated = _build_user_prompt(req, _max_diff_chars())
     body: dict[str, Any] = {
         "model": model,
         "reasoning": {"effort": effort},
@@ -481,10 +645,7 @@ async def review_pr(request: Request) -> dict[str, Any]:
         )
 
     if resp.status_code >= 400:
-        logger.warning(
-            "OpenAI API error for PR #%s: status=%s",
-            req.pr_number, resp.status_code,
-        )
+        logger.warning("OpenAI API error for PR #%s: status=%s", req.pr_number, resp.status_code)
         raise HTTPException(status_code=502, detail=f"Upstream review provider returned HTTP {resp.status_code}.")
 
     try:
@@ -497,27 +658,30 @@ async def review_pr(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response.")
     details = payload.get("incomplete_details")
     if payload.get("status") != "completed" or details is not None:
-        logger.warning(
-            "OpenAI response incomplete for PR #%s: status=%s",
-            req.pr_number, payload.get("status"),
-        )
+        logger.warning("OpenAI response incomplete for PR #%s: status=%s", req.pr_number, payload.get("status"))
         raise HTTPException(status_code=502, detail="Upstream review provider returned an incomplete response.")
     analysis_text = _extract_response_text(payload)
     if not analysis_text:
-        logger.warning("OpenAI API returned empty review body for PR #%s", req.pr_number)
-        raise HTTPException(status_code=502, detail="OpenAI API returned an empty review body.")
+        logger.warning("OpenAI API returned empty or invalid response envelope for PR #%s", req.pr_number)
+        raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid response envelope.")
     try:
         analysis = ReviewAnalysis.model_validate_json(analysis_text)
     except Exception as exc:
         logger.warning("OpenAI returned invalid structured review for PR #%s", req.pr_number)
         raise HTTPException(status_code=502, detail="Upstream review provider returned an invalid review.") from exc
 
-    effective_verdict = "DO_NOT_MERGE" if any(f.severity in ("P0", "P1") for f in analysis.findings) else "PASS_WITH_NO_BLOCKERS"
-    effective_verdict, review_event, blocking, guardrail_notes = _decide_review_action(
-        req, truncated, analysis.findings
-    )
-    markdown = _render_review(analysis.findings, effective_verdict, guardrail_notes)
+    if any(f.severity in ("P0", "P1") for f in analysis.findings):
+        effective_verdict = "DO_NOT_MERGE"
+        review_event = "REQUEST_CHANGES"
+        blocking = True
+        guardrail_notes = ["Structured review contains P0/P1 findings.", *advisory_notes]
+    else:
+        effective_verdict = "PASS_WITH_NO_BLOCKERS"
+        review_event = "COMMENT"
+        blocking = False
+        guardrail_notes = advisory_notes
 
+    markdown = _render_review(analysis.findings, effective_verdict, blocking, guardrail_notes)
     return {
         "verdict": effective_verdict,
         "review_event": review_event,
