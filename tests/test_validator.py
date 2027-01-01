@@ -11,7 +11,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.extract_and_validate import extract_docx_pages_with_table_breaks, validate_record
+from scripts.extract_and_validate import (
+    _exact_pence,
+    _validate_kingston_3f_source_rows,
+    extract_docx_pages_with_table_breaks,
+    validate_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
@@ -295,6 +300,48 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
     ok, errors, _ = validate_record(wrong_source_row, SCHEMA)
     assert ok is False
     assert any("source row 1 does not match its verified" in error for error in errors)
+
+
+@pytest.mark.parametrize(("pot_index", "row_index"), [(4, 6), (6, 7)])
+def test_kingston_gocycle_pots_are_bound_to_verified_spending_rows(pot_index: int, row_index: int) -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    pot = record["transport_and_active_travel_pots"][pot_index]
+    assert pot["citation"]["verbatim_row_label"] == "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
+    pot["amount_gbp"] += 0.01
+
+    ok, errors, _ = validate_record(record, SCHEMA)
+    assert ok is False
+    assert any(f"GoCycle pot for verified S106 source row {row_index}" in error for error in errors)
+
+
+def test_kingston_gocycle_pinning_applies_only_to_reporting_year_2025_26() -> None:
+    errors: list[str] = []
+    _validate_kingston_3f_source_rows(
+        {"lpa_code": "E09000021", "reporting_year": "2024/25"},
+        [],
+        errors,
+    )
+    assert errors == []
+
+
+def test_exact_pence_rejects_high_precision_fractional_penny_without_rounding() -> None:
+    amount = Decimal("1." + ("0" * 40) + "1")
+    with pytest.raises(ValueError, match="fractional pence"):
+        _exact_pence(amount)
+    assert _exact_pence(Decimal("123.4500")) == 12_345
+
+
+def test_cil_retained_sum_status_matches_variance_presence() -> None:
+    southwark = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    recon = southwark["reconciliation_checks"]
+    assert recon["cil_retained_sum_check_status"] == "not_checked"
+    assert recon["cil_retained_sum_diff_gbp"] is None
+
+    inconsistent = copy.deepcopy(southwark)
+    inconsistent["reconciliation_checks"]["cil_retained_sum_diff_gbp"] = 0.0
+    ok, errors, _ = validate_record(inconsistent, SCHEMA)
+    assert ok is False
+    assert any("marked not_checked must not have a numeric variance" in error for error in errors)
 
 
 @pytest.mark.parametrize("evidence_type", ["reported_amount", "excluded_amount"])

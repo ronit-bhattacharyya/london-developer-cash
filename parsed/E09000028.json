@@ -335,6 +335,7 @@
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
+    "cil_retained_sum_check_status": "not_checked",
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED_AND_ADMIN_SCOPE_UNRECONCILED: source statements are preserved as non-aggregating evidence rows 3 and 4. On p.9 the report describes administration CIL collected on behalf of other charging authorities and says “Of this amount” a larger sum was spent. The source does not reconcile the scope or explain the difference; no variance is computed, and neither amount is a total Mayoral CIL figure.",
       "NCIL_59E_59F_BALANCES_NOT_RECONCILED_TO_NEIGHBOURHOOD_CIL_TOTAL: The p.15 Regulation 59E/59F retention fields and the p.2 Schedule 2 Section 1(f) Neighbourhood CIL balance report different scopes. The source does not reconcile them; neither is substituted for the other.",

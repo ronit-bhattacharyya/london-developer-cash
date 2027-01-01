@@ -168,12 +168,28 @@ def test_southwark_exclusions_and_mandela_record_in_eligible_index_fixture(tmp_p
                     "borough": "Southwark",
                 },
             )
+            tranche_response = eligible_client.post(
+                "/api/search",
+                json={
+                    "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+                    "borough": "Southwark",
+                    "funding_stream": "Neighbourhood_CIL",
+                    "status": "allocated_unspent",
+                },
+            )
     finally:
         api_main.DB_PATH = previous_db_path
     data = response.json()
     assert data["abstained"] is False
     assert data["results"][0]["pot_id"] == "E09000028-POT-001"
     assert data["results"][0]["amount_gbp"] == 249900.0
+    tranche_data = tranche_response.json()
+    assert tranche_data["abstained"] is False
+    assert all(
+        result["amount_gbp"] != 3_485_116.40
+        and result["citation"]["verbatim_row_label"] != "Fourth Tranche- Neighbourhood CIL – project allocations"
+        for result in tranche_data["results"]
+    )
 
 
 def test_search_eligible_hackney_cycle_contribution_citation_and_draft(client: TestClient) -> None:
@@ -330,6 +346,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     assert "307m" in draft
     assert "306m" not in draft
     assert "delivery status and timetable for this cited project" in draft
+    assert "clawback deadline" not in draft
 
 
 def test_foi_endpoint_and_404(client: TestClient) -> None:

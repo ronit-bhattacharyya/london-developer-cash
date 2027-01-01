@@ -241,5 +241,24 @@
         "E09000020-POT-008"
       ]
     }
+  ],
+  "eligible_index_cases": [
+    {
+      "id": "E01_southwark_eligible_mandela_way_cycle",
+      "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+      "borough": "Southwark",
+      "expected_lpa_code": "E09000028",
+      "expected_pot_ids": ["E09000028-POT-001"]
+    },
+    {
+      "id": "E02_southwark_fourth_tranche_excluded_with_original_filters",
+      "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+      "borough": "Southwark",
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000028",
+      "excluded_source_labels": ["Fourth Tranche- Neighbourhood CIL – project allocations"],
+      "excluded_source_amounts_gbp": [3485116.4]
+    }
   ]
 }

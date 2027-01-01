@@ -248,6 +248,8 @@ def test_prop_councillor_question_draft_status_aware_and_rounded(st_name: str, d
     draft = api_main.build_councillor_question_draft([{"lpa_name": "Southwark", "funding_stream": "S106", "status": st_name, "amount_gbp": amount, "site_address": "Mandela Way", "ward": "OKR", "clawback_expiry_date": "2028-03-31", "nearest_hotspot": {"id": "HS-01", "name": "OKR", "distance_m": dist_m}, "citation": {"page_number": "4", "verbatim_row_label": "Mandela Way"}}])
     req, ban = {"spent_in_year": ("spent in 2025/26", "commit to allocating these funds"), "secured_not_received": ("not yet received", "commit to allocating these funds"), "unallocated": ("commit to allocating these funds", None), "allocated_unspent": ("delivery status and timetable for this cited project", "commit to allocating these funds")}[st_name]
     assert draft is not None and f"{round(dist_m)}m" in draft and req in draft and (ban is None or ban not in draft)
+    if st_name == "allocated_unspent":
+        assert "clawback deadline: 2028-03-31" in draft
 
 
 @settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])

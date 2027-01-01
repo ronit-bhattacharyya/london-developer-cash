@@ -118,10 +118,29 @@ def _exact_pence(value: Any) -> int:
     amount = Decimal(str(value))
     if not amount.is_finite():
         raise ValueError("amount is not finite")
-    pence = amount * 100
-    if pence != pence.to_integral_value():
-        raise ValueError("amount contains fractional pence")
-    return int(pence)
+    sign, digits, exponent = amount.as_tuple()
+    if not isinstance(exponent, int):
+        raise ValueError("amount has an invalid decimal exponent")
+    coefficient = 0
+    for digit in digits:
+        coefficient = coefficient * 10 + digit
+    if coefficient == 0:
+        return 0
+
+    scaled_exponent = exponent + 2
+    if scaled_exponent >= 0:
+        if len(digits) + scaled_exponent > 30:
+            raise ValueError("amount exceeds supported precision")
+        pence = coefficient * (10**scaled_exponent)
+    else:
+        divisor_power = -scaled_exponent
+        if divisor_power > len(digits):
+            raise ValueError("amount contains fractional pence")
+        divisor = 10**divisor_power
+        pence, remainder = divmod(coefficient, divisor)
+        if remainder:
+            raise ValueError("amount contains fractional pence")
+    return -pence if sign else pence
 
 
 _KINGSTON_S106_SOURCE_URL = (
@@ -163,7 +182,7 @@ def _validate_kingston_3f_source_rows(
     data: dict[str, Any], component_rows: list[dict[str, Any]], errors: list[str]
 ) -> None:
     """Match Kingston's asserted 3(f) reconciliation to its pinned official source rows."""
-    if data.get("lpa_code") != "E09000021":
+    if data.get("lpa_code") != "E09000021" or data.get("reporting_year") != "2025/26":
         return
 
     source_is_verified = any(
@@ -202,6 +221,34 @@ def _validate_kingston_3f_source_rows(
         ):
             errors.append(
                 f"Kingston S106 paragraph 3(f) source row {row_index} does not match its verified page, amount, label, and URL"
+            )
+
+    pots = data.get("transport_and_active_travel_pots") or []
+    for row_index in (6, 7):
+        expected_page, expected_pence, expected_label = _KINGSTON_3F_EXPECTED_ROWS[row_index]
+        matches = []
+        for pot in pots:
+            if not isinstance(pot, dict):
+                continue
+            citation = pot.get("citation") or {}
+            try:
+                amount_pence = _exact_pence(pot.get("amount_gbp"))
+            except (InvalidOperation, ValueError, TypeError):
+                continue
+            if (
+                pot.get("funding_stream") == "S106"
+                and pot.get("status") == "spent_in_year"
+                and citation.get("source_url") == _KINGSTON_S106_SOURCE_URL
+                and str(citation.get("page_number")) == str(expected_page)
+                and citation.get("verbatim_row_label") == expected_label
+                and amount_pence == expected_pence
+                and citation.get("table_ref")
+                == f"S106 Report h)(i), data row {row_index}, column 'Spent'"
+            ):
+                matches.append(pot)
+        if len(matches) != 1:
+            errors.append(
+                f"Kingston indexed GoCycle pot for verified S106 source row {row_index} must match its exact amount and citation"
             )
 
 
@@ -471,9 +518,20 @@ def validate_record(
         errors.append("verified S106 paragraph 3(f) status requires reconciliation evidence components")
     elif component_rows and s106_3f_status != "verified_components":
         errors.append("S106 paragraph 3(f) reconciliation components require verified_components status")
-    if data.get("lpa_code") == "E09000021" and s106_3f_status != "verified_components":
+    if (
+        data.get("lpa_code") == "E09000021"
+        and data.get("reporting_year") == "2025/26"
+        and s106_3f_status != "verified_components"
+    ):
         errors.append("Kingston S106 paragraph 3(f) reconciliation requires structured verified_components status")
     _validate_kingston_3f_source_rows(data, component_rows, errors)
+
+    cil_check_status = recon.get("cil_retained_sum_check_status")
+    cil_retained_diff = recon.get("cil_retained_sum_diff_gbp")
+    if cil_check_status == "not_checked" and cil_retained_diff is not None:
+        errors.append("CIL retained sum marked not_checked must not have a numeric variance")
+    elif cil_check_status in {"passed", "failed"} and cil_retained_diff is None:
+        errors.append(f"CIL retained sum marked {cil_check_status} must include a numeric variance")
 
     if component_rows:
         seen_component_ids: set[tuple[str, str, int]] = set()

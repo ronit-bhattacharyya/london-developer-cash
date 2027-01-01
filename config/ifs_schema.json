@@ -465,6 +465,14 @@
             "null"
           ]
         },
+        "cil_retained_sum_check_status": {
+          "type": "string",
+          "enum": [
+            "passed",
+            "failed",
+            "not_checked"
+          ]
+        },
         "s106_retained_sum_diff_gbp": {
           "type": [
             "number",

@@ -225,7 +225,7 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
         )
     if pot_status == "allocated_unspent":
         return (
-            f"{header} was reported as allocated but unspent in the 2025/26 statement at {loc}{hs_note}. "
+            f"{header} was reported as allocated but unspent in the 2025/26 statement at {loc}{hs_note}{claw_note}. "
             f"Can the Cabinet Member confirm the delivery status and timetable for this cited project?"
         )
     return (

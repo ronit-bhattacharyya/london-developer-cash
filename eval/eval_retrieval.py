@@ -17,14 +17,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 
 # Allow running from repo root or eval/
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine  # noqa: E402
+from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine, build_index  # noqa: E402
 
 GATES = {
     "borough_isolation_precision": ("==", 1.0),
@@ -35,7 +37,99 @@ GATES = {
     "recall_at_5": (">=", 0.90),
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
+    "eligible_fixture_accuracy": ("==", 1.0),
 }
+
+
+def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]:
+    """Run Southwark positives and exclusions with only its quarantine lifted in a temporary index."""
+    if not cases:
+        return 1.0, []
+
+    case_reports = []
+    with tempfile.TemporaryDirectory(prefix="lcc-eligible-eval-") as temp_dir:
+        temp_root = Path(temp_dir)
+        parsed_dir = temp_root / "parsed"
+        parsed_dir.mkdir()
+        for parsed_path in sorted((REPO_ROOT / "parsed").glob("*.json")):
+            record = json.loads(parsed_path.read_text(encoding="utf-8"))
+            if record.get("lpa_code") == "E09000028":
+                record.setdefault("reconciliation_checks", {})["needs_human_review"] = False
+            (parsed_dir / parsed_path.name).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+
+        db_path = temp_root / "eligible_fixture.db"
+        build_index(
+            parsed_dir=parsed_dir,
+            lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+            hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+            db_path=db_path,
+        )
+        engine = LCCRetrievalEngine(db_path)
+        try:
+            conn = sqlite3.connect(str(db_path))
+            try:
+                indexed_rows = conn.execute(
+                    "SELECT amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = ?",
+                    ("E09000028",),
+                ).fetchall()
+            finally:
+                conn.close()
+
+            for case in cases:
+                result = engine.search(
+                    query=case["query"],
+                    borough=case.get("borough"),
+                    funding_stream=case.get("funding_stream"),
+                    category=case.get("category"),
+                    status=case.get("status"),
+                    max_clawback_months=case.get("max_clawback_months"),
+                    max_hotspot_dist_m=case.get("max_hotspot_dist_m"),
+                    top_k=5,
+                )
+                hits = result["results"]
+                expected_lpa = case.get("expected_lpa_code")
+                ok = not result["abstained"]
+                if expected_lpa:
+                    ok = ok and result.get("lpa_code") == expected_lpa
+                    ok = ok and all(hit["lpa_code"] == expected_lpa for hit in hits)
+
+                expected_ids = set(case.get("expected_pot_ids") or [])
+                returned_ids = {hit["pot_id"] for hit in hits}
+                if expected_ids:
+                    ok = ok and expected_ids.issubset(returned_ids)
+
+                excluded_labels = set(case.get("excluded_source_labels") or [])
+                excluded_amounts = set(case.get("excluded_source_amounts_gbp") or [])
+                if excluded_labels:
+                    ok = ok and excluded_labels.isdisjoint({row[1] for row in indexed_rows})
+                    ok = ok and excluded_labels.isdisjoint(
+                        {(hit.get("citation") or {}).get("verbatim_row_label") for hit in hits}
+                    )
+                if excluded_amounts:
+                    ok = ok and all(
+                        all(float(row[0]) != float(amount) for row in indexed_rows)
+                        for amount in excluded_amounts
+                    )
+                    ok = ok and all(
+                        all(float(hit["amount_gbp"]) != float(amount) for hit in hits)
+                        for amount in excluded_amounts
+                    )
+
+                case_reports.append(
+                    {
+                        "id": case["id"],
+                        "type": "eligible_index_fixture",
+                        "passed": bool(ok),
+                        "returned_ids": sorted(returned_ids),
+                        "expected_ids": sorted(expected_ids),
+                        "abstained": bool(result["abstained"]),
+                    }
+                )
+        finally:
+            engine.close()
+
+    accuracy = sum(case["passed"] for case in case_reports) / len(case_reports)
+    return round(accuracy, 4), case_reports
 
 
 def evaluate(db_path: Path, golden_path: Path) -> dict:
@@ -142,6 +236,11 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     finally:
         engine.close()
 
+    eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(
+        golden.get("eligible_index_cases", [])
+    )
+    case_reports.extend(eligible_case_reports)
+
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0
     metrics = {
@@ -153,6 +252,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,
+        "eligible_fixture_accuracy": eligible_accuracy,
     }
 
     gate_results = {}
