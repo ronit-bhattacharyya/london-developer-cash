@@ -49,6 +49,15 @@ MCIL_FORBIDDEN_KEYWORDS = (
     "mcil2",
     "crossrail",
     "elizabeth line cil",
+    "elizabeth line",
+    "tfl pass-through",
+    "tfl pass through",
+)
+
+# Positive inclusion wording that contradicts excludes_mayoral_cil=true on a CIL row
+MCIL_INCLUSION_RE = re.compile(
+    r"\b(includ(?:e|es|ing)|incl\.?)\s+(?:mayoral\s+cil|mcil\d?|crossrail|elizabeth\s+line|tfl\s+pass[- ]?through)\b",
+    re.IGNORECASE,
 )
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
@@ -265,7 +274,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
 
     compact_text = re.sub(r"\s+", " ", low)
     for cand in candidates:
-        if cand.lower() in compact_text:
+        if re.search(rf"(?<![\d,.]){re.escape(cand.lower())}(?!\d)", compact_text):
             return True
     return False
 
@@ -332,9 +341,17 @@ def validate_record(
     if status == "missing_2025_26":
         if not isinstance(data.get("transport_and_active_travel_pots"), list) or data["transport_and_active_travel_pots"]:
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
+        if data.get("publication_date") not in (None, ""):
+            errors.append("missing_2025_26 LPA must not specify a publication_date")
+        docs = data.get("source_documents")
+        if not isinstance(docs, list) or any(not isinstance(d, dict) or d.get("doc_role") == "main_ifs" for d in docs):
+            errors.append("missing_2025_26 LPA must not reference a published 2025/26 main_ifs source document")
         required = {"cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"}, "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"}}
         opt_cil, scalar_cil = {"para_1d_prior_receipts_allocated_in_year", "para_1g_iii_admin_expenses"}, {"mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp", "ncil_open_bidding_window"}
+        headline_cit_cil = {"mayoral_cil_excluded_gbp_citation", "total_unspent_borough_cil_gbp_citation"}
         row_keys, cit_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "citation"}, {"source_url", "page_number", "table_ref", "verbatim_row_label"}
+        def _empty_cit(c: Any) -> bool:
+            return isinstance(c, dict) and set(c) <= cit_keys and c.get("source_url") == "" and c.get("page_number") is None and c.get("verbatim_row_label") is None and c.get("table_ref") in (None, "", "Schedule 2 Summary")
         for sec_name, req_keys in required.items():
             sec_obj = data.get(sec_name)
             if not isinstance(sec_obj, dict):
@@ -344,11 +361,12 @@ def validate_record(
             for k, v in sec_obj.items():
                 if sec_name == "cil_schedule_2_para_1" and k in scalar_cil:
                     is_bad = v is not None
+                elif sec_name == "cil_schedule_2_para_1" and k in headline_cit_cil:
+                    is_bad = v is not None and not _empty_cit(v)
                 elif k not in req_keys and not (sec_name == "cil_schedule_2_para_1" and k in opt_cil):
                     is_bad = True
                 else:
-                    cit = v.get("citation") if isinstance(v, dict) else None
-                    is_bad = (not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or not isinstance(cit, dict) or not (set(cit) <= cit_keys) or cit.get("source_url") != "" or cit.get("page_number") is not None or cit.get("verbatim_row_label") is not None or cit.get("table_ref") not in (None, "", "Schedule 2 Summary"))
+                    is_bad = not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or not _empty_cit(v.get("citation"))
                 if is_bad:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
@@ -384,6 +402,10 @@ def validate_record(
                     block_or_quarantine(
                         f"[H1.1] {path}: excludes_mayoral_cil=false without explicit MCIL-inclusion flag (or on spendable/retained CIL field)"
                     )
+            elif section_prefix == "cil" and v.get("excludes_mayoral_cil") is True and MCIL_INCLUSION_RE.search(lbl):
+                block_or_quarantine(
+                    f"[H1.1] {path}: excludes_mayoral_cil=true contradicts inclusion wording in verbatim_row_label ('{lbl}')"
+                )
 
             basis = v.get("reporting_basis")
             if basis == "cumulative":
