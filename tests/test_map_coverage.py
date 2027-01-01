@@ -58,14 +58,15 @@ def test_map_returns_audited_unmapped_records_and_explicit_review_queue(
     client = TestClient(api_main.app)
 
     result = client.get("/api/map").json()
-    assert result["counts"]["records"] == 4
-    assert result["counts"]["geocoded_pots"] == 2
-    assert len(result["records"]) == 4
+    assert result["counts"]["records"] == 3
+    assert result["counts"]["geocoded_pots"] == 1
+    assert len(result["records"]) == 3
     assert all(record["reporting_year"] == "2025/26" for record in result["records"])
-    assert len(result["pots"]) == 2
+    assert len(result["pots"]) == 1
     assert all(record["lat"] is not None and record["lon"] is not None for record in result["pots"])
     unmapped = [record for record in result["records"] if record["lat"] is None or record["lon"] is None]
     assert len(unmapped) == 2
+    assert all(record["status"] not in ("unverified", "allocation_reported") for record in result["records"])
     assert all(record["citation"]["source_url"] and record["citation"]["page_number"] for record in unmapped)
 
     review = client.get("/api/map?include_unverified=true").json()

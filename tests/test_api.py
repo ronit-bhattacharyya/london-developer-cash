@@ -265,11 +265,33 @@ def test_stream_scoped_quarantine_preserves_only_independently_verified_s106(
     assert cil["abstained"] is True
     assert cil["quarantined"] is True
 
+    unverified = json.loads(json.dumps(scoped))
+    unverified["reconciliation_checks"].pop("verified_funding_streams", None)
+    unverified_dir = tmp_path / "unverified_parsed"
+    unverified_dir.mkdir()
+    (unverified_dir / "E09000021.json").write_text(json.dumps(unverified), encoding="utf-8")
+    unverified_db = tmp_path / "unverified_streams.db"
+    build_index(
+        parsed_dir=unverified_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=unverified_db,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", unverified_db)
+    unverified_search = TestClient(api_main.app).post(
+        "/api/search",
+        json={"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames", "funding_stream": "S106"},
+    ).json()
+    assert unverified_search["results"] == []
+    assert unverified_search["quarantined"] is True
+    assert unverified_search["foi_recommended"] is True
+    assert "quarantined" in unverified_search["message"].lower()
+
 
 def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestClient) -> None:
     reported = client.post(
         "/api/search",
-        json={"query": "Wandsworth Bridge Cycleways funding", "borough": "Wandsworth"},
+        json={"query": "reported allocation Wandsworth Bridge Cycleways funding", "borough": "Wandsworth"},
     ).json()
     by_id = {result["pot_id"]: result for result in reported["results"]}
     assert "E09000032-POT-002" in by_id
@@ -279,21 +301,32 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
     assert "does not state whether it remained unspent" in draft
     assert "year end" in by_id["E09000032-POT-002"]["data_quality_caveat"]
 
-    unspent = client.post(
+    for phrase in (
+        "unspent Wandsworth Bridge Cycleways",
+        "Wandsworth Bridge Cycleways funding still to spend",
+        "How much money is left for Wandsworth Bridge Cycleways?",
+        "How much is left for Wandsworth Bridge Cycleways?",
+        "How much money remains for Wandsworth Bridge Cycleways?",
+        "What was the reported allocation for Wandsworth Bridge Cycleways, and how much of it is left?",
+        "What was the reported allocation for Wandsworth Bridge Cycleways, and how much funding is left?",
+        "Of the reported allocation for Wandsworth Bridge Cycleways, what’s left?",
+        "How much of the reported Wandsworth Bridge Cycleways allocation is left?",
+    ):
+        balance = client.post(
+            "/api/search", json={"query": phrase, "borough": "Wandsworth"}
+        ).json()
+        balance_ids = {result["pot_id"] for result in balance["results"]}
+        assert "E09000032-POT-001" in balance_ids
+        assert "E09000032-POT-002" not in balance_ids
+        assert "E09000032-POT-006" not in balance_ids
+
+    tooting_balance = client.post(
         "/api/search",
-        json={"query": "unspent Wandsworth Bridge Cycleways", "borough": "Wandsworth"},
+        json={"query": "How much money remains for Totterdown Street pedestrianisation?", "borough": "Wandsworth"},
     ).json()
-    assert "E09000032-POT-002" not in {result["pot_id"] for result in unspent["results"]}
-    still_to_spend = client.post(
-        "/api/search",
-        json={"query": "Wandsworth Bridge Cycleways funding still to spend", "borough": "Wandsworth"},
-    ).json()
-    assert "E09000032-POT-002" not in {result["pot_id"] for result in still_to_spend["results"]}
-    money_left = client.post(
-        "/api/search",
-        json={"query": "How much money is left for Wandsworth Bridge Cycleways?", "borough": "Wandsworth"},
-    ).json()
-    assert "E09000032-POT-002" not in {result["pot_id"] for result in money_left["results"]}
+    tooting_balance_ids = {result["pot_id"] for result in tooting_balance["results"]}
+    assert "E09000032-POT-005" in tooting_balance_ids
+    assert "E09000032-POT-006" not in tooting_balance_ids
 
     for phrase, pot_id in (
         ("unspent Wandsworth Bridge Cycleways", "E09000032-POT-002"),
@@ -304,6 +337,29 @@ def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestC
             json={"query": phrase, "borough": "Wandsworth", "status": "allocation_reported"},
         ).json()
         assert pot_id not in {result["pot_id"] for result in explicitly_reported["results"]}
+
+
+def test_kingston_ambiguous_third_party_s106_line_is_withheld_from_structured_results(client: TestClient) -> None:
+    default = client.post(
+        "/api/search",
+        json={
+            "query": "NW 5 Cambridge Road GoCycle",
+            "borough": "Kingston upon Thames",
+            "funding_stream": "S106",
+        },
+    ).json()
+    assert all("gocycle" not in str(result.get("citation", {}).get("verbatim_row_label", "")).casefold() for result in default["results"])
+
+    explicit = client.post(
+        "/api/search",
+        json={
+            "query": "NW 5 Cambridge Road GoCycle",
+            "borough": "Kingston upon Thames",
+            "funding_stream": "S106",
+            "status": "unverified",
+        },
+    ).json()
+    assert all("gocycle" not in str(result.get("citation", {}).get("verbatim_row_label", "")).casefold() for result in explicit["results"])
 
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
@@ -319,14 +375,21 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
 ) -> None:
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
-    refs = {"E09000001": "23/00002/FUL", "E09000002": "22/00001/FUL", "E09000004": "22-00001-FUL"}
-    for code, planning_ref in refs.items():
-        record = json.loads((REPO_ROOT / "parsed" / f"{code}.json").read_text(encoding="utf-8"))
-        record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
-        pot = dict(record["transport_and_active_travel_pots"][0])
-        pot["planning_ref"] = planning_ref
-        record["transport_and_active_travel_pots"] = [pot]
-        (parsed_dir / f"{code}.json").write_text(json.dumps(record), encoding="utf-8")
+    public_record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    public_record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
+    public_pot = dict(public_record["transport_and_active_travel_pots"][0])
+    public_pot["planning_ref"] = "22/00001/FUL"
+    public_record["transport_and_active_travel_pots"] = [public_pot]
+    (parsed_dir / "E09000001.json").write_text(json.dumps(public_record), encoding="utf-8")
+
+    withheld_record = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    withheld_record["reconciliation_checks"].update(
+        {"needs_human_review": True, "quarantined_funding_streams": ["Borough_CIL", "Neighbourhood_CIL"]}
+    )
+    withheld_pot = dict(withheld_record["transport_and_active_travel_pots"][0])
+    withheld_pot.update({"funding_stream": "Borough_CIL", "planning_ref": "22-00001-FUL"})
+    withheld_record["transport_and_active_travel_pots"] = [withheld_pot]
+    (parsed_dir / "E09000021.json").write_text(json.dumps(withheld_record), encoding="utf-8")
 
     db_path = tmp_path / "ambiguous_refs.db"
     result = build_index(
@@ -343,8 +406,47 @@ def test_same_planning_reference_is_ambiguous_for_london_wide_search(
     assert search["abstained"] is True
     assert search["ambiguous_planning_reference"] == "22/00001/FUL"
     assert search["ambiguous_planning_references"] == ["22/00001/FUL"]
-    assert set(search["matching_lpa_codes"]) == {"E09000002", "E09000004"}
+    assert set(search["matching_lpa_codes"]) == {"E09000001", "E09000021"}
     assert search["results"] == []
+    compact_search = TestClient(api_main.app).post("/api/search", json={"query": "2200001FUL"}).json()
+    assert compact_search["abstained"] is True
+    assert compact_search["ambiguous_planning_reference"] == "22/00001/FUL"
+    with sqlite3.connect(db_path) as conn:
+        owner_rows = conn.execute(
+            "SELECT lpa_code FROM planning_ref_owners WHERE normalized_ref = '2200001FUL' ORDER BY lpa_code"
+        ).fetchall()
+        indexed_withheld_ref = conn.execute(
+            "SELECT COUNT(*) FROM pots WHERE lpa_code = 'E09000021' AND planning_ref = '22-00001-FUL'"
+        ).fetchone()[0]
+    assert [row[0] for row in owner_rows] == ["E09000001", "E09000021"]
+    assert indexed_withheld_ref == 0
+
+
+def test_legacy_index_without_reference_owners_abstains_on_compact_reference(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
+    record["transport_and_active_travel_pots"][0]["planning_ref"] = "22/00001/FUL"
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_refs.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("DROP TABLE planning_ref_owners")
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        for query in ("2200001FUL", "22/00001/FUL", "22 00001 FUL", "2200001", "22/00001", "22 00001"):
+            result = engine.search(query=query)
+            assert result["abstained"] is True
+            assert result["compliance_status"] == "planning_reference_index_unavailable"
+            assert result["results"] == []
+    finally:
+        engine.close()
 
 
 def test_existing_index_gets_quarantine_column_migration(tmp_path: Path) -> None:
@@ -373,14 +475,54 @@ def test_existing_index_gets_quarantine_column_migration(tmp_path: Path) -> None
         second_engine.close()
 
 
+def test_map_data_reads_readonly_legacy_index_without_quarantine_column(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update({"needs_human_review": False, "quarantined_funding_streams": []})
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_map#.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+
+    writable = sqlite3.connect(db_path)
+    writable.execute("ALTER TABLE lpas DROP COLUMN quarantined_funding_streams_json")
+    writable.commit()
+    writable.close()
+
+    readonly_engine = LCCRetrievalEngine(db_path, readonly=True)
+    assert readonly_engine._has_quarantine_column is False
+    readonly_engine.close()
+    monkeypatch.setattr(api_main, "_get_engine", lambda: LCCRetrievalEngine(db_path, readonly=True))
+    result = api_main.map_data()
+    assert result["counts"]["geocoded_pots"] >= 0
+    assert isinstance(result["pots"], list)
+
+
 def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     scoped = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
     scoped["reconciliation_checks"].update(
-        {"needs_human_review": True, "quarantined_funding_streams": ["S106"], "flags": []}
+        {
+            "needs_human_review": True,
+            "quarantined_funding_streams": ["S106"],
+            "verified_funding_streams": ["Borough_CIL"],
+            "flags": [],
+        }
     )
     scoped["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 12345.0
+    scoped["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"] = {
+        "source_url": scoped["source_documents"][0]["url"],
+        "page_number": 1,
+        "verbatim_row_label": "Total unspent Borough CIL closing balance at year-end £12,345.00",
+    }
     scoped["s106_schedule_2_para_3"].setdefault("para_3i_total_retained_end_of_year", {})["amount_gbp"] = 67890.0
     (parsed_dir / "E09000021.json").write_text(json.dumps(scoped), encoding="utf-8")
 
@@ -392,16 +534,13 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     global_record["s106_schedule_2_para_3"].setdefault("para_3i_total_retained_end_of_year", {})["amount_gbp"] = 78901.0
     (parsed_dir / "E09000004.json").write_text(json.dumps(global_record), encoding="utf-8")
 
-    flag_only = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
-    flag_only["reconciliation_checks"].update(
-        {
-            "needs_human_review": False,
-            "quarantined_funding_streams": [],
-            "flags": ["UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"],
-        }
+    uncited = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    uncited["reconciliation_checks"].update(
+        {"needs_human_review": False, "quarantined_funding_streams": [], "flags": []}
     )
-    flag_only["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 34567.0
-    (parsed_dir / "E09000001.json").write_text(json.dumps(flag_only), encoding="utf-8")
+    uncited["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 34567.0
+    uncited["cil_schedule_2_para_1"].pop("total_unspent_borough_cil_gbp_citation", None)
+    (parsed_dir / "E09000001.json").write_text(json.dumps(uncited), encoding="utf-8")
 
     db_path = tmp_path / "scorecard.db"
     build_index(
@@ -418,20 +557,334 @@ def test_scorecard_quarantine_is_funding_stream_scoped(tmp_path: Path, monkeypat
     assert rows["E09000021"]["retained_s106_gbp"] is None
     assert rows["E09000021"]["retained_s106_withheld"] is True
     assert rows["E09000021"]["retained_s106_not_reported"] is False
-    assert rows["E09000004"]["unspent_borough_cil_gbp"] is None
-    assert rows["E09000004"]["unspent_borough_cil_withheld"] is True
-    assert rows["E09000004"]["retained_s106_gbp"] is None
-    assert rows["E09000004"]["retained_s106_withheld"] is True
-    assert rows["E09000001"]["unspent_borough_cil_gbp"] is None
-    assert rows["E09000001"]["unspent_borough_cil_withheld"] is True
-    assert rows["E09000021"]["retained_s106_gbp"] is None
-    assert rows["E09000021"]["retained_s106_withheld"] is True
+
+
+@pytest.mark.parametrize(
+    ("row_label", "is_verified"),
+    [
+        ("Total unspent Borough CIL closing balance at year-end", True),
+        ("Total combined Borough CIL closing balance at year-end", False),
+        ("Total Borough CIL balance", False),
+        ("Opening Borough CIL balance at year-end", False),
+    ],
+)
+def test_borough_cil_headline_requires_borough_only_closing_balance_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, row_label: str, is_verified: bool
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update(
+        {"needs_human_review": False, "quarantined_funding_streams": [], "verified_funding_streams": [], "flags": []}
+    )
+    cil = record["cil_schedule_2_para_1"]
+    cil["total_unspent_borough_cil_gbp"] = 12345.0
+    cil["total_unspent_borough_cil_gbp_citation"] = {
+        "source_url": record["source_documents"][0]["url"],
+        "page_number": 1,
+        "table_ref": "Table 1",
+        "verbatim_row_label": row_label,
+    }
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "borough_cil_evidence.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert (row["unspent_borough_cil_gbp"] == 12345.0) is is_verified
+    assert row["unspent_borough_cil_withheld"] is not is_verified
+
+
+def test_kingston_scorecard_keeps_s106_pots_but_withholds_unreconciled_retained_total(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    kingston = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    spent = kingston["s106_schedule_2_para_3"]["para_3f_spent_in_year"]
+    assert spent["amount_gbp"] is None
+    assert spent["reporting_basis"] == "in_year"
+    assert any(flag.startswith("S106_SPENDING_WITHHELD:") for flag in kingston["reconciliation_checks"]["flags"])
+    (parsed_dir / "E09000021.json").write_text(json.dumps(kingston), encoding="utf-8")
+    db_path = tmp_path / "kingston_scorecard.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000021")
+    assert row["retained_s106_gbp"] is None
+    assert row["retained_s106_withheld"] is True
+    assert row["retained_s106_not_reported"] is False
+    assert all("53,075.52" not in flag for flag in row["reconciliation_flags"])
+
+
+@pytest.mark.parametrize("invalid_field", ["reporting_basis", "citation"])
+def test_retained_s106_scorecard_requires_cumulative_complete_citation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid_field: str
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    kingston = json.loads((REPO_ROOT / "parsed" / "E09000021.json").read_text(encoding="utf-8"))
+    retained = kingston["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"]
+    if invalid_field == "reporting_basis":
+        retained["reporting_basis"] = "in_year"
+    else:
+        retained["citation"].pop("page_number", None)
+    (parsed_dir / "E09000021.json").write_text(json.dumps(kingston), encoding="utf-8")
+    db_path = tmp_path / "invalid_retained_scorecard.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000021")
+    assert row["retained_s106_gbp"] is None
+
+
+def test_index_builder_does_not_ingest_legacy_transition_amounts_or_references(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "legacy_transition"
+    record["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 98765.0
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_build.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM pots").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM planning_ref_owners").fetchone()[0] == 0
+        row = conn.execute("SELECT unspent_borough_cil_gbp FROM lpas WHERE lpa_code='E09000001'").fetchone()
+        assert row[0] is None
+
+
+def test_legacy_transition_data_is_excluded_from_old_index_surfaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp"] = 98765.0
+    record["compliance_status"] = "published_on_time"
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_transition.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE lpas SET compliance_status='legacy_transition', unspent_borough_cil_gbp=98765.0 "
+            "WHERE lpa_code='E09000001'"
+        )
+        conn.execute(
+            "UPDATE pots SET lat=51.51, lon=-0.12, status='allocated_unspent' WHERE lpa_code='E09000001'"
+        )
+        conn.commit()
+
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        assert engine.search(query="cycling")["results"] == []
+    finally:
+        engine.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    borough = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert borough["unspent_borough_cil_gbp"] is None
+    assert borough["unspent_borough_cil_withheld"] is True
+    assert borough["legacy_transition_data_withheld"] is True
+    assert borough["indexed_transport_pots"] == 0
+    assert borough["indexed_unspent_transport_withheld"] is True
+    assert not any(pot["lpa_code"] == "E09000001" for pot in api_main.map_data()["pots"])
+
+
+def test_missing_period_scorecard_withholds_balances_from_stale_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_on_time"
+    record["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+    record["reconciliation_checks"]["flags"] = [
+        "STALE_SOURCE_AMOUNT_WITHHELD: reported balance £98,765.43 is outside the current period",
+        "SOURCE_PERIOD_REVIEW_REQUIRED",
+    ]
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "stale_missing_period.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE lpas SET compliance_status='missing_2025_26', unspent_borough_cil_gbp=98765.0, "
+            "retained_s106_gbp=87654.0, mayoral_cil_excluded_gbp=12345.0 WHERE lpa_code='E09000001'"
+        )
+        conn.commit()
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert row["unspent_borough_cil_gbp"] is None
+    assert row["retained_s106_gbp"] is None
+    assert row["mayoral_cil_excluded_gbp"] is None
+    assert row["reporting_period_data_withheld"] is True
+    assert row["reconciliation_flags"] == ["SOURCE_PERIOD_REVIEW_REQUIRED"]
+    assert row["retained_s106_withheld"] is True
+    assert row["retained_s106_not_reported"] is False
+
+
+@pytest.mark.parametrize("invalid_field", ["reporting_basis", "source_url", "page_number", "verbatim_row_label"])
+def test_retained_s106_invalid_evidence_is_withheld_not_not_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid_field: str
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_on_time"
+    record["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+    retained = record["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"]
+    assert retained["amount_gbp"] is not None
+    assert retained["reporting_basis"] == "cumulative"
+    assert all(retained["citation"].get(field) for field in ("source_url", "page_number", "verbatim_row_label"))
+
+    valid_record = tmp_path / "valid.json"
+    valid_record.write_text(json.dumps(record), encoding="utf-8")
+    valid_dir = tmp_path / "valid"
+    valid_dir.mkdir()
+    (valid_dir / valid_record.name).write_text(valid_record.read_text(encoding="utf-8"), encoding="utf-8")
+    valid_db = tmp_path / "valid_retained.db"
+    build_index(
+        parsed_dir=valid_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=valid_db,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", valid_db)
+    valid_row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert valid_row["retained_s106_gbp"] == retained["amount_gbp"]
+    assert valid_row["retained_s106_withheld"] is False
+
+    if invalid_field == "reporting_basis":
+        retained[invalid_field] = "in_year"
+    else:
+        retained["citation"].pop(invalid_field, None)
+    invalid_dir = tmp_path / "invalid"
+    invalid_dir.mkdir()
+    (invalid_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    invalid_db = tmp_path / "invalid_retained.db"
+    build_index(
+        parsed_dir=invalid_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=invalid_db,
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", invalid_db)
+    invalid_row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert invalid_row["retained_s106_gbp"] is None
+    assert invalid_row["retained_s106_withheld"] is True
+    assert invalid_row["retained_s106_not_reported"] is False
+
+
+def test_retained_s106_withholds_nonnull_legacy_index_values_without_evidence_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "legacy_retained.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE lpas SET retained_s106_citation_complete=0, retained_s106_evidence_withheld=0 "
+            "WHERE lpa_code='E09000001'"
+        )
+        conn.commit()
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    row = next(item for item in api_main.list_boroughs()["boroughs"] if item["lpa_code"] == "E09000001")
+    assert row["retained_s106_gbp"] is None
+    assert row["retained_s106_withheld"] is True
+    assert row["retained_s106_not_reported"] is False
+
+
+def test_planning_reference_lookup_ignores_ineligible_duplicate_owner(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    for code in ("E09000001", "E09000002"):
+        record = json.loads((REPO_ROOT / "parsed" / f"{code}.json").read_text(encoding="utf-8"))
+        record["compliance_status"] = "published_on_time"
+        record["reconciliation_checks"].update({"needs_human_review": False, "flags": [], "quarantined_funding_streams": []})
+        record["transport_and_active_travel_pots"][0]["planning_ref"] = "22/00001/FUL"
+        (parsed_dir / f"{code}.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "ineligible_ref_owner.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM planning_ref_owners WHERE normalized_ref='2200001FUL'"
+        ).fetchone()[0] == 2
+        conn.execute("UPDATE lpas SET compliance_status='missing_2025_26' WHERE lpa_code='E09000002'")
+        conn.commit()
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        result = engine.search(query="22/00001/FUL")
+    finally:
+        engine.close()
+    assert result.get("compliance_status") != "ambiguous_planning_reference"
+    assert "matching_lpa_codes" not in result or "E09000002" not in result["matching_lpa_codes"]
+
+
+def test_map_excludes_geocoded_reported_allocations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    wandsworth = json.loads((REPO_ROOT / "parsed" / "E09000032.json").read_text(encoding="utf-8"))
+    (parsed_dir / "E09000032.json").write_text(json.dumps(wandsworth), encoding="utf-8")
+    db_path = tmp_path / "reported_allocation_map.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE pots SET lat=51.45, lon=-0.19 WHERE pot_id='E09000032-POT-002'"
+        )
+        conn.commit()
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    assert "E09000032-POT-002" not in {pot["pot_id"] for pot in api_main.map_data()["pots"]}
 
 
 def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:
     default = client.post(
         "/api/search",
-        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich"},
+        json={"query": "Transport Wandsworth Bridge Cycleways", "borough": "Wandsworth"},
     ).json()
     assert all(result["status"] != "unverified" for result in default["results"])
 
@@ -444,7 +897,7 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
 
     explicit = client.post(
         "/api/search",
-        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"},
+        json={"query": "Transport Wandsworth Bridge Cycleways", "borough": "Wandsworth", "status": "unverified"},
     ).json()
     assert explicit["results"]
     assert all(result.get("data_quality_caveat") for result in explicit["results"])

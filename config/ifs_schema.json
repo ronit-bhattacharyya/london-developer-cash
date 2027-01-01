@@ -410,12 +410,23 @@
           ]
         },
         "arithmetic_passed": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "needs_human_review": {
           "type": "boolean"
         },
         "quarantined_funding_streams": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["Borough_CIL", "Neighbourhood_CIL", "S106"]
+          }
+        },
+        "verified_funding_streams": {
           "type": "array",
           "uniqueItems": true,
           "items": {

@@ -172,6 +172,33 @@ def list_boroughs():
                 except json.JSONDecodeError:
                     pass
             b["reconciliation_flags"] = flags
+            legacy_transition = b.get("compliance_status") == "legacy_transition"
+            period_ineligible = b.get("compliance_status") in {"legacy_transition", "missing_2025_26"}
+            if period_ineligible:
+                flags = [flag for flag in flags if "£" not in flag]
+                b["reconciliation_flags"] = flags
+            stored_unspent_borough_cil = b.get("unspent_borough_cil_gbp")
+            stored_retained_s106 = b.get("retained_s106_gbp")
+            stored_mayoral_cil = b.get("mayoral_cil_excluded_gbp")
+            stored_transport_stats = pot_stats.get(
+                b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None}
+            )
+            if period_ineligible:
+                b["unspent_borough_cil_gbp"] = None
+                b["retained_s106_gbp"] = None
+                b["mayoral_cil_excluded_gbp"] = None
+                b["ncil_open_bidding_window"] = None
+                b["reporting_period_data_withheld"] = bool(
+                    stored_unspent_borough_cil is not None
+                    or stored_retained_s106 is not None
+                    or stored_mayoral_cil is not None
+                    or stored_transport_stats["pot_count"]
+                    or stored_transport_stats["unspent_transport_gbp"] is not None
+                )
+            if legacy_transition:
+                b["legacy_transition_data_withheld"] = True
+            scalar_citation_complete = bool(b.get("unspent_borough_cil_citation_complete", 0))
+            scalar_unverified = b.get("unspent_borough_cil_gbp") is not None and not scalar_citation_complete
             b["unspent_borough_cil_withheld"] = any(
                 "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp" in flag for flag in flags
             )
@@ -182,26 +209,48 @@ def list_boroughs():
             b["quarantined"] = bool(b.get("needs_human_review"))
             if b["quarantined"]:
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
-            st = pot_stats.get(b["lpa_code"], {"pot_count": 0, "unspent_transport_gbp": None})
+            st = (
+                {"pot_count": 0, "unspent_transport_gbp": None}
+                if period_ineligible
+                else stored_transport_stats
+            )
             b["indexed_transport_pots"] = st["pot_count"]
             global_quarantine = b["quarantined"] and not b["quarantined_funding_streams"]
-            cil_quarantined = global_quarantine or any(
-                stream in b["quarantined_funding_streams"] for stream in ("Borough_CIL", "Neighbourhood_CIL")
-            )
+            borough_cil_quarantined = global_quarantine or "Borough_CIL" in b["quarantined_funding_streams"]
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
-                b["unspent_borough_cil_withheld"] or cil_quarantined
+                (period_ineligible and stored_unspent_borough_cil is not None)
+                or b["unspent_borough_cil_withheld"]
+                or borough_cil_quarantined
+                or scalar_unverified
             )
             if b["unspent_borough_cil_withheld"]:
                 b["unspent_borough_cil_gbp"] = None
             b["unspent_borough_cil_not_reported"] = (
                 b.get("unspent_borough_cil_gbp") is None and not b["unspent_borough_cil_withheld"]
             )
-            b["retained_s106_withheld"] = bool(b.get("needs_human_review") or s106_quarantined)
+            retained_withheld_by_reconciliation = any(
+                flag.startswith("S106_RETAINED_TOTAL_WITHHELD:") for flag in flags
+            )
+            retained_citation_complete = bool(b.get("retained_s106_citation_complete", 0))
+            retained_evidence_incomplete = bool(
+                b.get("retained_s106_evidence_withheld", 0)
+                or (stored_retained_s106 is not None and not retained_citation_complete)
+            )
+            b["retained_s106_withheld"] = bool(
+                (period_ineligible and stored_retained_s106 is not None)
+                or s106_quarantined
+                or retained_withheld_by_reconciliation
+                or retained_evidence_incomplete
+            )
             if b["retained_s106_withheld"]:
                 b["retained_s106_gbp"] = None
             b["retained_s106_not_reported"] = b.get("retained_s106_gbp") is None and not b["retained_s106_withheld"]
-            b["indexed_unspent_transport_withheld"] = bool(global_quarantine or b["quarantined_funding_streams"])
+            b["indexed_unspent_transport_withheld"] = bool(
+                (period_ineligible and (stored_transport_stats["pot_count"] > 0 or stored_transport_stats["unspent_transport_gbp"] is not None))
+                or global_quarantine
+                or b["quarantined_funding_streams"]
+            )
             b["indexed_unspent_transport_not_reported"] = (
                 not b["indexed_unspent_transport_withheld"]
                 and (st["pot_count"] == 0 or st["unspent_transport_gbp"] is None)
@@ -453,8 +502,18 @@ Yours faithfully,
 def map_data(include_unverified: bool = False):
     eng = _get_engine()
     try:
+        quarantine_column = (
+            "quarantined_funding_streams_json"
+            if eng._has_quarantine_column
+            else "'[]' AS quarantined_funding_streams_json"
+        )
+        joined_quarantine_column = (
+            "l.quarantined_funding_streams_json"
+            if eng._has_quarantine_column
+            else "'[]' AS quarantined_funding_streams_json"
+        )
         lpa_rows = eng.conn.execute(
-            "SELECT lpa_code, needs_human_review, quarantined_funding_streams_json FROM lpas"
+            f"SELECT lpa_code, needs_human_review, {quarantine_column} FROM lpas"
         ).fetchall()
         withheld_by_lpa: dict[str, list[str]] = {}
         for row in lpa_rows:
@@ -465,13 +524,16 @@ def map_data(include_unverified: bool = False):
             if int(row["needs_human_review"] or 0) == 1:
                 withheld_by_lpa[row["lpa_code"]] = streams or ["ALL_FUNDING_STREAMS"]
 
+        pot_columns = {column[1] for column in eng.conn.execute("PRAGMA table_info(pots)")}
+        reporting_year_column = "p.reporting_year" if "reporting_year" in pot_columns else "NULL AS reporting_year"
         pot_rows = eng.conn.execute(
-            """
-            SELECT p.pot_id, p.lpa_code, p.lpa_name, p.reporting_year, p.funding_stream, p.category, p.status,
+            f"""
+            SELECT p.pot_id, p.lpa_code, p.lpa_name, {reporting_year_column},
+                   p.funding_stream, p.category, p.status,
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
                    p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
-                   l.needs_human_review, l.quarantined_funding_streams_json, l.compliance_status
+                   l.needs_human_review, {joined_quarantine_column}, l.compliance_status
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
             ORDER BY p.amount_gbp DESC
@@ -481,7 +543,7 @@ def map_data(include_unverified: bool = False):
         for r in pot_rows:
             if r["compliance_status"] in ("missing_2025_26", "legacy_transition"):
                 continue
-            if r["status"] == "unverified" and not include_unverified:
+            if r["status"] in ("unverified", "allocation_reported") and not include_unverified:
                 continue
             if int(r["needs_human_review"] or 0) == 1:
                 streams = withheld_by_lpa.get(r["lpa_code"], ["ALL_FUNDING_STREAMS"])

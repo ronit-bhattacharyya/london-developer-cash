@@ -30,13 +30,43 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|(?:not\s+)?yet\s+(?:to\s+be\s+)?spent|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|money\s+(?:is\s+)?left)\b",
+    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|(?:not\s+)?yet\s+(?:to\s+be\s+)?spent|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|funding\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available)|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
+    r"|\bhow\s+much(?:\s+(?:of\s+(?:it|that|this|the\s+(?:allocation|money|funding))|money))?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b"
+    r"|\bhow\s+much\b.{0,100}\b(?:allocation|funding|money)\b.{0,45}\b(?:is\s+)?(?:left|remain(?:s|ing)?|unspent)\b"
+    r"|\bwhat(?:['’]s|\s+is)\s+(?:left|remaining)\b",
+    re.IGNORECASE,
+)
+PLANNING_REF_QUERY_RE = re.compile(
+    r"\b(?:\d{2,4}\s*[/\-]\s*\d{3,}(?:\s*[/\-]\s*[A-Z]{2,10})?|\d{2,4}\s+\d{3,}(?:\s+[A-Z]{2,10})?|\d{6,}(?:[A-Z]{2,10})?)\b",
+    re.IGNORECASE,
+)
+REPORTED_ALLOCATION_QUERY_RE = re.compile(
+    r"\b(?:reported|disclosed|published)\b.{0,40}\ballocations?\b|\ballocations?\b.{0,40}\b(?:reported|disclosed|published)\b",
     re.IGNORECASE,
 )
 
 
 def _normalize_planning_ref(value: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+
+
+def _borough_cil_headline_citation_complete(cil: dict[str, Any]) -> bool:
+    citation = cil.get("total_unspent_borough_cil_gbp_citation") or {}
+    if not (
+        citation.get("source_url")
+        and citation.get("page_number") not in (None, "")
+        and citation.get("verbatim_row_label")
+    ):
+        return False
+    evidence = f"{citation.get('table_ref') or ''} {citation.get('verbatim_row_label') or ''}"
+    if not re.search(r"\b(?:borough|bcil)\s+cil\b", evidence, re.IGNORECASE):
+        return False
+    if re.search(r"\b(?:combined|mayoral|mcil|crossrail|pass[- ]?through|opening)\b", evidence, re.IGNORECASE):
+        return False
+    return bool(
+        re.search(r"\b(?:total|balance)\b", evidence, re.IGNORECASE)
+        and re.search(r"\b(?:year[- ]end|end of (?:the )?(?:reported )?year|closing|as at)\b", evidence, re.IGNORECASE)
+    )
 
 
 def _planning_ref_appears(ref: str, query: str) -> bool:
@@ -181,6 +211,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         DROP TABLE IF EXISTS hotspots;
         DROP TABLE IF EXISTS pots;
         DROP TABLE IF EXISTS pots_fts;
+        DROP TABLE IF EXISTS planning_ref_owners;
         DROP TABLE IF EXISTS meta;
 
         CREATE TABLE meta (
@@ -196,13 +227,24 @@ def init_db(conn: sqlite3.Connection) -> None:
             compliance_status TEXT NOT NULL,
             publication_date TEXT,
             unspent_borough_cil_gbp REAL,
+            unspent_borough_cil_citation_complete INTEGER NOT NULL DEFAULT 0,
             retained_s106_gbp REAL,
+            retained_s106_citation_complete INTEGER NOT NULL DEFAULT 0,
+            retained_s106_evidence_withheld INTEGER NOT NULL DEFAULT 0,
             mayoral_cil_excluded_gbp REAL,
             ncil_open_bidding_window TEXT,
             needs_human_review INTEGER NOT NULL DEFAULT 0,
             reconciliation_flags_json TEXT NOT NULL DEFAULT '[]',
             quarantined_funding_streams_json TEXT NOT NULL DEFAULT '[]',
             source_url TEXT
+        );
+
+        CREATE TABLE planning_ref_owners (
+            normalized_ref TEXT NOT NULL,
+            planning_ref TEXT NOT NULL,
+            lpa_code TEXT NOT NULL,
+            pot_id TEXT NOT NULL,
+            PRIMARY KEY (normalized_ref, lpa_code, pot_id)
         );
 
         CREATE TABLE hotspots (
@@ -296,7 +338,10 @@ def build_index(
                 "compliance_status": "legacy_transition" if row["status"] == "legacy_transition" else "missing_2025_26",
                 "publication_date": None,
                 "unspent_borough_cil_gbp": None,
+                "unspent_borough_cil_citation_complete": 0,
                 "retained_s106_gbp": None,
+                "retained_s106_citation_complete": 0,
+                "retained_s106_evidence_withheld": 0,
                 "mayoral_cil_excluded_gbp": None,
                 "ncil_open_bidding_window": None,
                 "needs_human_review": 0,
@@ -327,46 +372,76 @@ def build_index(
     for fpath in sorted(parsed_dir.glob("*.json")):
         rec = json.loads(fpath.read_text(encoding="utf-8"))
         code = rec["lpa_code"]
+        period_ineligible = rec.get("compliance_status") in {"missing_2025_26", "legacy_transition"}
         cil = rec.get("cil_schedule_2_para_1") or {}
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
-        quarantined_streams = sorted(set(recon.get("quarantined_funding_streams") or []))
+        all_funding_streams = {"Borough_CIL", "Neighbourhood_CIL", "S106"}
+        verified_streams = set(recon.get("verified_funding_streams") or [])
+        quarantined_streams = set(recon.get("quarantined_funding_streams") or [])
         docs = rec.get("source_documents") or []
         main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
-        global_quarantine = bool(needs_review and not quarantined_streams)
+        global_quarantine = bool(needs_review and not verified_streams)
+        if needs_review:
+            quarantined_streams.update(all_funding_streams - verified_streams)
+        quarantined_streams_sorted = [] if global_quarantine else sorted(quarantined_streams)
         if needs_review:
             quarantined_lpas += 1
 
         if code in lpa_registry:
-            cil_is_quarantined = global_quarantine or any(
-                stream in quarantined_streams for stream in ("Borough_CIL", "Neighbourhood_CIL")
+            borough_cil_is_quarantined = global_quarantine or "Borough_CIL" in quarantined_streams
+            ncil_is_quarantined = global_quarantine or "Neighbourhood_CIL" in quarantined_streams
+            cil_is_quarantined = borough_cil_is_quarantined or ncil_is_quarantined
+            s106_is_quarantined = global_quarantine or "S106" in quarantined_streams
+            headline_citation_complete = _borough_cil_headline_citation_complete(cil)
+            retained = s106.get("para_3i_total_retained_end_of_year") or {}
+            retained_citation = retained.get("citation") or {}
+            retained_citation_complete = bool(
+                retained.get("reporting_basis") == "cumulative"
+                and retained_citation.get("source_url")
+                and retained_citation.get("page_number") not in (None, "")
+                and retained_citation.get("verbatim_row_label")
             )
-            s106_is_quarantined = bool(needs_review or "S106" in quarantined_streams)
+            retained_withheld_by_reconciliation = any(
+                str(flag).startswith("S106_RETAINED_TOTAL_WITHHELD:") for flag in recon.get("flags") or []
+            )
             lpa_registry[code].update(
                 {
                     "compliance_status": rec["compliance_status"],
                     "publication_date": rec.get("publication_date"),
-                    "unspent_borough_cil_gbp": None if cil_is_quarantined else cil.get("total_unspent_borough_cil_gbp"),
+                    "unspent_borough_cil_gbp": None
+                    if period_ineligible or borough_cil_is_quarantined
+                    else cil.get("total_unspent_borough_cil_gbp"),
+                    "unspent_borough_cil_citation_complete": int(headline_citation_complete),
                     "retained_s106_gbp": None
-                    if s106_is_quarantined
-                    else (s106.get("para_3i_total_retained_end_of_year") or {}).get("amount_gbp"),
-                    "mayoral_cil_excluded_gbp": None if cil_is_quarantined else cil.get("mayoral_cil_excluded_gbp"),
-                    "ncil_open_bidding_window": None if cil_is_quarantined else cil.get("ncil_open_bidding_window"),
+                    if period_ineligible
+                    or s106_is_quarantined
+                    or retained_withheld_by_reconciliation
+                    or not retained_citation_complete
+                    else retained.get("amount_gbp"),
+                    "retained_s106_citation_complete": int(retained_citation_complete),
+                    "retained_s106_evidence_withheld": int(
+                        retained.get("amount_gbp") is not None and not retained_citation_complete
+                    ),
+                    "mayoral_cil_excluded_gbp": None
+                    if period_ineligible or cil_is_quarantined
+                    else cil.get("mayoral_cil_excluded_gbp"),
+                    "ncil_open_bidding_window": None
+                    if period_ineligible or ncil_is_quarantined
+                    else cil.get("ncil_open_bidding_window"),
                     "needs_human_review": needs_review,
                     "reconciliation_flags_json": json.dumps(recon.get("flags") or [], ensure_ascii=False),
-                    "quarantined_funding_streams_json": json.dumps(quarantined_streams),
+                    "quarantined_funding_streams_json": json.dumps(quarantined_streams_sorted),
                     "source_url": main_url or lpa_registry[code]["source_url"],
                 }
             )
 
-        if rec["compliance_status"] == "missing_2025_26" or (needs_review and not quarantined_streams):
+        if period_ineligible:
             continue
 
         for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
-            if pot.get("funding_stream") in quarantined_streams:
-                continue
             cit = pot.get("citation") or {}
             # Enforce hard citation and MCIL guardrails at index time
             if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):
@@ -374,6 +449,18 @@ def build_index(
             check_blob = f"{pot.get('description', '')} {cit.get('verbatim_row_label', '')}"
             if _is_mcil_contaminated(check_blob):
                 skipped_mcil += 1
+                continue
+
+            planning_ref = str(pot.get("planning_ref") or "").strip()
+            normalized_ref = _normalize_planning_ref(planning_ref)
+            if len(normalized_ref) >= 5:
+                conn.execute(
+                    "INSERT OR IGNORE INTO planning_ref_owners (normalized_ref, planning_ref, lpa_code, pot_id) VALUES (?, ?, ?, ?)",
+                    (normalized_ref, planning_ref, code, f"{code}-POT-{idx + 1:03d}"),
+                )
+            if pot.get("funding_stream") in quarantined_streams:
+                continue
+            if needs_review and pot.get("funding_stream") not in verified_streams:
                 continue
 
             nearest_hs_id = None
@@ -489,9 +576,16 @@ def build_index(
     for info in lpa_registry.values():
         conn.execute(
             """
-            INSERT INTO lpas VALUES (
+            INSERT INTO lpas (
+                lpa_code, lpa_name, authority_type, primary_domain, compliance_status,
+                publication_date, unspent_borough_cil_gbp, unspent_borough_cil_citation_complete,
+                retained_s106_gbp, retained_s106_citation_complete, retained_s106_evidence_withheld,
+                mayoral_cil_excluded_gbp, ncil_open_bidding_window, needs_human_review,
+                reconciliation_flags_json, quarantined_funding_streams_json, source_url
+            ) VALUES (
                 :lpa_code, :lpa_name, :authority_type, :primary_domain, :compliance_status,
-                :publication_date, :unspent_borough_cil_gbp, :retained_s106_gbp,
+                :publication_date, :unspent_borough_cil_gbp, :unspent_borough_cil_citation_complete,
+                :retained_s106_gbp, :retained_s106_citation_complete, :retained_s106_evidence_withheld,
                 :mayoral_cil_excluded_gbp, :ncil_open_bidding_window, :needs_human_review,
                 :reconciliation_flags_json, :quarantined_funding_streams_json, :source_url
             )
@@ -521,9 +615,13 @@ def build_index(
 class LCCRetrievalEngine:
     """Borough-scoped Hybrid Retrieval Engine (BM25 FTS5 + Cosine + RRF + Urgency Boost)."""
 
-    def __init__(self, db_path: Path | str):
+    def __init__(self, db_path: Path | str, *, readonly: bool = False):
         self.db_path = Path(db_path)
-        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        if readonly:
+            db_uri = f"{self.db_path.resolve().as_uri()}?mode=ro"
+            self.conn = sqlite3.connect(db_uri, uri=True, check_same_thread=False)
+        else:
+            self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         lpa_table = self.conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lpas'"
@@ -541,6 +639,19 @@ class LCCRetrievalEngine:
                     columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
                     if "quarantined_funding_streams_json" not in columns and "readonly" not in str(exc).lower():
                         raise
+            for column, definition in (
+                ("retained_s106_citation_complete", "INTEGER NOT NULL DEFAULT 0"),
+                ("retained_s106_evidence_withheld", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if column not in columns:
+                    try:
+                        self.conn.execute(f"ALTER TABLE lpas ADD COLUMN {column} {definition}")
+                        self.conn.commit()
+                        columns.add(column)
+                    except sqlite3.OperationalError as exc:
+                        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(lpas)").fetchall()}
+                        if column not in columns and "readonly" not in str(exc).lower():
+                            raise
             self._has_quarantine_column = "quarantined_funding_streams_json" in columns
         else:
             self._has_quarantine_column = False
@@ -680,11 +791,37 @@ class LCCRetrievalEngine:
         lpa_code = lpa["lpa_code"] if lpa else None
 
         if lpa is None:
+            planning_ref_index = self.conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'planning_ref_owners'"
+            ).fetchone()
+            if planning_ref_index is None and PLANNING_REF_QUERY_RE.search(query):
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                return {
+                    "query": query,
+                    "borough_filter": None,
+                    "lpa_code": None,
+                    "compliance_status": "planning_reference_index_unavailable",
+                    "abstained": True,
+                    "foi_recommended": False,
+                    "message": "This index cannot check planning-reference ownership across withheld records. Rebuild the search index or select an authority before reviewing the reference.",
+                    "results": [],
+                    "latency_ms": elapsed_ms,
+                }
             ref_owners: dict[str, set[str]] = {}
             ref_labels: dict[str, str] = {}
-            for row in self.conn.execute(
-                "SELECT lpa_code, planning_ref FROM pots WHERE planning_ref IS NOT NULL"
-            ).fetchall():
+            ref_rows = (
+                self.conn.execute(
+                    """
+                    SELECT owners.lpa_code, owners.planning_ref
+                    FROM planning_ref_owners AS owners
+                    JOIN lpas ON lpas.lpa_code = owners.lpa_code
+                    WHERE lpas.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
+                    """
+                ).fetchall()
+                if planning_ref_index is not None
+                else []
+            )
+            for row in ref_rows:
                 ref = str(row["planning_ref"] or "").strip()
                 normalized_ref = _normalize_planning_ref(ref)
                 if len(normalized_ref) < 5:
@@ -806,6 +943,10 @@ class LCCRetrievalEngine:
                 clauses.append("funding_stream NOT IN (" + ",".join("?" for _ in quarantine_streams) + ")")
                 params.extend(quarantine_streams)
         else:
+            clauses.append(
+                "lpa_code NOT IN (SELECT lpa_code FROM lpas "
+                "WHERE compliance_status IN ('missing_2025_26', 'legacy_transition'))"
+            )
             globally_quarantined = [code for code, streams in withheld_by_lpa.items() if "ALL_FUNDING_STREAMS" in streams]
             if globally_quarantined:
                 clauses.append("lpa_code NOT IN (" + ",".join("?" for _ in globally_quarantined) + ")")
@@ -836,8 +977,11 @@ class LCCRetrievalEngine:
             params.append(status)
         elif not unspent_request:
             # Unverified flows and gross allocations are searchable only when
-            # the caller explicitly requests that review queue.
+            # the caller explicitly requests that review queue. Reported
+            # allocations also require explicit discovery wording.
             clauses.append("status != 'unverified'")
+            if not REPORTED_ALLOCATION_QUERY_RE.search(query):
+                clauses.append("status != 'allocation_reported'")
         if max_hotspot_dist_m is not None:
             clauses.append("nearest_hotspot_dist_m IS NOT NULL AND nearest_hotspot_dist_m <= ?")
             params.append(max_hotspot_dist_m)

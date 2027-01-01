@@ -1167,6 +1167,7 @@
           <td class="num" data-label="Retained S106">${b.retained_s106_withheld ? "Unknown — under review" : b.retained_s106_not_reported || b.retained_s106_gbp == null ? "Unknown" : gbp(b.retained_s106_gbp)}</td>
           <td class="num" data-label="Transport records">${esc(b.indexed_transport_pots)}</td>
           <td data-label="Actions">
+
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
             <button type="button" class="btn btn-sm btn-outline act-foi" data-code="${esc(b.lpa_code)}" style="margin-left:4px;">FOI</button>
           </td>

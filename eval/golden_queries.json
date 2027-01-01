@@ -30,7 +30,8 @@
       "expected_pot_ids": [
         "E09000032-POT-001",
         "E09000032-POT-002"
-      ]
+      ],
+      "excluded_pot_ids": ["E09000032-POT-002"]
     },
     {
       "id": "L04_wandsworth_tooting_hotspot_area",
@@ -40,7 +41,8 @@
       "expected_pot_ids": [
         "E09000032-POT-005",
         "E09000032-POT-006"
-      ]
+      ],
+      "excluded_pot_ids": ["E09000032-POT-006"]
     },
     {
       "id": "L25_wandsworth_unspent_bridge_cycleways_excludes_reported",
@@ -80,6 +82,42 @@
         "E09000032-POT-002",
         "E09000032-POT-006"
       ]
+    },
+    {
+      "id": "L28_wandsworth_how_much_is_left_excludes_reported",
+      "query": "How much is left for Wandsworth Bridge Cycleways?",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": ["E09000032-POT-001"],
+      "excluded_pot_ids": [
+        "E09000032-POT-002",
+        "E09000032-POT-006"
+      ]
+    },
+    {
+      "id": "L29_wandsworth_money_remains_excludes_reported",
+      "query": "How much money remains for Wandsworth Bridge Cycleways?",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": ["E09000032-POT-001"],
+      "excluded_pot_ids": [
+        "E09000032-POT-002",
+        "E09000032-POT-006"
+      ]
+    },
+    {
+      "id": "L30_wandsworth_reported_bridge_allocation_discovery",
+      "query": "reported Wandsworth Bridge Cycleways allocation",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": ["E09000032-POT-002"]
+    },
+    {
+      "id": "L31_wandsworth_reported_tooting_allocation_discovery",
+      "query": "reported Totterdown Street pedestrianisation allocation",
+      "borough": "Wandsworth",
+      "expected_lpa_code": "E09000032",
+      "expected_pot_ids": ["E09000032-POT-006"]
     },
     {
       "id": "L05_wandsworth_inferred_bike_hangars",
@@ -182,6 +220,23 @@
       "expected_pot_ids": [
         "E09000021-POT-001"
       ]
+    },
+    {
+      "id": "L32_kingston_gocycle_withheld_no_results",
+      "query": "NW 5 Cambridge Road GoCycle",
+      "borough": "Kingston upon Thames",
+      "funding_stream": "S106",
+      "status": "unverified",
+      "expected_lpa_code": "E09000021",
+      "expect_no_results": true
+    },
+    {
+      "id": "L33_kingston_quarantined_cil_abstention",
+      "query": "unspent CIL cycling",
+      "borough": "Kingston upon Thames",
+      "funding_stream": "Borough_CIL",
+      "expected_lpa_code": "E09000021",
+      "expect_abstain": true
     },
     {
       "id": "L16_waltham_forest_leyton_blackhorse",
