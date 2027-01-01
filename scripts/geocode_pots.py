@@ -470,7 +470,7 @@ def _lookup_nominatim(
         cache[key] = val
         return val
     except Exception as exc:
-        print(f"  WARN nominatim error for '{full_q}': {exc}")
+        print(f"  WARN Nominatim lookup failed for {lpa_code} ({type(exc).__name__})")
         return None
 
 
@@ -537,7 +537,7 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
 
             if not matched_entries:
                 errors.append(
-                    f"{lpa_code} pot[{idx}]: coordinate ({lat}, {lon}) has no provenance entry in {cache_path.name}"
+                    f"{lpa_code} pot[{idx}]: coordinate has no provenance entry in {cache_path.name}"
                 )
                 continue
 
@@ -552,10 +552,7 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
                 continue
 
             if not any(_district_matches(lpa_code, lpa_name, e.get("admin_district")) for _, e in matched_entries):
-                found_districts = sorted({str(e.get("admin_district")) for _, e in matched_entries})
-                errors.append(
-                    f"{lpa_code} pot[{idx}]: coordinate ({lat}, {lon}) admin_district {found_districts} does not match {lpa_name}"
-                )
+                errors.append(f"{lpa_code} pot[{idx}]: coordinate admin district does not match the borough")
 
     return len(errors) == 0, errors, checked
 
@@ -602,7 +599,7 @@ def main() -> int:
         lpa_name = data["lpa_name"]
         changed = False
 
-        for pot in pots:
+        for idx, pot in enumerate(pots):
             total_pots += 1
             if pot.get("lat") is not None and pot.get("lon") is not None:
                 before_geocoded += 1
@@ -623,7 +620,7 @@ def main() -> int:
                     tier1_hits += 1
                     after_geocoded += 1
                     changed = True
-                    print(f"  [T1] {lpa_code} {pc} -> ({res['lat']}, {res['lon']}) [{res.get('ward')}]")
+                    print(f"  [T1] {lpa_code} pot[{idx}]: matched postcode")
                     continue
 
             # Tier 2: Named street/station/landmark via Nominatim + reverse borough check
@@ -641,15 +638,10 @@ def main() -> int:
                 tier2_hits += 1
                 after_geocoded += 1
                 changed = True
-                print(
-                    f"  [T2] {lpa_code} '{nq}' -> ({res['lat']}, {res['lon']}) [{res.get('admin_district')}/{res.get('ward')}]"
-                )
+                print(f"  [T2] {lpa_code} pot[{idx}]: matched Nominatim result")
             else:
                 rejected += 1
-                full_q = f"{nq}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{nq}, London, UK"
-                cached = cache.get(f"nom:{lpa_code}:{full_q.lower()}")
-                reason = cached.get("reason") if isinstance(cached, dict) else "no_match"
-                print(f"  [SKIP] {lpa_code} '{nq}' ({reason})")
+                print(f"  [SKIP] {lpa_code} pot[{idx}]: no eligible Nominatim result")
 
         if changed:
             fpath.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
