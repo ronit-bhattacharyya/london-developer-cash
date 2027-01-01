@@ -29,6 +29,28 @@ from pathlib import Path
 from typing import Any
 
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+
+BOROUGH_ALIASES: dict[str, str] = {
+    "opdc": "MDC-OPDC",
+    "old oak": "MDC-OPDC",
+    "park royal": "MDC-OPDC",
+    "lldc": "MDC-LLDC",
+    "legacy": "MDC-LLDC",
+    "olympic park": "MDC-LLDC",
+    "rbkc": "E09000020",
+    "k&c": "E09000020",
+    "kensington & chelsea": "E09000020",
+    "lbhf": "E09000013",
+    "h&f": "E09000013",
+    "hammersmith & fulham": "E09000013",
+    "lbbd": "E09000002",
+    "b&d": "E09000002",
+    "barking & dagenham": "E09000002",
+    "rbg": "E09000011",
+    "royal greenwich": "E09000011",
+    "city": "E09000001",
+    "city of london corporation": "E09000001",
+}
 STOPWORDS = {
     "the", "a", "an", "in", "on", "at", "for", "of", "to", "and", "or", "is", "are",
     "with", "by", "from", "near", "around", "about", "what", "which", "show", "me",
@@ -120,6 +142,7 @@ def init_db(conn: sqlite3.Connection) -> None:
             mayoral_cil_excluded_gbp REAL,
             ncil_open_bidding_window TEXT,
             needs_human_review INTEGER NOT NULL DEFAULT 0,
+            reconciliation_flags_json TEXT NOT NULL DEFAULT '[]',
             source_url TEXT
         );
 
@@ -217,6 +240,7 @@ def build_index(
                 "mayoral_cil_excluded_gbp": None,
                 "ncil_open_bidding_window": None,
                 "needs_human_review": 0,
+                "reconciliation_flags_json": "[]",
                 "source_url": row.get("seed_ifs_2025_26_url") or None,
             }
 
@@ -262,6 +286,7 @@ def build_index(
                     "mayoral_cil_excluded_gbp": cil.get("mayoral_cil_excluded_gbp"),
                     "ncil_open_bidding_window": cil.get("ncil_open_bidding_window"),
                     "needs_human_review": needs_review,
+                    "reconciliation_flags_json": json.dumps(recon.get("flags") or [], ensure_ascii=False),
                     "source_url": main_url or lpa_registry[code]["source_url"],
                 }
             )
@@ -395,7 +420,7 @@ def build_index(
                 :lpa_code, :lpa_name, :authority_type, :primary_domain, :compliance_status,
                 :publication_date, :unspent_borough_cil_gbp, :retained_s106_gbp,
                 :mayoral_cil_excluded_gbp, :ncil_open_bidding_window, :needs_human_review,
-                :source_url
+                :reconciliation_flags_json, :source_url
             )
             """,
             info,
@@ -406,6 +431,7 @@ def build_index(
     conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", (json.dumps(idf),))
     conn.execute("INSERT INTO meta VALUES ('pot_count', ?)", (str(len(raw_pots)),))
     conn.execute("INSERT INTO meta VALUES ('skipped_mcil', ?)", (str(skipped_mcil),))
+    conn.execute("INSERT INTO meta VALUES ('quarantined_lpas', ?)", (str(quarantined_lpas),))
     conn.commit()
     conn.close()
 
@@ -433,14 +459,33 @@ class LCCRetrievalEngine:
         self.conn.close()
 
     def resolve_borough(self, borough_or_code: str | None) -> dict[str, Any] | None:
-        if not borough_or_code:
+        if not borough_or_code or not borough_or_code.strip():
             return None
         needle = borough_or_code.strip().lower()
+        if needle in BOROUGH_ALIASES:
+            row = self.conn.execute("SELECT * FROM lpas WHERE lpa_code = ? LIMIT 1", (BOROUGH_ALIASES[needle],)).fetchone()
+            if row:
+                return dict(row)
+
         row = self.conn.execute(
-            "SELECT * FROM lpas WHERE lower(lpa_code)=? OR lower(lpa_name)=? OR lower(lpa_name) LIKE ? LIMIT 1",
-            (needle, needle, f"%{needle}%"),
+            "SELECT * FROM lpas WHERE lower(lpa_code) = ? OR lower(lpa_name) = ? LIMIT 1",
+            (needle, needle),
         ).fetchone()
-        return dict(row) if row else None
+        if row:
+            return dict(row)
+
+        if len(needle) >= 3:
+            # Partial names are convenient, but must be unique. Escape LIKE
+            # metacharacters so input is treated as a literal substring.
+            escaped = needle.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            rows = self.conn.execute(
+                "SELECT * FROM lpas WHERE lower(lpa_code) LIKE ? ESCAPE '!' "
+                "OR lower(lpa_name) LIKE ? ESCAPE '!' LIMIT 2",
+                (f"%{escaped}", f"%{escaped}%"),
+            ).fetchall()
+            if len(rows) == 1:
+                return dict(rows[0])
+        return None
 
     def infer_borough_from_query(self, query: str) -> dict[str, Any] | None:
         q_low = query.lower()
@@ -449,7 +494,26 @@ class LCCRetrievalEngine:
         for r in sorted(rows, key=lambda x: len(x["lpa_name"]), reverse=True):
             if r["lpa_name"].lower() in q_low or r["lpa_code"].lower() in q_low:
                 return dict(r)
+        for alias, target_code in sorted(BOROUGH_ALIASES.items(), key=lambda kv: len(kv[0]), reverse=True):
+            if alias == "city":
+                continue
+            if re.search(rf"\b{re.escape(alias)}\b", q_low):
+                row = self.conn.execute("SELECT * FROM lpas WHERE lpa_code = ? LIMIT 1", (target_code,)).fetchone()
+                if row:
+                    return dict(row)
         return None
+
+    @staticmethod
+    def _extract_reconciliation_flags(lpa: dict[str, Any]) -> list[str]:
+        raw = lpa.get("reconciliation_flags_json")
+        if isinstance(raw, str) and raw.strip():
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    return [str(x) for x in parsed]
+            except json.JSONDecodeError:
+                pass
+        return []
 
     def search(
         self,
@@ -464,7 +528,27 @@ class LCCRetrievalEngine:
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
 
-        lpa = self.resolve_borough(borough) or self.infer_borough_from_query(query)
+        has_explicit_borough = bool(borough and borough.strip())
+        if has_explicit_borough:
+            lpa = self.resolve_borough(borough)
+            if lpa is None:
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                b_clean = (borough or "").strip()
+                return {
+                    "query": query,
+                    "borough_filter": b_clean,
+                    "lpa_code": None,
+                    "compliance_status": "unknown_borough",
+                    "abstained": False,
+                    "foi_recommended": False,
+                    "borough_unresolved": True,
+                    "message": f"Unknown borough/LPA filter: '{b_clean}'. Fail-closed: zero cross-borough results returned.",
+                    "results": [],
+                    "latency_ms": elapsed_ms,
+                }
+        else:
+            lpa = self.infer_borough_from_query(query)
+
         lpa_code = lpa["lpa_code"] if lpa else None
 
         # Safe abstention if target borough is missing its 2025/26 IFS
@@ -485,9 +569,33 @@ class LCCRetrievalEngine:
                 "latency_ms": elapsed_ms,
             }
 
+        # H4.2: Safe abstention with reconciliation flags if target borough is quarantined
+        if lpa and int(lpa.get("needs_human_review") or 0) == 1:
+            flags = self._extract_reconciliation_flags(lpa)
+            flag_note = "; ".join(flags[:3]) if flags else "Statutory arithmetic/reconciliation discrepancy flagged for human review."
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            return {
+                "query": query,
+                "borough_filter": lpa["lpa_name"],
+                "lpa_code": lpa_code,
+                "compliance_status": lpa["compliance_status"],
+                "abstained": True,
+                "quarantined": True,
+                "foi_recommended": True,
+                "reconciliation_flags": flags,
+                "message": (
+                    f"{lpa['lpa_name']}'s 2025/26 Infrastructure Funding Statement is currently quarantined pending human "
+                    f"audit reconciliation and excluded from search results to prevent surfacing unverified figures. "
+                    f"Reconciliation flags: {flag_note}"
+                ),
+                "results": [],
+                "latency_ms": elapsed_ms,
+            }
+
         # Build hard SQL filter clauses (guarantees 100% borough isolation)
         clauses: list[str] = []
         params: list[Any] = []
+        clauses.append("lpa_code NOT IN (SELECT lpa_code FROM lpas WHERE needs_human_review = 1)")
         if lpa_code:
             clauses.append("lpa_code = ?")
             params.append(lpa_code)
@@ -500,6 +608,10 @@ class LCCRetrievalEngine:
         if status:
             clauses.append("status = ?")
             params.append(status)
+        else:
+            # Unverified flows and gross allocations are searchable only when
+            # the caller explicitly requests that review queue.
+            clauses.append("status != 'unverified'")
         if max_clawback_months is not None:
             clauses.append("clawback_months_left IS NOT NULL AND clawback_months_left <= ?")
             params.append(max_clawback_months)

@@ -227,6 +227,7 @@
             <option value="allocated_unspent">Allocated unspent</option>
             <option value="secured_not_received">Secured not received</option>
             <option value="spent_in_year">Spent in year</option>
+            <option value="unverified">Unverified flow</option>
           </select>
           <select id="clawbackFilter" aria-label="Clawback window">
             <option value="">Any Clawback Window</option>
@@ -339,7 +340,10 @@
     };
 
     const statusBadge = (b) => {
-      if (b.needs_human_review) return '<span class="pill red">Quarantined</span>';
+      if (b.needs_human_review) {
+        const tip = (b.reconciliation_flags || []).join(" | ") || "Quarantined pending human audit reconciliation";
+        return `<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
+      }
       if (b.compliance_status === "published_on_time") return '<span class="pill green">Published</span>';
       if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">IFS Missing</span>';
       if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
@@ -365,7 +369,10 @@
         el.textContent = "Searching across all non-quarantined LPAs";
         return;
       }
-      el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>`;
+      const caveat = b.needs_human_review
+        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
+        : "";
+      el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>${caveat}`;
     }
 
     async function fetchHealth() {
@@ -374,11 +381,13 @@
       const h = await r.json();
       state.health = h;
       const cb = h.lpa_compliance_breakdown || {};
+      const qCount = Number(h.quarantined_lpas || 0);
       document.getElementById("healthBox").innerHTML = `
         <div><strong>Last CI-Gated Sync:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
         <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (MCIL stripped: ${esc(h.skipped_mcil)})</div>
         <div class="health-stats">
           <span class="pill green">${esc(cb.published_on_time || 0)} published</span>
+          <span class="pill red">${esc(qCount)} quarantined</span>
           <span class="pill amber">${esc(cb.missing_2025_26 || 0)} missing / FOI</span>
           <span class="pill">${esc(cb.legacy_transition || 0)} legacy</span>
         </div>
@@ -416,21 +425,31 @@
         return;
       }
       box.className = "";
-      box.innerHTML = runs.slice().reverse().map((run) => {
-        const ts = run.promoted_at_utc || run.timestamp_utc || run.built_at_utc || run.run_at_utc || "";
-        const metrics = run.eval_metrics || run.metrics || {};
-        const metricSummary = Object.keys(metrics).length
-          ? Object.entries(metrics).map(([k, v]) => `${esc(k)}: <strong>${esc(v)}</strong>`).join(" &bull; ")
-          : "";
+      box.innerHTML = runs.map((run) => {
+        const ts = run.run_at_utc || run.promoted_at_utc || run.timestamp_utc || run.built_at_utc || "";
+        const src = run.parsed_source || run.parsed_dir || "parsed";
+        const gatesPassed = run.gates_passed !== false;
+        const diff = run.diff || {};
+        const newCount = Number(diff.new_pots_count ?? 0);
+        const remCount = Number(diff.removed_pots_count ?? 0);
+        const transitions = Array.isArray(diff.compliance_transitions) ? diff.compliance_transitions : [];
+        const remoteEvents = Array.isArray(run.remote_events) ? run.remote_events : [];
+        const transitionText = transitions.length
+          ? transitions.map((t) => `${esc(t.lpa_code)}: ${esc(t.from)} &rarr; ${esc(t.to)}`).join(", ")
+          : "0 status transitions";
         return `
           <div class="changelog-item">
-            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center;">
               <strong>${esc(fmtDate(ts))}</strong>
-              <span class="pill green">${esc(run.pots_indexed ?? run.pot_count ?? "—")} pots indexed</span>
+              <span class="pill ${gatesPassed ? "green" : "red"}">${gatesPassed ? "CI Gates Passed" : "Gates Failed"}</span>
             </div>
-            ${run.parsed_dir ? `<div class="mono" style="color:var(--subtle); margin-top:4px;">source: ${esc(run.parsed_dir)}</div>` : ""}
-            ${metricSummary ? `<div style="margin-top:4px; font-size:12px; color:var(--muted);">${metricSummary}</div>` : ""}
-            ${(!metricSummary && !run.parsed_dir) ? `<pre class="foi" style="margin-top:6px;">${esc(JSON.stringify(run, null, 2))}</pre>` : ""}
+            <div class="mono" style="color:var(--subtle); margin-top:4px;">source: ${esc(src)}</div>
+            <div style="margin-top:4px; font-size:12px; color:var(--muted);">
+              New pots: <strong>+${esc(newCount)}</strong> &bull;
+              Removed pots: <strong>-${esc(remCount)}</strong> &bull;
+              Compliance shifts: <strong>${transitionText}</strong>
+              ${remoteEvents.length ? ` &bull; Remote events: <strong>${esc(remoteEvents.length)}</strong>` : ""}
+            </div>
           </div>
         `;
       }).join("");
@@ -494,11 +513,27 @@
       const fb = document.getElementById("searchFeedback");
       const box = document.getElementById("resultsContainer");
 
-      if (data.abstained) {
+      if (data.borough_unresolved) {
         fb.innerHTML = `
           <div class="banner amber">
-            <h2>Statutory 2025/26 IFS Missing — Zero Figures Fabricated</h2>
+            <h2>Unrecognised Borough / LPA Filter — Fail-Closed</h2>
+            <p>${esc(data.message || "Unknown borough filter; zero cross-borough results returned.")}</p>
+          </div>
+        `;
+        box.innerHTML = '<div class="empty">Select one of the 35 London LPAs or clear the borough filter.</div>';
+        return;
+      }
+
+      if (data.abstained) {
+        const isQuarantined = !!data.quarantined;
+        const flagsList = Array.isArray(data.reconciliation_flags) && data.reconciliation_flags.length
+          ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:12px;">${data.reconciliation_flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`
+          : "";
+        fb.innerHTML = `
+          <div class="banner amber">
+            <h2>${isQuarantined ? "2025/26 IFS Quarantined Pending Human Audit — Excluded From Search" : "Statutory 2025/26 IFS Missing — Zero Figures Fabricated"}</h2>
             <p>${esc(data.message || "This authority has not published a verified 2025/26 Infrastructure Funding Statement.")}</p>
+            ${flagsList}
             <button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">
               Generate FOIA 2000 / CIL Reg 121A Request
             </button>
@@ -578,20 +613,28 @@
       });
       document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;
       const tbody = document.getElementById("scorecardBody");
-      tbody.innerHTML = rows.map((b) => `
+      tbody.innerHTML = rows.map((b) => {
+        const qCaveat = b.needs_human_review
+          ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Quarantined / unverified)</div>'
+          : "";
+        const flagNote = b.needs_human_review && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
+          ? `<div style="font-size:11px;color:var(--red-text);margin-top:2px;">${esc(b.reconciliation_flags[0])}</div>`
+          : "";
+        return `
         <tr>
           <td class="mono">${esc(b.lpa_code)}</td>
-          <td><strong>${esc(b.lpa_name)}</strong></td>
+          <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
           <td>${statusBadge(b)}</td>
-          <td class="num">${gbp(b.unspent_borough_cil_gbp)}</td>
-          <td class="num">${gbp(b.retained_s106_gbp)}</td>
+          <td class="num">${gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? qCaveat : ""}</td>
           <td class="num">${esc(b.indexed_transport_pots)}</td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
             <button type="button" class="btn btn-sm btn-outline act-foi" data-code="${esc(b.lpa_code)}" style="margin-left:4px;">FOI</button>
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
 
       tbody.querySelectorAll(".act-search").forEach((btn) => {
         btn.addEventListener("click", () => {

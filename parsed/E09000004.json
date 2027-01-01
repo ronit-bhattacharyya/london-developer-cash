@@ -334,11 +334,12 @@
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 1.0,
     "arithmetic_passed": true,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
       "HTML_MULTI_PAGE_IFS_2025_26",
       "MCIL_STRIPPED_930886: Table 7 £893,245 + £37,641 admin",
-      "PRIOR_RETAINED_BCIL_NCIL_NOT_SPLIT"
+      "PRIOR_RETAINED_BCIL_NCIL_NOT_SPLIT",
+      "REG_61_ADMIN_CAP_EXCEEDED"
     ]
   }
 }

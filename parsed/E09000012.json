@@ -327,8 +327,8 @@
       "site_address": "Hoxton / Shoreditch",
       "postcode": null,
       "ward": "Hoxton",
-      "lat": 51.525601,
-      "lon": -0.083665,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "Strategic CIL allocated in 2025/26 for Hoxton Civic Partnership Programme: Connecting Hoxton.",
       "citation": {
