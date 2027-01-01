@@ -393,7 +393,7 @@ def _exclusive_refresh_lock(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as lock_file:
         if os.name == "nt":
-            import msvcrt
+            msvcrt: Any = __import__("msvcrt")
 
             lock_file.seek(0, os.SEEK_END)
             if lock_file.tell() == 0:
@@ -407,7 +407,7 @@ def _exclusive_refresh_lock(path: Path):
                 lock_file.seek(0)
                 msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
         else:
-            import fcntl
+            fcntl: Any = __import__("fcntl")
 
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
             try:
