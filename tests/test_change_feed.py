@@ -17,6 +17,7 @@ def lpa(status: str = "published_on_time") -> dict:
         "lpa_code": CODE,
         "lpa_name": "Southwark",
         "compliance_status": status,
+        "reporting_year": "2025/26",
         "source_url": SOURCE,
         "needs_human_review": 0,
         "quarantined_funding_streams_json": "[]",
@@ -50,6 +51,8 @@ def test_verified_identity_events_keep_evidence_and_ignore_ordinal_reordering() 
     assert changed["after"]["status"] == "allocated_unspent"
     assert changed["before"]["citation"]["source_url"] == SOURCE
     assert changed["after"]["citation"]["verbatim_row_label"] == "Route A"
+    assert changed["amount_comparison"] == "unknown"
+    assert changed["before"]["reporting_basis"] == changed["after"]["reporting_basis"] == "in_year"
     assert by_kind["record_removed"]["record"]["title"] == "Route B"
     assert by_kind["record_added"]["record"]["title"] == "Route C"
     assert all(event["reporting_year"] == "2025/26" for event in by_kind.values())
@@ -75,15 +78,15 @@ def test_amount_events_require_matching_stream_status_basis_and_row_citations() 
     assert sync.compute_diff(old, snapshot({"001": no_row_citation}))["events"] == []
 
 
-def test_added_and_removed_evidence_never_exposes_uncited_amounts() -> None:
+def test_added_and_removed_records_without_usable_citations_are_suppressed() -> None:
     added = record("B", "unallocated", 300)
     added["verbatim_row_label"] = None
     add_diff = sync.compute_diff(
         snapshot({"001": record("A", "unallocated", 100)}),
         snapshot({"001": record("A", "unallocated", 100), "002": added}),
     )
-    added_event = next(event for event in add_diff["events"] if event["kind"] == "record_added")
-    assert added_event["record"]["amount_gbp"] is None
+    assert all(event["kind"] != "record_added" for event in add_diff["events"])
+    assert CODE in add_diff["identity_comparison_incomplete_lpas"]
 
     removed = record("B", "unallocated", 300)
     removed["source_url"] = ""
@@ -91,8 +94,15 @@ def test_added_and_removed_evidence_never_exposes_uncited_amounts() -> None:
         snapshot({"001": record("A", "unallocated", 100), "002": removed}),
         snapshot({"001": record("A", "unallocated", 100)}),
     )
-    removed_event = next(event for event in remove_diff["events"] if event["kind"] == "record_removed")
-    assert removed_event["record"]["amount_gbp"] is None
+    assert all(event["kind"] != "record_removed" for event in remove_diff["events"])
+    assert CODE in remove_diff["identity_comparison_incomplete_lpas"]
+
+
+@pytest.mark.parametrize("field,value", [("page_number", "   "), ("page_number", 0), ("source_url", "javascript:alert(1)"), ("source_url", "not a URL")])
+def test_record_citation_requires_a_page_and_http_source(field: str, value: object) -> None:
+    row = record("A", "unallocated", 100)
+    row[field] = value
+    assert not sync._has_complete_row_citation(row)
 
 
 def test_unverified_or_duplicate_identities_never_imply_record_changes() -> None:
@@ -106,6 +116,43 @@ def test_unverified_or_duplicate_identities_never_imply_record_changes() -> None
     old = snapshot({"001": record("A", "unallocated", 100), "002": record("A", "spent_in_year", 200)})
     new = snapshot({"001": record("A", "allocated_unspent", 150), "002": record("A", "spent_in_year", 200)})
     assert all(event["kind"] != "record_changed" for event in sync.compute_diff(old, new)["events"])
+
+
+def test_unverified_fingerprint_includes_reporting_basis() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100, verified=False, basis="cumulative")})
+    new = snapshot({"001": record("A", "unallocated", 100, verified=False, basis="in_year")})
+    diff = sync.compute_diff(old, new)
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+
+
+@pytest.mark.parametrize("metadata", [{"needs_human_review": None}, {"quarantined_funding_streams_json": "null"}, {"quarantined_funding_streams_json": "false"}, {"quarantined_funding_streams_json": "{}"}])
+def test_missing_or_invalid_review_metadata_blocks_comparison(metadata: dict[str, object]) -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    new["lpas"][CODE].update(metadata)
+    diff = sync.compute_diff(old, new)
+    assert diff["identity_comparison_incomplete_lpas"] == [CODE]
+    assert not diff["record_counts_complete"]
+
+
+@pytest.mark.parametrize("lpa_field,new_value", [("source_url", "https://example.test/updated.pdf"), ("reporting_year", "2024/25"), ("quarantined_funding_streams_json", "[\"S106\"]")])
+def test_report_source_year_and_quarantine_changes_emit_coverage_event(lpa_field: str, new_value: str) -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    new["lpas"][CODE][lpa_field] = new_value
+    diff = sync.compute_diff(old, new)
+    assert any(event["kind"] == "coverage_changed" for event in diff["events"])
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+def test_new_and_removed_authorities_emit_coverage_events() -> None:
+    new_only = snapshot({}, "missing_2025_26")
+    entered = sync.compute_diff({"pots": {}, "compliance": {}, "lpas": {}, "available": True}, new_only)
+    assert any(event["kind"] == "coverage_changed" for event in entered["events"])
+    assert CODE in entered["identity_comparison_incomplete_lpas"]
+
+    removed = sync.compute_diff(new_only, {"pots": {}, "compliance": {}, "lpas": {}, "available": True})
+    assert any(event["kind"] == "coverage_changed" for event in removed["events"])
 
 
 def test_publication_repeated_unchanged_and_missing_scope() -> None:
@@ -168,4 +215,15 @@ def test_changelog_write_is_atomic_and_pending_event_recovers_after_promotion(tm
     sync.recover_pending_changelog(production, changelog, pending)
     history = json.loads(changelog.read_text(encoding="utf-8"))
     assert history[0] == entry and not pending.exists()
+
+
+def test_invalid_changelog_is_rejected_without_overwriting_history(tmp_path) -> None:
+    changelog = tmp_path / "daily_changelog.json"
+    malformed = "{\"not\":\"a run list\"}"
+    changelog.write_text(malformed, encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain a list"):
+        sync._read_changelog_history(changelog)
+    with pytest.raises(ValueError, match="must contain a list"):
+        sync.append_changelog(changelog, {"run_at_utc": "next"})
+    assert changelog.read_text(encoding="utf-8") == malformed
 

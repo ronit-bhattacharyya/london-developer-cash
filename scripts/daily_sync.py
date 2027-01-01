@@ -28,8 +28,11 @@ import sys
 import tempfile
 import urllib.request
 from collections import Counter, defaultdict
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -143,15 +146,26 @@ def _record_evidence(record: dict[str, Any]) -> dict[str, Any]:
         "funding_stream": record.get("funding_stream"),
         "status": record.get("status"),
         "amount_gbp": record.get("amount_gbp") if citation_complete else None,
+        "reporting_basis": record.get("reporting_basis"),
         "citation": {field: record.get(field) for field in ("source_url", "page_number", "table_ref", "verbatim_row_label")},
     }
 
 
 def _has_complete_row_citation(record: dict[str, Any]) -> bool:
+    source_url = record.get("source_url")
+    page = record.get("page_number")
+    try:
+        parsed_url = urlsplit(source_url) if isinstance(source_url, str) else None
+    except ValueError:
+        parsed_url = None
+    valid_page = (
+        isinstance(page, int) and not isinstance(page, bool) and page > 0
+    ) or (isinstance(page, str) and bool(page.strip()))
     return bool(
-        isinstance(record.get("source_url"), str)
-        and record["source_url"].strip()
-        and record.get("page_number") not in (None, "")
+        parsed_url is not None
+        and parsed_url.scheme in {"http", "https"}
+        and parsed_url.hostname
+        and valid_page
         and isinstance(record.get("verbatim_row_label"), str)
         and record["verbatim_row_label"].strip()
     )
@@ -161,7 +175,7 @@ def _record_fingerprint(record: dict[str, Any]) -> tuple[Any, ...]:
     # Ordinal pot_id and geocoding are deliberately excluded.
     return tuple(record.get(field) for field in (
         "lpa_code", "reporting_year", "funding_stream", "category", "status", "amount_gbp", "planning_ref",
-        "site_address", "description", "source_url", "page_number", "table_ref", "verbatim_row_label",
+        "site_address", "description", "source_url", "page_number", "table_ref", "verbatim_row_label", "reporting_basis",
     ))
 
 
@@ -180,12 +194,24 @@ def _years(records: list[dict[str, Any]]) -> set[str]:
 
 def _is_comparable(old: dict[str, Any], new: dict[str, Any], previous: list[dict], current: list[dict]) -> bool:
     published = {"published_on_time", "published_late"}
+
+    def review_clear(lpa: dict[str, Any]) -> bool:
+        if lpa.get("needs_human_review") not in (0, False):
+            return False
+        raw_quarantine = lpa.get("quarantined_funding_streams_json")
+        if not isinstance(raw_quarantine, str):
+            return False
+        try:
+            quarantine = json.loads(raw_quarantine)
+        except (TypeError, json.JSONDecodeError):
+            return False
+        return isinstance(quarantine, list) and not quarantine
+
     return bool(
         old and new and old.get("compliance_status") in published and new.get("compliance_status") in published
-        and not old.get("needs_human_review") and not new.get("needs_human_review")
-        and not json.loads(old.get("quarantined_funding_streams_json") or "[]")
-        and not json.loads(new.get("quarantined_funding_streams_json") or "[]")
+        and review_clear(old) and review_clear(new)
         and old.get("source_url") and old.get("source_url") == new.get("source_url")
+        and old.get("reporting_year") and old.get("reporting_year") == new.get("reporting_year")
         and len(_years(previous)) == 1 and _years(previous) == _years(current)
         and all(record.get("reporting_year") for record in previous + current)
     )
@@ -201,9 +227,21 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
     incomplete: list[str] = []
     old_lpas = old_snap.get("lpas") or {}
     new_lpas = new_snap.get("lpas") or {}
-    for code, current_lpa in new_lpas.items():
+    for code in sorted(set(old_lpas) | set(new_lpas)):
         old_lpa = old_lpas.get(code)
-        if not old_lpa:
+        current_lpa = new_lpas.get(code)
+        if not old_lpa or not current_lpa:
+            lpa = current_lpa or old_lpa or {}
+            events.append({
+                "lpa_code": code,
+                "lpa_name": lpa.get("lpa_name") or code,
+                "reporting_year": None,
+                "kind": "coverage_changed",
+                "source_url": lpa.get("source_url"),
+                "previous_status": old_lpa.get("compliance_status") if old_lpa else None,
+                "current_status": current_lpa.get("compliance_status") if current_lpa else None,
+            })
+            incomplete.append(code)
             continue
         previous = [r for r in old_snap["pots"].values() if r.get("lpa_code") == code]
         current = [r for r in new_snap["pots"].values() if r.get("lpa_code") == code]
@@ -221,9 +259,19 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             events.append({**common, "kind": "coverage_changed", "source_url": current_lpa.get("source_url"),
                            "previous_status": old_lpa.get("compliance_status"),
                            "current_status": current_lpa.get("compliance_status")})
-        if bool(old_lpa.get("needs_human_review")) != bool(current_lpa.get("needs_human_review")):
+        coverage_metadata_changed = any(
+            old_lpa.get(field) != current_lpa.get(field)
+            for field in ("source_url", "reporting_year", "quarantined_funding_streams_json")
+        )
+        if coverage_metadata_changed and not (
+            current_lpa.get("compliance_status") in published and old_lpa.get("compliance_status") not in published
+        ) and old_lpa.get("compliance_status") == current_lpa.get("compliance_status"):
+            events.append({**common, "kind": "coverage_changed", "source_url": current_lpa.get("source_url"),
+                           "previous_status": old_lpa.get("compliance_status"),
+                           "current_status": current_lpa.get("compliance_status")})
+        if old_lpa.get("needs_human_review") != current_lpa.get("needs_human_review"):
             events.append({**common, "kind": "review_scope_changed", "source_url": current_lpa.get("source_url"),
-                           "needs_review": bool(current_lpa.get("needs_human_review"))})
+                           "needs_review": current_lpa.get("needs_human_review")})
         if not _is_comparable(old_lpa, current_lpa, previous, current):
             incomplete.append(code)
             continue
@@ -251,9 +299,13 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
                 and old_record["amount_gbp"] != new_record["amount_gbp"]
             ):
                 changed.append("amount_gbp")
-            if changed:
+            citations_usable = _has_complete_row_citation(old_record) and _has_complete_row_citation(new_record)
+            if changed and citations_usable:
                 events.append({**common, "kind": "record_changed", "changed_fields": changed,
+                               "amount_comparison": "comparable" if same_amount_scope else "unknown",
                                "before": _record_evidence(old_record), "after": _record_evidence(new_record)})
+            elif changed:
+                incomplete.append(code)
         complete_ids = (
             sum(len(rows) for rows in old_ids.values()) == len(previous)
             and sum(len(rows) for rows in new_ids.values()) == len(current)
@@ -261,9 +313,17 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
         )
         if complete_ids:
             for stable_id in sorted(new_ids.keys() - old_ids.keys()):
-                events.append({**common, "kind": "record_added", "record": _record_evidence(new_ids[stable_id][0])})
+                record = new_ids[stable_id][0]
+                if _has_complete_row_citation(record):
+                    events.append({**common, "kind": "record_added", "record": _record_evidence(record)})
+                else:
+                    incomplete.append(code)
             for stable_id in sorted(old_ids.keys() - new_ids.keys()):
-                events.append({**common, "kind": "record_removed", "record": _record_evidence(old_ids[stable_id][0])})
+                record = old_ids[stable_id][0]
+                if _has_complete_row_citation(record):
+                    events.append({**common, "kind": "record_removed", "record": _record_evidence(record)})
+                else:
+                    incomplete.append(code)
         else:
             incomplete.append(code)
             matched_ids = {key for key in old_ids.keys() & new_ids.keys()
@@ -301,11 +361,16 @@ def run_step(cmd: list[str], label: str, cwd: Path = REPO_ROOT) -> None:
 
 
 def append_changelog(path: Path, entry: dict[str, Any]) -> None:
+    history = _read_changelog_history(path)
+    history.insert(0, entry)
+    _atomic_write_json(path, history[:90])
+
+
+def _read_changelog_history(path: Path) -> list[Any]:
     history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     if not isinstance(history, list):
         raise ValueError("Changelog must contain a list of sync runs")
-    history.insert(0, entry)
-    _atomic_write_json(path, history[:90])
+    return history
 
 
 def _atomic_write_json(path: Path, value: Any) -> None:
@@ -320,6 +385,48 @@ def _atomic_write_json(path: Path, value: Any) -> None:
         os.replace(temp_path, path)
     finally:
         temp_path.unlink(missing_ok=True)
+
+
+@contextmanager
+def _exclusive_refresh_lock(path: Path):
+    """Serialize refresh, recovery, promotion and changelog transactions across processes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as lock_file:
+        if os.name == "nt":
+            import msvcrt
+
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"0")
+                lock_file.flush()
+            lock_file.seek(0)
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def _serialize_daily_refresh(func):
+    @wraps(func)
+    def wrapped(*args, **kwargs):
+        with _exclusive_refresh_lock(REPO_ROOT / "data" / ".daily_sync.lock"):
+            return func(*args, **kwargs)
+
+    return wrapped
+
+
+class ProductionPublicationPendingError(RuntimeError):
+    """The new production index is live and its pending changelog entry needs recovery."""
 
 
 def _file_sha256(path: Path) -> str:
@@ -338,9 +445,7 @@ def recover_pending_changelog(prod_db: Path, changelog_path: Path, pending_path:
         raise ValueError(f"Pending changelog record at {pending_path} is invalid")
     if prod_db.exists() and _file_sha256(prod_db) == pending.get("promoted_db_sha256"):
         run_id = pending["entry"].get("run_at_utc")
-        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-        if not isinstance(history, list):
-            raise ValueError("Changelog must contain a list of sync runs")
+        history = _read_changelog_history(changelog_path)
         if not any(isinstance(item, dict) and item.get("run_at_utc") == run_id for item in history):
             append_changelog(changelog_path, pending["entry"])
     pending_path.unlink()
@@ -384,6 +489,7 @@ def build_stage2_validation_commands(
     return steps
 
 
+@_serialize_daily_refresh
 def main() -> int:
     parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
     parser.add_argument("--parsed-dir", default="parsed", type=str)
@@ -424,6 +530,7 @@ def main() -> int:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
 
     recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
+    _read_changelog_history(changelog_path)
     old_snap = snapshot_db_summary(prod_db)
 
     # Stage 2.2: Validate schema, Reg 121A arithmetic, optional raw binaries & geocode cache provenance
@@ -485,18 +592,18 @@ def main() -> int:
         pending_changelog_path,
         {"promoted_db_sha256": _file_sha256(staging_db), "entry": entry},
     )
+    production_promoted = False
     try:
         os.replace(staging_db, prod_db)
-    except Exception:
-        pending_changelog_path.unlink(missing_ok=True)
-        raise
-    try:
+        production_promoted = True
         append_changelog(changelog_path, entry)
+        pending_changelog_path.unlink(missing_ok=True)
     except Exception as exc:
-        raise RuntimeError(
+        if not production_promoted:
+            raise
+        raise ProductionPublicationPendingError(
             f"Production index was promoted; changelog publication is pending recovery: {exc}"
         ) from exc
-    pending_changelog_path.unlink(missing_ok=True)
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 
@@ -505,7 +612,9 @@ def main_recording_failures() -> int:
     try:
         return main()
     except Exception as exc:
-        promoted_with_pending_changelog = "Production index was promoted; changelog publication is pending recovery:" in str(exc)
+        if isinstance(exc, ProductionPublicationPendingError):
+            print(str(exc), file=sys.stderr)
+            return 1
         try:
             append_changelog(
                 REPO_ROOT / "data" / "daily_changelog.json",
@@ -513,8 +622,8 @@ def main_recording_failures() -> int:
                     "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
                     "parsed_source": None,
                     "gates_passed": None,
-                    "outcome": "promoted_changelog_pending_recovery" if promoted_with_pending_changelog else "failed",
-                    "production_promoted": promoted_with_pending_changelog,
+                    "outcome": "failed",
+                    "production_promoted": False,
                     "event_schema_version": 2,
                     "error": str(exc),
                     "remote_events": [],
