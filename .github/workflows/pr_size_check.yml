@@ -26,7 +26,6 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT_ACTION: ${{ github.event.action }}
           MAX_LINES: "300"
           OVERRIDE_LABEL: "pr-size-approved"
@@ -39,12 +38,33 @@ jobs:
           pr_num = os.environ["PR_NUMBER"]
           event_head_sha = os.environ["EVENT_HEAD_SHA"].strip()
           event_base_sha = os.environ["EVENT_BASE_SHA"].strip()
-          event_base_sha = os.environ["EVENT_BASE_SHA"].strip()
           event_action = os.environ.get("EVENT_ACTION", "unknown")
           token = os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
           override_label_raw = os.environ["OVERRIDE_LABEL"]
           override_label = override_label_raw.lower()
+
+          def gh_get(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "pr-size-check",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          def is_nonneg_int(val):
+              return isinstance(val, int) and not isinstance(val, bool) and val >= 0
+
+          def sanitize_cell(text):
+              return str(text).replace("\\r", " ").replace("\\n", " ").replace("|", "\\\\|").replace("`", "'")
+
+          def fail(msg):
+              print(f"::error::{msg}")
+              sys.exit(1)
 
           pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
           api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
@@ -99,6 +119,15 @@ jobs:
           for f in files:
               if not all(is_nonneg_int(f.get(key)) for key in ("additions", "deletions", "changes")):
                   fail(f"Invalid per-file counts for {f.get('filename')!r}; failing closed.")
+              if f["changes"] != f["additions"] + f["deletions"]:
+                  fail(f"Inconsistent per-file counts for {f.get('filename')!r}; failing closed.")
+          file_additions = sum(f["additions"] for f in files)
+          file_deletions = sum(f["deletions"] for f in files)
+          if file_additions != additions or file_deletions != deletions:
+              fail(
+                  f"PR-level counts (+{additions}/-{deletions}) disagree with changed-file totals "
+                  f"(+{file_additions}/-{file_deletions}); failing closed."
+              )
           files.sort(key=lambda f: int(f.get("changes") or 0), reverse=True)
 
           display_limit = 15
