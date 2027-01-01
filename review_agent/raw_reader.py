@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import OrderedDict
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
@@ -316,53 +317,142 @@ def _extract_docx_pages(path: Path) -> list[str]:
     return ["\n".join(lines).strip() for lines in pages] or [""]
 
 
-def _extract_html_sections(path: Path) -> list[tuple[str, str]]:
-    from bs4 import BeautifulSoup
+class _MultiMainHTMLParser(HTMLParser):
+    """Stdlib HTML extractor handling multi-<main> concatenated IFS HTML bundles."""
 
-    soup = BeautifulSoup(path.read_text(encoding="utf-8", errors="replace"), "html.parser")
-    for tag in soup(["script", "style", "noscript", "svg"]):
-        tag.decompose()
-    mains = [m for m in soup.find_all("main") if m.find_parent("main") is None]
-    roots = mains if mains else [soup.body or soup]
-    sections: list[tuple[str, str]] = []
-    cur_heading = "Document Overview"
-    cur_lines: list[str] = []
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.sections: list[tuple[str, str]] = []
+        self._cur_heading = "Document Overview"
+        self._cur_lines: list[str] = []
+        self._ignore_depth = 0
+        self._main_depth = 0
+        self._saw_main = False
+        self._heading_depth = 0
+        self._heading_buf: list[str] = []
+        self._table_depth = 0
+        self._table_rows: list[str] = []
+        self._row_cells: list[str] = []
+        self._cell_buf: list[str] = []
+        self._in_cell = False
+        self._block_buf: list[str] = []
+        self._all_text: list[str] = []
 
-    def flush() -> None:
-        nonlocal cur_lines
-        body = "\n".join(cur_lines).strip()
+    def _active(self) -> bool:
+        return self._ignore_depth == 0 and (not self._saw_main or self._main_depth > 0)
+
+    def _flush_section(self) -> None:
+        body = "\n".join(self._cur_lines).strip()
         if body:
-            sections.append((cur_heading, body))
-        cur_lines = []
+            self.sections.append((self._cur_heading, body))
+        self._cur_lines = []
 
-    for root in roots:
-        for elem in root.find_all(["h1", "h2", "h3", "h4", "p", "li", "table"], recursive=True):
-            if elem.name in ("p", "li") and elem.find_parent("table") is not None:
-                continue
-            if elem.name in ("h1", "h2", "h3", "h4"):
-                heading = " ".join(elem.get_text(" ", strip=True).split())
+    def _flush_block(self) -> None:
+        if self._block_buf:
+            txt = " ".join("".join(self._block_buf).split())
+            if txt:
+                self._cur_lines.append(txt)
+            self._block_buf = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in ("script", "style", "noscript", "svg"):
+            self._ignore_depth += 1
+            return
+        if self._ignore_depth > 0:
+            return
+        if t == "main":
+            if not self._saw_main:
+                self._saw_main = True
+                self.sections.clear()
+                self._cur_lines.clear()
+                self._cur_heading = "Document Overview"
+            self._main_depth += 1
+            return
+        if not self._active():
+            return
+        if t in ("h1", "h2", "h3", "h4"):
+            self._flush_block()
+            self._heading_depth += 1
+            self._heading_buf = []
+        elif t == "table":
+            self._flush_block()
+            if self._table_depth == 0:
+                self._table_rows = []
+            self._table_depth += 1
+        elif t == "tr" and self._table_depth == 1:
+            self._row_cells = []
+        elif t in ("th", "td") and self._table_depth == 1:
+            self._in_cell = True
+            self._cell_buf = []
+        elif t in ("p", "li", "br") and self._table_depth == 0 and self._heading_depth == 0:
+            self._flush_block()
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in ("script", "style", "noscript", "svg") and self._ignore_depth > 0:
+            self._ignore_depth -= 1
+            return
+        if self._ignore_depth > 0:
+            return
+        if t == "main" and self._main_depth > 0:
+            self._flush_block()
+            self._flush_section()
+            self._main_depth -= 1
+            return
+        if not self._active():
+            return
+        if t in ("h1", "h2", "h3", "h4") and self._heading_depth > 0:
+            self._heading_depth -= 1
+            if self._heading_depth == 0:
+                heading = " ".join("".join(self._heading_buf).split())
                 if heading:
-                    flush()
-                    cur_heading = heading
-            elif elem.name == "table":
-                if elem.find_parent("table") is not None:
-                    continue
-                rows_out: list[str] = []
-                for tr in elem.find_all("tr"):
-                    cells = [" ".join(td.get_text(" ", strip=True).split()) for td in tr.find_all(["th", "td"])]
-                    if any(cells):
-                        rows_out.append(" | ".join(cells))
-                if rows_out:
-                    cur_lines.append("[Table]\n" + "\n".join(rows_out))
-            else:
-                txt = " ".join(elem.get_text(" ", strip=True).split())
-                if txt:
-                    cur_lines.append(txt)
-    flush()
-    if not sections:
-        fallback = " ".join(" ".join(r.get_text(" ", strip=True) for r in roots).split())
-        sections.append(("Document", fallback))
-    return sections
+                    self._flush_section()
+                    self._cur_heading = heading
+                self._heading_buf = []
+        elif t in ("th", "td") and self._table_depth == 1 and self._in_cell:
+            self._row_cells.append(" ".join("".join(self._cell_buf).split()))
+            self._in_cell = False
+            self._cell_buf = []
+        elif t == "tr" and self._table_depth == 1:
+            if any(self._row_cells):
+                self._table_rows.append(" | ".join(self._row_cells))
+            self._row_cells = []
+        elif t == "table" and self._table_depth > 0:
+            self._table_depth -= 1
+            if self._table_depth == 0 and self._table_rows:
+                self._cur_lines.append("[Table]\n" + "\n".join(self._table_rows))
+                self._table_rows = []
+        elif t in ("p", "li") and self._table_depth == 0 and self._heading_depth == 0:
+            self._flush_block()
+
+    def handle_data(self, data: str) -> None:
+        if self._ignore_depth > 0:
+            return
+        self._all_text.append(data)
+        if not self._active():
+            return
+        if self._heading_depth > 0:
+            self._heading_buf.append(data)
+        elif self._in_cell:
+            self._cell_buf.append(data)
+        elif self._table_depth == 0:
+            self._block_buf.append(data)
+
+    def finalize(self) -> list[tuple[str, str]]:
+        self._flush_block()
+        self._flush_section()
+        if not self.sections:
+            fallback = " ".join("".join(self._all_text).split())
+            self.sections.append(("Document", fallback))
+        return self.sections
+
+
+def _extract_html_sections(path: Path) -> list[tuple[str, str]]:
+    parser = _MultiMainHTMLParser()
+    parser.feed(path.read_text(encoding="utf-8", errors="replace"))
+    parser.close()
+    return parser.finalize()
 
 
 def _load_verified_doc(
