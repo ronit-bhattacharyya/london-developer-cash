@@ -6,7 +6,7 @@ Workflow:
   1. Checks HTTP ETag / Last-Modified / SHA-256 for seeded IFS URLs in config/london_lpas.csv
      (when --check-remote is enabled) and logs newly published or updated IFS statements
      without overwriting existing sha256/local_path provenance in raw/manifest.json.
-  2. Validates an immutable snapshot; production promotion requires strict raw-document and
+  2. Validates captured inputs; production promotion requires strict raw-document and
      geocode-cache provenance checks. Non-promoting CI runs can use offline data.
   3. Rebuilds a private staging hybrid index.
   4. Runs blocking CI quality gates (eval/eval_retrieval.py --enforce-gates).
@@ -34,6 +34,8 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
+EXPECTED_LPAS = frozenset(f"E090000{i:02d}" for i in range(1, 34)) | {"MDC-OPDC", "MDC-LLDC"}
+GOLDEN_SHA256 = "e5b0abd9bb3fdef9c969de6cbddd5331e1fb71414ba598b2d98c53e3b6e62791"
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:
@@ -214,13 +216,66 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
 def verify_lpa_inventory(parsed_dir: Path, lpas_csv: Path) -> None:
     """Do not silently promote a partial or mismatched set of authority records."""
     with lpas_csv.open(encoding="utf-8", newline="") as handle:
-        expected = {row["lpa_code"] for row in csv.DictReader(handle)}
+        rows = [row["lpa_code"] for row in csv.DictReader(handle)]
+    expected = set(rows)
     files = list(parsed_dir.glob("*.json"))
-    if not expected or {path.stem for path in files} != expected:
+    if expected != EXPECTED_LPAS or len(rows) != len(expected) or {path.stem for path in files} != expected:
         raise RuntimeError("Production parsed records do not match the authority inventory")
     for path in files:
         if json.loads(path.read_text(encoding="utf-8")).get("lpa_code") != path.stem:
             raise RuntimeError(f"Parsed authority code does not match filename: {path.name}")
+
+
+def reject_redirected_input(path: Path) -> None:
+    """Reject symlinks in a canonical input and all its repository-relative parents."""
+    relative = path.relative_to(REPO_ROOT)
+    current = REPO_ROOT
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            raise RuntimeError(f"Canonical production input is a symlink: {current}")
+
+
+def snapshot_digest(paths: list[Path], root: Path) -> str:
+    """Hash names and content so changed or added snapshot inputs are detected."""
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        files = sorted(path.rglob("*")) if path.is_dir() else [path]
+        for item in files:
+            if item.is_symlink():
+                raise RuntimeError(f"Snapshot input is a symlink: {item}")
+            if item.is_file():
+                digest.update(str(item.relative_to(root)).encode("utf-8") + b"\0")
+                with item.open("rb") as source:
+                    digest.update(hashlib.file_digest(source, "sha256").digest())
+    return digest.hexdigest()
+
+
+def verify_closed_sqlite(path: Path) -> None:
+    """Reject sidecar-dependent or corrupt SQLite files before publication."""
+    def reject_sidecars() -> None:
+        if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+            raise RuntimeError("Staging database has SQLite sidecar files")
+    reject_sidecars()
+    with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+        if conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal":
+            raise RuntimeError("Staging database uses WAL mode")
+        if conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+            raise RuntimeError("Staging database integrity check failed")
+    reject_sidecars()
+
+
+def finalize_sqlite(path: Path) -> None:
+    """Checkpoint the builder's WAL and switch to a self-contained database."""
+    if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
+        raise RuntimeError("Staging database has unexpected SQLite sidecar files")
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if checkpoint and checkpoint[0] != 0:
+            raise RuntimeError("Staging database WAL checkpoint was busy")
+        if conn.execute("PRAGMA journal_mode=DELETE").fetchone()[0].lower() != "delete":
+            raise RuntimeError("Staging database could not leave WAL mode")
+    verify_closed_sqlite(path)
 
 
 def main() -> int:
@@ -270,13 +325,18 @@ def main() -> int:
             raise RuntimeError("Production promotion requires a raw manifest and downloaded sources")
         if not cache_path.is_file():
             raise RuntimeError("Production promotion requires the geocode cache")
+        for path in (REPO_ROOT / "parsed", REPO_ROOT / "eval" / "golden_queries.json", cache_path,
+                     REPO_ROOT / "config" / "ifs_schema.json", REPO_ROOT / "config" / "london_lpas.csv",
+                     REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json"):
+            reject_redirected_input(path)
+        if any(p.is_symlink() for p in parsed_dir.rglob("*")):
+            raise RuntimeError("Canonical parsed records must not contain symlinks")
 
     remote_events = []
-    if args.check_remote:
-        remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
-
-    lock = contextlib.nullcontext() if args.no_promote else promotion_lock(data_dir)
+    lock = promotion_lock(data_dir) if (not args.no_promote or args.check_remote) else contextlib.nullcontext()
     with lock, tempfile.TemporaryDirectory(prefix=".lcc-stage-", dir=data_dir) as temp_dir:
+        if args.check_remote:
+            remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
         snapshot = Path(temp_dir)
         snapshot_parsed = snapshot / "parsed"
         shutil.copytree(parsed_dir, snapshot_parsed)
@@ -293,6 +353,9 @@ def main() -> int:
             shutil.copy2(source, dest)
         if not args.no_promote:
             verify_lpa_inventory(snapshot_parsed, lpas)
+            golden_bytes = golden.read_bytes().replace(b"\r\n", b"\n")
+            if hashlib.sha256(golden_bytes).hexdigest() != GOLDEN_SHA256:
+                raise RuntimeError("Canonical golden queries differ from the approved content")
         snapshot_raw = snapshot / "raw"
         if raw_dir.exists():
             if any(p.is_symlink() for p in raw_dir.rglob("*")):
@@ -301,6 +364,13 @@ def main() -> int:
         snapshot_cache = snapshot / "geocode_cache.json"
         if cache_path.is_file():
             shutil.copy2(cache_path, snapshot_cache)
+        inputs = [snapshot_parsed, schema, lpas, hotspots, golden]
+        inputs.extend(path for path in (snapshot_raw, snapshot_cache) if path.exists())
+        for path in inputs:
+            for item in ([path] if path.is_file() else path.rglob("*")):
+                if item.is_file():
+                    item.chmod(item.stat().st_mode & ~0o222)
+        captured_digest = snapshot_digest(inputs, snapshot)
         staging_db = snapshot / "lcc_search.db"
         staging_report = snapshot / "eval_report.json"
         old_snap = snapshot_db_summary(prod_db) if not args.no_promote else {}
@@ -310,6 +380,8 @@ def main() -> int:
             is_fixture_run=is_fixture_run, require_raw_audit=not args.no_promote, schema_path=schema,
         ):
             run_step(cmd, label)
+        if snapshot_digest(inputs, snapshot) != captured_digest:
+            raise RuntimeError("Captured inputs changed during validation")
 
         run_step(
             [
@@ -319,6 +391,9 @@ def main() -> int:
             ],
             "Stage 2.3 Build Staging Hybrid Index",
         )
+        if snapshot_digest(inputs, snapshot) != captured_digest:
+            raise RuntimeError("Captured inputs changed during index construction")
+        finalize_sqlite(staging_db)
         with staging_db.open("rb") as staged_file:
             staged_digest = hashlib.file_digest(staged_file, "sha256").hexdigest()
         run_step(
@@ -329,6 +404,9 @@ def main() -> int:
             ],
             "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
         )
+        verify_closed_sqlite(staging_db)
+        if snapshot_digest(inputs, snapshot) != captured_digest:
+            raise RuntimeError("Captured inputs changed during retrieval evaluation")
         with staging_db.open("rb") as staged_file:
             if hashlib.file_digest(staged_file, "sha256").hexdigest() != staged_digest:
                 raise RuntimeError("Staging index changed during retrieval evaluation")

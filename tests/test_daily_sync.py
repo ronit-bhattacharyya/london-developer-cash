@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import sqlite3
 import sys
 import urllib.request
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -124,12 +127,14 @@ def _promotion_repo(tmp_path: Path) -> None:
     (tmp_path / "data/lcc_search.db").write_bytes(b"original")
 
 
-@pytest.mark.parametrize("failed_stage", ["Schema", "Geocode", "Build", "Retrieval", "mutation", None])
+@pytest.mark.parametrize("failed_stage", ["Schema", "Geocode", "Build", "Retrieval", "mutation", "input_mutation", "sidecar", "wal_after", "wal_before", None])
 def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_stage: str | None
 ) -> None:
     _promotion_repo(tmp_path)
     monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
+    monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
     monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
     monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda path: {"pots": {}, "compliance": {}})
     seen: list[list[str]] = []
@@ -144,18 +149,35 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
             # Subsequent changes to working data cannot change the validated snapshot.
             (tmp_path / "parsed/E09000001.json").write_text("changed", encoding="utf-8")
             assert json.loads(captured.read_text(encoding="utf-8"))["lpa_code"] == "E09000001"
+            if failed_stage == "input_mutation":
+                captured.chmod(0o666)
+                captured.write_text("changed", encoding="utf-8")
         if "Build" in label:
-            Path(cmd[cmd.index("--db") + 1]).write_bytes(b"evaluated")
+            db = Path(cmd[cmd.index("--db") + 1])
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE marker (value TEXT)")
+                conn.execute("INSERT INTO marker VALUES ('evaluated')")
+                conn.commit()
+                if failed_stage == "wal_before":
+                    conn.execute("PRAGMA journal_mode=WAL")
+            if failed_stage == "sidecar":
+                Path(str(db) + "-wal").write_bytes(b"unexpected")
         if "Retrieval" in label:
             assert "--enforce-gates" in cmd
             Path(cmd[cmd.index("--report-out") + 1]).write_text("{}", encoding="utf-8")
             if failed_stage == "mutation":
-                Path(cmd[cmd.index("--db") + 1]).write_bytes(b"changed")
+                with closing(sqlite3.connect(Path(cmd[cmd.index("--db") + 1]))) as conn:
+                    conn.execute("UPDATE marker SET value='changed'")
+                    conn.commit()
+            if failed_stage == "wal_after":
+                with closing(sqlite3.connect(Path(cmd[cmd.index("--db") + 1]))) as conn:
+                    conn.execute("PRAGMA journal_mode=WAL")
 
     monkeypatch.setattr(daily_sync, "run_step", fake_step)
-    if failed_stage is None:
+    if failed_stage in (None, "wal_before"):
         assert daily_sync.main() == 0
-        assert (tmp_path / "data/lcc_search.db").read_bytes() == b"evaluated"
+        with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
+            assert conn.execute("SELECT value FROM marker").fetchone()[0] == "evaluated"
         assert any("--verify-cache" in cmd for cmd in seen)
     else:
         with pytest.raises(RuntimeError):
@@ -164,12 +186,14 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
     assert not (tmp_path / "data/.lcc-promotion.lock").exists()
 
 
-@pytest.mark.parametrize("condition", ["raw", "cache", "golden", "parsed", "lock", "inventory"])
+@pytest.mark.parametrize("condition", ["raw", "cache", "golden", "golden_content", "parsed", "lock", "inventory"])
 def test_production_rejects_missing_or_untrusted_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, condition: str
 ) -> None:
     _promotion_repo(tmp_path)
     monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
+    monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
     args = ["daily_sync.py"]
     if condition == "raw":
         (tmp_path / "raw/manifest.json").unlink()
@@ -177,6 +201,8 @@ def test_production_rejects_missing_or_untrusted_inputs(
         (tmp_path / "data/geocode_cache.json").unlink()
     elif condition == "golden":
         args += ["--golden", "eval/other.json"]
+    elif condition == "golden_content":
+        (tmp_path / "eval/golden_queries.json").write_text('{"changed":true}', encoding="utf-8")
     elif condition == "parsed":
         args += ["--parsed-dir", "sample_data/parsed"]
     elif condition == "lock":
@@ -185,5 +211,24 @@ def test_production_rejects_missing_or_untrusted_inputs(
         (tmp_path / "config/london_lpas.csv").write_text("lpa_code\nE09000002\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", args)
     with pytest.raises(RuntimeError):
+        daily_sync.main()
+    assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+
+
+def test_production_rejects_a_redirected_canonical_golden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _promotion_repo(tmp_path)
+    golden = tmp_path / "eval/golden_queries.json"
+    target = tmp_path / "eval/alternate.json"
+    target.write_bytes(golden.read_bytes())
+    golden.unlink()
+    try:
+        golden.symlink_to(target)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    with pytest.raises(RuntimeError, match="symlink"):
         daily_sync.main()
     assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"

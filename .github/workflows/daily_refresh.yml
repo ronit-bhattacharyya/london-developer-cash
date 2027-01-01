@@ -26,11 +26,6 @@ jobs:
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         run: |
           python scripts/daily_sync.py --parsed-dir parsed --no-promote
-          python eval/eval_retrieval.py \
-            --db data/lcc_search.staging.db \
-            --golden eval/golden_queries.json \
-            --enforce-gates \
-            --report-out data/staging_eval_report.json
 
       - name: Upload Evaluated Staging Artifacts
         if: success()
