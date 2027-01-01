@@ -71,9 +71,9 @@
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": 20427342.55,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 2,
@@ -176,13 +176,13 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 13113364.92,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 41,
         "table_ref": "Schedule 2 Section 3(e)",
-        "verbatim_row_label": "Of this amount £13,113,364.92 was not spent during the reported year"
+        "verbatim_row_label": "The total amount of money from planning obligations allocated towards infrastructure during the reported year was £23,836,090.27. Of this amount £13,113,364.92 was not spent during the reported year."
       }
     },
     "para_3f_spent_in_year": {
@@ -347,7 +347,10 @@
       "E_AND_C_SCIL_ROW_DISTINCT_FROM_TFL_PASS_THROUGH: The cited p.4 E&C SCIL works row is a source-reported Elephant & Castle strategic transport expenditure. The report separately labels the p.46 S106 row as paid to TfL and does not identify the p.4 SCIL row as that pass-through.",
       "SOUTHWARK_NCIL_TRANCHE4_NOT_TRANSPORT_SPECIFIC: The p.9 tranche amount is preserved as non-aggregating evidence row 5; the source provides no transport-specific allocation.",
       "SOUTHWARK_COMBINED_CIL_RETAINED_BALANCE_NOT_REPORTED: p.15 reports in-year and prior-year strategic CIL retained figures as separate cohorts, but no single combined borough-wide total; the standalone total remains null rather than adding the cohorts.",
-      "SOUTHWARK_WELLS_WAY_STREAM_AND_SCOPE_UNCONFIRMED: p.8 describes a Cycle Docking Station site feasibility study but does not identify the CIL stream or support a cycle-hangar classification; the row is preserved as non-aggregating evidence and excluded from transport pots."
+      "SOUTHWARK_WELLS_WAY_STREAM_AND_SCOPE_UNCONFIRMED: p.8 describes a Cycle Docking Station site feasibility study but does not identify the CIL stream or support a cycle-hangar classification; the row is preserved as non-aggregating evidence and excluded from transport pots.",
+      "CIL_1F_COMBINED_AMOUNT_WITHHELD: PDF p.2 reports separate allocated and unspent Neighbourhood CIL and Other CIL Cash rows; the £20,427,342.55 sum was not printed as a single amount, and the allocation cohort is not independently established.",
+      "S106_RETAINED_SUM_NOT_CHECKED: PDF p.47 reports £78,433,774.58 retained; comparable source inputs for a retained-sum variance have not been established.",
+      "NCIL_BIDDING_WINDOW_NOT_REPORTED: PDF p.9 lists project allocation dates, not an application opening or closing window."
     ],
     "evidence_rows": [
       {
