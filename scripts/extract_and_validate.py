@@ -22,6 +22,11 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .city_s106_exception import is_verified_city_s106_spend
+else:
+    from city_s106_exception import is_verified_city_s106_spend
+
 try:
     import jsonschema
 except ImportError:
@@ -532,6 +537,10 @@ def validate_record(
         text_blob = f"{pot.get('description', '')} {lbl}".lower()
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
+                if bad == "crossrail" and is_verified_city_s106_spend(
+                    data.get("lpa_code", ""), data.get("source_documents") or [], pot
+                ):
+                    continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
 
         p_status = str(pot.get("status") or "")

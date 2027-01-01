@@ -41,7 +41,7 @@ python -X utf8 scripts/extract_and_validate.py --parsed-dir "$audit_dir" --schem
 The local validator reported:
 
 ```text
-[PASS] E09000001 (City of London) — 23 transport pots
+[PASS] E09000001 (City of London) — 25 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 [PASS] E09000002 (Barking and Dagenham) — 8 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
