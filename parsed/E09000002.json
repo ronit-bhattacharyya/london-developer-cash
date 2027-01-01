@@ -175,8 +175,8 @@
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 5528068.59,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -372,7 +372,7 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
@@ -381,7 +381,8 @@
       "REG_61_ADMIN_CAP_AND_5PCT_BCIL_PLUS_4PCT_MCIL_COINCIDENCE",
       "CIL_ADMIN_MAYORAL_SPLIT_UNVERIFIED: PDF p.23 reports £81,274.14 administrative expense against all-CIL receipts; the source does not establish the Borough-only amount. PDF p.23 reports £1,413,489.04 CIL expenditure excluding admin, so the all-inclusive expenditure is withheld. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
       "CIL_RETAINED_STREAM_SPLIT_UNREPORTED: PDF p.23 reports £832,782.42 retained in-year and £7,507,018.15 retained from prior years without an explicit strategic/Neighbourhood CIL split. Parish recoveries marked None are not Neighbourhood CIL balances. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
-      "CIL_HEADLINES_WITHHELD: PDF p.23 reports receipts including Mayoral CIL (£1,771,608.71) and excluding Mayoral CIL (£1,040,978.03), whose difference is £730,630.68; the individual Mayoral amount and aggregate retained headline are not printed as standalone figures. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf"
+      "CIL_HEADLINES_WITHHELD: PDF p.23 reports receipts including Mayoral CIL (£1,771,608.71) and excluding Mayoral CIL (£1,040,978.03), whose difference is £730,630.68; the individual Mayoral amount and aggregate retained headline are not printed as standalone figures. Source: https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
+      "S106_3E_BASIS_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=30-31 | table_ref=Section 6.2 | verbatim_row_label='The total amount of S106 receipts money which was allocated but not spent during 2025/26'. The source reports £5,528,068.59, and the 15 category figures on p.31 sum to that amount. It does not clearly identify when all allocations were made; the structured amount and basis are withheld."
     ]
   }
 }
