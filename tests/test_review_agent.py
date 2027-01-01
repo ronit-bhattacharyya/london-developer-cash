@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import io
@@ -128,8 +129,8 @@ def _mock_openai(monkeypatch: pytest.MonkeyPatch, status_code: int, body: dict[s
         async def __aexit__(self, *args: Any) -> None:
             pass
 
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
-            calls.append({"url": url, "json": json})
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
+            calls.append({"url": url, "json": json, "timeout": kwargs.get("timeout")})
             return httpx.Response(status_code, json=body)
 
     monkeypatch.setattr(review_app.httpx, "AsyncClient", _FakeAsyncClient)
@@ -204,6 +205,15 @@ def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert data["never_commits_fixes"] is True
     assert data["required_checks"] == list(review_app.REQUIRED_CHECKS)
     assert data["openai_key_configured"] is False
+    assert data["raw_mount_required"] is False
+
+    # RAW_REQUIRE_MOUNT=true fails closed with HTTP 503 when RAW_DIR is missing
+    monkeypatch.setenv("RAW_REQUIRE_MOUNT", "true")
+    monkeypatch.delenv("RAW_DIR", raising=False)
+    resp_unmounted = TestClient(review_app.app).get("/health")
+    assert resp_unmounted.status_code == 503
+    assert resp_unmounted.json()["status"] == "degraded"
+    assert resp_unmounted.json()["raw_mount_required"] is True
 
 
 def test_review_rejects_missing_and_invalid_hmac(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -267,7 +277,9 @@ def test_review_calls_openai_with_strict_schema_on_valid_request(monkeypatch: py
     assert len(calls) == 1
     assert calls[0]["url"] == review_app.OPENAI_RESPONSES_URL
     assert calls[0]["json"]["model"] == "gpt-6.2-sol"
+    assert calls[0]["json"]["store"] is False
     assert calls[0]["json"]["reasoning"] == {"effort": "medium"}
+    assert calls[0]["timeout"] is not None and 1.0 <= calls[0]["timeout"] <= 100.0
     assert calls[0]["json"]["text"]["format"]["strict"] is True
     assert calls[0]["json"]["text"]["format"]["schema"] == review_app.REVIEW_OUTPUT_SCHEMA
     assert data["review_event"] == "REQUEST_CHANGES"
@@ -317,6 +329,7 @@ def test_review_rejects_invalid_or_incomplete_openai_response(monkeypatch: pytes
     ],
 )
 def test_structured_review_policy(
+    tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     findings: list[dict[str, str]],
     changed_files: list[str],
@@ -324,10 +337,34 @@ def test_structured_review_policy(
     blocked: bool,
     expect_protected_note: bool,
 ) -> None:
+    from review_agent import raw_reader
+
+    raw_reader.clear_cache()
+    raw_root = tmp_path / "raw"
+    (raw_root / "E09000028").mkdir(parents=True)
+    src = raw_root / "E09000028" / "ifs_2025_26.html"
+    src.write_text("<main><h2>Southwark</h2><p>£249,900</p></main>", encoding="utf-8")
+    manifest = {
+        "E09000028": {
+            "lpa_name": "Southwark",
+            "status": "downloaded",
+            "file_type": "html",
+            "local_path": "raw/E09000028/ifs_2025_26.html",
+            "sha256": hashlib.sha256(src.read_bytes()).hexdigest(),
+            "url": "https://www.southwark.gov.uk/ifs",
+        }
+    }
+    monkeypatch.setenv("RAW_DIR", str(raw_root))
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
     _mock_openai(monkeypatch, 200, _responses_envelope(jsonlib.dumps({"findings": findings})))
-    payload = {**SAMPLE_PAYLOAD, "changed_files": changed_files, "diff": diff}
+    payload = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": changed_files,
+        "diff": diff,
+        "raw_manifest": manifest,
+        "raw_manifest_status": "trusted_main",
+    }
     raw = jsonlib.dumps(payload).encode("utf-8")
     resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp.status_code == 200
@@ -336,6 +373,21 @@ def test_structured_review_policy(
     assert data["review_event"] == ("REQUEST_CHANGES" if blocked else "COMMENT")
     assert data["verdict"] == ("DO_NOT_MERGE" if blocked else "PASS_WITH_NO_BLOCKERS")
     assert any("independent human review" in n for n in data["guardrail_notes"]) is expect_protected_note
+
+
+def test_parsed_data_fails_closed_when_raw_unmounted_or_manifest_fetch_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RAW_DIR", raising=False)
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
+    _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    payload = {**SAMPLE_PAYLOAD, "raw_manifest": None, "raw_manifest_status": "fetch_failed"}
+    raw = jsonlib.dumps(payload).encode("utf-8")
+    resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["blocking"] is True
+    assert data["review_event"] == "REQUEST_CHANGES"
+    assert any("fetch trusted raw/manifest.json" in n for n in data["guardrail_notes"])
 
 
 def test_model_findings_render_as_literal_markdown() -> None:
@@ -349,7 +401,10 @@ def test_model_findings_render_as_literal_markdown() -> None:
     assert "P2 Findings" in rendered
 
 
-@pytest.mark.parametrize("scenario", ["clean", "protected", "model_blocker", "provider_error", "failed_check", "stale_initial", "stale_midrun"])
+@pytest.mark.parametrize(
+    "scenario",
+    ["clean", "protected", "model_blocker", "provider_error", "failed_check", "stale_initial", "stale_midrun", "manifest_fetch_failed"],
+)
 def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
     wf_path = REPO_ROOT / ".github" / "workflows" / "adversarial_review.yml"
     wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
@@ -373,10 +428,19 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
     api_client = TestClient(review_app.app)
     posted_reviews: list[dict[str, Any]] = []
     posted_statuses: list[dict[str, Any]] = []
+    received_review_payloads: list[dict[str, Any]] = []
     pr_reads = 0
-    changed_file = "review_agent/app.py" if scenario == "protected" else "docs/notes.md"
+    if scenario == "protected":
+        changed_file = "review_agent/app.py"
+    elif scenario == "manifest_fetch_failed":
+        changed_file = "parsed/E09000028.json"
+    else:
+        changed_file = "docs/notes.md"
     diff_text = _git_modified(changed_file)
     check_conclusion = "failure" if scenario == "failed_check" else "success"
+    manifest_b64 = base64.b64encode(
+        jsonlib.dumps({"E09000028": {"status": "downloaded", "sha256": "a" * 64, "local_path": "raw/E09000028/ifs.pdf"}}).encode("utf-8")
+    ).decode("ascii")
 
     class _FakeHTTPResp(io.BytesIO):
         def __enter__(self) -> _FakeHTTPResp:
@@ -390,6 +454,7 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
         url = req.full_url
         if url == "https://review.local/review":
             sig = req.get_header("X-review-signature") or ""
+            received_review_payloads.append(jsonlib.loads((req.data or b"{}").decode("utf-8")))
             resp = api_client.post("/review", content=req.data or b"", headers={"Content-Type": "application/json", "X-Review-Signature": sig})
             if resp.status_code >= 400:
                 raise urllib.error.HTTPError(url, resp.status_code, "Error", {}, io.BytesIO(resp.content))  # type: ignore[arg-type]
@@ -406,7 +471,9 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
             runs = [{"name": n, "id": i + 1, "status": "completed", "conclusion": check_conclusion} for i, n in enumerate(review_app.REQUIRED_CHECKS)]
             return _FakeHTTPResp(jsonlib.dumps({"check_runs": runs}).encode("utf-8"))
         if "/contents/raw/manifest.json?ref=main" in url:
-            return _FakeHTTPResp(jsonlib.dumps({"encoding": "base64", "content": ""}).encode("utf-8"))
+            if scenario == "manifest_fetch_failed":
+                raise urllib.error.HTTPError(url, 500, "Server Error", {}, io.BytesIO(b"error"))  # type: ignore[arg-type]
+            return _FakeHTTPResp(jsonlib.dumps({"encoding": "base64", "content": manifest_b64}).encode("utf-8"))
         if "/reviews" in url:
             posted_reviews.append(jsonlib.loads((req.data or b"{}").decode("utf-8")))
             return _FakeHTTPResp(b"{}")
@@ -419,13 +486,18 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
     if scenario == "clean":
         exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
         assert len(calls) == 1
+        assert received_review_payloads[0]["raw_manifest_status"] == "trusted_main"
+        assert "E09000028" in received_review_payloads[0]["raw_manifest"]
         assert len(posted_reviews) == 1 and posted_reviews[0]["event"] == "COMMENT"
         assert posted_statuses[-1]["state"] == "success"
-    elif scenario in ("protected", "model_blocker", "failed_check"):
+    elif scenario in ("protected", "model_blocker", "failed_check", "manifest_fetch_failed"):
         with pytest.raises(SystemExit) as exc:
             exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
         assert exc.value.code == 1
         assert (len(calls) == 0) is (scenario == "failed_check")
+        if scenario == "manifest_fetch_failed":
+            assert received_review_payloads[0]["raw_manifest_status"] == "fetch_failed"
+            assert received_review_payloads[0]["raw_manifest"] is None
         assert posted_reviews[0]["event"] == "REQUEST_CHANGES"
         assert posted_statuses[-1]["state"] == "failure"
     elif scenario == "provider_error":
@@ -445,7 +517,7 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
 
     from review_agent import raw_reader
 
-    raw_reader._DOC_CACHE.clear()
+    raw_reader.clear_cache()
     raw_root = tmp_path / "raw"
     html_dir = raw_root / "E09000004"
     docx_dir = raw_root / "E09000006"
@@ -462,11 +534,12 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     )
     docx_file = docx_dir / "ifs_2025_26.docx"
     wns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    # Intra-cell page break splits "Before Break Cell" (p.1) from "After Break Cell" (p.2)
     doc_xml = (
         f'<w:document xmlns:w="{wns}"><w:body>'
         "<w:p><w:r><w:t>Page one intro</w:t></w:r></w:p>"
-        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Kelsey Park</w:t></w:r>"
-        '<w:r><w:lastRenderedPageBreak/></w:r></w:p></w:tc></w:tr>'
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Before Break Cell</w:t></w:r>"
+        '<w:r><w:lastRenderedPageBreak/></w:r><w:r><w:t>After Break Cell</w:t></w:r></w:p></w:tc></w:tr>'
         "<w:tr><w:tc><w:p><w:r><w:t>£476,382.28 NCIL</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
         "</w:body></w:document>"
     )
@@ -504,8 +577,11 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     }
     monkeypatch.setenv("RAW_DIR", str(raw_root))
 
-    status = raw_reader.get_corpus_status(raw_manifest=manifest)
-    assert status == {"raw_corpus_available": True, "raw_lpas_available": 2}
+    status = raw_reader.get_corpus_status(raw_manifest=manifest, verify_digests=True)
+    assert status["raw_corpus_available"] is True
+    assert status["raw_lpas_available"] == 2
+    assert status["raw_lpas_verified"] == 2
+    assert status["raw_manifest_source"] == "trusted_main"
 
     # HTML search + read
     search_res = raw_reader.search_raw_text_tool("E09000004", "Vivacity", raw_manifest=manifest)
@@ -513,9 +589,15 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     read_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest)
     assert read_res["ok"] is True and "£24,994" in read_res["content"]
 
-    # DOCX pagination counts <w:lastRenderedPageBreak/> inside <w:tbl>
+    # DOCX intra-cell page break splits Before Break Cell (p.1) and After Break Cell + £476,382.28 (p.2)
+    p1 = raw_reader.read_raw_page_tool("E09000006", 1, raw_manifest=manifest)
     p2 = raw_reader.read_raw_page_tool("E09000006", 2, raw_manifest=manifest)
-    assert p2["ok"] is True and p2["total_pages"] == 2 and "£476,382.28" in p2["content"]
+    assert p1["ok"] is True and "Before Break Cell" in p1["content"] and "After Break Cell" not in p1["content"]
+    assert p2["ok"] is True and p2["total_pages"] == 2 and "After Break Cell" in p2["content"] and "£476,382.28" in p2["content"]
+
+    # PR scope enforcement rejects out-of-scope LPA
+    scoped_err = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=manifest, allowed_lpas={"E09000006"})
+    assert scoped_err["ok"] is False and "outside the PR scope" in scoped_err["error"]
 
     # Path traversal and invalid LPA rejected
     assert raw_reader.read_raw_page_tool("E09000099", 1, raw_manifest=manifest)["ok"] is False
@@ -526,19 +608,34 @@ def test_raw_reader_html_docx_pagination_and_security(tmp_path: Path, monkeypatc
     bad_res = raw_reader.read_raw_page_tool("E09000004", 1, raw_manifest=bad_manifest)
     assert bad_res["ok"] is False and "SHA-256 verification FAILED" in bad_res["error"]
 
-    # UTC date injection + upfront cited extracts
+    # UTC date injection + upfront cited extracts + SOURCE_URL_MISMATCH disclosure
     diff_text = _git_modified(
         "parsed/E09000006.json",
         '"page_number": 2',
-        '"page_number": 2, "amount_gbp": 476382.28',
+        '"source_url": "https://www.bromley.gov.uk/ifs.docx", "page_number": 2, "amount_gbp": 476382.28',
     )
     req = review_app.ReviewRequest(
-        **{**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000006.json"], "diff": diff_text, "raw_manifest": manifest}
+        **{
+            **SAMPLE_PAYLOAD,
+            "changed_files": ["parsed/E09000006.json"],
+            "diff": diff_text,
+            "raw_manifest": manifest,
+            "raw_manifest_status": "trusted_main",
+        }
     )
     prompt, _ = review_app._build_user_prompt(req, 120000)
     assert "Review UTC Date:" in prompt
     assert "Trusted Primary Source Extracts" in prompt
     assert "£476,382.28" in prompt
+
+    mismatch_diff = _git_modified(
+        "parsed/E09000006.json",
+        '"page_number": 2',
+        '"source_url": "https://www.bromley.gov.uk/different-appendix.pdf", "page_number": 2',
+    )
+    md, _, reasons = raw_reader.build_upfront_extracts(mismatch_diff, ["parsed/E09000006.json"], raw_manifest=manifest)
+    assert "SOURCE_URL_MISMATCH" in md
+    assert any("does not match mounted manifest URL" in r for r in reasons)
 
 
 def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -592,7 +689,7 @@ def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypa
         async def __aexit__(self, *args: Any) -> None:
             pass
 
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
             seen_requests.append(json)
             return httpx.Response(200, json=responses[len(seen_requests) - 1])
 
@@ -602,6 +699,7 @@ def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypa
         "changed_files": ["parsed/E09000004.json"],
         "diff": _git_modified("parsed/E09000004.json"),
         "raw_manifest": manifest,
+        "raw_manifest_status": "trusted_main",
     }
     raw = jsonlib.dumps(payload).encode("utf-8")
     resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
@@ -610,19 +708,33 @@ def test_review_tool_loop_reads_raw_and_enforces_budget(tmp_path: Path, monkeypa
     assert data["raw_tool_calls"] == 1
     assert data["blocking"] is False
     assert len(seen_requests) == 2
+    assert seen_requests[0]["store"] is False
     assert seen_requests[0]["tools"] == raw_reader.RAW_TOOLS
     tool_outputs = [item for item in seen_requests[1]["input"] if item.get("type") == "function_call_output"]
     assert len(tool_outputs) == 1 and "39,700" in tool_outputs[0]["output"]
 
-    # Budget exhaustion gracefully finalizes without tools (returns 200 if model stops calling tools)
+    # Budget exhaustion finalizes without tools AND fails closed (blocking=True) for incomplete verification
     seen_requests.clear()
     monkeypatch.setenv("MAX_TOOL_ROUNDS", "0")
     resp_budget = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
     assert resp_budget.status_code == 200
-    assert resp_budget.json()["raw_tool_calls"] == 0
+    budget_data = resp_budget.json()
+    assert budget_data["raw_tool_calls"] == 0
+    assert budget_data["blocking"] is True
+    assert any("tool budget exhausted" in n.lower() for n in budget_data["guardrail_notes"])
     assert "tools" not in seen_requests[1]
 
+    # Unrelated docs PR never gets /raw tools even when RAW_DIR is mounted
+    monkeypatch.delenv("MAX_TOOL_ROUNDS", raising=False)
+    docs_calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    docs_raw = jsonlib.dumps({**payload, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}).encode("utf-8")
+    resp_docs = TestClient(review_app.app).post("/review", content=docs_raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(docs_raw)})
+    assert resp_docs.status_code == 200
+    assert "tools" not in docs_calls[0]["json"]
+
     # Repeated tool calls after tools are disabled still fail closed with HTTP 502
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _LoopClient)
+    monkeypatch.setenv("MAX_TOOL_ROUNDS", "0")
     seen_requests.clear()
     responses[1] = responses[0]
     resp_fail = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
@@ -651,7 +763,7 @@ def test_tiered_routing_luna_fast_escalate_and_direct_sol(monkeypatch: pytest.Mo
     assert data["blocking"] is False
     assert [c["json"]["model"] for c in calls] == ["gpt-6-luna"]
 
-    # 2. Routine docs PR where luna raises P1 -> escalates to sol (sol clears false positive)
+    # 2. Routine docs PR where luna raises P1 -> escalates to sol with luna findings; if sol doesn't confirm, stays blocking for human adjudication
     seq_calls: list[dict[str, Any]] = []
     seq_resps = [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]})), _responses_envelope(CLEAN_ANALYSIS)]
 
@@ -665,7 +777,7 @@ def test_tiered_routing_luna_fast_escalate_and_direct_sol(monkeypatch: pytest.Mo
         async def __aexit__(self, *args: Any) -> None:
             pass
 
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any]) -> httpx.Response:
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
             seq_calls.append(json)
             return httpx.Response(200, json=seq_resps[len(seq_calls) - 1])
 
@@ -676,7 +788,11 @@ def test_tiered_routing_luna_fast_escalate_and_direct_sol(monkeypatch: pytest.Mo
     assert esc_data["model"] == "gpt-6.2-sol"
     assert esc_data["review_tier"] == "escalated_on_blocker"
     assert esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.2-sol"]
-    assert esc_data["blocking"] is False
+    assert esc_data["blocking"] is True
+    assert "unconfirmed" in esc_data["routing_reason"]
+    assert any("human adjudication" in n for n in esc_data["guardrail_notes"])
+    assert "First-Pass Review Findings To Adjudicate" in seq_calls[1]["input"][1]["content"]
+    assert "Fixture finding" in seq_calls[1]["input"][1]["content"]
     assert [c["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
     assert [c["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
 

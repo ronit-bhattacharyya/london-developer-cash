@@ -92,14 +92,17 @@ jobs:
                   if all(latest.get(n, {}).get("status") == "completed" for n in REQ) or time.monotonic() >= deadline: break
                   time.sleep(10)
               checks = [{"name": n, "exit_code": 0 if latest.get(n, {}).get("status") == "completed" and latest[n].get("conclusion") == "success" else 1, "output_tail": f"status={latest.get(n, {}).get('status')}, conclusion={latest.get(n, {}).get('conclusion')}"} for n in REQ]
-              raw_manifest = None
+              raw_manifest, raw_manifest_status = None, "fetch_failed"
               try:
                   mc = gh(f"{API}/contents/raw/manifest.json?ref=main")
-                  if isinstance(mc, dict) and mc.get("encoding") == "base64" and isinstance(mc.get("content"), str):
-                      raw_manifest = json.loads(base64.b64decode(mc["content"]).decode("utf-8"))
-              except Exception:
-                  raw_manifest = None
-              payload = {"repo": REPO, "pr_number": PR_NUM, "pr_title": pr.get("title") or "", "pr_body": pr.get("body") or "", "base_sha": base_sha, "head_sha": head_sha, "changed_files": changed, "diff": diff_text, "diff_truncated": diff_trunc, "sandbox_checks": checks, "raw_manifest": raw_manifest}
+                  if isinstance(mc, dict) and mc.get("encoding") == "base64" and isinstance(mc.get("content"), str) and mc["content"].strip():
+                      decoded = json.loads(base64.b64decode(mc["content"]).decode("utf-8"))
+                      if isinstance(decoded, dict):
+                          raw_manifest, raw_manifest_status = decoded, "trusted_main"
+              except Exception as exc:
+                  print(f"::warning::Failed to fetch raw/manifest.json from main: {exc}")
+                  raw_manifest, raw_manifest_status = None, "fetch_failed"
+              payload = {"repo": REPO, "pr_number": PR_NUM, "pr_title": pr.get("title") or "", "pr_body": pr.get("body") or "", "base_sha": base_sha, "head_sha": head_sha, "changed_files": changed, "diff": diff_text, "diff_truncated": diff_trunc, "sandbox_checks": checks, "raw_manifest": raw_manifest, "raw_manifest_status": raw_manifest_status}
               raw = json.dumps(payload).encode("utf-8")
               sig = "sha256=" + hmac.new(hmac_key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
               with urllib.request.urlopen(urllib.request.Request(agent_url.rstrip("/") + "/review", data=raw, headers={"Content-Type": "application/json", "X-Review-Signature": sig}, method="POST"), timeout=270) as resp:
