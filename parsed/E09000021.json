@@ -121,8 +121,8 @@
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 15,
-        "table_ref": "CIL Report m)(iii)",
-        "verbatim_row_label": "Regulation 59F — Retained (reported year)"
+        "table_ref": "CIL Report m)(iii), Retained column (reported year)",
+        "verbatim_row_label": "Regulation 59F"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -132,8 +132,8 @@
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 15,
-        "table_ref": "CIL Report m)(iv)",
-        "verbatim_row_label": "Regulation 59F — Retained (prior years)"
+        "table_ref": "CIL Report m)(iv), Retained column (prior years)",
+        "verbatim_row_label": "Regulation 59F"
       }
     },
     "mayoral_cil_excluded_gbp": null,
@@ -305,7 +305,7 @@
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 29,
-        "table_ref": "S106 Report h)(i), data row 6, column 'Spent'",
+        "table_ref": "S106 Report h)(i), p.29, table row 6 of 9, column 'Spent'",
         "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
       }
     },
@@ -345,7 +345,7 @@
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 29,
-        "table_ref": "S106 Report h)(i), data row 7, column 'Spent'",
+        "table_ref": "S106 Report h)(i), p.29, table row 7 of 9, column 'Spent'",
         "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
       }
     }
@@ -373,7 +373,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 1, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 1 of 9, column 'Spent'",
           "verbatim_row_label": "CPP - Canbury Gardens Masterplan (S106)"
         },
         "source_row_index": 1
@@ -386,7 +386,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 2, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 2 of 9, column 'Spent'",
           "verbatim_row_label": "Fishponds Park Pathway Completion (s106) - Part of CPP"
         },
         "source_row_index": 2
@@ -399,7 +399,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 3, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 3 of 9, column 'Spent'",
           "verbatim_row_label": "Fishponds Park Pathway Completion (s106) - Part of CPP"
         },
         "source_row_index": 3
@@ -412,7 +412,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 4, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 4 of 9, column 'Spent'",
           "verbatim_row_label": "Fishponds Park Pathway Completion (s106) - Part of CPP"
         },
         "source_row_index": 4
@@ -425,7 +425,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 5, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 5 of 9, column 'Spent'",
           "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"
         },
         "source_row_index": 5
@@ -438,7 +438,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 6, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 6 of 9, column 'Spent'",
           "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
         },
         "source_row_index": 6
@@ -451,7 +451,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 7, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 7 of 9, column 'Spent'",
           "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
         },
         "source_row_index": 7
@@ -464,7 +464,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 8, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 8 of 9, column 'Spent'",
           "verbatim_row_label": "Pedestrian Crossing Coombe Lane West"
         },
         "source_row_index": 8
@@ -477,7 +477,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 29,
-          "table_ref": "S106 Report h)(i), data row 9, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.29, table row 9 of 9, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 9
@@ -490,7 +490,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 10, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 1 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 10
@@ -503,7 +503,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 11, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 2 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 11
@@ -516,7 +516,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 12, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 3 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 12
@@ -529,7 +529,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 13, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 4 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 13
@@ -542,7 +542,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 14, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 5 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 14
@@ -555,7 +555,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 15, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 6 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 15
@@ -568,7 +568,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 16, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 7 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 16
@@ -581,7 +581,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 17, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 8 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 17
@@ -594,7 +594,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 18, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 9 of 11, column 'Spent'",
           "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
         },
         "source_row_index": 18
@@ -607,7 +607,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 19, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 10 of 11, column 'Spent'",
           "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
         },
         "source_row_index": 19
@@ -620,7 +620,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 30,
-          "table_ref": "S106 Report h)(i), data row 20, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.30, table row 11 of 11, column 'Spent'",
           "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
         },
         "source_row_index": 20
@@ -633,7 +633,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 31,
-          "table_ref": "S106 Report h)(i), data row 21, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.31, table row 1 of 6, column 'Spent'",
           "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
         },
         "source_row_index": 21
@@ -646,7 +646,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 31,
-          "table_ref": "S106 Report h)(i), data row 22, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.31, table row 2 of 6, column 'Spent'",
           "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
         },
         "source_row_index": 22
@@ -659,7 +659,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 31,
-          "table_ref": "S106 Report h)(i), data row 23, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.31, table row 3 of 6, column 'Spent'",
           "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
         },
         "source_row_index": 23
@@ -672,7 +672,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 31,
-          "table_ref": "S106 Report h)(i), data row 24, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.31, table row 4 of 6, column 'Spent'",
           "verbatim_row_label": "Travel Plan Monitoring (S106)"
         },
         "source_row_index": 24
@@ -685,7 +685,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 31,
-          "table_ref": "S106 Report h)(i), data row 25, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.31, table row 5 of 6, column 'Spent'",
           "verbatim_row_label": "Travel Plan Monitoring (S106)"
         },
         "source_row_index": 25
@@ -698,7 +698,7 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 31,
-          "table_ref": "S106 Report h)(i), data row 26, column 'Spent'",
+          "table_ref": "S106 Report h)(i), p.31, table row 6 of 6, column 'Spent'",
           "verbatim_row_label": "Travel Plan Monitoring (S106)"
         },
         "source_row_index": 26
@@ -711,8 +711,8 @@
         "citation": {
           "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
           "page_number": 15,
-          "table_ref": "CIL Report m)(iii), retained CIL by regulation (Schedule 2 statutory 1(l)(iii))",
-          "verbatim_row_label": "Regulation 59F — Retained (reported year)"
+          "table_ref": "CIL Report m)(iii), Retained column (reported year), Schedule 2 statutory paragraph 1(l)(iii)",
+          "verbatim_row_label": "Regulation 59F"
         },
         "source_row_index": null
       },

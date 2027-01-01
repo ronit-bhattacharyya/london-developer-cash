@@ -38,6 +38,8 @@ GATES = {
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
     "eligible_fixture_accuracy": ("==", 1.0),
+    "eligible_fixture_recall_at_5": (">=", 0.90),
+    "eligible_fixture_mrr": (">=", 0.85),
 }
 _REQUIRED_ELIGIBLE_CASES: dict[str, dict[str, object]] = {
     "E01_southwark_eligible_mandela_way_cycle": {
@@ -145,9 +147,17 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
                     ok = ok and all(hit["lpa_code"] == expected_lpa for hit in hits)
 
                 expected_ids = set(case.get("expected_pot_ids") or [])
-                returned_ids = {hit["pot_id"] for hit in hits}
+                returned_id_list = [hit["pot_id"] for hit in hits]
+                returned_ids = set(returned_id_list)
+                recall_at_5 = None
+                reciprocal_rank = None
                 if expected_ids:
                     ok = ok and expected_ids.issubset(returned_ids)
+                    recall_at_5 = len(expected_ids & returned_ids) / len(expected_ids)
+                    reciprocal_rank = next(
+                        (1.0 / rank for rank, pot_id in enumerate(returned_id_list, start=1) if pot_id in expected_ids),
+                        0.0,
+                    )
 
                 excluded_labels = set(case.get("excluded_source_labels") or [])
                 excluded_amounts = set(case.get("excluded_source_amounts_gbp") or [])
@@ -174,6 +184,8 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
                         "returned_ids": sorted(returned_ids),
                         "expected_ids": sorted(expected_ids),
                         "abstained": bool(result["abstained"]),
+                        "recall_at_5": round(recall_at_5, 4) if recall_at_5 is not None else None,
+                        "rr": round(reciprocal_rank, 4) if reciprocal_rank is not None else None,
                     }
                 )
         finally:
@@ -183,7 +195,9 @@ def evaluate_eligible_index_cases(cases: list[dict]) -> tuple[float, list[dict]]
     return round(accuracy, 4), case_reports
 
 
-def evaluate(db_path: Path, golden_path: Path) -> dict:
+def evaluate(db_path: Path, golden_path: Path, suite_mode: str) -> dict:
+    if suite_mode not in {"live", "offline"}:
+        raise ValueError("suite_mode must be 'live' or 'offline'")
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
 
@@ -287,7 +301,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     finally:
         engine.close()
 
-    require_eligible_fixture = golden_path.resolve() == (REPO_ROOT / "eval" / "golden_queries.json").resolve()
+    require_eligible_fixture = suite_mode == "live"
     if not require_eligible_fixture:
         # Offline fixture golden files test their own tiny indexes and do not include Southwark.
         eligible_accuracy, eligible_case_reports = None, []
@@ -304,11 +318,21 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
             ]
         else:
             eligible_accuracy, eligible_case_reports = evaluate_eligible_index_cases(eligible_cases)
+
+    eligible_recall_values: list[float] = []
+    eligible_mrr_values: list[float] = []
+    for case in eligible_case_reports:
+        eligible_recall = case.get("recall_at_5")
+        eligible_rr = case.get("rr")
+        if isinstance(eligible_recall, (int, float)):
+            eligible_recall_values.append(float(eligible_recall))
+        if isinstance(eligible_rr, (int, float)):
+            eligible_mrr_values.append(float(eligible_rr))
     case_reports.extend(eligible_case_reports)
 
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0
-    metrics = {
+    metrics: dict[str, float | None] = {
         "borough_isolation_precision": round(isolation_pass / isolation_total, 4) if isolation_total else 1.0,
         "citation_completeness": round(citation_pass / citation_total, 4) if citation_total else 1.0,
         "mayoral_cil_contamination": round(mcil_hits / citation_total, 4) if citation_total else 0.0,
@@ -318,12 +342,34 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,
         "eligible_fixture_accuracy": eligible_accuracy,
+        "eligible_fixture_recall_at_5": (
+            round(sum(eligible_recall_values) / len(eligible_recall_values), 4)
+            if eligible_recall_values
+            else (0.0 if require_eligible_fixture else None)
+        ),
+        "eligible_fixture_mrr": (
+            round(sum(eligible_mrr_values) / len(eligible_mrr_values), 4)
+            if eligible_mrr_values
+            else (0.0 if require_eligible_fixture else None)
+        ),
+    }
+    coverage = {
+        "suite_mode": suite_mode,
+        "live_golden_case_count": len(golden["cases"]) if require_eligible_fixture else None,
+        "live_retrieval_case_count": len(recalls) if require_eligible_fixture else None,
+        "live_abstention_case_count": abstention_total if require_eligible_fixture else None,
+        "offline_golden_case_count": len(golden["cases"]) if not require_eligible_fixture else None,
+        "offline_retrieval_case_count": len(recalls) if not require_eligible_fixture else None,
+        "offline_abstention_case_count": abstention_total if not require_eligible_fixture else None,
+        "eligible_fixture_case_count": len(eligible_case_reports),
+        "eligible_fixture_positive_case_count": len(eligible_recall_values),
+        "note": "Eligible-index fixture scores use a separate temporary index and are not combined with live-index recall or MRR.",
     }
 
     gate_results = {}
     all_passed = True
     for metric_name, (op, threshold) in GATES.items():
-        if metric_name == "eligible_fixture_accuracy" and not require_eligible_fixture:
+        if metric_name.startswith("eligible_fixture_") and not require_eligible_fixture:
             continue
         val = metrics[metric_name]
         if val is None:
@@ -347,6 +393,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     return {
         "all_gates_passed": all_passed,
         "metrics": metrics,
+        "coverage": coverage,
         "gates": gate_results,
         "cases": case_reports,
     }
@@ -356,11 +403,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate LCC retrieval quality & enforce CI gates")
     parser.add_argument("--db", required=True, type=Path)
     parser.add_argument("--golden", required=True, type=Path)
+    parser.add_argument("--suite-mode", choices=("live", "offline"), required=True)
     parser.add_argument("--enforce-gates", action="store_true", help="Exit non-zero if any CI gate fails")
     parser.add_argument("--report-out", type=Path, default=None)
     args = parser.parse_args()
 
-    report = evaluate(args.db, args.golden)
+    report = evaluate(args.db, args.golden, suite_mode=args.suite_mode)
     if args.report_out:
         args.report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
@@ -368,6 +416,22 @@ def main() -> int:
     for name, g in report["gates"].items():
         tag = "PASS" if g["passed"] else "FAIL"
         print(f"  [{tag}] {name:30s}: {g['value']}  (gate: {g['rule']})")
+    coverage = report["coverage"]
+    if args.suite_mode == "live":
+        print(
+            "Coverage: "
+            f"live={coverage['live_golden_case_count']} cases "
+            f"({coverage['live_retrieval_case_count']} retrieval, {coverage['live_abstention_case_count']} abstention); "
+            f"eligible fixture={coverage['eligible_fixture_case_count']} cases "
+            f"({coverage['eligible_fixture_positive_case_count']} positive). "
+            "The two index metrics are reported separately."
+        )
+    else:
+        print(
+            "Coverage: "
+            f"offline={coverage['offline_golden_case_count']} cases "
+            f"({coverage['offline_retrieval_case_count']} retrieval, {coverage['offline_abstention_case_count']} abstention)."
+        )
     print(f"Overall: {'ALL GATES PASSED' if report['all_gates_passed'] else 'GATE FAILURE'}")
 
     if args.enforce_gates and not report["all_gates_passed"]:

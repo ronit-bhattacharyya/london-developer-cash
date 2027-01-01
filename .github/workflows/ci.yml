@@ -45,6 +45,7 @@ jobs:
           python eval/eval_retrieval.py \
             --db /tmp/lcc_fixtures.db \
             --golden eval/golden_queries_fixtures.json \
+            --suite-mode offline \
             --enforce-gates
 
       - name: Run live parsed/ validation & blocking retrieval CI gates
@@ -60,6 +61,7 @@ jobs:
           python eval/eval_retrieval.py \
             --db /tmp/lcc_live.db \
             --golden eval/golden_queries.json \
+            --suite-mode live \
             --enforce-gates
 
   docker-build:

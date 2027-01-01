@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 from scripts.extract_and_validate import (
     _exact_pence,
+    _kingston_3f_table_ref,
+    _load_parsed_record,
     _validate_kingston_3f_source_rows,
     extract_docx_pages_with_table_breaks,
     validate_record,
@@ -217,6 +219,8 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
     total_pence = sum(exact_pence(row["amount_gbp"]) for row in components)
     assert total_pence == 53_681_894
     assert total_pence == exact_pence(record["s106_schedule_2_para_3"]["para_3f_spent_in_year"]["amount_gbp"])
+    for component in components:
+        assert component["citation"]["table_ref"] == _kingston_3f_table_ref(component["source_row_index"])
 
     ok, errors, _ = validate_record(record, SCHEMA)
     assert ok is True, errors
@@ -302,6 +306,12 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
     assert ok is False
     assert any("source row 1 does not match its verified" in error for error in errors)
 
+    wrong_total_citation = copy.deepcopy(record)
+    wrong_total_citation["s106_schedule_2_para_3"]["para_3f_spent_in_year"]["citation"]["page_number"] = 29
+    ok, errors, _ = validate_record(wrong_total_citation, SCHEMA)
+    assert ok is False
+    assert any("total must match its verified p.28 amount and citation" in error for error in errors)
+
 
 @pytest.mark.parametrize(("pot_index", "row_index"), [(4, 6), (6, 7)])
 def test_kingston_gocycle_pots_are_bound_to_verified_spending_rows(pot_index: int, row_index: int) -> None:
@@ -336,7 +346,11 @@ def test_kingston_regulation_59f_evidence_uses_printed_m_iii_locator() -> None:
     )
     assert evidence["citation"]["page_number"] == 15
     assert evidence["citation"]["table_ref"].startswith("CIL Report m)(iii)")
-    assert evidence["citation"]["verbatim_row_label"] == "Regulation 59F — Retained (reported year)"
+    assert evidence["citation"]["verbatim_row_label"] == "Regulation 59F"
+    assert "Retained column" in evidence["citation"]["table_ref"]
+    scalar_citation = record["cil_schedule_2_para_1"]["para_1l_iii_retained_in_year_ncil"]["citation"]
+    assert scalar_citation["verbatim_row_label"] == "Regulation 59F"
+    assert "Retained column (reported year)" in scalar_citation["table_ref"]
 
 
 def test_kingston_gocycle_pinning_applies_only_to_reporting_year_2025_26() -> None:
@@ -356,6 +370,29 @@ def test_exact_pence_rejects_high_precision_fractional_penny_without_rounding() 
     assert _exact_pence(Decimal("123.4500")) == 12_345
 
 
+def test_parsed_json_loader_preserves_fractional_penny_tokens(tmp_path: Path) -> None:
+    source = REPO_ROOT / "parsed" / "E09000028.json"
+    raw = source.read_text(encoding="utf-8")
+    exact_token = '"amount_gbp": 136269.7500000000000000000000001'
+    assert '"amount_gbp": 136269.75' in raw
+    assert json.loads('{"amount_gbp": 136269.7500000000000000000000001}')[
+        "amount_gbp"
+    ] == 136269.75
+    tampered = raw.replace('"amount_gbp": 136269.75', exact_token, 1)
+    path = tmp_path / "fractional_penny.json"
+    path.write_text(tampered, encoding="utf-8")
+
+    loaded = _load_parsed_record(path)
+    evidence = next(
+        row for row in loaded["reconciliation_checks"]["evidence_rows"]
+        if row["amount_gbp"] == Decimal("136269.7500000000000000000000001")
+    )
+    assert evidence
+    ok, errors, _ = validate_record(loaded, SCHEMA)
+    assert ok is False
+    assert any("invalid or non-whole-pence amount" in error for error in errors)
+
+
 def test_cil_retained_sum_status_matches_variance_presence() -> None:
     southwark = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
     recon = southwark["reconciliation_checks"]
@@ -369,11 +406,18 @@ def test_cil_retained_sum_status_matches_variance_presence() -> None:
     assert ok is False
     assert any("marked not_checked must not have a numeric variance" in error for error in errors)
 
+    missing_status = copy.deepcopy(southwark)
+    missing_status["reconciliation_checks"].pop("cil_retained_sum_check_status")
+    ok, errors, _ = validate_record(missing_status, SCHEMA)
+    assert ok is False
+    assert any("requires structured cil_retained_sum_check_status" in error for error in errors)
+
     complete = _valid_base_record()
     complete["reconciliation_checks"].update(
         {
             "cil_retained_sum_check_status": "passed",
             "cil_retained_sum_diff_gbp": 0.0,
+            "s106_retained_sum_diff_gbp": 0.0,
             "arithmetic_check_status": "passed",
         }
     )
@@ -399,6 +443,17 @@ def test_cil_retained_sum_status_matches_variance_presence() -> None:
     ok, errors, _ = validate_record(failed, SCHEMA)
     assert ok is False
     assert any("CIL reconciliation drift" in error for error in errors)
+
+    s106_failed = copy.deepcopy(complete)
+    s106_failed["reconciliation_checks"].update(
+        {
+            "s106_retained_sum_diff_gbp": 1_000.01,
+            "arithmetic_check_status": "failed",
+            "arithmetic_passed": False,
+        }
+    )
+    ok, errors, _ = validate_record(s106_failed, SCHEMA)
+    assert ok is True, errors
 
 
 @pytest.mark.parametrize("evidence_type", ["reported_amount", "excluded_amount"])

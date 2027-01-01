@@ -143,11 +143,20 @@ def _exact_pence(value: Any) -> int:
     return -pence if sign else pence
 
 
+def _load_parsed_record(path: Path) -> dict[str, Any]:
+    """Load parsed money tokens as Decimal so float conversion cannot hide fractional pence."""
+    return json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
+
+
 _KINGSTON_S106_SOURCE_URL = (
     "https://www.kingston.gov.uk/sites/default/files/2026-12/"
     "IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf"
 )
 _KINGSTON_S106_SOURCE_SHA256 = "900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf"
+_KINGSTON_3F_TOTAL_PENCE = 53_681_894
+_KINGSTON_3F_TOTAL_LABEL = (
+    "f) The total amount of money from planning obligations spent during the reported year was £536,818.94."
+)
 _KINGSTON_3F_EXPECTED_ROWS: dict[int, tuple[int, int, str]] = {
     1: (29, 4_779_659, "CPP - Canbury Gardens Masterplan (S106)"),
     2: (29, 1_280_000, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
@@ -178,6 +187,14 @@ _KINGSTON_3F_EXPECTED_ROWS: dict[int, tuple[int, int, str]] = {
 }
 
 
+def _kingston_3f_table_ref(row_index: int) -> str:
+    page, _, _ = _KINGSTON_3F_EXPECTED_ROWS[row_index]
+    page_start = {29: 1, 30: 10, 31: 21}[page]
+    page_row_count = {29: 9, 30: 11, 31: 6}[page]
+    page_local_row = row_index - page_start + 1
+    return f"S106 Report h)(i), p.{page}, table row {page_local_row} of {page_row_count}, column 'Spent'"
+
+
 def _validate_kingston_3f_source_rows(
     data: dict[str, Any], component_rows: list[dict[str, Any]], errors: list[str]
 ) -> None:
@@ -193,6 +210,21 @@ def _validate_kingston_3f_source_rows(
     )
     if not source_is_verified:
         errors.append("Kingston S106 paragraph 3(f) source document URL or SHA-256 does not match the verified report")
+
+    total_obj = (data.get("s106_schedule_2_para_3") or {}).get("para_3f_spent_in_year") or {}
+    total_citation = total_obj.get("citation") or {}
+    try:
+        total_pence = _exact_pence(total_obj.get("amount_gbp"))
+    except (InvalidOperation, ValueError, TypeError):
+        total_pence = None
+    if (
+        total_pence != _KINGSTON_3F_TOTAL_PENCE
+        or total_citation.get("source_url") != _KINGSTON_S106_SOURCE_URL
+        or str(total_citation.get("page_number")) != "28"
+        or total_citation.get("table_ref") != "S106 Report f)"
+        or total_citation.get("verbatim_row_label") != _KINGSTON_3F_TOTAL_LABEL
+    ):
+        errors.append("Kingston S106 paragraph 3(f) total must match its verified p.28 amount and citation")
 
     rows_by_index: dict[int, dict[str, Any]] = {}
     for row in component_rows:
@@ -218,6 +250,7 @@ def _validate_kingston_3f_source_rows(
             citation.get("source_url") != _KINGSTON_S106_SOURCE_URL
             or str(citation.get("page_number")) != str(expected_page)
             or citation.get("verbatim_row_label") != expected_label
+            or citation.get("table_ref") != _kingston_3f_table_ref(row_index)
             or amount_pence != expected_pence
         ):
             errors.append(
@@ -227,7 +260,7 @@ def _validate_kingston_3f_source_rows(
     pots = data.get("transport_and_active_travel_pots") or []
     for row_index in (6, 7):
         expected_page, expected_pence, expected_label = _KINGSTON_3F_EXPECTED_ROWS[row_index]
-        expected_table_ref = f"S106 Report h)(i), data row {row_index}, column 'Spent'"
+        expected_table_ref = _kingston_3f_table_ref(row_index)
         source_identity_matches = []
         for pot in pots:
             if not isinstance(pot, dict):
@@ -264,10 +297,13 @@ _CIL_RETAINED_SUM_TOLERANCE_PENCE = 100_000
 
 
 def _validate_cil_retained_sum_check(
-    cil: dict[str, Any], recon: dict[str, Any], errors: list[str]
+    data: dict[str, Any], cil: dict[str, Any], recon: dict[str, Any], errors: list[str]
 ) -> None:
     status = recon.get("cil_retained_sum_check_status")
+    southwark_2025_26 = data.get("lpa_code") == "E09000028" and data.get("reporting_year") == "2025/26"
     if status is None:
+        if southwark_2025_26:
+            errors.append("Southwark 2025/26 requires structured cil_retained_sum_check_status")
         return
 
     total = cil.get("total_unspent_borough_cil_gbp")
@@ -282,14 +318,6 @@ def _validate_cil_retained_sum_check(
         for item in (cil.get(key) for key in component_keys)
     ]
     diff = recon.get("cil_retained_sum_diff_gbp")
-    arithmetic_status = recon.get("arithmetic_check_status")
-    arithmetic_passed = recon.get("arithmetic_passed")
-    if arithmetic_status not in ("passed", "failed", "partial"):
-        errors.append("arithmetic_check_status must identify overall arithmetic coverage")
-    elif arithmetic_status == "passed" and arithmetic_passed is not True:
-        errors.append("passed arithmetic_check_status requires arithmetic_passed=true")
-    elif arithmetic_status == "failed" and arithmetic_passed is not False:
-        errors.append("failed arithmetic_check_status requires arithmetic_passed=false")
     has_all_inputs = total is not None and all(amount is not None for amount in components)
 
     if not has_all_inputs:
@@ -297,34 +325,57 @@ def _validate_cil_retained_sum_check(
             errors.append("CIL retained sum must be not_checked when one or more required values are unavailable")
         if diff is not None:
             errors.append("CIL retained sum marked not_checked must not have a numeric variance")
-        if arithmetic_status != "partial":
-            errors.append("arithmetic_check_status must be partial when the CIL retained sum is not checked")
-        return
-
-    try:
-        expected_diff_pence = abs(_exact_pence(total) - sum(_exact_pence(amount) for amount in components))
-    except (InvalidOperation, ValueError, TypeError):
-        errors.append("CIL retained sum inputs must be valid whole-pence amounts")
-        return
-
-    expected_status = "passed" if expected_diff_pence <= _CIL_RETAINED_SUM_TOLERANCE_PENCE else "failed"
-    if status != expected_status:
-        errors.append(
-            f"CIL retained sum status must be {expected_status} for the computed variance and £1,000 tolerance"
-        )
-    if diff is None:
-        errors.append(f"CIL retained sum marked {status} must include the computed numeric variance")
+        cil_result = "not_checked"
+        expected_diff_pence = None
     else:
         try:
-            actual_diff_pence = _exact_pence(diff)
+            expected_diff_pence = abs(_exact_pence(total) - sum(_exact_pence(amount) for amount in components))
         except (InvalidOperation, ValueError, TypeError):
-            actual_diff_pence = None
-        if actual_diff_pence != expected_diff_pence:
-            errors.append("CIL retained sum variance does not match its four components and reported total")
-    if status == "failed" and (arithmetic_status != "failed" or recon.get("arithmetic_passed") is not False):
-        errors.append("a failed CIL retained sum requires failed overall arithmetic status")
-    if status == "passed" and arithmetic_status == "failed":
-        errors.append("a passed CIL retained sum cannot be marked as failed overall arithmetic")
+            errors.append("CIL retained sum inputs must be valid whole-pence amounts")
+            return
+
+        cil_result = "passed" if expected_diff_pence <= _CIL_RETAINED_SUM_TOLERANCE_PENCE else "failed"
+        if status != cil_result:
+            errors.append(
+                f"CIL retained sum status must be {cil_result} for the computed variance and £1,000 tolerance"
+            )
+        if diff is None:
+            errors.append(f"CIL retained sum marked {status} must include the computed numeric variance")
+        else:
+            try:
+                actual_diff_pence = _exact_pence(diff)
+            except (InvalidOperation, ValueError, TypeError):
+                actual_diff_pence = None
+            if actual_diff_pence != expected_diff_pence:
+                errors.append("CIL retained sum variance does not match its four components and reported total")
+
+    s106_diff = recon.get("s106_retained_sum_diff_gbp")
+    if s106_diff is None:
+        s106_result = "not_checked"
+    else:
+        try:
+            s106_diff_pence = abs(_exact_pence(s106_diff))
+        except (InvalidOperation, ValueError, TypeError):
+            errors.append("S106 retained sum variance must be a valid whole-pence amount")
+            return
+        s106_result = "passed" if s106_diff_pence <= _CIL_RETAINED_SUM_TOLERANCE_PENCE else "failed"
+
+    completed_results = (cil_result, s106_result)
+    expected_overall = (
+        "failed"
+        if "failed" in completed_results
+        else "partial"
+        if "not_checked" in completed_results
+        else "passed"
+    )
+    expected_arithmetic_passed = "failed" not in completed_results
+    arithmetic_status = recon.get("arithmetic_check_status")
+    if arithmetic_status != expected_overall:
+        errors.append(
+            f"arithmetic_check_status must be {expected_overall} from the CIL and S106 retained sum checks"
+        )
+    if recon.get("arithmetic_passed") is not expected_arithmetic_passed:
+        errors.append("arithmetic_passed must match whether all completed retained sum checks passed")
 
 
 def _normalize_pot_project_name(pot: dict[str, Any]) -> str:
@@ -601,7 +652,7 @@ def validate_record(
         errors.append("Kingston S106 paragraph 3(f) reconciliation requires structured verified_components status")
     _validate_kingston_3f_source_rows(data, component_rows, errors)
 
-    _validate_cil_retained_sum_check(cil, recon, errors)
+    _validate_cil_retained_sum_check(data, cil, recon, errors)
 
     if component_rows:
         seen_component_ids: set[tuple[str, str, int]] = set()
@@ -1045,7 +1096,7 @@ def main() -> int:
 
     failed = 0
     for fpath in files:
-        data = json.loads(fpath.read_text(encoding="utf-8"))
+        data = _load_parsed_record(fpath)
         ok, errors, warnings = validate_record(
             data,
             schema,

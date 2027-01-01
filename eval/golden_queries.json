@@ -1,6 +1,6 @@
 {
   "version": "2.0-live-2025-26",
-  "description": "Blocking CI golden evaluation suite over verified live 2025/26 London LPA Infrastructure Funding Statements. (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
+  "description": "Blocking CI golden suite over verified live 2025/26 London LPA Infrastructure Funding Statements. Live recall/MRR and separate eligible-index Southwark retrieval scores are reported with distinct case coverage. (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
   "cases": [
     {
       "id": "L01_southwark_mandela_way_cycle",

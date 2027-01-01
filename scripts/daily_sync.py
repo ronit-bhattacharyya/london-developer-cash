@@ -261,6 +261,8 @@ def main() -> int:
             str(staging_db),
             "--golden",
             golden_path,
+            "--suite-mode",
+            "live",
             "--enforce-gates",
             "--report-out",
             "data/last_eval_report.json",

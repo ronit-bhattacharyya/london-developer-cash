@@ -476,7 +476,7 @@
         },
         "arithmetic_check_status": {
           "type": "string",
-          "description": "Overall arithmetic coverage: passed or failed for completed checks, or partial when a check could not be computed. arithmetic_passed records whether checks that ran passed.",
+          "description": "Overall CIL and S106 retained-sum status: failed if either checked sum fails, partial if none fail but one is unchecked, otherwise passed. arithmetic_passed reports whether all completed retained-sum checks passed.",
           "enum": [
             "passed",
             "failed",

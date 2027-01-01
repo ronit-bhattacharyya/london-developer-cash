@@ -7,13 +7,13 @@ An audit-grade, citation-backed search engine and daily tracker built for local 
 | Metric | Value |
 | --- | --- |
 | **London LPAs audited** | **35 / 35** (`0` unparseable) |
-| **Published 2025/26 IFS** | **18** (`151` indexed transport pots; `2` quarantined pending human review: `E09000008` Croydon, `MDC-OPDC`) |
+| **Published 2025/26 IFS** | **18** (`117` indexed transport pots; `7` quarantined pending human review: `E09000002`, `E09000004`, `E09000008`, `E09000013`, `E09000021`, `E09000028`, `MDC-OPDC`) |
 | **Missing 2025/26 IFS** | **16** (zero fabricated figures; clean abstention + FOIA/EIR drafts in `data/foi_drafts/`) |
 | **Legacy transition** | **1** (`MDC-LLDC`, planning powers returned Dec 2024) |
 | **Mayoral CIL stripped** | **100%** (`0` MCIL rows in search index) |
-| **Blocking CI gates** | **7 / 7 passing** (`eval/eval_retrieval.py --enforce-gates`) |
+| **Blocking CI gates** | Live mode runs **8 core gates** plus **3 separate eligible-index Southwark gates**; offline mode runs the 8 core gates |
 
-Every monetary figure in `parsed/{lpa_code}.json` and every search result carries a verified `source_url`, `page_number`, and `verbatim_row_label`. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
+Indexed transport pots carry `source_url`, `page_number`, and `verbatim_row_label` citations; records with unresolved evidence remain quarantined. The raw audit can verify source bytes against the manifest when source files are mounted. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
 
 ## Quickstart (Local — No Node.js Required)
 
@@ -74,8 +74,8 @@ web/standalone.html            Zero-dependency interactive tracker UI (served at
 scripts/daily_sync.py          Incremental remote HEAD checks + atomic DB swap
 scripts/extract_and_validate.py Schema + Reg 121A arithmetic reconciliation gate
 scripts/retrieval_engine.py    Hybrid SQLite FTS5 (BM25) + cosine + RRF search engine
-eval/eval_retrieval.py         Blocking 7-gate retrieval CI evaluator (--enforce-gates)
-eval/golden_queries.json       Live 20-case golden evaluation suite
+eval/eval_retrieval.py         Blocking live/offline retrieval evaluator (--suite-mode, --enforce-gates)
+eval/golden_queries.json       Live 27-case suite plus 2 separate eligible-index Southwark cases
 config/london_lpas.csv         35-LPA manifest (all 18 live 2025/26 URLs seeded)
 parsed/*.json                  Validated 2025/26 IFS extractions (35 LPAs)
 raw/manifest.json              SHA-256 provenance for downloaded council documents

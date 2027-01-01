@@ -32,6 +32,7 @@ jobs:
           python eval/eval_retrieval.py \
             --db data/lcc_search.db \
             --golden eval/golden_queries.json \
+            --suite-mode live \
             --enforce-gates \
             --report-out data/last_eval_report.json
 
