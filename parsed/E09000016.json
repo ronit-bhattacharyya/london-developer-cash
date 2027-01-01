@@ -104,9 +104,9 @@
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 6818702.46,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
@@ -137,8 +137,14 @@
       }
     },
     "mayoral_cil_excluded_gbp": 430208.98,
-    "total_unspent_borough_cil_gbp": 7424710.14,
-    "ncil_open_bidding_window": null
+    "total_unspent_borough_cil_gbp": null,
+    "ncil_open_bidding_window": null,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+      "page_number": 22,
+      "table_ref": "Mayoral CIL paragraph (b)",
+      "verbatim_row_label": "(b)the total amount of CIL receipts for the reported year"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -175,8 +181,8 @@
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 10276687.12,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
@@ -371,16 +377,19 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 606007.68,
-    "s106_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "HAVERING_1L_II_PRINTED_CUMULATIVE_OVERRIDE_606007_68: p.21 prints £7,424,710.14 as Para 1(l)(ii) ('previous years retained'), which equals total retained HCIL (pp.5-6) rather than prior-only receipts — creating a £606,007.68 sum(1l_i..iv) excess (£8,030,717.82 vs £7,424,710.14). Stored para_1l_ii is derived as £7,424,710.14 - £606,007.68 = £6,818,702.46 (matching p.6 2024/25 HCIL Retained £6,818,702), which conflates opening balance with year-end prior-vintage receipts and requires Havering clarification",
-      "HAVERING_1C_PLUS_1F_EXCESS_510987_47: p.20 Para 1(c) (£3,474,591.10) + Para 1(f) (£4,461,106.51) = £7,935,697.61, exceeding total_unspent_borough_cil_gbp (£7,424,710.14, verified pp.5-6) by £510,987.47",
-      "HAVERING_1L_I_ROUNDING_0_01: 1(b) £1,693,136.08 - 1(g)(iii) £84,656.80 - 1(e) £748,501.18 - 1(j)(i) £253,970.41 = £606,007.69 vs printed 1(l)(i) £606,007.68 (£0.01 rounding)",
+      "HAVERING_1L_II_CONFLICT: PDF p.21 labels £7,424,710.14 as prior-years retained, while p.5 identifies that same amount as the total HCIL retained at year end. The previous £6,818,702.46 value subtracted current-year retained from that total and matched the opening balance rounded in p.6; it does not establish the prior-vintage balance at year end. The structured field remains unreported pending clarification.",
+      "HAVERING_1C_PLUS_1F_COMPARISON: PDF p.20 reports £3,474,591.10 prior unallocated and £4,461,106.51 allocated not spent, summing to £7,935,697.61. PDF p.5 reports £7,424,710.14 HCIL retained, a £510,987.47 difference; the source does not establish whether the categories have directly comparable scopes.",
+      "HAVERING_1L_I_DIFFERENCE_0_01: 1(b) £1,693,136.08 - 1(g)(iii) £84,656.80 - 1(e) £748,501.18 - 1(j)(i) £253,970.41 = £606,007.69 vs printed 1(l)(i) £606,007.68 (£0.01 difference; cause not established)",
       "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)",
-      "POT_006_GEOCODE_CORRECTED_ROMFORD_RM1: Re-geocoded 'North Street Cycle Parking' from Hornchurch RM11 1SS (51.565096, 0.220137, St Andrew's) to Romford North Street reference postcode RM1 1BH via postcodes.io (51.579137, 0.179862, St Edward's; 3191 m shift) to align with Romford Ring Road / North Street Roundabout schemes (pp.13, 18, 21). postcode left null because PDF prints no postcode"
+      "POT_006_GEOCODE_CORRECTED_ROMFORD_RM1: Re-geocoded 'North Street Cycle Parking' from Hornchurch RM11 1SS (51.565096, 0.220137, St Andrew's) to Romford North Street reference postcode RM1 1BH via postcodes.io (51.579137, 0.179862, St Edward's; 3191 m shift) to align with Romford Ring Road / North Street Roundabout schemes (pp.13, 18, 21). postcode left null because PDF prints no postcode",
+      "HAVERING_TOTAL_BOROUGH_CIL_WITHHELD: PDF p.5 reports £7,424,710.14 HCIL retained; p.6 says that HCIL balance deducts Neighbourhood CIL, so it is not established as a complete borough-plus-neighbourhood total.",
+      "HAVERING_S106_3E_ALLOCATION_COHORT_UNCLEAR: PDF p.17 reports £10,276,687.12 allocated but not spent during the year without identifying when the funds were allocated; structured amount withheld.",
+      "HAVERING_S106_RETAINED_SUM_NOT_CHECKED: a zero variance was stored without independently cited comparable inputs; variance withheld."
     ]
   }
 }
