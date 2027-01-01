@@ -1,5 +1,5 @@
 {
-  "db_sha256": "d29d8f75c82946d9f259a6619f34c1697788415e18b64d05def525920ee853e0",
+  "db_sha256": "9a7b44ec76ee90d3711f26f07d8836ebebc11d875f00bd999d8dc6138e81f08d",
   "summary": {
     "origin_main_indexed_pots": 151,
     "new_db_indexed_pots": 36,
@@ -9,6 +9,22 @@
     "legacy_transition_lpas_count": 1,
     "quarantined_pots_in_db": 0,
     "mcil_mentions_in_db": 0
+  },
+  "headline_totals_active_4": {
+    "unspent_borough_cil_gbp": 165074608.39,
+    "bcil_reporting": 4,
+    "retained_s106_gbp": 236192534.07,
+    "s106_reporting": 3,
+    "mayoral_cil_excluded_gbp": 1922765.0,
+    "mcil_reporting": 1
+  },
+  "headline_totals_all_18_published": {
+    "unspent_borough_cil_gbp": 434750775.31,
+    "bcil_reporting": 14,
+    "retained_s106_gbp": 585979833.63,
+    "s106_reporting": 13,
+    "mayoral_cil_excluded_gbp": 19700095.03,
+    "mcil_reporting": 10
   },
   "active_lpas": [
     "E09000011",
@@ -163,7 +179,7 @@
       "new_db_pots": 0,
       "db_pots_delta": 0,
       "unspent_borough_cil_gbp": 6584481.13,
-      "retained_s106_gbp": 0.0,
+      "retained_s106_gbp": null,
       "mayoral_cil_excluded_gbp": null
     },
     {
@@ -313,50 +329,86 @@
   ],
   "negative_query_checks": [
     {
-      "id": "L06_orig_city_new_bridge",
+      "id": "NEG_E09000001_city_new_bridge",
       "borough": "City of London",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L07_orig_brent_canal",
+      "id": "NEG_E09000002_barking_gascoigne",
+      "borough": "Barking and Dagenham",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_E09000004_bexley_erith",
+      "borough": "Bexley",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_E09000005_brent_canal",
       "borough": "Brent",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L08_orig_bromley_s106",
+      "id": "NEG_E09000006_bromley_s106",
       "borough": "Bromley",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L09_orig_hackney_lldc",
+      "id": "NEG_E09000008_croydon_highways",
+      "borough": "Croydon",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_E09000012_hackney_lldc",
       "borough": "Hackney",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L12_orig_havering_rainham",
+      "id": "NEG_E09000013_hf_king_street",
+      "borough": "Hammersmith and Fulham",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_E09000016_havering_rainham",
       "borough": "Havering",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L13_orig_hounslow_cycle",
+      "id": "NEG_E09000018_hounslow_cycle",
       "borough": "Hounslow",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L14_orig_rbkc_hangars",
+      "id": "NEG_E09000020_rbkc_hangars",
       "borough": "Kensington and Chelsea",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "L16_orig_wf_leyton",
+      "id": "NEG_E09000026_redbridge_ekota",
+      "borough": "Redbridge",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_E09000031_wf_leyton",
       "borough": "Waltham Forest",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "NEG_MDC_OPDC_north_acton",
+      "borough": "MDC-OPDC",
       "hits": 0,
       "passed": true
     },

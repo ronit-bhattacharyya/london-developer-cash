@@ -126,8 +126,8 @@
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": 12968.31,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.bromley.gov.uk/downloads/file/3964/bromley-infrastructure-funding-statement-2025-26",
@@ -471,7 +471,7 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": false,
     "needs_human_review": true,
@@ -484,7 +484,8 @@
       "BROMLEY_3E_IN_YEAR_VS_TABLE_6_CUMULATIVE: Para 3(e) £489,497.78 (Table 28, Word pp.11-12) is strictly 2025/26 in_year unspent allocations; cumulative S106 allocated-unspent in Table 6 (Word p.5) is £841,730.04 (+£352,232.26 prior-year allocations)",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: Excluded on Word p.2; Word p.8 reports £53,041.64 admin CIL collected on behalf of other charging authorities (NOT the MCIL total)",
       "DOCX_TYPO_TABLE_9: Table 9 (Word p.7) prints '£935.598.96' (period instead of comma) in the Spent column for Other CIL Cash",
-      "S106_3F_TFL_TRANSFER_AND_ROUNDING_0_18: Word p.11 Para 3(f) £7,732,470 includes £330,422.53 collected for TfL and transferred to TfL; Table 29 (£7,402,047.65, Word p.12) + TfL transfer (£330,422.53) = £7,732,470.18 (diff £0.18)"
+      "S106_3F_TFL_TRANSFER_AND_ROUNDING_0_18: Word p.11 Para 3(f) £7,732,470 includes £330,422.53 collected for TfL and transferred to TfL; Table 29 (£7,402,047.65, Word p.12) + TfL transfer (£330,422.53) = £7,732,470.18 (diff £0.18)",
+      "CIL_1L_IV_DERIVED_SPLIT_WITHHELD_12968_31: Withheld previously derived prior-year NCIL split (£12,968.31) by setting para_1l_iv_retained_prior_ncil to null/not_reported because para_1l_iii (£55,892.99) appears to reflect a Table 23 SCIL-formula Exacom bug; total_unspent_borough_cil_gbp is retained at £127,263.37."
     ]
   }
 }

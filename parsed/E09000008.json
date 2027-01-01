@@ -197,8 +197,8 @@
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
@@ -438,7 +438,8 @@
     "flags": [
       "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 prints £0.00 retained despite Item c) p.11 reporting £13,008,436.17 unallocated and Table 4 £3,452,312.55 allocated-unspent — quarantined for human check",
       "CROYDON_CIL_IN_YEAR_RETAINED_EXCEEDS_RECEIPTS_1061044_35: In-year retained L(i) £3,191,111.08 (p.7) + L(iii) £1,576,630.00 (p.8) = £4,767,741.08, which exceeds total in-year receipts B £3,706,696.73 (p.5) by £1,061,044.35; L(iii) alone equals 42.53% of B",
-      "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3"
+      "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3",
+      "S106_3I_PRINTED_ZERO_DISPUTED_SET_NULL: Printed 3(i) value (£0.00) contradicts unallocated (£13,008,436.17) and allocated-unspent (£3,452,312.55) rows in the same IFS; preserved as disputed observation and set para_3i_total_retained_end_of_year to null/not_reported without substituting a sum of other rows."
     ]
   }
 }
