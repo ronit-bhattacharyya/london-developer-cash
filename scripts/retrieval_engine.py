@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|funding\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available)|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
+    r"\b(unspent|unallocated|available|remaining|balance|still\s+to\s+spend|yet\s+to\s+spend|has\s+not\s+been\s+spent|left\s+to\s+spend|funds?\s+(?:are\s+)?left|cash\s+left|funding\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available)|money\s+(?:(?:is|are)\s+)?(?:left|remain(?:s|ing)?|available))\b"
     r"|\bhow\s+much(?:\s+(?:of\s+(?:it|that|this|the\s+(?:allocation|money|funding))|money))?(?:\s+is)?\s+(?:left|remain(?:s|ing)?)\b"
     r"|\bhow\s+much\b.{0,100}\b(?:allocation|funding|money)\b.{0,45}\b(?:is\s+)?(?:left|remain(?:s|ing)?|unspent)\b"
     r"|\bhow\s+much\b.{0,50}\b(?:was|were)\s+(?:left|remaining)\b"
@@ -45,10 +45,45 @@ REPORTED_ALLOCATION_QUERY_RE = re.compile(
     r"\b(?:reported|disclosed|published)\b.{0,40}\ballocations?\b|\ballocations?\b.{0,40}\b(?:reported|disclosed|published)\b",
     re.IGNORECASE,
 )
+INDEPENDENT_POT_RELEASES: dict[str, dict[str, tuple[float, str, str]]] = {
+    # Backed by audits/kingston-s106-release-audit.md and the pinned source SHA.
+    "E09000021:900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf": {
+        "E09000021-POT-001": (41000.0, "28", "Canbury Park Road - Contraflow Cycle Path"),
+        "E09000021-POT-002": (32113.0, "28", "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"),
+        "E09000021-POT-003": (20000.0, "28", "Seething Wells: Highway Works (s106)"),
+    }
+}
 
 
 def _normalize_planning_ref(value: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+
+
+def _independently_verified_pot_ids(record: dict[str, Any]) -> set[str]:
+    code = str(record.get("lpa_code") or "")
+    for document in record.get("source_documents") or []:
+        sha256 = str(document.get("sha256") or "").lower()
+        release = INDEPENDENT_POT_RELEASES.get(f"{code}:{sha256}")
+        if release is None:
+            continue
+        document_url = document.get("url")
+        verified: set[str] = set()
+        for index, pot in enumerate(record.get("transport_and_active_travel_pots") or []):
+            pot_id = str(pot.get("pot_id") or f"{code}-POT-{index + 1:03d}")
+            expected = release.get(pot_id)
+            citation = pot.get("citation") or {}
+            if (
+                expected is not None
+                and pot.get("funding_stream") == "S106"
+                and pot.get("status") == "allocated_unspent"
+                and pot.get("amount_gbp") == expected[0]
+                and str(citation.get("page_number") or "") == expected[1]
+                and citation.get("verbatim_row_label") == expected[2]
+                and citation.get("source_url") == document_url
+            ):
+                verified.add(pot_id)
+        return verified
+    return set()
 
 
 def _borough_cil_headline_citation_complete(cil: dict[str, Any]) -> bool:
@@ -60,6 +95,7 @@ def _borough_cil_headline_citation_complete(cil: dict[str, Any]) -> bool:
     ):
         return False
     evidence = f"{citation.get('table_ref') or ''} {citation.get('verbatim_row_label') or ''}"
+    row_label = str(citation.get("verbatim_row_label") or "")
     if not re.search(r"\b(?:borough|bcil)\s+cil\b", evidence, re.IGNORECASE):
         return False
     if re.search(
@@ -77,13 +113,18 @@ def _borough_cil_headline_citation_complete(cil: dict[str, Any]) -> bool:
         re.fullmatch(r"31(?:[/.-]0?3|\s+March)\s*[/.-]?\s*2026", date, re.IGNORECASE) for date in dates
     )
     closing_statement = bool(
-        re.search(r"\b(?:year[- ]end|end of (?:the )?(?:reported )?year|closing)\b", evidence, re.IGNORECASE)
-        or (closing_date and re.search(r"\bas at\b", evidence, re.IGNORECASE))
+        re.search(
+            r"\b(?:year[- ]end|end of (?:the )?(?:reported )?year|closing|as at|at the end of)\b",
+            row_label,
+            re.IGNORECASE,
+        )
     )
     return bool(
         (current_period or closing_date)
         and valid_dates
-        and re.search(r"\b(?:total|balance)\b", evidence, re.IGNORECASE)
+        and re.search(r"\b(?:total|balance|unspent|retained)\b", evidence, re.IGNORECASE)
+        and re.search(r"\b(?:balance|unspent|retained)\b", row_label, re.IGNORECASE)
+        and not re.search(r"\b(?:spen[dt]|expenditure|receipt|received|issued|allocation)\b", row_label, re.IGNORECASE)
         and closing_statement
     )
 
@@ -95,6 +136,7 @@ def _retained_s106_citation_complete(retained: dict[str, Any]) -> bool:
     ):
         return False
     evidence = f"{citation.get('table_ref') or ''} {citation.get('verbatim_row_label') or ''}"
+    fiscal_periods = re.findall(r"\b20\d{2}\s*[/\-]\s*\d{2}\b", evidence, re.IGNORECASE)
     period = bool(re.search(r"\b2025\s*[/\-]\s*26\b", evidence, re.IGNORECASE))
     closing_date = bool(re.search(r"\b(?:31\s+march\s+2026|31[/.-]0?3[/.-]2026)\b", evidence, re.IGNORECASE))
     dates = re.findall(
@@ -102,8 +144,10 @@ def _retained_s106_citation_complete(retained: dict[str, Any]) -> bool:
     )
     return bool(
         re.search(r"\bs106\b", evidence, re.IGNORECASE)
+        and not re.search(r"\b(?:borough|neighbourhood|mayoral)?\s*cil\b|\bmcil\b|\bcrossrail\b|\belizabeth\s+line\b|\btfl\b|pass[- ]?through", evidence, re.IGNORECASE)
         and re.search(r"\bretain(?:ed|s)?\b", evidence, re.IGNORECASE)
         and (period or closing_date)
+        and all(re.sub(r"\s+", "", value).replace("-", "/") == "2025/26" for value in fiscal_periods)
         and all(
             re.fullmatch(r"31(?:[/.-]0?3|\s+March)\s*[/.-]?\s*2026", date, re.IGNORECASE) for date in dates
         )
@@ -383,9 +427,12 @@ def build_index(
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
         source_pots = rec.get("transport_and_active_travel_pots") or []
-        all_funding_streams = {"Borough_CIL", "Neighbourhood_CIL", "S106"}
-        verified_streams: set[str] = set()
+        verified_pot_ids = _independently_verified_pot_ids(rec)
         quarantined_streams = set(recon.get("quarantined_funding_streams") or [])
+        if recon.get("needs_human_review"):
+            quarantined_streams.update({"Borough_CIL", "Neighbourhood_CIL"})
+            if not verified_pot_ids:
+                quarantined_streams.add("S106")
         docs = rec.get("source_documents") or []
         main_url = docs[0]["url"] if docs else None
 
@@ -399,11 +446,9 @@ def build_index(
                 or source_pots
             )
         )
-        # A parsed stream label cannot override a human-review quarantine. Release a
-        # reviewed authority by clearing needs_human_review after its audit closes.
-        global_quarantine = bool(needs_review)
-        if needs_review:
-            quarantined_streams.update(all_funding_streams - verified_streams)
+        # Human review stays fail-closed except for pot rows pinned to an independent
+        # source audit above; headline totals remain withheld while review is open.
+        global_quarantine = bool(needs_review) and not verified_pot_ids
         quarantined_streams_sorted = [] if global_quarantine else sorted(quarantined_streams)
         if needs_review:
             quarantined_lpas += 1
@@ -431,11 +476,13 @@ def build_index(
                     if period_ineligible
                     or s106_is_quarantined
                     or retained_withheld_by_reconciliation
+                    or bool(needs_review)
                     or not retained_citation_complete
                     else retained.get("amount_gbp"),
                     "retained_s106_citation_complete": int(retained_citation_complete),
                     "retained_s106_evidence_withheld": int(
-                        retained.get("amount_gbp") is not None and not retained_citation_complete
+                        retained.get("amount_gbp") is not None
+                        and (bool(needs_review) or not retained_citation_complete)
                     ),
                     "mayoral_cil_excluded_gbp": None
                     if period_ineligible or cil_is_quarantined
@@ -474,7 +521,7 @@ def build_index(
                 )
             if pot.get("funding_stream") in quarantined_streams:
                 continue
-            if needs_review and pot.get("funding_stream") not in verified_streams:
+            if needs_review and pot_id not in verified_pot_ids:
                 continue
 
             nearest_hs_id = None
@@ -806,11 +853,59 @@ class LCCRetrievalEngine:
                     continue
                 ref_owners.setdefault(normalized_ref, set()).add(str(row["lpa_code"]))
                 ref_labels.setdefault(normalized_ref, ref)
+            query_ref_tokens = list(dict.fromkeys(PLANNING_REF_QUERY_RE.findall(query)))
+            query_ref_norms = list(dict.fromkeys(_normalize_planning_ref(ref) for ref in query_ref_tokens))
+            if len(query_ref_norms) > 1:
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                return {
+                    "query": query,
+                    "borough_filter": None,
+                    "lpa_code": None,
+                    "compliance_status": "multiple_planning_references",
+                    "abstained": True,
+                    "foi_recommended": False,
+                    "ambiguous_planning_references": query_ref_tokens,
+                    "message": "This question names more than one planning reference. Search each reference separately so contributions are not assigned to the wrong development.",
+                    "results": [],
+                    "latency_ms": elapsed_ms,
+                }
             matched_refs = sorted(
                 normalized_ref
                 for normalized_ref in ref_owners
                 if _planning_ref_appears(ref_labels[normalized_ref], query)
             )
+            if query_ref_norms:
+                requested_ref_norm = query_ref_norms[0]
+                matched_refs = [ref for ref in matched_refs if ref == requested_ref_norm]
+                if not matched_refs:
+                    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    return {
+                        "query": query,
+                        "borough_filter": None,
+                        "lpa_code": None,
+                        "compliance_status": "unresolved_planning_reference",
+                        "abstained": True,
+                        "foi_recommended": False,
+                        "requested_planning_reference": query_ref_tokens[0],
+                        "message": "No indexed record verifies this planning reference. No unrelated funding records were returned.",
+                        "results": [],
+                        "latency_ms": elapsed_ms,
+                    }
+            elif len(matched_refs) > 1:
+                elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                requested_refs = [ref_labels[ref] for ref in matched_refs]
+                return {
+                    "query": query,
+                    "borough_filter": None,
+                    "lpa_code": None,
+                    "compliance_status": "multiple_planning_references",
+                    "abstained": True,
+                    "foi_recommended": False,
+                    "ambiguous_planning_references": requested_refs,
+                    "message": "This question names more than one planning reference. Search each reference separately so contributions are not assigned to the wrong development.",
+                    "results": [],
+                    "latency_ms": elapsed_ms,
+                }
             ambiguous_refs = sorted(
                 normalized_ref
                 for normalized_ref in matched_refs

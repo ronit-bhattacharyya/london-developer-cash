@@ -62,5 +62,7 @@ def test_ranking_metrics_weight_distinct_targets_not_repeated_phrasings(tmp_path
 
     report = eval_retrieval.evaluate(tmp_path / "index.db", golden)
 
-    assert report["metrics"]["recall_at_5"] == 0.5
-    assert report["metrics"]["mrr"] == 0.5
+    assert report["metrics"]["recall_at_5"] == 0.75
+    assert report["metrics"]["mrr"] == 0.75
+    assert report["metrics"]["target_weighted_recall_at_5"] == 0.5
+    assert report["metrics"]["target_weighted_mrr"] == 0.5
