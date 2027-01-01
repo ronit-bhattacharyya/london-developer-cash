@@ -50,26 +50,28 @@ MCIL_FORBIDDEN_KEYWORDS = (
     "mcil2",
     "crossrail",
     "elizabeth line cil",
-    "tfl pass-through",
-    "tfl pass through",
 )
 
-# Normalized dash variants for TfL pass-through remittance wording (leaves generic "TfL" allowed)
+# Normalized dash variants for TfL pass-through / remittance wording (leaves generic "TfL" allowed)
 DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
 MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
 TFL_PASSTHROUGH_RE = re.compile(
-    r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl)\b",
+    r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl"
+    r"|cil\s+(?:remitted|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
 
-# Clause-independent polarity scanner for contradictions with excludes_mayoral_cil=true
+# Clause-scoped polarity scanner for contradictions with excludes_mayoral_cil=true
 _MCIL_TERM_PAT = (
     r"(?<!non-)(?<!non\s)\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)"
     r"|elizabeth\s+line\s+cil|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
-    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl)\b"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for)\s+tfl"
+    r"|cil\s+(?:remitted|paid|passed)\s+to\s+tfl)\b"
 )
 _MCIL_SCAN_RE = re.compile(
-    rf"(?P<excl>\b(?:not|never|without|exclud\w*|exclusiv\w*|excl\.?|no)(?:\s+(?:currently|previously|yet|explicitly|separately|any|of))?(?:\s+includ\w*)?\b)"
+    rf"(?P<sep>;|\.\s+)"
+    rf"|(?P<excl>\b(?:not|never|without|exclud\w*|exclusiv\w*|excl\.?|no)(?:\s+(?:currently|previously|yet|explicitly|separately|any|of))?(?:\s+includ\w*)?\b)"
     rf"|(?P<incl>\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)"
     rf"|(?P<coord>\bborough(?:\s+cil)?\s+(?:and|&|\+)\s+(?:mayoral\s+cil|mcil\d?)\b)"
     rf"|(?P<term>{_MCIL_TERM_PAT})",
@@ -81,14 +83,19 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
     polarity: str | None = None
     for m in _MCIL_SCAN_RE.finditer(norm):
-        if m.group("excl"):
+        if m.group("sep"):
+            polarity = None
+        elif m.group("excl"):
             polarity = "exclude"
         elif m.group("incl"):
             polarity = "include"
         elif m.group("coord") and polarity != "exclude":
             return True
-        elif m.group("term") and polarity == "include":
-            if not re.match(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+included)\b", norm[m.end() :], re.IGNORECASE):
+        elif m.group("term"):
+            tail = norm[m.end() :]
+            if re.match(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", tail, re.IGNORECASE):
+                continue
+            if polarity == "include" or (polarity != "exclude" and re.match(r"^\s*(?:is\s+)?(?:included|incl\.?)\b", tail, re.IGNORECASE)):
                 return True
     return False
 
@@ -318,6 +325,8 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             elif re.match(r"^[a-z0-9_]", after) or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
+                continue
+            if re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()]) and re.match(r"^\d{3}(?:[.,]|$)", c_low):
                 continue
             if amount > 0:
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
@@ -639,8 +648,11 @@ def validate_record(
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
-        if TFL_PASSTHROUGH_RE.search(text_blob):
-            errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
+        for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
+            pref = text_blob[max(0, m_tfl.start() - 25) : m_tfl.start()]
+            if not re.search(r"\b(?:exclud\w*|excl\.?|without|not)\s+(?:any\s+)?$", pref):
+                errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
+                break
 
         p_status = str(pot.get("status") or "")
         p_stream = str(pot.get("funding_stream") or "")
