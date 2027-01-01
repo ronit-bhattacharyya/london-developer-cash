@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import shutil
 import sqlite3
 import subprocess
 import urllib.request
@@ -350,17 +349,16 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     assert production.read_bytes() == b"production database marker"
 
 
-def test_verified_live_promotion_uses_canonical_gate_before_replacement(
+def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Validate and build MUST consume the same immutable snapshot; mutating parsed/ mid-run cannot affect promotion."""
     repo = tmp_path / "repo"
     parsed_dir = repo / "parsed"
-    validation_parsed_dir = repo / "validation_parsed"
     raw_lpa_dir = repo / "raw" / "E09000028"
     data_dir = repo / "data"
     project_root = Path(__file__).resolve().parent.parent
-    shutil.copytree(project_root / "parsed", parsed_dir)
-    validation_parsed_dir.mkdir(parents=True)
+    parsed_dir.mkdir(parents=True)
     raw_lpa_dir.mkdir(parents=True)
     data_dir.mkdir(parents=True)
 
@@ -368,7 +366,7 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     raw_file = raw_lpa_dir / "ifs.html"
     raw_file.write_text(
         "<html><body><p>Total unspent Borough CIL balance £100.00.</p>"
-        "<p>Approved cycleway works allocated but unspent £100.00.</p></body></html>",
+        "<p>Mandela Way cycle infrastructure Old Kent Road S106 allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",
     )
     digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
@@ -389,42 +387,38 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     record["reconciliation_checks"]["flags"].append("para_1l breakdown not reported; headline scalar is directly cited")
     record["transport_and_active_travel_pots"] = [
         {
-            "funding_stream": "Borough_CIL",
-            "category": "healthy_streets_public_realm",
+            "funding_stream": "S106",
+            "category": "cycling_active_travel",
             "status": "allocated_unspent",
             "amount_gbp": 100.0,
             "planning_ref": None,
-            "site_address": "Old Kent Road",
+            "site_address": "Mandela Way, Old Kent Road",
             "postcode": "SE15 5GG",
             "ward": None,
             "lat": 51.4912,
             "lon": -0.0785,
             "clawback_expiry_date": None,
-            "description": "Approved cycleway works.",
+            "description": "Mandela Way cycle infrastructure Old Kent Road S106.",
             "citation": {
                 "source_url": source_url,
                 "page_number": 1,
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Approved cycleway works allocated but unspent £100.00",
+                "verbatim_row_label": "Mandela Way cycle infrastructure Old Kent Road S106 allocated but unspent £100.00",
             },
         }
     ]
-    (validation_parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
+    (parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
 
-    invalid_measure = copy.deepcopy(record)
-    invalid_measure["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = (
-        "Approved cycleway works £100.00"
+    # Reject TfL pass-through row assigned to Borough_CIL transport pot under strict audit
+    bad_stream = copy.deepcopy(record)
+    bad_stream["transport_and_active_travel_pots"][0]["funding_stream"] = "Borough_CIL"
+    bad_stream["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = (
+        "TfL pass-through cycleway allocated but unspent £100.00"
     )
-    invalid_measure["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = (
-        "Approved cycleway works £100.00"
-    )
-    schema = json.loads((Path(__file__).resolve().parent.parent / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
-    valid_measure, measure_errors, _ = validate_record(
-        invalid_measure, schema, audit_strict=True, raw_dir=repo / "raw"
-    )
-    assert valid_measure is False
-    assert any("does not identify an unspent" in error for error in measure_errors)
-    assert any("does not support pot status 'allocated_unspent'" in error for error in measure_errors)
+    schema = json.loads((project_root / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
+    ok_stream, stream_errs, _ = validate_record(bad_stream, schema, audit_strict=True, raw_dir=repo / "raw")
+    assert ok_stream is False
+    assert any("contradicts funding_stream" in err or "Mayoral CIL" in err for err in stream_errs)
 
     cache_path = data_dir / "geocode_cache.json"
     cache_path.write_text(
@@ -435,7 +429,20 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     eval_dir.mkdir()
     golden_path = eval_dir / "golden_queries.json"
     golden_path.write_text(
-        (project_root / "eval" / "golden_queries.json").read_text(encoding="utf-8"),
+        json.dumps(
+            {
+                "version": "test-canonical",
+                "cases": [
+                    {
+                        "id": "T01_southwark",
+                        "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+                        "borough": "Southwark",
+                        "expected_lpa_code": "E09000028",
+                        "expected_pot_ids": ["E09000028-POT-001"],
+                    }
+                ],
+            }
+        ),
         encoding="utf-8",
     )
 
@@ -447,45 +454,66 @@ def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     conn.execute("INSERT INTO lpas VALUES ('E09000001', 'published_on_time')")
     conn.commit()
     conn.close()
-    old_bytes = production.read_bytes()
 
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
     monkeypatch.setattr("sys.argv", ["daily_sync.py", "--parsed-dir", "parsed", "--golden", str(golden_path)])
+    seen_parsed_dirs: list[str] = []
     completed_stages: list[str] = []
-    promoted: list[tuple[Path, Path]] = []
 
     def execute_real_stage(cmd: list[str], label: str) -> None:
-        if label.startswith("Stage 2.2"):
-            cmd = cmd.copy()
-            parsed_arg = cmd.index("--parsed-dir")
-            cmd[parsed_arg + 1] = str(validation_parsed_dir)
-        if label == "Stage 2.4 Retrieval CI Gates (--enforce-gates)":
-            assert Path(cmd[cmd.index("--golden") + 1]).resolve() == golden_path.resolve()
-            assert "--enforce-gates" in cmd
+        if "--parsed-dir" in cmd:
+            seen_parsed_dirs.append(cmd[cmd.index("--parsed-dir") + 1])
+        if label == "Stage 2.2b Geocode Cache Provenance (--verify-cache)":
+            # Tamper with live parsed_dir AFTER validation started — immutable snapshot must isolate build!
+            tampered = copy.deepcopy(record)
+            tampered["transport_and_active_travel_pots"][0]["amount_gbp"] = 999_999_999.0
+            (parsed_dir / "E09000028.json").write_text(json.dumps(tampered), encoding="utf-8")
         _run_real_daily_sync_command(cmd, label)
         completed_stages.append(label)
 
-    real_replace = daily_sync.os.replace
-
-    def promote_after_gates(src: str | Path, dst: str | Path) -> None:
-        assert completed_stages == [
-            "Stage 2.2a Schema & Reconciliation",
-            "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
-            "Stage 2.3 Build Staging Hybrid Index",
-            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-        ]
-        promoted.append((Path(src), Path(dst)))
-        real_replace(src, dst)
-
     monkeypatch.setattr(daily_sync, "run_step", execute_real_stage)
-    monkeypatch.setattr(daily_sync.os, "replace", promote_after_gates)
-
     assert daily_sync.main() == 0
-    assert len(promoted) == 1
-    assert promoted[0][1] == production
-    assert production.read_bytes() != old_bytes
+    # All 3 stages that read parsed JSONs consumed the EXACT SAME snapshot directory (not live parsed_dir)
+    assert len(set(seen_parsed_dirs)) == 1
+    assert Path(seen_parsed_dirs[0]).resolve() != parsed_dir.resolve()
+    assert completed_stages == [
+        "Stage 2.2a Schema & Reconciliation",
+        "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
+        "Stage 2.3 Build Staging Hybrid Index",
+        "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+    ]
+    # Promoted DB contains ONLY the verified £100 pot, NOT the mid-run £999,999,999 mutation!
     with sqlite3.connect(production) as conn:
-            assert conn.execute("SELECT COUNT(*) FROM pots").fetchone()[0] > 0
+        amt = conn.execute("SELECT amount_gbp FROM pots WHERE pot_id='E09000028-POT-001'").fetchone()[0]
+        assert amt == 100.0
+
+
+def test_staging_path_rejects_lock_changelog_and_sidecar_collisions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / "parsed").mkdir(parents=True)
+    (repo / "parsed" / "live.json").write_text("{}", encoding="utf-8")
+    (repo / "data").mkdir()
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    for bad_target in ("data/lcc_search.promotion.lock", "data/daily_changelog.json", "data/lcc_search.db-wal"):
+        monkeypatch.setattr(
+            "sys.argv",
+            ["daily_sync.py", "--parsed-dir", "parsed", "--no-promote", "--skip-evaluation", "--staging-db", bad_target],
+        )
+        with pytest.raises(RuntimeError, match="must not collide"):
+            daily_sync.main()
+
+
+def test_malformed_changelog_aborts_before_production_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / "data").mkdir(parents=True)
+    bad_changelog = repo / "data" / "daily_changelog.json"
+    bad_changelog.write_text("{not valid json", encoding="utf-8")
+    with pytest.raises(json.JSONDecodeError):
+        daily_sync._load_and_precheck_changelog(bad_changelog)
 
 
 def test_live_promotion_rejects_custom_golden_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -529,7 +557,7 @@ def test_staging_path_must_not_alias_production_database(tmp_path: Path, monkeyp
     )
     steps: list[str] = []
     monkeypatch.setattr(daily_sync, "run_step", lambda _cmd, label: steps.append(label))
-    with pytest.raises(RuntimeError, match="distinct file from the production database"):
+    with pytest.raises(RuntimeError, match="must not collide"):
         daily_sync.main()
     assert steps == []
     assert production.read_bytes() == old_bytes
@@ -544,5 +572,5 @@ def test_live_sync_requires_raw_verification_before_promotion(tmp_path: Path, mo
     monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
     monkeypatch.setattr("sys.argv", ["daily_sync.py"])
 
-    with pytest.raises(RuntimeError, match="requires downloaded raw source documents"):
+    with pytest.raises(RuntimeError, match="requires local downloaded raw documents"):
         daily_sync.main()

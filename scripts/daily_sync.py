@@ -19,11 +19,14 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import uuid
 from contextlib import contextmanager
@@ -173,6 +176,68 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
     }
 
 
+def _snapshot_parsed_dir(parsed_dir: Path, snapshot_dir: Path) -> dict[str, str]:
+    """Copy parsed JSON records into an immutable per-run snapshot and return filename->sha256 digests."""
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+    digests: dict[str, str] = {}
+    for src in sorted(parsed_dir.glob("*.json")):
+        dst = snapshot_dir / src.name
+        shutil.copy2(src, dst)
+        digests[src.name] = hashlib.sha256(dst.read_bytes()).hexdigest()
+    return digests
+
+
+def _verify_snapshot_unchanged(snapshot_dir: Path, expected_digests: dict[str, str]) -> None:
+    current = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(snapshot_dir.glob("*.json"))
+    }
+    if current != expected_digests:
+        raise RuntimeError("Parsed snapshot changed between validation and promotion; aborting promotion.")
+
+
+def _validate_staging_db_path(
+    staging_db: Path,
+    prod_db: Path,
+    reserved_paths: list[Path],
+) -> None:
+    """Reject staging DB collisions with production DB, lock file, reports, changelog, or SQLite sidecars."""
+    staging_res = staging_db.resolve()
+    staging_family = {staging_res} | {Path(f"{staging_res}{ext}") for ext in ("-wal", "-shm", "-journal")}
+
+    forbidden: set[Path] = set()
+    for base in [prod_db, *reserved_paths]:
+        b_res = base.resolve()
+        forbidden.add(b_res)
+        for ext in ("-wal", "-shm", "-journal"):
+            forbidden.add(Path(f"{b_res}{ext}"))
+
+    for candidate in staging_family:
+        if candidate in forbidden:
+            raise RuntimeError(
+                f"The staging database path ({staging_db}) must not collide with production or control files ({candidate.name})"
+            )
+        for target in forbidden:
+            if candidate.exists() and target.exists() and os.path.samefile(candidate, target):
+                raise RuntimeError(
+                    f"The staging database path ({staging_db}) aliases a reserved file ({target.name})"
+                )
+
+
+def _load_and_precheck_changelog(changelog_path: Path) -> list[dict[str, Any]]:
+    """Pre-read and validate changelog JSON & writability BEFORE replacing production DB."""
+    changelog_path.parent.mkdir(parents=True, exist_ok=True)
+    if changelog_path.exists():
+        loaded = json.loads(changelog_path.read_text(encoding="utf-8"))
+        if not isinstance(loaded, list):
+            raise RuntimeError(f"Changelog at {changelog_path} is not a JSON array; aborting promotion.")
+        if not os.access(changelog_path, os.W_OK):
+            raise RuntimeError(f"Changelog at {changelog_path} is not writable; aborting promotion.")
+        return loaded
+    if not os.access(changelog_path.parent, os.W_OK):
+        raise RuntimeError(f"Changelog directory {changelog_path.parent} is not writable; aborting promotion.")
+    return []
+
+
 def run_step(cmd: list[str], label: str, cwd: Path = REPO_ROOT) -> None:
     print(f"\n>>> [{label}] {' '.join(cmd)}")
     proc = subprocess.run(cmd, cwd=str(cwd))
@@ -281,19 +346,27 @@ def main() -> int:
 
     raw_dir = REPO_ROOT / args.raw_dir
     cache_path = REPO_ROOT / args.cache
-    staging_arg = Path(args.staging_db) if args.staging_db else Path("data") / f"lcc_search.staging.{uuid.uuid4().hex}.db"
+    staging_arg = (
+        Path(args.staging_db)
+        if args.staging_db
+        else Path("data") / "staging" / f"lcc_search.staging.{uuid.uuid4().hex}.db"
+    )
     staging_db = (staging_arg if staging_arg.is_absolute() else REPO_ROOT / staging_arg).resolve()
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     promotion_lock = REPO_ROOT / "data" / "lcc_search.promotion.lock"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
-    if staging_db == prod_db.resolve() or (
-        staging_db.exists() and prod_db.exists() and os.path.samefile(staging_db, prod_db)
-    ):
-        raise RuntimeError("The staging database must be a distinct file from the production database")
+    eval_report_path = REPO_ROOT / "data" / "last_eval_report.json"
+
+    _validate_staging_db_path(
+        staging_db,
+        prod_db,
+        [promotion_lock, changelog_path, eval_report_path, cache_path],
+    )
+    staging_db.parent.mkdir(parents=True, exist_ok=True)
 
     if not is_fixture_run and not args.no_promote:
         if not has_downloaded_raw_files(raw_dir):
-            raise RuntimeError("Live database promotion requires downloaded raw source documents for row-level verification")
+            raise RuntimeError("Live database promotion requires local downloaded raw documents for local-document audit")
         if not cache_path.exists():
             raise RuntimeError(f"Live database promotion requires geocode provenance cache at {cache_path}")
 
@@ -301,79 +374,92 @@ def main() -> int:
     if args.check_remote:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
 
-    # Stage 2.2: Validate schema, Reg 121A arithmetic, optional raw binaries & geocode cache provenance
-    for cmd, label in build_stage2_validation_commands(
-        parsed_dir,
-        raw_dir,
-        cache_path,
-        is_fixture_run=is_fixture_run,
-        require_raw_audit=not is_fixture_run and not args.no_promote,
-    ):
-        run_step(cmd, label)
-
-    # Build, evaluate, and promote under one lock so the file promoted is the
-    # same staging database that passed the evaluator.
+    # Validate, build, evaluate, and promote from one immutable parsed snapshot under one lock
+    # so the records built and promoted are byte-identical to those that passed local-document audit.
     with _production_promotion_lock(promotion_lock):
-        run_step(
-            [
-                sys.executable,
-                "scripts/retrieval_engine.py",
-                "build",
-                "--parsed-dir",
-                str(parsed_dir),
-                "--lpas",
-                "config/london_lpas.csv",
-                "--hotspots",
-                "config/lcc_danger_hotspots_2026.json",
-                "--db",
-                str(staging_db),
-            ],
-            "Stage 2.3 Build Staging Hybrid Index",
-        )
+        with tempfile.TemporaryDirectory(prefix="lcc_sync_snapshot_") as snap_root:
+            snapshot_parsed_dir = Path(snap_root) / "parsed"
+            snapshot_digests = _snapshot_parsed_dir(parsed_dir, snapshot_parsed_dir)
 
-        if not args.skip_evaluation:
-            # Stage 2.4: Enforce blocking CI retrieval gates
+            for cmd, label in build_stage2_validation_commands(
+                snapshot_parsed_dir,
+                raw_dir,
+                cache_path,
+                is_fixture_run=is_fixture_run,
+                require_raw_audit=not is_fixture_run and not args.no_promote,
+            ):
+                run_step(cmd, label)
+
             run_step(
                 [
                     sys.executable,
-                    "eval/eval_retrieval.py",
+                    "scripts/retrieval_engine.py",
+                    "build",
+                    "--parsed-dir",
+                    str(snapshot_parsed_dir),
+                    "--lpas",
+                    "config/london_lpas.csv",
+                    "--hotspots",
+                    "config/lcc_danger_hotspots_2026.json",
                     "--db",
                     str(staging_db),
-                    "--golden",
-                    golden_path,
-                    "--enforce-gates",
-                    "--report-out",
-                    "data/last_eval_report.json",
                 ],
-                "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+                "Stage 2.3 Build Staging Hybrid Index",
             )
-        else:
-            print("Stage 2.4 evaluation delegated to the calling workflow.")
 
-        if is_fixture_run or args.no_promote:
-            label = "fixture smoke run" if is_fixture_run else "--no-promote requested"
-            gate_status = "index build completed; evaluation delegated" if args.skip_evaluation else "staging build and gates passed"
-            print(f"\nSUCCESS: {gate_status}; production database was not replaced ({label}).")
-            return 0
+            if not args.skip_evaluation:
+                run_step(
+                    [
+                        sys.executable,
+                        "eval/eval_retrieval.py",
+                        "--db",
+                        str(staging_db),
+                        "--golden",
+                        golden_path,
+                        "--enforce-gates",
+                        "--report-out",
+                        str(eval_report_path),
+                    ],
+                    "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+                )
+            else:
+                print("Stage 2.4 evaluation delegated to the calling workflow.")
 
-        # Stage 2.5: Atomic promotion only after source, provenance, and retrieval gates pass.
-        old_snap = snapshot_db_summary(prod_db)
-        new_snap = snapshot_db_summary(staging_db)
-        diff = compute_diff(old_snap, new_snap)
-        os.replace(staging_db, prod_db)
+            if is_fixture_run or args.no_promote:
+                label = "fixture smoke run" if is_fixture_run else "--no-promote requested"
+                gate_status = (
+                    "index build completed; evaluation delegated"
+                    if args.skip_evaluation
+                    else "staging build and gates passed"
+                )
+                print(f"\nSUCCESS: {gate_status}; production database was not replaced ({label}).")
+                return 0
 
-        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-        history.insert(
-            0,
-            {
-                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-                "gates_passed": True,
-                "remote_events": remote_events,
-                "diff": diff,
-            },
-        )
-        changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+            # Re-verify snapshot integrity and pre-validate changelog before replacing production DB
+            _verify_snapshot_unchanged(snapshot_parsed_dir, snapshot_digests)
+            history = _load_and_precheck_changelog(changelog_path)
+
+            old_snap = snapshot_db_summary(prod_db)
+            new_snap = snapshot_db_summary(staging_db)
+            diff = compute_diff(old_snap, new_snap)
+            os.replace(staging_db, prod_db)
+
+            history.insert(
+                0,
+                {
+                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                    "gates_passed": True,
+                    "remote_events": remote_events,
+                    "diff": diff,
+                },
+            )
+            try:
+                changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+            except Exception as exc:
+                raise RuntimeError(
+                    f"POST-PROMOTION CHANGELOG WRITE FAILED (production DB was promoted to {prod_db}): {exc}"
+                ) from exc
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 

@@ -13,6 +13,7 @@ import pytest
 from scripts.extract_and_validate import (
     _citation_label_supports_borough_cil,
     _citation_label_supports_pot_status,
+    _citation_supports_funding_stream,
     extract_docx_pages_with_table_breaks,
     validate_record,
 )
@@ -179,9 +180,15 @@ def test_raw_measure_labels_require_stream_status_and_reporting_period() -> None
     assert not _citation_label_supports_borough_cil("TfL pass-through balance")
     assert not _citation_label_supports_pot_status("unallocated", "Pipeline allocation")
     assert _citation_label_supports_pot_status("unallocated", "Unallocated S106 balance")
+    assert not _citation_label_supports_pot_status("allocated_unspent", "Unallocated balance available for future allocation")
+    assert not _citation_label_supports_pot_status("secured_not_received", "Contributions secured and received")
+    assert _citation_label_supports_pot_status("secured_not_received", "Contributions secured and not yet received")
     assert not _citation_label_supports_pot_status("spent_in_year", "Cumulative S106 expenditure")
+    assert not _citation_label_supports_pot_status("spent_in_year", "S106 spent in 2024/25")
     assert not _citation_label_supports_pot_status("spent_in_year", "S106 transferred to project")
     assert _citation_label_supports_pot_status("spent_in_year", "S106 spent during reported year")
+    assert not _citation_supports_funding_stream("Borough_CIL", "TfL pass-through cycleway allocated but unspent", "Table 2")
+    assert _citation_supports_funding_stream("Borough_CIL", "Strategic CIL cycleway allocated but unspent", "Table 2")
 
 
 def test_h1_2_strict_requires_field_level_citations_for_headline_amounts() -> None:

@@ -280,29 +280,34 @@ def _label_token_overlap(label: str, page_text: str) -> float:
 
 
 def _citation_label_supports_pot_status(status: str, label: str) -> bool:
-    """Require the cited row label itself to support the pot's lifecycle status."""
+    """Require the cited row label itself to support the pot's lifecycle status without contradictions."""
     folded = re.sub(r"\s+", " ", label.casefold())
     if status == "unverified":
         return True
     if status == "allocated_unspent":
+        if re.search(r"\bunallocated\b", folded):
+            return False
         return bool(re.search(r"\b(?:allocated|allocation|commissioned)\b", folded)) and bool(
             re.search(r"\b(?:unspent|not\s+spent|remaining|balance|retained)\b", folded)
         )
     if status == "unallocated":
+        if re.search(r"\b(?:spent|expenditure)\b", folded):
+            return False
         return bool(re.search(r"\bunallocated\b", folded))
     if status == "secured_not_received":
-        return bool(re.search(r"\bsecured\b", folded)) and bool(
-            re.search(
-                r"\b(?:not\s+received|secured\s+agreement|contributions?\s+secured|secured\s+(?:in|during))\b",
-                folded,
-            )
+        has_not_received = bool(re.search(r"\b(?:not\s+(?:yet\s+)?received|unreceived|to\s+be\s+provided|secured\s+agreement)\b", folded))
+        has_contradictory_receipt = bool(re.search(r"\b(?:received|collected|paid|spent)\b", folded)) and not bool(
+            re.search(r"\bnot\s+(?:yet\s+)?received\b", folded)
         )
+        if has_contradictory_receipt:
+            return False
+        return bool(re.search(r"\bsecured\b", folded)) and has_not_received
     if status == "spent_in_year":
         has_spend = bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded))
         in_year = bool(
             re.search(r"\b(?:during|in)\s+(?:the\s+)?(?:reported|reporting)\s+year\b|\bcurrent year\b|\bin year\b|\b2025/26\b", folded)
         )
-        prior_or_cumulative = bool(re.search(r"\b(?:prior|previous|cumulative|all years)\b", folded))
+        prior_or_cumulative = bool(re.search(r"\b(?:prior|previous|cumulative|all years|2024/25|2023/24)\b", folded))
         explicitly_unspent = bool(re.search(r"\b(?:unspent|not\s+spent|allocated\s+but\s+not\s+spent)\b", folded))
         return has_spend and in_year and not prior_or_cumulative and not explicitly_unspent
     return False
@@ -319,6 +324,22 @@ def _citation_label_supports_borough_cil(label: str) -> bool:
             folded,
         )
     )
+
+
+def _citation_supports_funding_stream(funding_stream: str, label: str, table_ref: str | None = None) -> bool:
+    """Require cited row/table text to reject Mayoral/TfL pass-through and not contradict funding_stream."""
+    combined = re.sub(r"\s+", " ", f"{label} {table_ref or ''}".casefold())
+    if re.search(r"\b(?:mcil\d*|mayoral\s+cil|tfl\s+pass[ -]?through|pass[ -]?through|crossrail|elizabeth\s+line\s+cil)\b", combined):
+        return False
+    if funding_stream == "Borough_CIL":
+        if re.search(r"\b(?:mayoral|mcil\d*|tfl)\b", combined):
+            return False
+        return True
+    if funding_stream == "Neighbourhood_CIL":
+        return not bool(re.search(r"\b(?:mayoral|mcil\d*|tfl)\b", combined))
+    if funding_stream == "S106":
+        return not bool(re.search(r"\b(?:mayoral\s+cil|mcil\d*)\b", combined))
+    return True
 
 
 def _derived_formula(note: str) -> tuple[list[float], float] | None:
@@ -717,6 +738,12 @@ def validate_record(
                 emit_audit(f"[H1.2] {path}: cited row label does not establish a Borough CIL balance")
             if path.startswith("pot[") and not _citation_label_supports_pot_status(str(obj.get("status") or ""), lbl):
                 emit_audit(f"[H1.2] {path}: cited row label does not support pot status '{obj.get('status')}'")
+            if path.startswith("pot[") and not _citation_supports_funding_stream(
+                str(obj.get("funding_stream") or ""), lbl, str(cit.get("table_ref") or "")
+            ):
+                emit_audit(
+                    f"[H1.2] {path}: cited row/table contradicts funding_stream '{obj.get('funding_stream')}' or references Mayoral/TfL pass-through"
+                )
 
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
