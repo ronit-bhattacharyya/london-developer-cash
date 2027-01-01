@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import api.main as api_main
@@ -118,6 +119,22 @@ def test_search_southwark_quarantine_abstention(client: TestClient) -> None:
     assert "quarantined" in data["message"].lower()
 
 
+def test_southwark_excluded_amounts_never_enter_transport_index(client: TestClient) -> None:
+    excluded_source_rows = {
+        "CIL Highways 2024-25",
+        "TfL Transport S106 (paid to TfL)",
+        "Fourth Tranche- Neighbourhood CIL – project allocations",
+    }
+    with sqlite3.connect(api_main.DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = ?",
+            ("E09000028",),
+        ).fetchall()
+
+    indexed_labels = {label for _, label in rows}
+    assert excluded_source_rows.isdisjoint(indexed_labels)
+
+
 def test_search_eligible_hackney_cycle_contribution_citation_and_draft(client: TestClient) -> None:
     resp = client.post(
         "/api/search",
@@ -136,7 +153,8 @@ def test_search_eligible_hackney_cycle_contribution_citation_and_draft(client: T
     assert citation["source_url"] and citation["page_number"] not in (None, "") and citation["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
     assert draft and "at None" not in draft
-    assert "commit to allocating these funds" in draft
+    assert "delivery timetable for spending this existing allocation" in draft
+    assert "commit to allocating these funds" not in draft
 
 
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
@@ -269,7 +287,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     assert "Totterdown Street" in draft
     assert "307m" in draft
     assert "306m" not in draft
-    assert "commit to allocating these funds" in draft
+    assert "delivery timetable for spending this existing allocation" in draft
 
 
 def test_foi_endpoint_and_404(client: TestClient) -> None:

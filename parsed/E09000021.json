@@ -357,6 +357,7 @@
     "needs_human_review": true,
     "flags": [
       "REG_61_ADMIN_CAP_EXCEEDED",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: The report gives administration CIL collected on behalf of other authorities; it does not report an authority-wide Mayoral CIL total.",
       "KINGSTON_ADMIN_CIL_COLLECTION_SCOPE_UNRECONCILED: The p.10 source says “Of this amount” when reporting administration CIL allocated and spent on behalf of other authorities, although those reported amounts exceed the preceding collection statement. The source does not reconcile the scope or explain the difference; see cited evidence rows 29–31.",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
       "KINGSTON_NCIL_REPORTING_BASES_NOT_RECONCILED: p.15 Regulation 59F and p.16 Neighbourhood CIL collections are separately reported measures. The source does not state that their scopes should reconcile; preserve them separately without asserting a variance or cause. See cited evidence rows 27–28.",

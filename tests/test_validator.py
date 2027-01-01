@@ -156,28 +156,61 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
         row for row in record["reconciliation_checks"]["evidence_rows"]
         if row["evidence_type"] == "reconciliation_component"
     ]
-    assert len(components) == 26
+    expected = [
+        (29, 1, 4_779_659, "CPP - Canbury Gardens Masterplan (S106)"),
+        (29, 2, 1_280_000, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
+        (29, 3, 1_279_267, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
+        (29, 4, 300_733, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
+        (29, 5, 9_788_700, "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"),
+        (29, 6, 5_307_552, "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"),
+        (29, 7, 1_500_000, "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"),
+        (29, 8, 1_035_000, "Pedestrian Crossing Coombe Lane West"),
+        (29, 9, 3_728_438, "Skills, Employment, Business and Training initiatives"),
+        (30, 10, 559_405, "Skills, Employment, Business and Training initiatives"),
+        (30, 11, 420_915, "Skills, Employment, Business and Training initiatives"),
+        (30, 12, 1_062_063, "Skills, Employment, Business and Training initiatives"),
+        (30, 13, 6_000_000, "Skills, Employment, Business and Training initiatives"),
+        (30, 14, 1_055_283, "Skills, Employment, Business and Training initiatives"),
+        (30, 15, 2_800_000, "Skills, Employment, Business and Training initiatives"),
+        (30, 16, 2_500_000, "Skills, Employment, Business and Training initiatives"),
+        (30, 17, 5_128_788, "Skills, Employment, Business and Training initiatives"),
+        (30, 18, 1_089_324, "Skills, Employment, Business and Training initiatives"),
+        (30, 19, 782_457, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+        (30, 20, 250_000, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+        (31, 21, 750_000, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+        (31, 22, 42_148, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+        (31, 23, 1_917_387, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+        (31, 24, 100_000, "Travel Plan Monitoring (S106)"),
+        (31, 25, 100_000, "Travel Plan Monitoring (S106)"),
+        (31, 26, 124_775, "Travel Plan Monitoring (S106)"),
+    ]
+    assert len(components) == len(expected)
 
-    identities = {
+    def exact_pence(value: Any) -> int:
+        amount = Decimal(str(value))
+        assert amount.is_finite()
+        pence = amount * 100
+        assert pence == pence.to_integral_value()
+        return int(pence)
+
+    source_facts = [
         (
-            row["citation"]["source_url"],
-            str(row["citation"]["page_number"]),
+            row["citation"]["page_number"],
             row["source_row_index"],
+            exact_pence(row["amount_gbp"]),
+            row["citation"]["verbatim_row_label"],
         )
         for row in components
+    ]
+    assert source_facts == expected
+    identities = {
+        (row["citation"]["source_url"], str(row["citation"]["page_number"]), row["source_row_index"])
+        for row in components
     }
-    assert len(identities) == 26
-    assert {
-        page: {row["source_row_index"] for row in components if row["citation"]["page_number"] == page}
-        for page in (29, 30, 31)
-    } == {
-        29: set(range(1, 10)),
-        30: set(range(10, 21)),
-        31: set(range(21, 27)),
-    }
-    total_pence = sum(int(Decimal(str(row["amount_gbp"])) * 100) for row in components)
+    assert len(identities) == len(expected)
+    total_pence = sum(exact_pence(row["amount_gbp"]) for row in components)
     assert total_pence == 53_681_894
-    assert total_pence == int(Decimal(str(record["s106_schedule_2_para_3"]["para_3f_spent_in_year"]["amount_gbp"])) * 100)
+    assert total_pence == exact_pence(record["s106_schedule_2_para_3"]["para_3f_spent_in_year"]["amount_gbp"])
 
     ok, errors, _ = validate_record(record, SCHEMA)
     assert ok is True, errors
@@ -201,6 +234,35 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
     ok, errors, _ = validate_record(missing, SCHEMA)
     assert ok is False
     assert any("reconciliation evidence total" in error for error in errors)
+
+    no_components = copy.deepcopy(record)
+    no_components["reconciliation_checks"]["evidence_rows"] = [
+        row for row in no_components["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] != "reconciliation_component"
+    ]
+    ok, errors, _ = validate_record(no_components, SCHEMA)
+    assert ok is False
+    assert any("claimed S106 paragraph 3(f) reconciliation has no" in error for error in errors)
+
+    fractional_penny = copy.deepcopy(record)
+    fractional_component = next(
+        row for row in fractional_penny["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    )
+    fractional_component["amount_gbp"] += 0.001
+    ok, errors, _ = validate_record(fractional_penny, SCHEMA)
+    assert ok is False
+    assert any("non-whole-pence amount" in error for error in errors)
+
+    non_finite = copy.deepcopy(record)
+    non_finite_component = next(
+        row for row in non_finite["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    )
+    non_finite_component["amount_gbp"] = float("nan")
+    ok, errors, _ = validate_record(non_finite, SCHEMA)
+    assert ok is False
+    assert any("non-whole-pence amount" in error for error in errors)
 
 
 def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> None:

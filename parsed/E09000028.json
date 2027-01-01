@@ -137,8 +137,8 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 41184269.21,
-    "ncil_open_bidding_window": "Southwark Neighbourhood CIL Tranche 4 project allocations made 3 Nov 2025; no transport-specific share is identified (see reconciliation evidence row 5)."
+    "total_unspent_borough_cil_gbp": null,
+    "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -328,26 +328,6 @@
         "table_ref": "Schedule 2 Section 1(g)(i) (CIL expenditure)",
         "verbatim_row_label": "E&C TfL WORKS - SCIL SPENT 2025/26"
       }
-    },
-    {
-      "funding_stream": "Neighbourhood_CIL",
-      "category": "cycle_parking_hangars",
-      "status": "spent_in_year",
-      "amount_gbp": 8000.0,
-      "planning_ref": null,
-      "site_address": "Wells Way, Camberwell",
-      "postcode": null,
-      "ward": "Faraday",
-      "lat": 51.483211,
-      "lon": -0.085935,
-      "clawback_expiry_date": null,
-      "description": "Cycle Docking Station site feasibility study on Wells Way.",
-      "citation": {
-        "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
-        "page_number": 8,
-        "table_ref": "Schedule 2 Section 1(g)(i) (CIL expenditure)",
-        "verbatim_row_label": "WELLS WAY"
-      }
     }
   ],
   "reconciliation_checks": {
@@ -362,7 +342,9 @@
       "SOUTHWARK_TFL_PASSTHROUGH_EXCLUDED: p.46 source row “TfL Transport S106 (paid to TfL)” is preserved as non-aggregating evidence row 2 and excluded from borough transport/healthy-streets pots because the source explicitly identifies it as paid to TfL.",
       "EXPLICIT_CLAWBACK_DATES_NOT_PUBLISHED_IN_SUMMARY_PDF",
       "E_AND_C_SCIL_ROW_DISTINCT_FROM_TFL_PASS_THROUGH: The cited p.4 E&C SCIL works row is a source-reported Elephant & Castle strategic transport expenditure. The report separately labels the p.46 S106 row as paid to TfL and does not identify the p.4 SCIL row as that pass-through.",
-      "SOUTHWARK_NCIL_TRANCHE4_NOT_TRANSPORT_SPECIFIC: The p.9 tranche amount is preserved as non-aggregating evidence row 5; the source provides no transport-specific allocation."
+      "SOUTHWARK_NCIL_TRANCHE4_NOT_TRANSPORT_SPECIFIC: The p.9 tranche amount is preserved as non-aggregating evidence row 5; the source provides no transport-specific allocation.",
+      "SOUTHWARK_COMBINED_CIL_RETAINED_BALANCE_NOT_REPORTED: p.15 reports in-year and prior-year strategic CIL retained figures as separate cohorts, but no single combined borough-wide total; the standalone total remains null rather than adding the cohorts.",
+      "SOUTHWARK_WELLS_WAY_STREAM_AND_SCOPE_UNCONFIRMED: p.8 describes a Cycle Docking Station site feasibility study but does not identify the CIL stream or support a cycle-hangar classification; the row is preserved as non-aggregating evidence and excluded from transport pots."
     ],
     "evidence_rows": [
       {
@@ -421,12 +403,25 @@
         "evidence_type": "excluded_amount",
         "amount_gbp": 3485116.4,
         "aggregation_role": "non_aggregating_evidence",
-        "description": "Borough-wide NCIL tranche amount; the source does not identify a transport-specific share, so it is not indexed as a transport pot.",
+        "description": "Borough-wide NCIL tranche amount; the source records allocations dated 3 November 2025, not an open bidding window. No transport-specific share is identified, so it is not indexed as a transport pot.",
         "citation": {
           "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
           "page_number": 9,
           "table_ref": "Schedule 2 Section 1(h), allocated and unspent project allocations",
           "verbatim_row_label": "Fourth Tranche- Neighbourhood CIL – project allocations"
+        },
+        "source_row_index": null
+      },
+      {
+        "evidence_type": "excluded_amount",
+        "amount_gbp": 8000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Cycle Docking Station site feasibility study; the source does not establish a Neighbourhood CIL stream or a cycle-hangar allocation, so it is excluded from transport-specific pots.",
+        "citation": {
+          "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
+          "page_number": 8,
+          "table_ref": "Schedule 2 Section 1(g)(i) (CIL expenditure)",
+          "verbatim_row_label": "WELLS WAY"
         },
         "source_row_index": null
       }

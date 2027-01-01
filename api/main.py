@@ -223,6 +223,12 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
             f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
             f"available for new cycle safety improvements?"
         )
+    if pot_status == "allocated_unspent":
+        return (
+            f"{header} is currently allocated but unspent at {loc}{hs_note}{claw_note}. "
+            f"Can the Cabinet Member confirm the delivery timetable for spending this existing allocation "
+            f"on LTN 1/20-compliant cycle safety improvements?"
+        )
     return (
         f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
         f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
