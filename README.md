@@ -6,7 +6,7 @@ An independent, citation-backed tracker and search engine for London's statutory
 
 ## 2025/26 Coverage & Status
 
-For authoritative, revision-stamped counts on any commit, inspect the `coverage_snapshot.json` artifact produced by `stage2-validate-index-and-eval` or query `/api/health` and `/api/boroughs` on a running instance. This README intentionally omits hardcoded counts so numbers cannot drift out of sync with the live index.
+For counts on a CI run, inspect the `coverage_snapshot.json` artifact produced by `stage2-validate-index-and-eval` (which records the workflow event SHA, PR head SHA when available, and database build timestamp), or query `/api/health` and `/api/boroughs` on a running instance. This README intentionally omits hardcoded counts so numbers cannot drift out of sync with the live index.
 
 CI validates register consistency against `config/london_lpas.csv`, allowed `compliance_status` values, `MDC-LLDC` legacy classification, pot ownership against eligible published non-quarantined entries, metadata pot count, and quarantine exclusion. It does not independently verify every source classification or Mayoral CIL pass-through label.
 
@@ -78,6 +78,6 @@ config/london_lpas.csv         35-entry coverage manifest (34 current LPAs + leg
 parsed/*.json                  2025/26 IFS extractions for published authorities
 raw/manifest.json              SHA-256 provenance for downloaded council documents
 data/lcc_search.db             Promoted hybrid SQLite search index
-data/foi_drafts/               16 ready-to-send FOIA 2000 / EIR 2004 request drafts
+data/foi_drafts/               Ready-to-send FOIA 2000 / EIR 2004 request drafts
 .github/workflows/daily_refresh.yml  Daily 06:00 UTC CI-gated refresh workflow
 ```

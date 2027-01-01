@@ -54,11 +54,11 @@ def test_valid_snapshot_and_csv_reconciliation(tmp_path: Path) -> None:
     snap = summarize(db, lpas_csv=lpas_csv)
     assert snap["checks"]["all_pots_owned_by_eligible_published"] is True
     assert snap["checks"]["register_matches_lpas_csv"] is True
-    assert snap["checks"]["legacy_codes_classified_legacy"] is True
+    assert snap["checks"]["legacy_codes_match_expected"] is True
     assert snap["counts"]["published_but_quarantined"] == 1
     assert snap["counts"]["published_not_quarantined"] == 1
-    assert snap["counts"]["indexed_transport_pots"] == 2
-    assert snap["counts"]["matching_mcil_rows_skipped"] is None
+    assert snap["counts"]["indexed_pot_rows"] == 2
+    assert snap["counts"]["builder_reported_skipped_mcil"] is None
 
 
 def test_requires_lpas_manifest(tmp_path: Path) -> None:
@@ -79,8 +79,29 @@ def test_rejects_misclassified_legacy_lldc(tmp_path: Path) -> None:
         ],
         ["MDC-LLDC"],
     )
-    with pytest.raises(ValueError, match="legacy_codes_classified_legacy"):
+    with pytest.raises(ValueError, match="legacy_codes_match_expected"):
         summarize(db, lpas_csv=lpas_csv)
+
+
+def test_rejects_missing_or_extra_legacy_codes(tmp_path: Path) -> None:
+    db_missing = tmp_path / "missing_lldc.db"
+    csv_missing = _write_csv(tmp_path / "missing_lldc.csv", ["E09000028"])
+    _init_db(db_missing, [("E09000028", "Southwark", "published_on_time", 0)], [])
+    with pytest.raises(ValueError, match="legacy_codes_match_expected"):
+        summarize(db_missing, lpas_csv=csv_missing)
+
+    db_extra = tmp_path / "extra_legacy.db"
+    csv_extra = _write_csv(tmp_path / "extra_legacy.csv", ["E09000028", "MDC-LLDC"])
+    _init_db(
+        db_extra,
+        [
+            ("E09000028", "Southwark", "legacy_transition", 0),
+            ("MDC-LLDC", "LLDC", "legacy_transition", 0),
+        ],
+        [],
+    )
+    with pytest.raises(ValueError, match="legacy_codes_match_expected"):
+        summarize(db_extra, lpas_csv=csv_extra)
 
 
 def test_rejects_unknown_status(tmp_path: Path) -> None:
