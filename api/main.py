@@ -212,14 +212,24 @@ def list_boroughs():
             except (TypeError, json.JSONDecodeError):
                 b["quarantined_funding_streams"] = []
             b["quarantined"] = bool(b.get("needs_human_review"))
-            if b["quarantined"]:
+            if (not isinstance(b["quarantined_funding_streams"], list)
+                    or not all(isinstance(item, str) and item for item in b["quarantined_funding_streams"])):
                 b["quarantined_funding_streams"] = []
+            audited_ids = eng.audited_pot_ids(b["lpa_code"]) if b["quarantined"] else set()
+            if b["quarantined"]:
+                if not audited_ids or not b["quarantined_funding_streams"] or "ALL_FUNDING_STREAMS" in b["quarantined_funding_streams"]:
+                    audited_ids = set()
+                    b["quarantined_funding_streams"] = []
                 b["quarantine_caveat"] = "Quarantined / unverified pending human audit reconciliation"
-            st = (
-                {"pot_count": 0, "unspent_transport_gbp": None}
-                if period_ineligible or b["quarantined"]
-                else stored_transport_stats
-            )
+            st = stored_transport_stats
+            if period_ineligible:
+                st = {"pot_count": 0, "unspent_transport_gbp": None}
+            elif b["quarantined"]:
+                visible = sum(
+                    row["pot_id"] in audited_ids and row["funding_stream"] not in b["quarantined_funding_streams"]
+                    for row in eng.conn.execute("SELECT pot_id, funding_stream FROM pots WHERE lpa_code = ?", (b["lpa_code"],))
+                )
+                st = {"pot_count": visible, "unspent_transport_gbp": None}
             b["indexed_transport_pots"] = st["pot_count"]
             global_quarantine = b["quarantined"]
             borough_cil_quarantined = global_quarantine or "Borough_CIL" in b["quarantined_funding_streams"]
@@ -422,9 +432,10 @@ def get_shared_finding(identity: str, revision: str, authority: str, stream: str
             withheld = json.loads(lpa.get("quarantined_funding_streams_json") or "[]")
         except (TypeError, json.JSONDecodeError):
             withheld = []
-        if not isinstance(withheld, list):
+        if not isinstance(withheld, list) or not all(isinstance(item, str) and item for item in withheld):
             withheld = []
-        if lpa.get("needs_human_review") or stream in withheld:
+        audited_ids = eng.audited_pot_ids(authority) if lpa.get("needs_human_review") else None
+        if stream in withheld or (audited_ids is not None and (not audited_ids or not withheld or "ALL_FUNDING_STREAMS" in withheld)):
             raise HTTPException(status_code=410, detail="This finding's figures are withheld while under review.")
         columns = {row["name"] for row in eng.conn.execute("PRAGMA table_info(pots)").fetchall()}
         if "reporting_year" not in columns:
@@ -438,7 +449,9 @@ def get_shared_finding(identity: str, revision: str, authority: str, stream: str
                 "SELECT * FROM pots WHERE lpa_code = ? AND funding_stream = ? AND COALESCE(reporting_year, '') = ?",
                 (authority, stream, year),
             ).fetchall()
-        matching = [hit for hit in (_finding_from_row(dict(row)) for row in rows) if hit["share_identity"] == identity]
+        matching = [hit for hit in (_finding_from_row(dict(row)) for row in rows
+                                    if audited_ids is None or row["pot_id"] in audited_ids)
+                    if hit["share_identity"] == identity]
         if not matching:
             raise HTTPException(status_code=404, detail="This finding is no longer available, or its identifying evidence has changed. Run a new search and review the source.")
         exact = [hit for hit in matching if hit["share_revision"] == revision]
@@ -510,11 +523,23 @@ Yours faithfully,
 def map_data(include_unverified: bool = False):
     eng = _get_engine()
     try:
-        lpa_rows = eng.conn.execute("SELECT lpa_code, needs_human_review FROM lpas").fetchall()
-        withheld_by_lpa = {
-            row["lpa_code"]: ["ALL_FUNDING_STREAMS"]
-            for row in lpa_rows if int(row["needs_human_review"] or 0) == 1
-        }
+        lpa_rows = eng.conn.execute("SELECT * FROM lpas").fetchall()
+        withheld_by_lpa: dict[str, list[str]] = {}
+        audited_by_lpa: dict[str, set[str]] = {}
+        for raw_row in lpa_rows:
+            row = dict(raw_row)
+            if int(row.get("needs_human_review") or 0) != 1:
+                continue
+            try:
+                streams = json.loads(row.get("quarantined_funding_streams_json") or "[]")
+            except (TypeError, json.JSONDecodeError):
+                streams = []
+            audited = eng.audited_pot_ids(row["lpa_code"])
+            if audited and isinstance(streams, list) and streams and all(isinstance(item, str) and item for item in streams) and "ALL_FUNDING_STREAMS" not in streams:
+                withheld_by_lpa[row["lpa_code"]] = streams
+                audited_by_lpa[row["lpa_code"]] = audited
+            else:
+                withheld_by_lpa[row["lpa_code"]] = ["ALL_FUNDING_STREAMS"]
 
         pot_columns = {column[1] for column in eng.conn.execute("PRAGMA table_info(pots)")}
         reporting_year_column = "p.reporting_year" if "reporting_year" in pot_columns else "NULL AS reporting_year"
@@ -539,7 +564,8 @@ def map_data(include_unverified: bool = False):
                 continue
             if int(r["needs_human_review"] or 0) == 1:
                 streams = withheld_by_lpa.get(r["lpa_code"], ["ALL_FUNDING_STREAMS"])
-                if "ALL_FUNDING_STREAMS" in streams or r["funding_stream"] in streams:
+                if ("ALL_FUNDING_STREAMS" in streams or r["funding_stream"] in streams
+                        or r["pot_id"] not in audited_by_lpa.get(r["lpa_code"], set())):
                     continue
             record = {
                 "pot_id": r["pot_id"],

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 import sqlite3
-from pathlib import Path
+import threading
 
 import pytest
 import scripts.daily_sync as sync
@@ -19,16 +20,18 @@ def lpa(status: str = "published_on_time") -> dict:
         "lpa_code": CODE,
         "lpa_name": "Southwark",
         "compliance_status": status,
+        "reporting_year": "2025/26",
         "source_url": SOURCE,
         "needs_human_review": 0,
         "quarantined_funding_streams_json": "[]",
     }
 
 
-def record(identity: str, status: str, amount: int, *, verified: bool = True) -> dict:
+def record(identity: str, status: str, amount: int, *, verified: bool = True, basis: str = "in_year") -> dict:
     return {
         "lpa_code": CODE, "lpa_name": "Southwark", "reporting_year": "2025/26", "funding_stream": "S106",
         "category": "cycling_active_travel", "status": status, "amount_gbp": amount,
+        "reporting_basis": basis,
         "site_address": f"Route {identity}", "description": "Cycle route", "planning_ref": None,
         "source_url": SOURCE, "page_number": "4", "table_ref": "Table 1", "verbatim_row_label": f"Route {identity}",
         "stable_source_id": identity, "source_identity_verified": verified,
@@ -46,16 +49,69 @@ def test_verified_identity_events_keep_evidence_and_ignore_ordinal_reordering() 
     by_kind = {event["kind"]: event for event in diff["events"]}
     assert set(by_kind) == {"record_changed", "record_added", "record_removed"}
     changed = by_kind["record_changed"]
-    assert set(changed["changed_fields"]) == {"status", "amount_gbp"}
+    assert set(changed["changed_fields"]) == {"status"}
     assert changed["before"]["status"] == "unallocated"
     assert changed["after"]["status"] == "allocated_unspent"
     assert changed["before"]["citation"]["source_url"] == SOURCE
     assert changed["after"]["citation"]["verbatim_row_label"] == "Route A"
+    assert changed["amount_comparison"] == "unknown"
+    assert changed["before"]["reporting_basis"] == changed["after"]["reporting_basis"] == "in_year"
     assert by_kind["record_removed"]["record"]["title"] == "Route B"
     assert by_kind["record_added"]["record"]["title"] == "Route C"
     assert all(event["reporting_year"] == "2025/26" for event in by_kind.values())
-    assert diff["new_pots_count"] == 1 and diff["removed_pots_count"] == 1
+    assert changed["before"]["amount_gbp"] is None and changed["after"]["amount_gbp"] is None
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+    assert diff["new_pots_count"] is None and diff["removed_pots_count"] is None
     assert diff["new_pot_ids"] == []
+
+
+def test_amount_events_require_matching_stream_status_basis_and_row_citations() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    comparable = snapshot({"001": record("A", "unallocated", 150)})
+    event = sync.compute_diff(old, comparable)["events"]
+    assert len(event) == 1 and event[0]["changed_fields"] == ["amount_gbp"]
+
+    different_basis = record("A", "unallocated", 150, basis="cumulative")
+    different_stream = record("A", "unallocated", 150)
+    different_stream["funding_stream"] = "Borough_CIL"
+    unknown_basis = record("A", "unallocated", 150, basis="not_reported")
+    for changed in (different_basis, different_stream, unknown_basis):
+        diff = sync.compute_diff(old, snapshot({"001": changed}))
+        assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+        assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+    no_row_citation = record("A", "unallocated", 150)
+    no_row_citation["verbatim_row_label"] = ""
+    no_citation = sync.compute_diff(old, snapshot({"001": no_row_citation}))
+    assert [event["kind"] for event in no_citation["events"]] == ["index_details_changed"]
+    assert CODE in no_citation["identity_comparison_incomplete_lpas"]
+
+
+def test_added_and_removed_records_without_usable_citations_are_suppressed() -> None:
+    added = record("B", "unallocated", 300)
+    added["verbatim_row_label"] = None
+    add_diff = sync.compute_diff(
+        snapshot({"001": record("A", "unallocated", 100)}),
+        snapshot({"001": record("A", "unallocated", 100), "002": added}),
+    )
+    assert all(event["kind"] != "record_added" for event in add_diff["events"])
+    assert CODE in add_diff["identity_comparison_incomplete_lpas"]
+
+    removed = record("B", "unallocated", 300)
+    removed["source_url"] = ""
+    remove_diff = sync.compute_diff(
+        snapshot({"001": record("A", "unallocated", 100), "002": removed}),
+        snapshot({"001": record("A", "unallocated", 100)}),
+    )
+    assert all(event["kind"] != "record_removed" for event in remove_diff["events"])
+    assert CODE in remove_diff["identity_comparison_incomplete_lpas"]
+
+
+@pytest.mark.parametrize("field,value", [("page_number", "   "), ("page_number", 0), ("source_url", "javascript:alert(1)"), ("source_url", "not a URL")])
+def test_record_citation_requires_a_page_and_http_source(field: str, value: object) -> None:
+    row = record("A", "unallocated", 100)
+    row[field] = value
+    assert not sync._has_complete_row_citation(row)
 
 
 def test_unverified_or_duplicate_identities_never_imply_record_changes() -> None:
@@ -71,6 +127,43 @@ def test_unverified_or_duplicate_identities_never_imply_record_changes() -> None
     assert all(event["kind"] != "record_changed" for event in sync.compute_diff(old, new)["events"])
 
 
+def test_unverified_fingerprint_includes_reporting_basis() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100, verified=False, basis="cumulative")})
+    new = snapshot({"001": record("A", "unallocated", 100, verified=False, basis="in_year")})
+    diff = sync.compute_diff(old, new)
+    assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+
+
+@pytest.mark.parametrize("metadata", [{"needs_human_review": None}, {"quarantined_funding_streams_json": "null"}, {"quarantined_funding_streams_json": "false"}, {"quarantined_funding_streams_json": "{}"}])
+def test_missing_or_invalid_review_metadata_blocks_comparison(metadata: dict[str, object]) -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    new["lpas"][CODE].update(metadata)
+    diff = sync.compute_diff(old, new)
+    assert diff["identity_comparison_incomplete_lpas"] == [CODE]
+    assert not diff["record_counts_complete"]
+
+
+@pytest.mark.parametrize("lpa_field,new_value", [("source_url", "https://example.test/updated.pdf"), ("reporting_year", "2024/25"), ("quarantined_funding_streams_json", "[\"S106\"]")])
+def test_report_source_year_and_quarantine_changes_emit_coverage_event(lpa_field: str, new_value: str) -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    new["lpas"][CODE][lpa_field] = new_value
+    diff = sync.compute_diff(old, new)
+    assert any(event["kind"] == "coverage_changed" for event in diff["events"])
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+def test_new_and_removed_authorities_emit_coverage_events() -> None:
+    new_only = snapshot({}, "missing_2025_26")
+    entered = sync.compute_diff({"pots": {}, "compliance": {}, "lpas": {}, "available": True}, new_only)
+    assert any(event["kind"] == "coverage_changed" for event in entered["events"])
+    assert CODE in entered["identity_comparison_incomplete_lpas"]
+
+    removed = sync.compute_diff(new_only, {"pots": {}, "compliance": {}, "lpas": {}, "available": True})
+    assert any(event["kind"] == "coverage_changed" for event in removed["events"])
+
+
 def test_publication_repeated_unchanged_and_missing_scope() -> None:
     missing = snapshot({}, "missing_2025_26")
     published = snapshot({"001": record("A", "unallocated", 100, verified=False)})
@@ -82,9 +175,20 @@ def test_publication_repeated_unchanged_and_missing_scope() -> None:
     reordered["pots"] = {"999": reordered["pots"]["001"]}
     unchanged = sync.compute_diff(published, reordered)
     assert unchanged["events"] == []
-    assert unchanged["identity_comparison_incomplete_lpas"] == []
-    assert unchanged["new_pots_count"] == 0 and unchanged["removed_pots_count"] == 0
+    assert unchanged["identity_comparison_incomplete_lpas"] == [CODE]
+    assert unchanged["new_pots_count"] is None and unchanged["removed_pots_count"] is None
     assert sync.compute_diff(reordered, published)["events"] == []
+
+    empty = snapshot({}, "missing_2025_26")
+    empty_diff = sync.compute_diff(empty, empty)
+    assert empty_diff["identity_comparison_incomplete_lpas"] == [CODE]
+    assert empty_diff["new_pots_count"] is None and empty_diff["removed_pots_count"] is None
+
+    quarantined = snapshot({}, "published_on_time")
+    quarantined["lpas"][CODE]["needs_human_review"] = 1
+    quarantined_diff = sync.compute_diff(quarantined, quarantined)
+    assert quarantined_diff["identity_comparison_incomplete_lpas"] == [CODE]
+    assert not quarantined_diff["record_counts_complete"]
 
     unavailable = snapshot({}, "missing_2025_26")
     result = sync.compute_diff(published, unavailable)
@@ -93,31 +197,258 @@ def test_publication_repeated_unchanged_and_missing_scope() -> None:
     assert not any(event["kind"] == "record_removed" for event in result["events"])
 
 
-def test_old_index_without_identity_or_reporting_year_remains_readable(tmp_path: Path) -> None:
+def test_changelog_write_is_atomic_and_pending_event_recovers_after_promotion(tmp_path, monkeypatch) -> None:
+    changelog = tmp_path / "daily_changelog.json"
+    changelog.write_text('[{"run_at_utc":"previous"}]', encoding="utf-8")
+    original = changelog.read_bytes()
+    real_replace = sync.os.replace
+
+    def fail_replace(source, target):
+        if target == changelog:
+            raise OSError("simulated changelog replacement failure")
+        real_replace(source, target)
+
+    monkeypatch.setattr(sync.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated changelog"):
+        sync.append_changelog(changelog, {"run_at_utc": "next"})
+    assert changelog.read_bytes() == original
+
+    monkeypatch.setattr(sync.os, "replace", real_replace)
+    production = tmp_path / "lcc_search.db"
+    with sqlite3.connect(production) as conn:
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    marker = "a" * 32
+    sync._set_promotion_id(production, marker)
+    entry = {"run_at_utc": "recovered", "sync_run_id": marker, "gates_passed": True,
+             "outcome": "completed", "diff": {"new_pots_count": 1}}
+    pending = tmp_path / ".daily_changelog.pending.json"
+    sync._atomic_write_json(pending, {"promotion_id": marker, "entry": entry})
+    sync.recover_pending_changelog(production, changelog, pending)
+    history = json.loads(changelog.read_text(encoding="utf-8"))
+    assert history[0] == entry and not pending.exists()
+
+
+def test_invalid_changelog_is_rejected_without_overwriting_history(tmp_path) -> None:
+    changelog = tmp_path / "daily_changelog.json"
+    malformed = "{\"not\":\"a run list\"}"
+    changelog.write_text(malformed, encoding="utf-8")
+    with pytest.raises(ValueError, match="must contain a list"):
+        sync._read_changelog_history(changelog)
+    with pytest.raises(ValueError, match="must contain a list"):
+        sync.append_changelog(changelog, {"run_at_utc": "next"})
+    assert changelog.read_text(encoding="utf-8") == malformed
+
+
+
+@pytest.mark.parametrize("page", ["0", "not_reported", "est. p.10", "1-0", "1-20", None, True])
+def test_non_page_locators_cannot_support_monetary_evidence(page) -> None:
+    row = record("A", "unallocated", 100)
+    row["page_number"] = page
+    assert not sync._has_complete_row_citation(row)
+    assert sync._record_evidence(row)["amount_gbp"] is None
+
+
+def test_valid_page_ranges_and_safe_http_sources() -> None:
+    row = record("A", "unallocated", 100)
+    row["page_number"] = "4–6"
+    assert sync._has_complete_row_citation(row)
+    for url in ("javascript:alert(1)", "https://user:secret@example.test/", "https://example.test/\nsecret"):
+        row["source_url"] = url
+        assert not sync._has_complete_row_citation(row)
+        assert sync._safe_source_url(url) is None
+
+
+def test_unknown_amount_or_basis_change_is_not_reported_as_unchanged() -> None:
+    previous = record("A", "unallocated", 100)
+    for amount, basis in ((None, "in_year"), (120, "cumulative"), (100, "cumulative")):
+        current = record("A", "unallocated", 100, basis=basis)
+        current["amount_gbp"] = amount
+        diff = sync.compute_diff(snapshot({"001": previous}), snapshot({"001": current}))
+        assert [event["kind"] for event in diff["events"]] == ["index_details_changed"]
+        assert CODE in diff["identity_comparison_incomplete_lpas"]
+        assert not diff["record_counts_complete"]
+
+
+def test_a_pot_year_must_match_its_authority_report_year() -> None:
+    past = record("A", "unallocated", 100)
+    past["reporting_year"] = "2024/25"
+    now = record("A", "unallocated", 150)
+    now["reporting_year"] = "2024/25"
+    diff = sync.compute_diff(snapshot({"001": past}), snapshot({"001": now}))
+    assert diff["events"] == []
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+def test_no_baseline_is_not_misreported_as_new_coverage() -> None:
+    missing = {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
+    diff = sync.compute_diff(missing, snapshot({"001": record("A", "unallocated", 100)}))
+    assert diff["events"] == [] and diff["baseline_available"] is False
+    assert diff["new_pots_count"] is None
+    assert diff["identity_comparison_incomplete_lpas"] == [CODE]
+
+
+def test_coverage_metadata_changes_report_before_after_and_validated_sources() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    new["lpas"][CODE].update(reporting_year="2026/27", source_url="javascript:alert(1)",
+                             quarantined_funding_streams_json='["S106"]')
+    event = next(event for event in sync.compute_diff(old, new)["events"] if event["kind"] == "coverage_changed")
+    assert event["reporting_year"] == "2026/27" and event["source_url"] is None
+    assert event["before"]["reporting_year"] == "2025/26"
+    assert event["after"]["quarantined_funding_streams"] == ["S106"]
+    assert event["after"]["source_url"] is None
+
+
+def test_recovery_never_infers_promotion_from_identical_old_contents(tmp_path) -> None:
+    production = tmp_path / "live.db"
+    with sqlite3.connect(production) as conn:
+        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    sync._set_promotion_id(production, "a" * 32)
+    staged = tmp_path / "stage.db"
+    shutil.copyfile(production, staged)
+    sync._set_promotion_id(staged, "b" * 32)
+    pending = tmp_path / "pending.json"
+    history = tmp_path / "history.json"
+    entry = {"run_at_utc": "new", "sync_run_id": "b" * 32, "gates_passed": True,
+             "outcome": "completed", "diff": {"new_pots_count": 1}}
+    sync._atomic_write_json(pending, {"promotion_id": "b" * 32, "entry": entry})
+    sync.recover_pending_changelog(production, history, pending)
+    actual = json.loads(history.read_text(encoding="utf-8"))
+    assert len(actual) == 1 and actual[0]["outcome"] == "interrupted"
+    assert actual[0]["production_promoted"] is None and actual[0]["diff"] == {}
+    assert sync._get_promotion_id(production) == "a" * 32
+
+
+def test_failure_logging_holds_refresh_lock_until_history_is_written(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    logging_failure, allow_log, second_started = threading.Event(), threading.Event(), threading.Event()
+    call_count = 0
+    real_append = sync.append_changelog
+
+    def fake_run():
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            raise RuntimeError("private failure details")
+        second_started.set()
+        real_append(tmp_path / "data/daily_changelog.json", {"run_at_utc": "success", "outcome": "completed"})
+        return 0
+
+    def delayed_append(path, entry):
+        logging_failure.set()
+        assert allow_log.wait(3)
+        real_append(path, entry)
+
+    monkeypatch.setattr(sync, "_run_daily_refresh", fake_run)
+    monkeypatch.setattr(sync, "append_changelog", delayed_append)
+    first = threading.Thread(target=sync.main_recording_failures)
+    second = threading.Thread(target=sync.main_recording_failures)
+    first.start()
+    assert logging_failure.wait(3)
+    second.start()
+    try:
+        assert not second_started.wait(0.25)
+    finally:
+        allow_log.set()
+        first.join(3)
+        second.join(3)
+    assert not first.is_alive() and not second.is_alive() and second_started.is_set()
+    history = json.loads((tmp_path / "data/daily_changelog.json").read_text(encoding="utf-8"))
+    assert {entry["outcome"] for entry in history} == {"completed", "failed"}
+    assert "private failure details" not in json.dumps(history)
+
+
+def test_failure_retention_does_not_evict_successes(tmp_path) -> None:
+    history = tmp_path / "history.json"
+    initial = [{"run_at_utc": str(number), "outcome": "failed"} for number in range(100)]
+    initial.append({"run_at_utc": "success", "outcome": "completed"})
+    history.write_text(json.dumps(initial), encoding="utf-8")
+    sync.append_changelog(history, {"run_at_utc": "new-failure", "outcome": "failed"})
+    rows = json.loads(history.read_text(encoding="utf-8"))
+    assert any(row["run_at_utc"] == "success" for row in rows)
+    assert sum(row["outcome"] == "failed" for row in rows) == 30
+
+
+def test_unchanged_but_uncitable_or_unknown_amount_stays_incomplete() -> None:
+    for amount, page in ((None, "4"), (100, "not_reported"), (float("nan"), "4"), ("100", "4")):
+        row = record("A", "unallocated", 100)
+        row.update(amount_gbp=amount, page_number=page)
+        diff = sync.compute_diff(snapshot({"001": row}), snapshot({"001": dict(row)}))
+        assert CODE in diff["identity_comparison_incomplete_lpas"]
+        assert not diff["record_counts_complete"]
+        assert sync._record_evidence(row)["amount_gbp"] is None
+
+
+def test_unknown_or_reordered_coverage_metadata_is_not_fabricated_as_a_change() -> None:
+    old = snapshot({"001": record("A", "unallocated", 100)})
+    new = copy.deepcopy(old)
+    old["lpas"][CODE]["quarantined_funding_streams_json"] = '["S106", "Borough_CIL"]'
+    new["lpas"][CODE]["quarantined_funding_streams_json"] = '["Borough_CIL","S106"]'
+    assert not any(event["kind"] == "coverage_changed" for event in sync.compute_diff(old, new)["events"])
+    new["lpas"][CODE]["quarantined_funding_streams_json"] = None
+    diff = sync.compute_diff(old, new)
+    assert not any(event["kind"] == "coverage_changed" for event in diff["events"])
+    assert CODE in diff["identity_comparison_incomplete_lpas"]
+
+
+@pytest.mark.parametrize("gate_fails", [False, True])
+def test_refresh_stamps_before_gates_and_never_promotes_a_failed_stage(tmp_path, monkeypatch, gate_fails) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "fixture.json").write_text("{}", encoding="utf-8")
+    data = tmp_path / "data"
+    data.mkdir()
+    live = data / "lcc_search.db"
+
+    def make_index(path):
+        conn = sqlite3.connect(path)
+        try:
+            conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                               "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);"
+                               "CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);")
+        finally:
+            conn.close()
+
+    make_index(live)
+    sync._set_promotion_id(live, "a" * 32)
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync.sys, "argv", ["daily_sync", "--parsed-dir", "parsed"])
+    seen = []
+
+    def fake_step(cmd, label, cwd=None):
+        seen.append(label)
+        if label.startswith("Stage 2.3"):
+            make_index(data / "lcc_search.staging.db")
+        if label.startswith("Stage 2.4"):
+            assert sync._get_promotion_id(data / "lcc_search.staging.db") not in (None, "a" * 32)
+            if gate_fails:
+                raise RuntimeError("private gate details")
+
+    monkeypatch.setattr(sync, "run_step", fake_step)
+    result = sync.main_recording_failures()
+    history = json.loads((data / "daily_changelog.json").read_text(encoding="utf-8"))
+    assert any(label.startswith("Stage 2.4") for label in seen)
+    if gate_fails:
+        assert result == 1 and sync._get_promotion_id(live) == "a" * 32
+        assert history[0]["outcome"] == "failed" and "private gate details" not in json.dumps(history)
+    else:
+        assert result == 0 and sync._get_promotion_id(live) == history[0]["sync_run_id"]
+        assert history[0]["outcome"] == "completed" and history[0]["diff"]["baseline_available"]
+    assert not (data / ".daily_changelog.pending.json").exists()
+
+
+def test_old_index_without_identity_or_reporting_year_remains_readable(tmp_path) -> None:
     path = tmp_path / "old.db"
-    with sqlite3.connect(path) as conn:
+    conn = sqlite3.connect(path)
+    try:
         conn.executescript("CREATE TABLE pots (pot_id TEXT, lpa_code TEXT, status TEXT, amount_gbp REAL);"
                            "CREATE TABLE lpas (lpa_code TEXT, compliance_status TEXT);")
         conn.execute("INSERT INTO pots VALUES ('001', ?, 'unallocated', 100)", (CODE,))
         conn.execute("INSERT INTO lpas VALUES (?, 'published_on_time')", (CODE,))
+        conn.commit()
+    finally:
+        conn.close()
     result = sync.snapshot_db_summary(path)
     assert result["pots"]["001"]["status"] == "unallocated"
     assert "stable_source_id" not in result["pots"]["001"]
     assert sync.compute_diff(result, result)["events"] == []
-
-
-def test_failed_refresh_is_recorded_without_fabricating_a_successful_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
-
-    def fail() -> int:
-        raise RuntimeError("retrieval gate failed")
-
-    monkeypatch.setattr(sync, "main", fail)
-    assert sync.main_recording_failures() == 1
-    history = json.loads((tmp_path / "data/daily_changelog.json").read_text(encoding="utf-8"))
-    assert history[0]["outcome"] == "failed"
-    assert history[0]["gates_passed"] is None
-    assert history[0]["diff"] == {}
-    assert "retrieval gate failed" in history[0]["error"]

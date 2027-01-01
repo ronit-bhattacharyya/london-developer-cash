@@ -302,6 +302,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         DROP TABLE IF EXISTS pots;
         DROP TABLE IF EXISTS pots_fts;
         DROP TABLE IF EXISTS planning_ref_owners;
+        DROP TABLE IF EXISTS audited_pot_releases;
         DROP TABLE IF EXISTS meta;
 
         CREATE TABLE meta (
@@ -336,6 +337,17 @@ def init_db(conn: sqlite3.Connection) -> None:
             lpa_code TEXT NOT NULL,
             pot_id TEXT NOT NULL,
             PRIMARY KEY (normalized_ref, lpa_code, pot_id)
+        );
+
+        CREATE TABLE audited_pot_releases (
+            lpa_code TEXT NOT NULL,
+            pot_id TEXT PRIMARY KEY,
+            funding_stream TEXT NOT NULL,
+            status TEXT NOT NULL,
+            amount_gbp REAL NOT NULL,
+            source_url TEXT NOT NULL,
+            page_number TEXT NOT NULL,
+            verbatim_row_label TEXT NOT NULL
         );
 
         CREATE TABLE hotspots (
@@ -565,6 +577,12 @@ def build_index(
                 continue
             if needs_review and pot_id not in verified_pot_ids:
                 continue
+            if needs_review:
+                conn.execute(
+                    "INSERT INTO audited_pot_releases VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (code, pot_id, pot["funding_stream"], pot["status"], float(pot["amount_gbp"]),
+                     cit["source_url"], str(cit["page_number"]), cit["verbatim_row_label"]),
+                )
 
             nearest_hs_id = None
             nearest_hs_name = None
@@ -760,6 +778,21 @@ class LCCRetrievalEngine:
             self._has_quarantine_column = False
         row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
         self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+
+    def audited_pot_ids(self, lpa_code: str) -> set[str]:
+        """Return independently audited release IDs; older indexes fail closed."""
+        table = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audited_pot_releases'"
+        ).fetchone()
+        if not table:
+            return set()
+        return {str(row[0]) for row in self.conn.execute(
+            "SELECT r.pot_id FROM audited_pot_releases r JOIN pots p ON p.pot_id = r.pot_id "
+            "AND p.lpa_code = r.lpa_code AND p.funding_stream = r.funding_stream "
+            "AND p.status = r.status AND p.amount_gbp = r.amount_gbp AND p.source_url = r.source_url "
+            "AND p.page_number = r.page_number AND p.verbatim_row_label = r.verbatim_row_label "
+            "WHERE r.lpa_code = ?", (lpa_code,)
+        )}
 
     def close(self) -> None:
         self.conn.close()
@@ -1033,19 +1066,37 @@ class LCCRetrievalEngine:
                 "latency_ms": elapsed_ms,
             }
 
-        # H4.2: A human-review quarantine blocks the whole authority until its audit is closed.
+        # Human review permits only rows recorded in the independently audited release table.
         quarantine_streams: list[str] = []
         withheld_by_lpa: dict[str, list[str]] = {}
+        audited_by_lpa: dict[str, set[str]] = {}
         if lpa:
             try:
-                quarantine_streams = json.loads(lpa.get("quarantined_funding_streams_json") or "[]")
+                raw_streams = json.loads(lpa.get("quarantined_funding_streams_json") or "[]")
+                quarantine_streams = raw_streams if isinstance(raw_streams, list) and all(isinstance(item, str) and item for item in raw_streams) else []
             except (TypeError, json.JSONDecodeError):
                 quarantine_streams = []
+            if int(lpa.get("needs_human_review") or 0) == 1:
+                code = str(lpa["lpa_code"])
+                audited_by_lpa[code] = self.audited_pot_ids(code)
         else:
-            for row in self.conn.execute("SELECT lpa_code, needs_human_review FROM lpas").fetchall():
-                if int(row["needs_human_review"] or 0) == 1:
+            quarantine_column = "quarantined_funding_streams_json" if self._has_quarantine_column else "'[]' AS quarantined_funding_streams_json"
+            for row in self.conn.execute(f"SELECT lpa_code, needs_human_review, {quarantine_column} FROM lpas"):
+                if int(row["needs_human_review"] or 0) != 1:
+                    continue
+                try:
+                    streams = json.loads(row["quarantined_funding_streams_json"] or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    streams = []
+                audited = self.audited_pot_ids(row["lpa_code"])
+                if audited and isinstance(streams, list) and streams and all(isinstance(item, str) and item for item in streams) and "ALL_FUNDING_STREAMS" not in streams:
+                    audited_by_lpa[row["lpa_code"]] = audited
+                    withheld_by_lpa[row["lpa_code"]] = streams
+                else:
                     withheld_by_lpa[row["lpa_code"]] = ["ALL_FUNDING_STREAMS"]
-        if lpa and int(lpa.get("needs_human_review") or 0) == 1:
+        if lpa and int(lpa.get("needs_human_review") or 0) == 1 and (
+            not audited_by_lpa.get(str(lpa["lpa_code"])) or not quarantine_streams or "ALL_FUNDING_STREAMS" in quarantine_streams
+        ):
             flags = self._extract_reconciliation_flags(lpa)
             flag_note = "; ".join(flags[:3]) if flags else "Statutory arithmetic/reconciliation discrepancy flagged for human review."
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -1112,6 +1163,10 @@ class LCCRetrievalEngine:
                         + "))"
                     )
                     params.extend([code, *scoped_streams])
+        for code, audited_ids in audited_by_lpa.items():
+            placeholders = ",".join("?" for _ in audited_ids)
+            clauses.append(f"(lpa_code != ? OR pot_id IN ({placeholders}))")
+            params.extend([code, *sorted(audited_ids)])
         if funding_stream:
             clauses.append("funding_stream = ?")
             params.append(funding_stream)

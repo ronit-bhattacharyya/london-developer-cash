@@ -302,6 +302,44 @@ def test_independent_release_registry_allows_only_pinned_kingston_s106_pots(
     assert "E09000021-POT-005" not in {result["pot_id"] for result in go_cycle["results"]}
 
 
+
+def test_reviewed_release_rejects_extra_changed_and_legacy_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "E09000021.json").write_text(
+        (REPO_ROOT / "parsed/E09000021.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    db = tmp_path / "index.db"
+    build_index(parsed, REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    client = TestClient(api_main.app)
+    search = {"query": "Canbury Park Road Contraflow Cycle Path", "borough": "Kingston upon Thames"}
+    hit = next(row for row in client.post("/api/search", json=search).json()["results"]
+               if row["pot_id"] == "E09000021-POT-001")
+    url = f"/api/findings/{hit['share_identity']}"
+    params = {"revision": hit["share_revision"], "authority": hit["lpa_code"],
+              "stream": hit["funding_stream"], "year": hit["reporting_year"]}
+    assert client.get(url, params=params).status_code == 200
+    assert any(row["pot_id"] == hit["pot_id"] for row in client.get("/api/map").json()["records"])
+    with sqlite3.connect(db) as conn:
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(pots)")]
+        other_columns = [name for name in columns if name != "pot_id"]
+        conn.execute("INSERT INTO pots (pot_id, " + ", ".join(other_columns) + ") SELECT ?, "
+                     + ", ".join(other_columns) + " FROM pots WHERE pot_id = ?", ("fake", hit["pot_id"]))
+    assert all(row["pot_id"] != "fake" for row in client.get("/api/map").json()["records"])
+    assert all(row["pot_id"] != "fake" for row in client.post("/api/search", json={"query": "", "borough": "Kingston upon Thames"}).json()["results"])
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE pots SET amount_gbp = amount_gbp + 1 WHERE pot_id = ?", (hit["pot_id"],))
+    assert all(row["pot_id"] != hit["pot_id"] for row in client.post("/api/search", json=search).json()["results"])
+    assert all(row["pot_id"] != hit["pot_id"] for row in client.get("/api/map").json()["records"])
+    assert client.get(url, params=params).status_code in (404, 410)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TABLE audited_pot_releases")
+    assert client.post("/api/search", json=search).json()["abstained"]
+    assert client.get(url, params=params).status_code == 410
+    assert not any(row["lpa_code"] == hit["lpa_code"] for row in client.get("/api/map").json()["records"])
+
+
 def test_reported_allocation_is_retrievable_but_not_called_unspent(client: TestClient) -> None:
     reported = client.post(
         "/api/search",
