@@ -1,6 +1,8 @@
-# London Developer Cash Tracker & Borough Search Engine
+# London IFS Tracker (`londonifs.org.uk`)
 
-An audit-grade, citation-backed search engine and daily tracker built for local **London Cycling Campaign (LCC)** borough groups to uncover unspent **Borough CIL**, **Neighbourhood CIL (NCIL)**, and **Section 106** transport contributions across all **35 London Local Planning Authorities (LPAs)** (2025/26), joined to **2026 LCC Danger Hotspots**.
+An independent, audit-grade, citation-backed search engine and daily tracker over London's statutory **Infrastructure Funding Statements (IFS)** — covering **Borough CIL**, **Neighbourhood CIL (NCIL)**, and **Section 106 (S106)** developer contributions across all **35 London Local Planning Authorities (LPAs)** (2025/26). Currently focused on cycling & street-safety advocacy (joined to **2026 LCC Danger Hotspots**), with roadmap widening for housing, parks, walking, schools, air quality, and a public API (see [#153](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/153) and [#154](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/154)).
+
+> **Not an incident-reporting tool:** London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, use the [Metropolitan Police reporting portal](https://www.met.police.uk/) (or City of London Police / British Transport Police where relevant). In an emergency, always call **999**.
 
 ## Live 2025/26 Coverage Snapshot
 
@@ -44,8 +46,8 @@ The runtime image uses `requirements-api.txt` only (Python stdlib powers the hyb
 
 ### Docker
 ```bash
-docker build -t london-developer-cash .
-docker run --rm -p 8000:8000 london-developer-cash
+docker build -t london-ifs-tracker .
+docker run --rm -p 8000:8000 london-ifs-tracker
 ```
 
 ### Render (Blueprint)
@@ -53,7 +55,7 @@ Connect this repository in Render and it auto-detects [`render.yaml`](render.yam
 
 ### Google Cloud Run
 ```bash
-gcloud run deploy london-developer-cash \
+gcloud run deploy london-ifs-tracker \
   --source . \
   --region europe-west2 \
   --allow-unauthenticated
