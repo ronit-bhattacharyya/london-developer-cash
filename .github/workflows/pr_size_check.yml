@@ -1,18 +1,21 @@
 name: "PR Size Guard (<= 300 lines)"
 
-# This normal pull_request check runs on GitHub's PR merge ref. It executes no
-# repository code and validates the event's head and base revisions.
+# pull_request_target reads this workflow from the trusted base branch and never
+# checks out or executes PR code. Base pushes also re-evaluate open PRs.
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
   pull-requests: read
+  statuses: write
 
 concurrency:
-  group: pr-size-check-${{ github.event.pull_request.number }}
+  group: pr-size-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,169 +26,222 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          EVENT_ACTION: ${{ github.event.action }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
           MAX_LINES: "300"
           OVERRIDE_LABEL: "pr-size-approved"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 - <<'PY'
           import json, os, sys, urllib.request
           from pathlib import Path
 
           repo = os.environ["REPO"]
-          pr_num = os.environ["PR_NUMBER"]
+          token = os.environ["GH_TOKEN"]
+          event_name = os.environ["EVENT_NAME"]
           event_head_sha = os.environ["EVENT_HEAD_SHA"].strip()
           event_base_sha = os.environ["EVENT_BASE_SHA"].strip()
-          event_action = os.environ.get("EVENT_ACTION", "unknown")
-          token = os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
-          override_label_raw = os.environ["OVERRIDE_LABEL"]
-          override_label = override_label_raw.lower()
+          override_label = os.environ["OVERRIDE_LABEL"].lower()
+          run_url = os.environ["RUN_URL"]
 
-          def gh_get(url):
-              req = urllib.request.Request(
-                  url,
-                  headers={
-                      "Authorization": f"Bearer {token}",
-                      "Accept": "application/vnd.github+json",
-                      "User-Agent": "pr-size-check",
-                  },
-              )
+          def gh(url, method="GET", payload=None):
+              data = json.dumps(payload).encode("utf-8") if payload is not None else None
+              headers = {
+                  "Authorization": f"Bearer {token}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "pr-size-check",
+              }
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
               with urllib.request.urlopen(req, timeout=30) as resp:
                   return json.loads(resp.read().decode("utf-8"))
 
-          def is_nonneg_int(val):
-              return isinstance(val, int) and not isinstance(val, bool) and val >= 0
+          def is_nonneg_int(value):
+              return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
-          def sanitize_cell(text):
-              return str(text).replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace("`", "'")
+          def sanitize_cell(value):
+              return str(value).replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace(chr(96), "'")
 
-          def fail(msg):
-              print(f"::error::{msg}")
+          def set_status(sha, state, description):
+              gh(
+                  f"https://api.github.com/repos/{repo}/statuses/{sha}",
+                  "POST",
+                  {
+                      "state": state,
+                      "context": "pr-size-check",
+                      "description": description[:140],
+                      "target_url": run_url,
+                  },
+              )
+
+          def fail(sha, message):
+              if sha:
+                  set_status(sha, "failure", message)
+              print(f"::error::{message}")
               sys.exit(1)
 
-          pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
-          api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
-          api_base_sha = ((pr.get("base") or {}).get("sha") or "").strip()
-          if (not event_head_sha or not event_base_sha or
-                  api_head_sha != event_head_sha or api_base_sha != event_base_sha):
-              fail(
-                  f"Revision mismatch: event head/base={event_head_sha or 'missing'}/"
-                  f"{event_base_sha or 'missing'}; API={api_head_sha or 'missing'}/"
-                  f"{api_base_sha or 'missing'}."
-              )
+          def evaluate(pr_number, expected_head="", expected_base=""):
+              api = f"https://api.github.com/repos/{repo}"
+              pr_url = f"{api}/pulls/{pr_number}"
+              pr = gh(pr_url)
+              head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
+              base_sha = ((pr.get("base") or {}).get("sha") or "").strip()
+              if not head_sha:
+                  fail("", f"PR #{pr_number} has no head SHA.")
+              set_status(head_sha, "pending", "Evaluating PR size for this revision")
 
-          # Fail closed if additions or deletions are missing, null, bool, or negative.
-          additions = pr.get("additions")
-          deletions = pr.get("deletions")
-          if not is_nonneg_int(additions) or not is_nonneg_int(deletions):
-              msg = (
-                  f"Invalid or missing PR line counts (additions={additions!r}, "
-                  f"deletions={deletions!r}); failing closed."
-              )
-              fail(msg)
+              if expected_head and head_sha != expected_head:
+                  fail(head_sha, f"PR #{pr_number} head changed before evaluation.")
+              if expected_base and base_sha != expected_base:
+                  fail(head_sha, f"PR #{pr_number} base changed before evaluation.")
 
-          total_lines = additions + deletions
-          labels = [str(lbl.get("name", "")) for lbl in pr.get("labels") or [] if isinstance(lbl, dict)]
-          approved = any(lbl.lower() == override_label for lbl in labels)
-
-          files = []
-          page = 1
-          while True:
-              batch = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}/files?per_page=100&page={page}")
-              if not batch:
-                  break
-              files.extend(batch)
-              if len(batch) < 100:
-                  break
-              page += 1
-          final_pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
-          final_head_sha = ((final_pr.get("head") or {}).get("sha") or "").strip()
-          final_base_sha = ((final_pr.get("base") or {}).get("sha") or "").strip()
-          if final_head_sha != event_head_sha or final_base_sha != event_base_sha:
-              fail("PR head or base changed while reading file pages; failing closed.")
-          expected_files = pr.get("changed_files")
-          if not is_nonneg_int(expected_files) or len(files) != expected_files:
-              msg = (
-                  f"Incomplete PR file list (fetched={len(files)}, expected={expected_files!r}); "
-                  "failing closed."
-              )
-              fail(msg)
-          paths = [f.get("filename") for f in files]
-          if any(not isinstance(path, str) or not path for path in paths) or len(set(paths)) != len(paths):
-              fail("PR file list contains missing or duplicate filenames; failing closed.")
-          for f in files:
-              if not all(is_nonneg_int(f.get(key)) for key in ("additions", "deletions", "changes")):
-                  fail(f"Invalid per-file counts for {f.get('filename')!r}; failing closed.")
-              if f["changes"] != f["additions"] + f["deletions"]:
-                  fail(f"Inconsistent per-file counts for {f.get('filename')!r}; failing closed.")
-          file_additions = sum(f["additions"] for f in files)
-          file_deletions = sum(f["deletions"] for f in files)
-          if file_additions != additions or file_deletions != deletions:
-              fail(
-                  f"PR-level counts (+{additions}/-{deletions}) disagree with changed-file totals "
-                  f"(+{file_additions}/-{file_deletions}); failing closed."
-              )
-          files.sort(key=lambda f: int(f.get("changes") or 0), reverse=True)
-
-          display_limit = 15
-          shown = files[:display_limit]
-          table_caption = (
-              f"Showing all {len(files)} fetched changed file(s)"
-              if len(files) <= display_limit
-              else f"Top {display_limit} of {len(files)} fetched changed files"
-          )
-
-          summary_lines = [
-              "### PR Size Check",
-              "",
-              f"- **Event:** `{sanitize_cell(event_action)}` | **Evaluated SHA:** `{api_head_sha[:12]}`",
-              f"- **Changed lines:** `{total_lines}` (`+{additions}` / `-{deletions}`)",
-              f"- **Limit:** `{max_lines}` lines",
-              f"- **Override label (`{sanitize_cell(override_label_raw)}` — PR-level override snapshot):** `{'applied' if approved else 'not applied'}`",
-              "",
-          ]
-          if shown:
-              summary_lines += [
-                  f"**{table_caption}:**",
-                  "",
-                  "| File | Additions | Deletions | Changes |",
-                  "| --- | ---: | ---: | ---: |",
+              additions = pr.get("additions")
+              deletions = pr.get("deletions")
+              if not is_nonneg_int(additions) or not is_nonneg_int(deletions):
+                  fail(head_sha, f"PR #{pr_number} has invalid or missing line counts.")
+              total_lines = additions + deletions
+              labels = [
+                  str(label.get("name", ""))
+                  for label in (pr.get("labels") or [])
+                  if isinstance(label, dict)
               ]
-              for f in shown:
-                  fname = sanitize_cell(f.get("filename", ""))
-                  f_add = f.get("additions", 0)
-                  f_del = f.get("deletions", 0)
-                  f_chg = f.get("changes", 0)
-                  summary_lines.append(f"| `{fname}` | +{f_add} | -{f_del} | {f_chg} |")
-              summary_lines.append("")
+              approved = any(label.lower() == override_label for label in labels)
 
-          if total_lines <= max_lines:
-              status_msg = f"PASS: PR changes {total_lines} lines (<= {max_lines} limit) on {api_head_sha[:7]}."
-              summary_lines.append(f"**Result:** {status_msg}")
-              exit_code = 0
-          elif approved:
-              status_msg = (
-                  f"PASS (PR-level override): PR changes {total_lines} lines (> {max_lines}) on {api_head_sha[:7]}, "
-                  f"allowed because `{override_label_raw}` was present in the PR metadata snapshot."
+              files = []
+              page = 1
+              while page <= 30:
+                  batch = gh(f"{api}/pulls/{pr_number}/files?per_page=100&page={page}")
+                  if not isinstance(batch, list):
+                      fail(head_sha, f"PR #{pr_number} returned an invalid file list.")
+                  if not batch:
+                      break
+                  files.extend(batch)
+                  if len(batch) < 100:
+                      break
+                  page += 1
+
+              expected_files = pr.get("changed_files")
+              if not is_nonneg_int(expected_files) or len(files) != expected_files:
+                  fail(head_sha, f"PR #{pr_number} file list is incomplete (fetched {len(files)}, expected {expected_files!r}).")
+
+              paths = [item.get("filename") for item in files]
+              if any(not isinstance(path, str) or not path for path in paths) or len(set(paths)) != len(paths):
+                  fail(head_sha, f"PR #{pr_number} file list contains missing or duplicate filenames.")
+
+              for item in files:
+                  if not all(is_nonneg_int(item.get(key)) for key in ("additions", "deletions", "changes")):
+                      fail(head_sha, f"PR #{pr_number} has invalid per-file counts for {item.get('filename')!r}.")
+                  if item["changes"] != item["additions"] + item["deletions"]:
+                      fail(head_sha, f"PR #{pr_number} has inconsistent per-file counts for {item['filename']!r}.")
+
+              file_additions = sum(item["additions"] for item in files)
+              file_deletions = sum(item["deletions"] for item in files)
+              if (file_additions, file_deletions) != (additions, deletions):
+                  fail(
+                      head_sha,
+                      f"PR #{pr_number} totals disagree: PR +{additions}/-{deletions}, "
+                      f"file list +{file_additions}/-{file_deletions}.",
+                  )
+
+              # Confirm the PR still refers to the same immutable head/base pair
+              # after all file pages were read.
+              final_pr = gh(pr_url)
+              final_head = ((final_pr.get("head") or {}).get("sha") or "").strip()
+              final_base = ((final_pr.get("base") or {}).get("sha") or "").strip()
+              stable_counts = (
+                  final_pr.get("additions") == additions
+                  and final_pr.get("deletions") == deletions
+                  and final_pr.get("changed_files") == expected_files
               )
-              summary_lines.append(f"**Result:** {status_msg}")
-              exit_code = 0
+              if (final_head, final_base) != (head_sha, base_sha) or not stable_counts:
+                  fail(head_sha, f"PR #{pr_number} revisions or counts changed during evaluation.")
+
+              files.sort(key=lambda item: item["changes"], reverse=True)
+              shown = files[:15]
+              caption = (
+                  f"Showing all {len(files)} fetched changed file(s)"
+                  if len(files) <= 15
+                  else f"Top 15 of {len(files)} fetched changed files"
+              )
+              lines = [
+                  "### PR Size Check",
+                  "",
+                  f"- **Evaluated head:** {head_sha[:12]}",
+                  f"- **Evaluated base:** {base_sha[:12]}",
+                  f"- **Changed lines:** {total_lines} (+{additions} / -{deletions})",
+                  f"- **Limit:** {max_lines} lines",
+                  f"- **Override label snapshot ({sanitize_cell(override_label)}):** {'applied' if approved else 'not applied'}",
+                  "",
+              ]
+              if shown:
+                  lines += [
+                      f"**{caption}:**",
+                      "",
+                      "| File | Additions | Deletions | Changes |",
+                      "| --- | ---: | ---: | ---: |",
+                  ]
+                  for item in shown:
+                      filename = sanitize_cell(item["filename"])
+                      lines.append(
+                          f"| {filename} | +{item['additions']} | -{item['deletions']} | {item['changes']} |"
+                      )
+                  lines.append("")
+
+              if total_lines <= max_lines:
+                  result = f"PASS: PR changes {total_lines} lines (<= {max_lines} limit)."
+                  state = "success"
+              elif approved:
+                  result = f"PASS (override snapshot): PR changes {total_lines} lines (> {max_lines}); label was present in PR metadata."
+                  state = "success"
+              else:
+                  result = f"FAIL: PR changes {total_lines} lines (limit: {max_lines})."
+                  state = "failure"
+
+              lines.append(f"**Result:** {result}")
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with Path(summary).open("a", encoding="utf-8") as stream:
+                      stream.write("\n".join(lines) + "\n")
+
+              # Final candidate check immediately before publishing the status.
+              latest = gh(pr_url)
+              if (
+                  ((latest.get("head") or {}).get("sha") or "").strip() != head_sha
+                  or ((latest.get("base") or {}).get("sha") or "").strip() != base_sha
+              ):
+                  fail(head_sha, f"PR #{pr_number} changed during final verification.")
+              set_status(head_sha, state, result)
+              if state != "success":
+                  print(f"::error::{result}")
+                  sys.exit(1)
+              print(result)
+
+          if event_name == "pull_request_target":
+              evaluate(
+                  int(os.environ["PR_NUMBER"]),
+                  expected_head=event_head_sha,
+                  expected_base=event_base_sha,
+              )
           else:
-              status_msg = (
-                  f"PR changes {total_lines} lines (limit: {max_lines}) on {api_head_sha[:7]}. "
-                  f"Split this PR into smaller focused PRs or apply the '{override_label_raw}' label to override."
-              )
-              summary_lines.append(f"**Result:** FAIL — {status_msg}")
-              print(f"::error::{status_msg}")
-              exit_code = 1
-
-          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary_path:
-              with Path(summary_path).open("a", encoding="utf-8") as sf:
-                  sf.write("\n".join(summary_lines) + "\n")
-          print(status_msg)
-          sys.exit(exit_code)
+              # A main push changes every open PR's merge candidate, so refresh
+              # each PR's status against the exact new base commit.
+              page = 1
+              while True:
+                  open_prs = gh(
+                      f"https://api.github.com/repos/{repo}/pulls?state=open&base=main&per_page=100&page={page}"
+                  )
+                  if not open_prs:
+                      break
+                  for pull in open_prs:
+                      evaluate(
+                          pull["number"],
+                          expected_base=event_base_sha,
+                      )
+                  if len(open_prs) < 100:
+                      break
+                  page += 1
           PY
