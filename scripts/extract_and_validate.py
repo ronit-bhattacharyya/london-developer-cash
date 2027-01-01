@@ -340,9 +340,20 @@ def validate_record(
                 errors.append(f"missing_2025_26 LPA {sec_name} must be an object")
                 continue
             for k, v in sec_obj.items():
-                if (k in ("mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp") and v is not None) or (
-                    isinstance(v, dict) and (v.get("amount_gbp") is not None or v.get("reporting_basis") != "not_reported")
-                ):
+                if k in ("mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp"):
+                    fabricated = v is not None
+                elif k.endswith("_citation") or k == "ncil_open_bidding_window":
+                    continue
+                elif v is None:
+                    fabricated = False
+                else:
+                    fabricated = (
+                        not isinstance(v, dict)
+                        or "amount_gbp" not in v
+                        or v.get("amount_gbp") is not None
+                        or v.get("reporting_basis") != "not_reported"
+                    )
+                if fabricated:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
 

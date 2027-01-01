@@ -157,6 +157,26 @@ def test_prop_missing_2025_26_rejects_fabricated_figures(target: str, amount: fl
     assert not validate_record(bad, audit_strict=True)[0] and any("missing_2025_26 LPA" in e for e in validate_record(bad, audit_strict=True)[1])
 
 
+@pytest.mark.parametrize("value", [123.45, "123.45", [123.45], {"reporting_basis": "not_reported"}])
+def test_missing_2025_26_rejects_non_object_or_malformed_money_rows(value: object) -> None:
+    bad = _missing_rec()
+    bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = value
+    ok, errors, _ = validate_record(bad, audit_strict=True)
+    assert not ok
+    assert any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in error for error in errors)
+
+
+@pytest.mark.parametrize("amount", [0.0, 123.45])
+def test_missing_2025_26_rejects_amount_even_with_not_reported_basis(amount: float) -> None:
+    bad = _missing_rec()
+    row = bad["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]
+    row["amount_gbp"] = amount
+    row["reporting_basis"] = "not_reported"
+    ok, errors, _ = validate_record(bad, audit_strict=True)
+    assert not ok
+    assert any("missing_2025_26 LPA must not contain fabricated cil_schedule_2_para_1.para_1b_receipts_in_year" in error for error in errors)
+
+
 @settings(max_examples=60, deadline=None)
 @given(amount=st.floats(100.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)), fmt=st.sampled_from(["comma", "plain", "dot", "space"]))
 def test_prop_amount_appears_on_page_matches_and_rejects_absent(amount: float, fmt: str) -> None:
