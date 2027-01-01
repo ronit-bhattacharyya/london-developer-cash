@@ -58,14 +58,14 @@ MCIL_FORBIDDEN_KEYWORDS = (
 DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
 MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
 TFL_PASSTHROUGH_RE = re.compile(
-    r"\b(?:tfl\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b",
+    r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b",
     re.IGNORECASE,
 )
 
 # Positive inclusion/combination wording that contradicts excludes_mayoral_cil=true on a CIL row
 MCIL_INCLUSION_RE = re.compile(
     r"(?:"
-    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)\s*[^.;:()]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)|elizabeth\s+line\s+cil|tfl\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b"
+    r"(?:\b(?:includ(?:e|es|ing)|inclusive\s+of|plus|combined)\b|\bincl\.|\bincl\b|\+)\s*[^.;]{0,40}?\b(?:mayoral\s+cil|mcil\d?|crossrail\s+(?:cil|levy|supplement|pass\s*-?\s*through)|elizabeth\s+line\s+cil|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|pass\s*-?\s*through\s+(?:to|for)\s+tfl)\b"
     r"|"
     r"\bborough(?:\s+cil)?\s+(?:and|&|\+)\s+(?:mayoral\s+cil|mcil\d?)\b"
     r")",
@@ -76,13 +76,13 @@ MCIL_INCLUSION_RE = re.compile(
 def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
     clauses = re.split(
-        r"[,;()]+|\b(?:but|however)\b|\band\s+(?=(?:includ\w*|exclud\w*|excl\.?|not\s+includ\w*|plus)\b)",
+        r"[,;]+|\b(?:but|however)\b|\band\s+(?=(?:includ\w*|exclud\w*|excl\.?|not\s+includ\w*|plus)\b)",
         norm,
         flags=re.IGNORECASE,
     )
     for clause in clauses:
         for m in MCIL_INCLUSION_RE.finditer(clause):
-            if re.search(r"\b(?:exclud\w*|excl\.?|without|not\s+includ\w*)\b", m.group(0), re.IGNORECASE):
+            if re.search(r"\b(?:exclud\w*|exclusiv\w*|excl\.?|without|not\s+includ\w*)\b", m.group(0), re.IGNORECASE):
                 continue
             prefix = clause[max(0, m.start() - 30) : m.start()]
             if re.search(
@@ -312,7 +312,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
     for cand in candidates:
         c_low = cand.lower()
         is_scaled = c_low.endswith("m")
-        for m in re.finditer(rf"(?<![\d,.]){re.escape(c_low)}(?!\d|[.,]\d)", compact_text):
+        for m in re.finditer(rf"(?<![\w,.]){re.escape(c_low)}(?!\d|[.,]\d)", compact_text):
             after = compact_text[m.end() :]
             if is_scaled:
                 m_ill = re.match(r"^(?:illion|n)?(?![a-z0-9])", after)
@@ -321,7 +321,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 after = after[m_ill.end() :]
             elif re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after):
                 continue
-            if after.lstrip().startswith("%"):
+            if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
                 continue
             if amount > 0:
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
