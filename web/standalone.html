@@ -648,9 +648,11 @@
       }
       const visible = events.filter((event) => !selected || event.lpa_code === selected);
       const last = runs[0];
+      const lastInterrupted = last.outcome === "interrupted";
       const lastFailed = last.outcome === "failed" || last.gates_passed === false;
       const lastWarning = last.outcome === "completed_with_warnings" || (last.remote_events || []).some((event) => event.event === "head_check_error");
       const status = lastFailed ? "The latest refresh did not complete."
+        : lastInterrupted ? "The latest refresh was interrupted; publication could not be confirmed."
         : lastWarning ? "The latest refresh completed, but some source checks failed."
         : last.gates_passed === true ? "The latest refresh completed." : "The latest refresh outcome was not recorded.";
       const incomparables = (last.diff || {}).identity_comparison_incomplete_lpas || [];
@@ -670,7 +672,11 @@
         if (event.kind === "report_recorded") {
           detail = `Statement now recorded as published. ${link(event.source_url)}`;
         } else if (event.kind === "coverage_changed") {
-          detail = `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}; this does not establish a council withdrawal. ${link(event.source_url)}`;
+          detail = event.changed_fields?.length && event.previous_status === event.current_status
+            ? `Tracker coverage details changed. Check the current source and scope. ${link(event.source_url)}`
+            : `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}; this does not establish a council withdrawal. ${link(event.source_url)}`;
+        } else if (event.kind === "coverage_metadata_unknown") {
+          detail = `Some tracker coverage information became unavailable; this does not establish a council withdrawal. ${link(event.source_url)}`;
         } else if (event.kind === "review_scope_changed") {
           detail = event.needs_review ? "Tracker data is now under review; some records may be withheld." : "Tracker data is no longer marked for review. Check the current coverage register.";
         } else if (event.kind === "record_changed") {
@@ -682,7 +688,7 @@
           detail = event.kind === "record_added" ? "Record added to the tracker." : "Record no longer indexed by the tracker; this does not establish a council withdrawal.";
           detail += ` ${esc(event.record?.title || "")} ${source(event.record, "Evidence")}`;
         } else if (event.kind === "index_details_changed") {
-          detail = `Tracker record details differ between checks, but individual records could not be matched reliably. ${link(event.source_url)}`;
+          detail = `Tracker record details differ between checks; the evidence does not establish a funding change. ${link(event.source_url)}`;
         } else if (event.kind === "legacy_status") {
           detail = `Tracker statement status changed from ${esc(label(event.previous_status))} to ${esc(label(event.current_status))}.`;
         } else if (event.kind === "legacy_aggregate") {
@@ -696,6 +702,7 @@
       const technical = runs.map((run) => {
         const diff = run.diff || {};
         const result = run.outcome === "failed" || run.gates_passed === false ? "Refresh failed"
+          : run.outcome === "interrupted" ? "Refresh interrupted"
           : run.outcome === "completed_with_warnings" ? "Completed with source-check warnings"
           : run.gates_passed === true ? "Completed" : "Outcome not recorded";
         const oldCounts = run.event_schema_version >= 2 ? "" : `; historical aggregate: ${esc(diff.new_pots_count ?? "unknown")} added, ${esc(diff.removed_pots_count ?? "unknown")} removed`;
@@ -703,7 +710,7 @@
       }).join("");
       box.className = "";
       box.innerHTML = `<p role="status"><strong>${esc(status)}</strong> Last checked ${esc(fmtDate(last.run_at_utc))}.${esc(caution)}</p>
-        ${entries || (lastFailed ? "<p>This failed check cannot establish whether anything changed.</p>" : "<p>No material updates were recorded for this selection.</p>")}
+        ${entries || ((lastFailed || lastInterrupted) ? "<p>This incomplete check cannot establish whether anything changed.</p>" : "<p>No material updates were recorded for this selection.</p>")}
         ${selected ? "<p>Older aggregate-only summaries appear under All coverage entries.</p>" : ""}
         <details><summary>Technical history of checks</summary><ul>${technical}</ul></details>`;
     }

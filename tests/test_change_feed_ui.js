@@ -65,5 +65,20 @@ test("feed leads with cited tracker events, separates failures, and filters boro
 test("a failed check with no events cannot be mistaken for a clean no-change check", () => {
   const ui = setup();
   ui.run("state.changelog = [{run_at_utc: '2027-01-01T12:00:00Z', outcome: 'failed', event_schema_version: 2, diff: {}}]; renderChangelog();");
-  assert.match(ui.get("changelogBody").innerHTML, /failed check cannot establish whether anything changed/);
+  assert.match(ui.get("changelogBody").innerHTML, /incomplete check cannot establish whether anything changed/);
+});
+
+
+test("interrupted refreshes and unknown coverage metadata are not shown as a clean check", () => {
+  const ui = setup();
+  ui.run(`state.changelog = [
+    {run_at_utc:'2027-01-02T12:00:00Z', outcome:'interrupted', event_schema_version:2, diff:{events:[]}},
+    {run_at_utc:'2027-01-01T12:00:00Z', outcome:'completed', gates_passed:true, event_schema_version:2,
+      diff:{events:[{kind:'coverage_metadata_unknown', lpa_code:'A', lpa_name:'Alpha', changed_fields:['source_url']}]}}
+  ]; renderChangelog();`);
+  const output = ui.get("changelogBody").innerHTML;
+  assert.match(output, /refresh was interrupted/);
+  assert.match(output, /coverage information became unavailable/);
+  assert.match(output, /does not establish a council withdrawal/);
+  assert.doesNotMatch(output, /No material updates were recorded/);
 });
