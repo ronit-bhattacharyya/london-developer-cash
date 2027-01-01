@@ -78,7 +78,9 @@ class _DummyHeadResponse:
         return None
 
 
-def test_trusted_remote_check_hashes_bytes_even_when_manifest_has_validators(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_trusted_remote_check_hashes_bytes_even_when_manifest_has_validators(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     body = b"official source bytes"
     digest = hashlib.sha256(body).hexdigest()
     source_url = "https://borough.gov.uk/ifs.pdf"
@@ -104,21 +106,145 @@ def test_trusted_remote_check_hashes_bytes_even_when_manifest_has_validators(mon
             content, self.content = self.content, b""
             return content
 
-    def fake_urlopen(request: urllib.request.Request, timeout: int = 30) -> Response:
-        calls.append(request.get_method())
-        return Response(remote_body[0] if request.get_method() == "GET" else b"")
+    class Opener:
+        def open(self, request: urllib.request.Request, timeout: int = 30) -> Response:
+            del timeout
+            assert request.full_url == source_url
+            calls.append(request.get_method())
+            return Response(remote_body[0] if request.get_method() == "GET" else b"")
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    trusted = {"sources": {"E09000099": {"source_url": source_url, "final_url": source_url, "sha256": digest}}}
+    def fake_build_opener(*_handlers: Any) -> Opener:
+        return Opener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_build_opener)
+    trusted = {
+        "sources": {
+            "E09000099": {
+                "source_url": source_url,
+                "final_url": source_url,
+                "sha256": digest,
+                "publisher_domain": "borough.gov.uk",
+            }
+        }
+    }
     manifest = {"E09000099": {"sha256": digest, "etag": 'W/"unchanged-but-not-byte-proof"'}}
+    registry = tmp_path / "london_lpas.csv"
+    registry.write_text(
+        "lpa_code,lpa_name,primary_domain\nE09000099,Test Borough,borough.gov.uk\n", encoding="utf-8"
+    )
 
-    daily_sync.check_trusted_source_remotes(trusted, manifest)
+    daily_sync.check_trusted_source_remotes(trusted, manifest, registry)
 
     assert calls == ["HEAD", "GET"]
     remote_body[0] = b"changed remote bytes with the same ETag"
     with pytest.raises(RuntimeError, match="remote bytes differ"):
-        daily_sync.check_trusted_source_remotes(trusted, manifest)
+        daily_sync.check_trusted_source_remotes(trusted, manifest, registry)
     assert calls == ["HEAD", "GET", "HEAD", "GET"]
+
+
+def test_trusted_remote_checks_redirect_and_official_publisher_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = b"linked authority document bytes"
+    source_url = "https://drive.google.com/uc?id=doc-42"
+    final_url = "https://drive.usercontent.google.com/download?id=doc-42"
+    evidence_url = "https://borough.gov.uk/ifs"
+    calls: list[str] = []
+    redirect_target = [final_url]
+    evidence_body = [b'<a href="https://drive.google.com/file/d/doc-42/view">2025/26 IFS</a>']
+
+    class Response:
+        headers: dict[str, str] = {}
+
+        def __init__(self, url: str, content: bytes = b"") -> None:
+            self.url = url
+            self.content = content
+
+        def __enter__(self) -> Response:
+            return self
+
+        def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+            return None
+
+        def geturl(self) -> str:
+            return self.url
+
+        def read(self, _size: int = -1) -> bytes:
+            content, self.content = self.content, b""
+            return content
+
+    class Opener:
+        def open(self, request: urllib.request.Request, timeout: int = 30) -> Response:
+            del timeout
+            url = request.full_url
+            calls.append(url)
+            if url == source_url:
+                raise urllib.error.HTTPError(url, 302, "Found", {"Location": redirect_target[0]}, None)
+            if url == final_url:
+                return Response(url, body if request.get_method() == "GET" else b"")
+            if url == evidence_url:
+                return Response(url, evidence_body[0])
+            raise AssertionError(f"Unexpected remote request: {url}")
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *_handlers: Opener())
+    digest = hashlib.sha256(body).hexdigest()
+    trusted = {
+        "sources": {
+            "E09000099": {
+                "source_url": source_url,
+                "final_url": final_url,
+                "sha256": digest,
+                "publisher_domain": "borough.gov.uk",
+                "source_host_override": "drive.google.com",
+                "publisher_evidence_url": evidence_url,
+                "publisher_document_id": "doc-42",
+            }
+        }
+    }
+    manifest = {"E09000099": {"sha256": digest}}
+    registry = tmp_path / "london_lpas.csv"
+    registry.write_text(
+        "lpa_code,lpa_name,primary_domain\nE09000099,Test Borough,borough.gov.uk\n", encoding="utf-8"
+    )
+
+    daily_sync.check_trusted_source_remotes(trusted, manifest, registry)
+    assert calls == [source_url, final_url, source_url, final_url, evidence_url]
+
+    evidence_body[0] = b"official page with a different document"
+    with pytest.raises(RuntimeError, match="does not link the pinned document ID"):
+        daily_sync.check_trusted_source_remotes(trusted, manifest, registry)
+
+    redirect_target[0] = "https://attacker.example/steal"
+    with pytest.raises(RuntimeError, match="not the exact pinned destination"):
+        daily_sync.check_trusted_source_remotes(trusted, manifest, registry)
+    assert "https://attacker.example/steal" not in calls
+
+
+def test_no_promote_does_not_recover_or_read_production_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / "parsed").mkdir(parents=True)
+    (repo / "parsed" / "record.json").write_text("{}", encoding="utf-8")
+    (repo / "data" / "staging").mkdir(parents=True)
+    production = repo / "data" / "lcc_search.db"
+    production.write_bytes(b"production marker")
+    recovery = repo / "data" / ".lcc_search.promotion-recovery.json"
+    recovery.write_text("not valid JSON; no-promote must ignore this", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr(daily_sync, "build_stage2_validation_commands", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr("sys.argv", [
+        "daily_sync.py", "--parsed-dir", "parsed", "--no-promote", "--skip-evaluation",
+        "--staging-db", "data/staging/candidate.db",
+    ])
+
+    def build_staging(cmd: list[str], _label: str) -> None:
+        Path(cmd[cmd.index("--db") + 1]).write_bytes(b"staging index")
+
+    monkeypatch.setattr(daily_sync, "run_step", build_staging)
+    assert daily_sync.main() == 0
+    assert production.read_bytes() == b"production marker"
+    assert recovery.read_text(encoding="utf-8").startswith("not valid JSON")
 
 
 @pytest.mark.parametrize(
@@ -365,7 +491,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     data_dir.mkdir(parents=True)
     raw_file = raw_dir / "ifs.html"
     raw_file.write_text(
-        "<html><body><p>Total unspent Borough CIL closing balance for 2025/26 £100.00.</p>"
+        "<html><body><p>Borough CIL Table 1.</p><p>Total unspent Borough CIL closing balance for 2025/26 £100.00.</p>"
         "<p>Borough CIL approved cycleway works allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",
     )
@@ -439,7 +565,8 @@ def test_verified_live_promotion_uses_immutable_snapshot_and_canonical_gate(
     source_url = "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf"
     raw_file = raw_lpa_dir / "ifs.html"
     raw_file.write_text(
-        "<html><body><p>Infrastructure Funding Statement 2025/26.</p>"
+        "<html><body><p>Borough CIL year-end 2025/26 Table 1. S106 Table 1.</p>"
+        "<p>Infrastructure Funding Statement 2025/26.</p>"
         "<p>Total unspent Borough CIL closing balance for 2025/26 £100.00.</p>"
         "<p>Mandela Way cycle infrastructure Old Kent Road S106 allocated but unspent £100.00.</p></body></html>",
         encoding="utf-8",

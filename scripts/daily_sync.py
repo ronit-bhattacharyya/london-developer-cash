@@ -28,57 +28,23 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import time
+import urllib.error
 import urllib.request
 import uuid
-from contextlib import contextmanager
+from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Iterator, cast
-from urllib.parse import urlparse
+from typing import Any
+from urllib.parse import urljoin, urlparse
+
+if str(Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from scripts.promotion_lock import promotion_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 
 
-@contextmanager
-def _production_promotion_lock(lock_path: Path) -> Iterator[None]:
-    """Serialize the final production database replacement across processes."""
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path.open("a+b") as lock_file:
-        if os.name == "nt":
-            import msvcrt
-
-            lock_api = cast(Any, msvcrt)
-            lock_file.seek(0, os.SEEK_END)
-            if lock_file.tell() == 0:
-                lock_file.write(b"0")
-                lock_file.flush()
-            lock_file.seek(0)
-            deadline = time.monotonic() + 30 * 60
-            while True:
-                try:
-                    lock_api.locking(lock_file.fileno(), lock_api.LK_NBLCK, 1)
-                    break
-                except OSError as exc:
-                    if exc.errno not in {11, 13, 36} and getattr(exc, "winerror", None) not in {33, 36}:
-                        raise
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError("Timed out after 30 minutes waiting for the Windows promotion lock") from exc
-                    time.sleep(0.1)
-            try:
-                yield
-            finally:
-                lock_file.seek(0)
-                lock_api.locking(lock_file.fileno(), lock_api.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            lock_api = cast(Any, fcntl)
-            lock_api.flock(lock_file.fileno(), lock_api.LOCK_EX)
-            try:
-                yield
-            finally:
-                lock_api.flock(lock_file.fileno(), lock_api.LOCK_UN)
+_production_promotion_lock = promotion_lock
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:
@@ -264,8 +230,50 @@ def validate_trusted_source_inventory(
             )
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+def _read_pinned_remote(url: str, final_url: str, *, method: str, timeout: int) -> Any:
+    """Open only the pinned URL and one explicitly reviewed redirect destination."""
+    opener = urllib.request.build_opener(_NoRedirectHandler)
+
+    def open_exact(target: str) -> Any:
+        request = urllib.request.Request(
+            target,
+            method=method,
+            headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"},
+        )
+        try:
+            response = opener.open(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in {301, 302, 303, 307, 308}:
+                raise
+            location = exc.headers.get("Location")
+            destination = urljoin(target, location) if location else ""
+            exc.close()
+            if target != url or destination != final_url:
+                raise RuntimeError(
+                    f"Trusted source redirect from {target} is not the exact pinned destination"
+                ) from None
+            return open_exact(final_url)
+        if response.geturl() != target:
+            response.close()
+            raise RuntimeError(f"Remote request for {target} returned an unexpected destination")
+        return response
+
+    return open_exact(url)
+
+
+def _host_is_domain(host: str, domain: str) -> bool:
+    folded_host = host.rstrip(".").casefold()
+    folded_domain = domain.rstrip(".").casefold()
+    return bool(folded_domain and (folded_host == folded_domain or folded_host.endswith(f".{folded_domain}")))
+
+
 def check_trusted_source_remotes(
-    trusted_inventory: Path | dict[str, Any], manifest: Path | dict[str, Any]
+    trusted_inventory: Path | dict[str, Any], manifest: Path | dict[str, Any], registry_path: Path
 ) -> None:
     """Compare current publisher bytes with the exact versioned source digest."""
     trusted = (
@@ -274,35 +282,50 @@ def check_trusted_source_remotes(
         else json.loads(trusted_inventory.read_text(encoding="utf-8"))
     )
     raw_manifest = manifest if isinstance(manifest, dict) else json.loads(manifest.read_text(encoding="utf-8"))
+    with registry_path.open(encoding="utf-8") as registry_file:
+        registry = {row["lpa_code"]: row for row in csv.DictReader(registry_file)}
     for code, source in trusted.get("sources", {}).items():
         source_url = str(source.get("source_url") or "")
         final_url = str(source.get("final_url") or source_url)
         if not _is_unambiguous_https_url(source_url) or not _is_unambiguous_https_url(final_url):
             raise RuntimeError(f"Trusted IFS source {code} URL is not canonical HTTPS without ambiguous syntax")
+        lpa = registry.get(code)
+        publisher_domain = str(source.get("publisher_domain") or "").casefold()
+        if not lpa or publisher_domain != str(lpa.get("primary_domain") or "").casefold():
+            raise RuntimeError(f"Trusted IFS source {code} publisher domain does not match the London LPA registry")
+        source_host = str(urlparse(source_url).hostname or "").casefold()
+        final_host = str(urlparse(final_url).hostname or "").casefold()
+        source_host_override = str(source.get("source_host_override") or "").casefold()
+        if not (_host_is_domain(source_host, publisher_domain) or source_host == source_host_override):
+            raise RuntimeError(f"Trusted IFS source {code} host is not the registered publisher or reviewed override")
+        if not _host_is_domain(final_host, publisher_domain):
+            document_id = str(source.get("publisher_document_id") or "").casefold()
+            if not document_id or document_id not in final_url.casefold():
+                raise RuntimeError(f"Trusted IFS source {code} final host lacks a publisher-linked document ID")
         entry = raw_manifest.get(code)
         if not isinstance(entry, dict) or str(entry.get("sha256") or "").lower() != str(
             source.get("sha256") or ""
         ).lower():
             raise RuntimeError(f"Trusted IFS source {code} manifest digest differs from the reviewed inventory")
-        request = urllib.request.Request(
-            source_url, method="HEAD", headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"}
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:
-            final_url = response.geturl()
-        if final_url != str(source.get("final_url") or source_url):
-            raise RuntimeError(f"Trusted IFS source {code} now redirects to an unreviewed document")
-
-        get_request = urllib.request.Request(
-            source_url, headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"}
-        )
+        with _read_pinned_remote(source_url, final_url, method="HEAD", timeout=30):
+            pass
         digest = hashlib.sha256()
-        with urllib.request.urlopen(get_request, timeout=60) as response:
-            if response.geturl() != str(source.get("final_url") or source["source_url"]):
-                raise RuntimeError(f"Trusted IFS source {code} GET redirects to an unreviewed document")
+        with _read_pinned_remote(source_url, final_url, method="GET", timeout=60) as response:
             while chunk := response.read(1024 * 1024):
                 digest.update(chunk)
         if digest.hexdigest().lower() != str(source.get("sha256") or "").lower():
             raise RuntimeError(f"Trusted IFS source {code} remote bytes differ from the reviewed inventory digest")
+        evidence_url = str(source.get("publisher_evidence_url") or "")
+        document_id = str(source.get("publisher_document_id") or "")
+        if evidence_url or document_id:
+            if not evidence_url or not document_id or not _is_unambiguous_https_url(evidence_url):
+                raise RuntimeError(f"Trusted IFS source {code} publisher evidence is incomplete or invalid")
+            if not _host_is_domain(str(urlparse(evidence_url).hostname or ""), publisher_domain):
+                raise RuntimeError(f"Trusted IFS source {code} publisher evidence is outside the official authority domain")
+            with _read_pinned_remote(evidence_url, evidence_url, method="GET", timeout=30) as response:
+                evidence_page = response.read().decode("utf-8", errors="replace").casefold()
+            if document_id.casefold() not in evidence_page:
+                raise RuntimeError(f"Trusted IFS source {code} publisher page does not link the pinned document ID")
 
 
 def check_remote_headers(
@@ -527,8 +550,11 @@ def _recover_interrupted_promotion(recovery_path: Path) -> None:
     else:
         changelog_path.unlink(missing_ok=True)
     recovery_path.unlink()
-    db_backup.unlink(missing_ok=True)
-    changelog_backup.unlink(missing_ok=True)
+    for backup in (db_backup, changelog_backup):
+        try:
+            backup.unlink(missing_ok=True)
+        except OSError as cleanup_exc:
+            print(f"WARNING: Recovered production state; could not remove rollback backup {backup}: {cleanup_exc}")
 
 
 def _promote_db_with_changelog(
@@ -575,8 +601,11 @@ def _promote_db_with_changelog(
         os.replace(staging_db, prod_db)
         os.replace(temp_changelog, changelog_path)
         recovery.unlink()
-        backup_db.unlink(missing_ok=True)
-        backup_changelog.unlink(missing_ok=True)
+        for backup in (backup_db, backup_changelog):
+            try:
+                backup.unlink(missing_ok=True)
+            except OSError as cleanup_exc:
+                print(f"WARNING: Promotion committed; could not remove rollback backup {backup}: {cleanup_exc}")
     except Exception as exc:
         try:
             _recover_interrupted_promotion(recovery)
@@ -769,15 +798,24 @@ def main() -> int:
         if live_promotion:
             if trusted_source_snapshot is None or raw_manifest_snapshot is None:
                 raise RuntimeError("Trusted source verification snapshots were not created; aborting promotion")
-            check_trusted_source_remotes(trusted_source_snapshot, raw_manifest_snapshot)
+            check_trusted_source_remotes(
+                trusted_source_snapshot,
+                raw_manifest_snapshot,
+                REPO_ROOT / "config" / "london_lpas.csv",
+            )
             if remote_events:
                 raise RuntimeError(f"Remote seed checks found changed or unavailable documents: {remote_events}")
 
     # Validate, build, evaluate, and promote from one immutable parsed snapshot under one lock
     # so the records built and promoted are byte-identical to those that passed local-document audit.
-    with _production_promotion_lock(promotion_lock):
-        _recover_interrupted_promotion(promotion_recovery)
-        _require_sqlite_quiescent(prod_db)
+    staging_lock_path = staging_db.with_name(f".{staging_db.name}.lock") if args.staging_db else None
+    staging_lock = _production_promotion_lock(staging_lock_path) if staging_lock_path is not None else nullcontext()
+    with staging_lock:
+        if args.staging_db and (
+            staging_db.exists()
+            or any(Path(f"{staging_db}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal"))
+        ):
+            raise RuntimeError(f"Caller-selected staging DB was claimed by another run: {staging_db}")
         with tempfile.TemporaryDirectory(prefix="lcc_sync_snapshot_") as snap_root:
             snapshot_parsed_dir = Path(snap_root) / "parsed"
             snapshot_digests = _snapshot_parsed_dir(parsed_dir, snapshot_parsed_dir)
@@ -858,23 +896,24 @@ def main() -> int:
             if any(Path(f"{staging_db}{suffix}").exists() for suffix in ("-wal", "-shm", "-journal")):
                 raise RuntimeError("Staging SQLite sidecars remain after evaluation; aborting promotion.")
             parsed_source = str(parsed_dir.resolve().relative_to(REPO_ROOT))
-            history = _load_and_precheck_changelog(changelog_path)
-
-            old_snap = snapshot_db_summary(prod_db)
             new_snap = snapshot_db_summary(staging_db)
-            diff = compute_diff(old_snap, new_snap)
-            history.insert(
-                0,
-                {
-                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "parsed_source": parsed_source,
-                    "gates_passed": True,
-                    "remote_events": remote_events,
-                    "diff": diff,
-                },
-            )
-            _require_sqlite_quiescent(prod_db)
-            _promote_db_with_changelog(staging_db, prod_db, changelog_path, history, promotion_recovery)
+            with _production_promotion_lock(promotion_lock):
+                _recover_interrupted_promotion(promotion_recovery)
+                _require_sqlite_quiescent(prod_db)
+                history = _load_and_precheck_changelog(changelog_path)
+                old_snap = snapshot_db_summary(prod_db)
+                diff = compute_diff(old_snap, new_snap)
+                history.insert(
+                    0,
+                    {
+                        "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                        "parsed_source": parsed_source,
+                        "gates_passed": True,
+                        "remote_events": remote_events,
+                        "diff": diff,
+                    },
+                )
+                _promote_db_with_changelog(staging_db, prod_db, changelog_path, history, promotion_recovery)
     if live_promotion:
         shutil.rmtree(private_stage_dir, ignore_errors=True)
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")

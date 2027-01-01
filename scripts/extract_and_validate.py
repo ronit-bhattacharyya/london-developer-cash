@@ -303,7 +303,7 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
             return False
         return bool(re.search(r"\bsecured\b", folded)) and has_not_received
     if status == "spent_in_year":
-        has_spend = bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded))
+        has_spend = bool(re.search(r"\b(?:spent|spend|expenditure)\b", folded))
         in_year = bool(
             re.search(
                 r"\b(?:during|in)\s+(?:the\s+)?(?:reported|reporting)\s+year\b|\bcurrent year\b|"
@@ -318,8 +318,21 @@ def _citation_label_supports_pot_status(status: str, label: str) -> bool:
         explicitly_unspent = bool(
             re.search(r"\b(?:unspent|not\s+(?:yet\s+)?spent|not\s+yet\s+expended|allocated\s+but\s+not\s+spent)\b", folded)
         )
+        negated_spend = bool(
+            re.search(
+                r"\bno\s+(?:spend|spending|expenditure)\b|\b(?:spend|spending|expenditure)\s+(?:did\s+not|was\s+not|were\s+not)\s+occur\b|\bwithout\s+(?:any\s+)?(?:spend|spending|expenditure)\b",
+                folded,
+            )
+        )
         forecast_or_budget = bool(re.search(r"\b(?:budgeted|forecast|projected|planned|proposed|expected)\b", folded))
-        return has_spend and in_year and not prior_or_cumulative and not explicitly_unspent and not forecast_or_budget
+        return (
+            has_spend
+            and in_year
+            and not prior_or_cumulative
+            and not explicitly_unspent
+            and not negated_spend
+            and not forecast_or_budget
+        )
     return False
 
 
@@ -333,7 +346,12 @@ def _citation_label_supports_borough_cil(label: str, table_ref: str | None = Non
         return False
     borough_scope_in_row = bool(re.search(r"\b(?:borough\s+cil|bcil)\b", row))
     borough_scope_in_table = bool(re.search(r"\b(?:borough\s+cil|bcil)\b", table))
-    closing_measure = bool(re.search(r"\b(?:total\s+unspent|closing\s+balance|year[- ]end\s+balance)\b", row))
+    closing_measure = bool(
+        re.search(
+            r"\b(?:closing\s+balance|year[- ]end\s+balance|balance\s+at\s+(?:the\s+)?(?:end of the year|year[- ]end|31 march 2026))\b",
+            row,
+        )
+    )
     current_period = bool(re.search(r"\b2025/26\b|\b31\s+march\s+2026\b", f"{row} {table}"))
     return borough_scope_in_row and borough_scope_in_table and closing_measure and current_period
 
@@ -346,11 +364,17 @@ def _citation_supports_funding_stream(funding_stream: str, label: str, table_ref
     if re.search(r"\b(?:mcil\d*|mayoral|tfl|pass[ -]?through|crossrail|elizabeth\s+line|combined|mixed)\b", combined):
         return False
     if funding_stream == "Borough_CIL":
+        if re.search(r"\b(?:s106|section\s+106|ncil|neighbou?rhood\s+cil|neighbou?rhood)\b", combined):
+            return False
         return bool(re.search(r"\b(?:borough\s+cil|bcil)\b", row) and re.search(r"\b(?:borough\s+cil|bcil)\b", table))
     if funding_stream == "Neighbourhood_CIL":
+        if re.search(r"\b(?:s106|section\s+106|borough\s+cil|bcil)\b", combined):
+            return False
         pattern = r"\bncil\b|\bneighbou?rhood\s+cil\b|\breg(?:ulation)?\s*59f\b"
         return bool(re.search(pattern, row) and re.search(pattern, table))
     if funding_stream == "S106":
+        if re.search(r"\b(?:borough\s+cil|bcil|ncil|neighbou?rhood\s+cil)\b", combined):
+            return False
         pattern = r"\bs106\b|\bsection\s+106\b"
         return bool(re.search(pattern, row) and re.search(pattern, table))
     if funding_stream == "S278":
@@ -747,6 +771,12 @@ def validate_record(
                     emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
                 page_text = " ".join(str(page_map[p]) for p in p_ints)
+
+            table_ref = str(cit.get("table_ref") or "")
+            if table_ref and _label_token_overlap(table_ref, page_text) < 0.8:
+                emit_audit(
+                    f"[H1.2] {path}: table_ref ('{table_ref}') is not supported by the cited source page {pnum}"
+                )
 
             if path == "cil.total_unspent_borough_cil_gbp" and not re.search(
                 r"\b(?:unspent|remaining|balance|retained)\b", lbl, re.IGNORECASE

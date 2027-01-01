@@ -60,6 +60,15 @@ def test_live_pot_audit_requires_positive_funding_and_status_evidence() -> None:
     )
     assert not _citation_supports_funding_stream("Borough_CIL", "S106 contributions received")
     assert not _citation_supports_funding_stream("Borough_CIL", "Transport allocations", "Table 1")
+    assert not _citation_supports_funding_stream(
+        "Borough_CIL", "Borough CIL and S106 project", "Borough CIL and S106 table"
+    )
+    assert not _citation_supports_funding_stream(
+        "Borough_CIL", "Borough CIL and Neighbourhood CIL receipts", "Borough CIL receipts table"
+    )
+    assert not _citation_supports_funding_stream(
+        "S106", "S106 and Neighbourhood CIL project", "S106 project table"
+    )
     assert _citation_supports_funding_stream(
         "Neighbourhood_CIL", "Kelsey Park Neighbourhood CIL spend", "Neighbourhood CIL Regulation 59F"
     )
@@ -76,6 +85,9 @@ def test_live_pot_audit_requires_positive_funding_and_status_evidence() -> None:
 
     assert not _citation_label_supports_pot_status("spent_in_year", "S106 not yet spent during the reporting year 2025/26")
     assert not _citation_label_supports_pot_status("spent_in_year", "S106 budgeted expenditure during 2025/26")
+    assert not _citation_label_supports_pot_status(
+        "spent_in_year", "No expenditure occurred during the reporting year 2025/26"
+    )
     assert not _citation_label_supports_pot_status("allocated_unspent", "Balance remaining, not allocated")
     assert _citation_label_supports_pot_status("allocated_unspent", "Allocated but not spent during 2025/26")
 
@@ -218,6 +230,9 @@ def test_raw_measure_labels_require_stream_status_and_reporting_period() -> None
     assert not _citation_label_supports_pot_status("spent_in_year", "S106 spent in 2024/25")
     assert not _citation_label_supports_pot_status("spent_in_year", "S106 transferred to project")
     assert _citation_label_supports_pot_status("spent_in_year", "S106 spent during reported year")
+    assert not _citation_label_supports_borough_cil(
+        "Total unspent Borough CIL for 2025/26", "Borough CIL table"
+    )
     assert not _citation_supports_funding_stream("Borough_CIL", "TfL pass-through cycleway allocated but unspent", "Table 2")
     assert _citation_supports_funding_stream(
         "Borough_CIL", "Borough CIL cycleway allocated but unspent", "Borough CIL Table 2"
@@ -293,6 +308,12 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
 
     html_content = (
         "<html><body>"
+        "<p>Table 1 CIL Report 2025-26 Table 4 S106 Report 2025-26 "
+        "Table 3 Details of CIL allocation and spend in 2025-26 1(f) (h) (j) "
+        "Table 5 Details of S106 contributions allocated but not spent as at 31 March 2026 "
+        "Appendix Details of S106 contributions secured in 2025-26 3(a) "
+        "Table 2 Details of CIL Expenditure in 2025-26 1(g)(i) "
+        "Table 6 Details of S106 spend in 2025-26 3(h)(i)</p>"
         "<p>Demand notices £1,200,000.00 Total CIL receipts £1,000,000.00 Prior unallocated CIL £200,000.00 "
         "Mayoral CIL excluded £700,000.00 Total unspent Borough CIL closing balance for 2025/26 £1,250,000.00</p>"
         "<p>Total CIL expenditure £300,000.00 CIL receipts whenever collected allocated but not spent during the reported year £500,000.00</p>"

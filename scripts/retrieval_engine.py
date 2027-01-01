@@ -23,10 +23,15 @@ import json
 import math
 import re
 import sqlite3
+import sys
 import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+if str(Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from scripts.promotion_lock import promotion_lock
 
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
@@ -450,13 +455,30 @@ class LCCRetrievalEngine:
 
     def __init__(self, db_path: Path | str):
         self.db_path = Path(db_path)
-        self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
-        self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+        self._promotion_read_lock = None
+        if self.db_path.name == "lcc_search.db":
+            self._promotion_read_lock = promotion_lock(
+                self.db_path.with_name("lcc_search.promotion.lock"), shared=True
+            )
+            self._promotion_read_lock.__enter__()
+        try:
+            self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            self.conn.row_factory = sqlite3.Row
+            row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+            self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+        except Exception:
+            if self._promotion_read_lock is not None:
+                self._promotion_read_lock.__exit__(None, None, None)
+                self._promotion_read_lock = None
+            raise
 
     def close(self) -> None:
-        self.conn.close()
+        try:
+            self.conn.close()
+        finally:
+            if self._promotion_read_lock is not None:
+                self._promotion_read_lock.__exit__(None, None, None)
+                self._promotion_read_lock = None
 
     def resolve_borough(self, borough_or_code: str | None) -> dict[str, Any] | None:
         if not borough_or_code or not borough_or_code.strip():
