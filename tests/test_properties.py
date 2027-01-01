@@ -269,5 +269,24 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
 @settings(max_examples=40, deadline=None)
 @given(old_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40), new_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40))
 def test_prop_compute_diff_conservation(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
-    d = daily_sync.compute_diff({"pots": {k: {} for k in old_ids}, "compliance": {}}, {"pots": {k: {} for k in new_ids}, "compliance": {}})
-    assert d["new_pots_count"] == len(new_ids - old_ids) and d["removed_pots_count"] == len(old_ids - new_ids) and len(old_ids) + d["new_pots_count"] - d["removed_pots_count"] == len(new_ids) and math.isfinite(d["new_pots_count"])
+    code = "E09000028"
+    source = "https://example.test/report.pdf"
+    lpa = {"lpa_code": code, "lpa_name": "Southwark", "compliance_status": "published_on_time",
+           "reporting_year": "2025/26", "source_url": source, "needs_human_review": 0,
+           "quarantined_funding_streams_json": "[]"}
+
+    def snap(ids: frozenset[str]) -> dict:
+        # Keep one common record so both snapshots establish the reporting year.
+        rows = {}
+        for identity in {*ids, "ANCHOR"}:
+            rows[identity] = {"lpa_code": code, "reporting_year": "2025/26", "funding_stream": "S106",
+                              "status": "unallocated", "amount_gbp": 100, "reporting_basis": "in_year",
+                              "source_url": source, "page_number": "4", "verbatim_row_label": identity,
+                              "stable_source_id": identity, "source_identity_verified": 1}
+        return {"pots": rows, "compliance": {code: "published_on_time"}, "lpas": {code: lpa}, "available": True}
+
+    d = daily_sync.compute_diff(snap(old_ids), snap(new_ids))
+    assert d["new_pots_count"] == len(new_ids - old_ids)
+    assert d["removed_pots_count"] == len(old_ids - new_ids)
+    assert len(old_ids) + d["new_pots_count"] - d["removed_pots_count"] == len(new_ids)
+    assert math.isfinite(d["new_pots_count"])
