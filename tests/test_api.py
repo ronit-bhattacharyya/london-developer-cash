@@ -183,7 +183,7 @@ def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
 def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client: TestClient) -> None:
     default = client.post(
         "/api/search",
-        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich"},
+        json={"query": "Transport Wandsworth Bridge Cycleways", "borough": "Wandsworth"},
     ).json()
     assert all(result["status"] != "unverified" for result in default["results"])
 
@@ -192,7 +192,7 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
 
     explicit = client.post(
         "/api/search",
-        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"},
+        json={"query": "Transport Wandsworth Bridge Cycleways", "borough": "Wandsworth", "status": "unverified"},
     ).json()
     assert explicit["results"]
     assert all(result.get("data_quality_caveat") for result in explicit["results"])

@@ -182,12 +182,13 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "MISSING_2025_26_IFS_ENQUEUE_FOI",
       "CHECKED_TOWER_HAMLETS_INFRASTRUCTURE_DELIVERY_PAGE_NO_2025_26_IFS_LINKED",
-      "LLDC_POST_DEC_2024_TRANSFER_AREA_CHECK_EX_LLDC_BALANCES_ON_FOI_RESPONSE"
+      "LLDC_POST_DEC_2024_TRANSFER_AREA_CHECK_EX_LLDC_BALANCES_ON_FOI_RESPONSE",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: at least one retained CIL or S106 component sum was not reported"
     ]
   }
 }

@@ -353,7 +353,7 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.3,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "OPDC_OVERLAP_BRENT_E09000005: Part of Brent lies inside MDC-OPDC; OPDC-held pots (e.g. Lakeside Drive, Harlesden Canalside) are tracked separately under MDC-OPDC to prevent double-counting",
@@ -361,7 +361,8 @@
       "CIL_1L_SPLIT_NOT_REPORTED: Table 7 (pp.18-20) reports aggregate SCIL and NCIL without an in-year vs prior split",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
-      "CIL_PARA_1F_WITHHELD: Brent Table 7 combines allocated and pipeline SCIL with NCIL allocations; it does not establish the statutory allocated-not-spent cohort"
+      "CIL_PARA_1F_WITHHELD: Brent Table 7 combines allocated and pipeline SCIL with NCIL allocations; it does not establish the statutory allocated-not-spent cohort",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: at least one retained CIL or S106 component sum was not reported"
     ]
   }
 }

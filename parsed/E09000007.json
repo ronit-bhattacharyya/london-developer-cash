@@ -182,12 +182,13 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "MISSING_2025_26_IFS_ENQUEUE_FOI",
       "HUMAN_BROWSER_VERIFIED_2026_12_30_LATEST_IS_2024_25: camden.gov.uk/documents/d/guest/ifs-2026-final ('Infrastructure Funding Statement 2026') verified on p.3 Section 1.1 as covering 2024/25 only; latest XLS on section-106-spending-and-financial-information1 is 2024/25",
-      "DEMOCRACY_CAMDEN_SEARCH_HUNG_SKIPPED"
+      "DEMOCRACY_CAMDEN_SEARCH_HUNG_SKIPPED",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: at least one retained CIL or S106 component sum was not reported"
     ]
   }
 }

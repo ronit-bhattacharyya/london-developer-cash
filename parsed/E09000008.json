@@ -204,7 +204,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 12,
         "table_ref": "Section 106 Item j)",
-        "verbatim_row_label": "j) retained at the end of the reported year [NOTE: printed \u00a30.00 despite \u00a313.0m unallocated]"
+        "verbatim_row_label": "j) retained at the end of the reported year [NOTE: printed £0.00 despite £13.0m unallocated]"
       }
     }
   },
@@ -266,7 +266,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 8,
         "table_ref": "Table 1: CIL expenditure",
-        "verbatim_row_label": "404 CIL \u2013 Highways Capital Works"
+        "verbatim_row_label": "404 CIL – Highways Capital Works"
       }
     },
     {
@@ -333,12 +333,13 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": true,
     "flags": [
       "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 conflicts with the unallocated and allocated-unspent balances in Item c) p.11 and Table 4; quarantined for human check",
       "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: at least one retained CIL or S106 component sum was not reported"
     ]
   }
 }

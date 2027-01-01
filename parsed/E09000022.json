@@ -182,11 +182,12 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "MISSING_2025_26_IFS_ENQUEUE_FOI",
-      "CHECKED_LAMBETH_HUB_LATEST_IS_2023_24"
+      "CHECKED_LAMBETH_HUB_LATEST_IS_2023_24",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: at least one retained CIL or S106 component sum was not reported"
     ]
   }
 }

@@ -274,7 +274,7 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": null,
     "needs_human_review": false,
     "flags": [
       "HTML_IFS_2025_26",
@@ -282,7 +282,8 @@
       "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL",
       "DEMAND_NOTICES_INCL_MCIL",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "ARITHMETIC_NOT_FULLY_TESTABLE: at least one retained CIL or S106 component sum was not reported"
     ]
   }
 }

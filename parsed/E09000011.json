@@ -459,8 +459,7 @@
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": null,
-    "needs_human_review": false,
+    "arithmetic_passed": null,`r`n    "needs_human_review": true,
     "flags": [
       "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 prints None for commuted sums; retained S106 total remains unreported",
       "GREENWICH_NCIL_500_TYPO: the report contains inconsistent NCIL figures across prose and appendices; affected split withheld pending reconciliation",
