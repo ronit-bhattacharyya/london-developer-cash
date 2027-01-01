@@ -106,7 +106,7 @@ def _valid_base_record() -> dict[str, Any]:
             "para_3a_secured_in_year": _money(2_000_000.0, "in_year", "Secured S106", excl_mcil=None),
             "para_3b_received_in_year": _money(900_000.0, "in_year", "Received S106", excl_mcil=None),
             "para_3c_prior_received_unallocated": _money(500_000.0, "cumulative", "Prior unallocated S106", excl_mcil=None),
-            "para_3e_allocated_not_spent": _money(1_500_000.0, "in_year", "Total allocated unspent at year-end", excl_mcil=None),
+            "para_3e_allocated_not_spent": _money(1_500_000.0, "in_year", "S106 allocated but unspent at year-end", excl_mcil=None),
             "para_3f_spent_in_year": _money(400_000.0, "in_year", "Spent S106", excl_mcil=None),
             "para_3i_total_retained_end_of_year": _money(2_000_000.0, "cumulative", "Total retained S106", excl_mcil=None),
         },
@@ -122,7 +122,7 @@ def _valid_base_record() -> dict[str, Any]:
                     "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
                     "page_number": 1,
                     "table_ref": "Table 4",
-                    "verbatim_row_label": "High Road Segregated Cycleway",
+                    "verbatim_row_label": "S106 High Road Segregated Cycleway allocated but not spent",
                 },
             }
         ],
@@ -399,6 +399,71 @@ def test_html_extraction_keeps_prose_when_tables_are_present(tmp_path: Path) -> 
     multi_table_text = _extract_document_pages(multi_table_file, "html")["all"]
     assert not _citation_row_contains("Borough CIL", 1500.0, multi_table_text, reporting_basis="in_year")
 
+    spanning_header_file = tmp_path / "spanning-header.html"
+    spanning_header_file.write_text(
+        "<table>"
+        "<tr><th rowspan='2'>Funding</th><th colspan='2'>MCIL2</th><th colspan='2'>Borough CIL</th></tr>"
+        "<tr><th>Current year</th><th>Prior years</th><th>Current year</th><th>Prior years</th></tr>"
+        "<tr><td>CIL</td><td>£100.00</td><td>£50.00</td><td>£200.00</td><td>£30.00</td></tr>"
+        "</table>",
+        encoding="utf-8",
+    )
+    spanning_header_text = _extract_document_pages(spanning_header_file, "html")["all"]
+    assert not _citation_row_contains(
+        "CIL", 100.0, spanning_header_text, reporting_basis="in_year", expected_funding_stream="Local_CIL"
+    )
+    assert _citation_row_contains(
+        "CIL", 200.0, spanning_header_text, reporting_basis="in_year", expected_funding_stream="Borough_CIL"
+    )
+
+
+def test_raw_citation_funding_and_status_evidence_stays_row_and_page_local() -> None:
+    page_boundary = "__PAGE_CONTEXT_BOUNDARY__"
+    assert not _citation_row_contains(
+        "Total expenditure",
+        1500.0,
+        f"Total expenditure £1,500.00\n{page_boundary}\nSection 106 contributions",
+        expected_funding_stream="S106",
+    )
+    assert not _citation_row_contains(
+        "Total expenditure",
+        1500.0,
+        f"Funding stream\tSection 106\n{page_boundary}\nTotal expenditure\t£1,500.00",
+        expected_funding_stream="S106",
+    )
+    assert not _citation_row_contains(
+        "Grand Union Canal Bridge",
+        500.0,
+        "Grand Union Canal Bridge\t£500.00",
+        expected_status="allocated_unspent",
+    )
+    assert _citation_row_contains(
+        "Grand Union Canal Bridge",
+        500.0,
+        "Grand Union Canal Bridge\tAllocated but not spent\t£500.00",
+        expected_status="allocated_unspent",
+    )
+    assert not _citation_row_contains(
+        "Grand Union Canal Bridge",
+        500.0,
+        "Grand Union Canal Bridge\tUnspent balance\t£500.00",
+        expected_status="spent_in_year",
+    )
+    assert _citation_row_contains(
+        "Grand Union Canal Bridge",
+        500.0,
+        "Grand Union Canal Bridge\tExpenditure in 2025/26\t£500.00",
+        expected_status="spent_in_year",
+    )
+
+
+def test_brent_allocated_not_spent_composite_is_withheld() -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000005.json").read_text(encoding="utf-8"))
+    field = record["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]
+    assert field["amount_gbp"] is None
+    assert field["reporting_basis"] == "not_reported"
+    assert any("CIL_PARA_1F_WITHHELD" in flag for flag in record["reconciliation_checks"]["flags"])
+
 
 def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     raw_file = tmp_path / "source.html"
@@ -450,6 +515,25 @@ def test_raw_row_match_does_not_join_cited_pages(tmp_path: Path, monkeypatch: py
     split_page_record = {**rec, "cil_schedule_2_para_1": {**rec["cil_schedule_2_para_1"], "para_1f_allocated_not_spent": derived}}
     _, errors, _ = validate_record(split_page_record, SCHEMA, audit_strict=True, raw_dir=tmp_path)
     assert any("derivation component" in error and "own cited row label" in error for error in errors)
+
+    bad_first_operand = copy.deepcopy(derived)
+    bad_first_operand["derivation_components"][0]["citation"]["verbatim_row_label"] = (
+        "Total Borough CIL allocated but not spent during the reported year"
+    )
+    monkeypatch.setattr(
+        validator,
+        "_extract_document_pages",
+        lambda *_: {
+            1: "Total Borough CIL allocated but not spent during the reported year £1,000,000.00",
+            2: "Total Borough CIL expenditure against reported-year allocations £500,000.00",
+        },
+    )
+    bad_first_record = {
+        **rec,
+        "cil_schedule_2_para_1": {**rec["cil_schedule_2_para_1"], "para_1f_allocated_not_spent": bad_first_operand},
+    }
+    _, errors, _ = validate_record(bad_first_record, SCHEMA, audit_strict=True, raw_dir=tmp_path)
+    assert any("first operand must cite gross authority-wide" in error for error in errors)
 
 
 @pytest.mark.parametrize(
@@ -525,9 +609,9 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>Retained strategic prior years £400,000.00</p><p>London Borough CIL retained in-year £150,000.00</p>"
         "<p>Retained NCIL prior years £100,000.00</p><p>Secured S106 £2,000,000.00</p>"
         "<p>Received S106 £900,000.00</p><p>Prior unallocated S106 £500,000.00</p>"
-        "<p>Total allocated unspent at year-end £1,500,000.00</p><p>Spent S106 £400,000.00</p>"
+        "<p>S106 allocated but unspent at year-end £1,500,000.00</p><p>Spent S106 £400,000.00</p>"
         "<p>Total retained S106 £2,000,000.00</p><p>S106 retained balances</p>"
-        "<p>High Road Segregated Cycleway £250,000.00</p>"
+        "<p>S106 High Road Segregated Cycleway allocated but not spent £250,000.00</p>"
         "</body></html>"
     )
     html_file = lpa_raw / "ifs_2025_26.html"
@@ -606,7 +690,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         wrong_measure, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
     )
     assert ok_wrong_measure is False
-    assert any("first operand must cite authority-wide Borough CIL allocations" in error for error in errs_wrong_measure)
+    assert any("first operand must cite gross authority-wide Borough CIL allocations" in error for error in errs_wrong_measure)
 
     bad_project = copy.deepcopy(valid_derived)
     bad_project["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"][0]["citation"]["verbatim_row_label"] = (

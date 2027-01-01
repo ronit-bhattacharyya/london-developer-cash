@@ -241,11 +241,34 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
                 name = getattr(element, "name", None)
                 if name == "table":
                     lines.append(_TABLE_BREAK)
+                    active_rowspans: dict[int, tuple[str, int]] = {}
                     for row in element.find_all("tr"):
                         if row.find_parent("table") is not element:
                             continue
                         cells = row.find_all(["th", "td"], recursive=False)
-                        values = [cell.get_text(" ", strip=True) for cell in cells]
+                        expanded: dict[int, str] = {}
+                        for column, (value, rows_remaining) in list(active_rowspans.items()):
+                            expanded[column] = value
+                            if rows_remaining <= 1:
+                                del active_rowspans[column]
+                            else:
+                                active_rowspans[column] = (value, rows_remaining - 1)
+                        next_column = 0
+                        for cell in cells:
+                            while next_column in expanded:
+                                next_column += 1
+                            value = cell.get_text(" ", strip=True)
+                            try:
+                                colspan = min(100, max(1, int(cell.get("colspan", 1))))
+                                rowspan = min(100, max(1, int(cell.get("rowspan", 1))))
+                            except (TypeError, ValueError):
+                                colspan = rowspan = 1
+                            for column in range(next_column, next_column + colspan):
+                                expanded[column] = value
+                                if rowspan > 1:
+                                    active_rowspans[column] = (value, rowspan - 1)
+                            next_column += colspan
+                        values = [expanded.get(column, "") for column in range(max(expanded, default=-1) + 1)]
                         value = "\t".join(values) if values else row.get_text(" ", strip=True)
                         if value.strip():
                             lines.append(value)
@@ -357,6 +380,7 @@ def _citation_row_contains(
     allow_pdf_wrap: bool = False,
     reporting_basis: str | None = None,
     expected_funding_stream: str | None = None,
+    expected_status: str | None = None,
 ) -> bool:
     """Require exact cited label tokens and amount in one row, or a numeric-only PDF wrap."""
     lines = [
@@ -385,7 +409,7 @@ def _citation_row_contains(
         if expected_funding_stream == "Borough_CIL":
             return bool(
                 re.search(
-                    r"\b(?:borough|local|authority|council)\b.{0,48}\bcil\b|\bcil\b.{0,48}\b(?:borough|local|authority|council)\b|\bcity of london\b.{0,48}\bcil\b",
+                    r"\b(?:borough|local|authority|council|strategic)\b.{0,48}\bcil\b|\bcil\b.{0,48}\b(?:borough|local|authority|council|strategic)\b|\bscil\b|\bcity of london\b.{0,48}\bcil\b",
                     folded,
                 )
             )
@@ -397,7 +421,51 @@ def _citation_row_contains(
             return bool(re.search(r"\bs106\b|\bsection\s+106\b|planning\s+obligations?", folded))
         if expected_funding_stream == "S278":
             return bool(re.search(r"\bs278\b|\bsection\s+278\b", folded))
+        if expected_funding_stream == "Local_CIL":
+            return True
         return bool(re.search(r"\bcil\b|community infrastructure levy", folded))
+
+    def _status_matches(evidence: str) -> bool:
+        if expected_status in {None, "unverified"}:
+            return True
+        folded = re.sub(r"\s+", " ", evidence.casefold())
+        if expected_status == "allocated_unspent":
+            has_allocation = bool(re.search(r"\b(?:allocated|allocation|commissioned)\b", folded))
+            has_unspent_measure = bool(
+                re.search(r"\b(?:unspent|not\s+spent|remaining|balance|retained)\b", folded)
+            )
+            return has_allocation and has_unspent_measure
+        if expected_status == "unallocated":
+            return bool(re.search(r"\bunallocated\b|\bpipeline\b", folded))
+        if expected_status == "secured_not_received":
+            has_secured = bool(re.search(r"\bsecured\b", folded))
+            has_not_received = bool(
+                re.search(
+                    r"\b(?:not\s+received|yet\s+to\s+be\s+received|secured\s+agreement|contributions?\s+secured|secured\s+(?:in|during)\s+\d{4}/\d{2,4})\b",
+                    folded,
+                )
+            )
+            has_received = bool(re.search(r"\breceived\b", folded))
+            return has_secured and has_not_received and (not has_received or bool(re.search(r"\bnot\s+received\b", folded)))
+        if expected_status == "spent_in_year":
+            has_spend = bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded))
+            explicitly_unspent = bool(re.search(r"\b(?:unspent|not\s+spent|allocated\s+but\s+not\s+spent)\b", folded))
+            return has_spend and not explicitly_unspent
+        return False
+
+    def _local_context_before(line_idx: int) -> str:
+        boundary = max(
+            (idx for idx, prior_line in enumerate(lines[:line_idx]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
+            default=-1,
+        )
+        if boundary < 0 or lines[boundary] != _TABLE_BREAK:
+            return ""
+        previous_boundary = max(
+            (idx for idx, prior_line in enumerate(lines[:boundary]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
+            default=-1,
+        )
+        context_lines = lines[max(previous_boundary + 1, boundary - 3, 0) : boundary]
+        return " " if any("\t" in line for line in context_lines) else " ".join(context_lines)
 
     def _amount_column_matches(row_idx: int, row: str) -> bool:
         cells = row.split("\t")
@@ -451,16 +519,9 @@ def _citation_row_contains(
                 single_row_evidence,
                 re.IGNORECASE,
             ):
-                prior_boundary = max(
-                    (idx for idx, prior_line in enumerate(lines[:row_idx]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
-                    default=-1,
-                )
-                single_row_evidence += " " + " ".join(lines[max(prior_boundary + 1, row_idx - 3, 0) : row_idx])
-            if not _funding_scope_matches(single_row_evidence):
-                if expected_funding_stream not in {"Borough_CIL", "S106"} or not _funding_scope_matches(
-                    f"{single_row_evidence} {page_text}"
-                ):
-                    return False
+                single_row_evidence += " " + _local_context_before(row_idx)
+            if not _funding_scope_matches(single_row_evidence) or not _status_matches(single_row_evidence):
+                return False
             if not _has_competing_amounts(cells[0]):
                 return True
             if not _amount_appears_on_page(amount, label):
@@ -476,8 +537,14 @@ def _citation_row_contains(
             return False
 
         header_cells = [""] * len(cells)
-        table_start = max((idx for idx, prior_line in enumerate(lines[:row_idx]) if prior_line == _TABLE_BREAK), default=-1)
-        table_end = next((idx for idx in range(row_idx + 1, len(lines)) if lines[idx] == _TABLE_BREAK), len(lines))
+        table_start = max(
+            (idx for idx, prior_line in enumerate(lines[:row_idx]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
+            default=-1,
+        )
+        table_end = next(
+            (idx for idx in range(row_idx + 1, len(lines)) if lines[idx] in {_TABLE_BREAK, _PAGE_BREAK}),
+            len(lines),
+        )
         header_start = table_start + 1 if table_start >= 0 else max(0, row_idx - 20)
         first_data_row = next(
             (
@@ -493,13 +560,31 @@ def _citation_row_contains(
         )
         for prior_line in lines[header_start:first_data_row]:
             if prior_line in {_TABLE_BREAK, _PAGE_BREAK}:
-                continue
+                break
             prior_cells = prior_line.split("\t")
             if len(prior_cells) == len(cells):
                 header_cells = [f"{old} {new}" for old, new in zip(header_cells, prior_cells, strict=True)]
         label_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral)\b", label, re.IGNORECASE))
         label_is_borough = bool(re.search(r"\bborough\b", label, re.IGNORECASE))
         compatible_amount_cells: list[int] = []
+        prior_table_boundary = max(
+            (idx for idx, prior_line in enumerate(lines[:table_start]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
+            default=-1,
+        )
+        if table_start >= 0 and lines[table_start] == _PAGE_BREAK:
+            table_context_lines: list[str] = []
+        else:
+            table_context_start = max(prior_table_boundary + 1, table_start - 3, 0)
+            table_context_lines = lines[table_context_start:table_start] if table_start >= 0 else []
+        table_context = " ".join(table_context_lines) if not any("\t" in line for line in table_context_lines) else ""
+        has_funding_header = any(
+            re.search(
+                r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through|borough|local|authority|council|ncil|neighbou?rhood|s106|section\s+106|s278|section\s+278)\b",
+                header,
+                re.IGNORECASE,
+            )
+            for header in header_cells
+        )
         for idx in amount_cells:
             header = header_cells[idx]
             column_is_mayoral = bool(re.search(r"\b(mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through)\b", header, re.IGNORECASE))
@@ -523,22 +608,24 @@ def _citation_row_contains(
                 continue
             if expected_funding_stream is None and column_is_borough and label_is_mayoral:
                 continue
+            column_evidence = f"{label} {row} {header} {table_context}"
+            if expected_funding_stream in {"Borough_CIL", "Neighbourhood_CIL", "Mayoral_CIL", "S106", "S278", "Local_CIL"}:
+                if not _funding_scope_matches(column_evidence):
+                    continue
+            if expected_funding_stream == "Local_CIL" and has_funding_header:
+                column_has_local_scope = bool(
+                    re.search(r"\b(?:borough|local|authority|council)\b.{0,48}\bcil\b|\bcil\b.{0,48}\b(?:borough|local|authority|council)\b", column_evidence, re.IGNORECASE)
+                )
+                column_has_other_scope = bool(
+                    re.search(r"\b(?:mcil\d*|mayoral|tfl|crossrail|elizabeth\s+line|pass[ -]?through|ncil|neighbou?rhood|s106|section\s+106|s278|section\s+278)\b", header, re.IGNORECASE)
+                )
+                if not column_has_local_scope and (column_has_other_scope or len(amount_cells) > 1):
+                    continue
+            if not _status_matches(column_evidence):
+                continue
             compatible_amount_cells.append(idx)
         if not compatible_amount_cells:
             return False
-        prior_table_boundary = max(
-            (idx for idx, prior_line in enumerate(lines[:table_start]) if prior_line in {_TABLE_BREAK, _PAGE_BREAK}),
-            default=-1,
-        )
-        table_context_start = max(prior_table_boundary + 1, table_start - 3, 0)
-        table_context_lines = lines[table_context_start:table_start] if table_start >= 0 else []
-        table_context = " ".join(table_context_lines) if not any("\t" in line for line in table_context_lines) else ""
-        funding_evidence = f"{label} {row} {' '.join(header_cells)} {table_context}"
-        if not _funding_scope_matches(funding_evidence):
-            if expected_funding_stream not in {"Borough_CIL", "S106"} or not _funding_scope_matches(
-                f"{funding_evidence} {page_text}"
-            ):
-                return False
         if reporting_basis not in {"in_year", "cumulative"}:
             return True
         expected_columns: list[int] = []
@@ -1103,8 +1190,6 @@ def validate_record(
                     emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
                 page_texts = [str(page_map[p]) for p in p_ints]
-                if len(page_texts) > 1:
-                    page_texts = [f"\n{_PAGE_BREAK}\n".join(page_texts)]
 
             if is_derived:
                 if not re.search(r"\bderived\s+from\b", lbl, re.IGNORECASE):
@@ -1189,9 +1274,14 @@ def validate_record(
                                 re.IGNORECASE,
                             )
                         )
-                        if operand_idx == 0 and not label_is_allocation:
+                        if operand_idx == 0 and (
+                            not label_is_allocation
+                            or label_is_unspent_balance
+                            or label_is_expenditure
+                            or label_is_project_specific
+                        ):
                             emit_audit(
-                                f"[H1.2] {path}: first operand must cite authority-wide Borough CIL allocations, not receipts or another measure"
+                                f"[H1.2] {path}: first operand must cite gross authority-wide Borough CIL allocations, not receipts, expenditure, an unspent balance, or a project-specific subtotal"
                             )
                         if operand_idx == 1 and (not label_is_expenditure or label_is_unspent_balance or label_is_project_specific):
                             emit_audit(
@@ -1210,8 +1300,6 @@ def validate_record(
                             emit_audit(f"[H1.2] {path}: derived operand (£{operand:,.2f}) cites an unavailable page {component_page}")
                             continue
                         component_texts = [str(component_map[page]) for page in component_pages]
-                        if len(component_texts) > 1:
-                            component_texts = [f"\n{_PAGE_BREAK}\n".join(component_texts)]
                     if not any(
                         _citation_row_contains(
                             component_label,
@@ -1253,11 +1341,13 @@ def validate_record(
                         if path.startswith("pot[") and obj.get("funding_stream")
                         else None
                     ),
+                    expected_status=str(obj.get("status") or "") or None if path.startswith("pot[") else None,
                 )
                 for page_text in page_texts
             ):
+                status_context = f" and status '{obj.get('status')}'" if path.startswith("pot[") else ""
                 emit_audit(
-                    f"[H1.2] {path}: amount_gbp (£{float(amt):,.2f}) and verbatim_row_label not found together on cited page {pnum}"
+                    f"[H1.2] {path}: amount_gbp (£{float(amt):,.2f}), verbatim_row_label{status_context} not found together on cited page {pnum}"
                 )
 
         for sec_prefix, sec_obj in (("cil", cil), ("s106", s106)):

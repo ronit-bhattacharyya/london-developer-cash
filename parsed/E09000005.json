@@ -71,14 +71,14 @@
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": 155602973.93,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
-        "page_number": 18,
-        "table_ref": "Table 7: SCIL and NCIL receipts position at the end of 2025/26",
-        "verbatim_row_label": "SCIL Allocated+Pipeline £150,128,435.52 + NCIL Allocated £5,474,538.41"
+        "source_url": "",
+        "page_number": null,
+        "table_ref": "Table 7 combines SCIL allocated plus pipeline and NCIL allocated figures; the statutory allocated-not-spent total is not established",
+        "verbatim_row_label": null
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -360,7 +360,8 @@
       "MCIL_STRIPPED: Table 4 (p.11) includes Mayoral/TfL and 4% admin components; scalar withheld pending field-level citation (note column typo 'Mayoral 24/25' inside 2025/26 table)",
       "CIL_1L_SPLIT_NOT_REPORTED: Table 7 (pp.18-20) reports aggregate SCIL and NCIL without an in-year vs prior split",
       "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: mayoral_cil_excluded_gbp has no field-level source citation",
-      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation"
+      "UNVERIFIED_HEADLINE_SCALAR_WITHHELD: total_unspent_borough_cil_gbp has no field-level source citation",
+      "CIL_PARA_1F_WITHHELD: Brent Table 7 combines allocated and pipeline SCIL with NCIL allocations; it does not establish the statutory allocated-not-spent cohort"
     ]
   }
 }
