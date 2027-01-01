@@ -1,16 +1,17 @@
 name: "PR Size Guard (<= 300 lines)"
 
-# This runs as a normal pull_request check, so GitHub associates the result with
-# the PR merge ref and its required-check state. The workflow uses no checkout,
-# executes no repository code, and receives only read permissions.
+# This trusted base-branch workflow never checks out or executes PR code. It
+# publishes a separate check run on the exact PR head SHA after validating both
+# revisions against the event that triggered this run.
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
   pull-requests: read
+  checks: write
 
 concurrency:
   group: pr-size-check-${{ github.event.pull_request.number }}
@@ -26,22 +27,35 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
           EVENT_ACTION: ${{ github.event.action }}
           MAX_LINES: "300"
           OVERRIDE_LABEL: "pr-size-approved"
         run: |
           python3 - <<'PY'
-          import json, os, sys, urllib.request
+          import datetime, json, os, sys, urllib.request
           from pathlib import Path
 
           repo = os.environ["REPO"]
           pr_num = os.environ["PR_NUMBER"]
           event_head_sha = os.environ["EVENT_HEAD_SHA"].strip()
+          event_base_sha = os.environ["EVENT_BASE_SHA"].strip()
+          event_merge_sha = os.environ.get("EVENT_MERGE_SHA", "").strip()
           event_action = os.environ.get("EVENT_ACTION", "unknown")
           token = os.environ["GH_TOKEN"]
           max_lines = int(os.environ["MAX_LINES"])
           override_label_raw = os.environ["OVERRIDE_LABEL"]
           override_label = override_label_raw.lower()
+
+          def gh_post(url, payload):
+              req = urllib.request.Request(
+                  url, data=json.dumps(payload).encode("utf-8"),
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "pr-size-check"},
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
 
           def gh_get(url):
               req = urllib.request.Request(
@@ -61,17 +75,45 @@ jobs:
           def sanitize_cell(text):
               return str(text).replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace("`", "'")
 
-          pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
+          check = gh_post(f"https://api.github.com/repos/{repo}/check-runs", {
+              "name": "PR Size Guard",
+              "head_sha": event_head_sha,
+              "status": "in_progress",
+              "external_id": f"pr-size-{pr_num}-{event_base_sha}-{event_head_sha}",
+          })
+          check_id = check["id"]
 
-          # Ensure the API response still describes the head that triggered this PR run.
-          api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
-          if not event_head_sha or not api_head_sha or api_head_sha != event_head_sha:
-              msg = (
-                  f"Head SHA mismatch (event={event_head_sha or 'missing'}, "
-                  f"api={api_head_sha or 'missing'}); failing closed for this run."
+          def finish_check(conclusion, title, summary):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/check-runs/{check_id}",
+                  data=json.dumps({
+                      "status": "completed", "conclusion": conclusion,
+                      "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                      "output": {"title": title, "summary": summary},
+                  }).encode("utf-8"),
+                  headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "pr-size-check"},
+                  method="PATCH",
               )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  json.loads(resp.read().decode("utf-8"))
+
+          def fail(msg):
+              finish_check("failure", "PR size guard failed", msg)
               print(f"::error::{msg}")
               sys.exit(1)
+
+          pr = gh_get(f"https://api.github.com/repos/{repo}/pulls/{pr_num}")
+          api_head_sha = ((pr.get("head") or {}).get("sha") or "").strip()
+          api_base_sha = ((pr.get("base") or {}).get("sha") or "").strip()
+          api_merge_sha = (pr.get("merge_commit_sha") or "").strip()
+          if (not event_head_sha or not event_base_sha or not event_merge_sha or
+                  api_head_sha != event_head_sha or api_base_sha != event_base_sha or
+                  api_merge_sha != event_merge_sha):
+              fail(
+                  f"Revision mismatch: event head/base/merge={event_head_sha or 'missing'}/"
+                  f"{event_base_sha or 'missing'}/{event_merge_sha or 'missing'}; API="
+                  f"{api_head_sha or 'missing'}/{api_base_sha or 'missing'}/{api_merge_sha or 'missing'}."
+              )
 
           # Fail closed if additions or deletions are missing, null, bool, or negative.
           additions = pr.get("additions")
@@ -104,8 +146,13 @@ jobs:
                   f"Incomplete PR file list (fetched={len(files)}, expected={expected_files!r}); "
                   "failing closed."
               )
-              print(f"::error::{msg}")
-              sys.exit(1)
+              fail(msg)
+          paths = [f.get("filename") for f in files]
+          if any(not isinstance(path, str) or not path for path in paths) or len(set(paths)) != len(paths):
+              fail("PR file list contains missing or duplicate filenames; failing closed.")
+          for f in files:
+              if not all(is_nonneg_int(f.get(key)) for key in ("additions", "deletions", "changes")):
+                  fail(f"Invalid per-file counts for {f.get('filename')!r}; failing closed.")
           files.sort(key=lambda f: int(f.get("changes") or 0), reverse=True)
 
           display_limit = 15
@@ -164,6 +211,7 @@ jobs:
           if summary_path:
               with Path(summary_path).open("a", encoding="utf-8") as sf:
                   sf.write("\n".join(summary_lines) + "\n")
+          finish_check("success" if exit_code == 0 else "failure", "PR size guard result", status_msg)
           print(status_msg)
           sys.exit(exit_code)
           PY
