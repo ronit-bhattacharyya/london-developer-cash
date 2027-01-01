@@ -361,6 +361,346 @@
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
       "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json).",
       "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | official_pdf_sha256=900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf (same downloaded report checked against p.28 and pp.29–31) | S106 Report h)(i), printed pp.29-31, all 26 rows in source order: p.29 [1 CPP - Canbury Gardens Masterplan (S106) £47,796.59; 2-4 Fishponds Park Pathway Completion (s106) - Part of CPP £12,800.00, £12,792.67, £3,007.33; 5 Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation £97,887.00; 6-7 NW 5 Cambridge Road/Kingston Road Gocycle (S106) £53,075.52, £15,000.00; 8 Pedestrian Crossing Coombe Lane West £10,350.00; 9 Skills, Employment, Business and Training initiatives £37,284.38]; p.30 [10-18 Skills, Employment, Business and Training initiatives £5,594.05, £4,209.15, £10,620.63, £60,000.00, £10,552.83, £28,000.00, £25,000.00, £51,287.88, £10,893.24; 19-20 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,824.57, £2,500.00]; p.31 [21-23 Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106) £7,500.00, £421.48, £19,173.87; 24-26 Travel Plan Monitoring (S106) £1,000.00, £1,000.00, £1,247.75]. Exact-pence sum = £536,818.94, matching the separately cited Schedule 2 paragraph 3(f) source sentence on p.28 (verbatim label: 'f) The total amount of money from planning obligations spent during the reported year was £536,818.94.')."
+    ],
+    "evidence_rows": [
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 47796.59,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 1, column 'Spent'",
+          "verbatim_row_label": "CPP - Canbury Gardens Masterplan (S106)"
+        },
+        "source_row_index": 1
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 12800.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 2, column 'Spent'",
+          "verbatim_row_label": "Fishponds Park Pathway Completion (s106) - Part of CPP"
+        },
+        "source_row_index": 2
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 12792.67,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 3, column 'Spent'",
+          "verbatim_row_label": "Fishponds Park Pathway Completion (s106) - Part of CPP"
+        },
+        "source_row_index": 3
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 3007.33,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 4, column 'Spent'",
+          "verbatim_row_label": "Fishponds Park Pathway Completion (s106) - Part of CPP"
+        },
+        "source_row_index": 4
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 97887.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 5, column 'Spent'",
+          "verbatim_row_label": "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"
+        },
+        "source_row_index": 5
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 53075.52,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 6, column 'Spent'",
+          "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
+        },
+        "source_row_index": 6
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 15000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 7, column 'Spent'",
+          "verbatim_row_label": "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"
+        },
+        "source_row_index": 7
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 10350.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 8, column 'Spent'",
+          "verbatim_row_label": "Pedestrian Crossing Coombe Lane West"
+        },
+        "source_row_index": 8
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 37284.38,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 29,
+          "table_ref": "S106 Report h)(i), data row 9, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 9
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 5594.05,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 10, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 10
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 4209.15,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 11, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 11
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 10620.63,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 12, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 12
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 60000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 13, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 13
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 10552.83,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 14, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 14
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 28000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 15, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 15
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 25000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 16, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 16
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 51287.88,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 17, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 17
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 10893.24,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 18, column 'Spent'",
+          "verbatim_row_label": "Skills, Employment, Business and Training initiatives"
+        },
+        "source_row_index": 18
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 7824.57,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 19, column 'Spent'",
+          "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
+        },
+        "source_row_index": 19
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 2500.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 30,
+          "table_ref": "S106 Report h)(i), data row 20, column 'Spent'",
+          "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
+        },
+        "source_row_index": 20
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 7500.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 31,
+          "table_ref": "S106 Report h)(i), data row 21, column 'Spent'",
+          "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
+        },
+        "source_row_index": 21
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 421.48,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 31,
+          "table_ref": "S106 Report h)(i), data row 22, column 'Spent'",
+          "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
+        },
+        "source_row_index": 22
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 19173.87,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 31,
+          "table_ref": "S106 Report h)(i), data row 23, column 'Spent'",
+          "verbatim_row_label": "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"
+        },
+        "source_row_index": 23
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 1000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 31,
+          "table_ref": "S106 Report h)(i), data row 24, column 'Spent'",
+          "verbatim_row_label": "Travel Plan Monitoring (S106)"
+        },
+        "source_row_index": 24
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 1000.0,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 31,
+          "table_ref": "S106 Report h)(i), data row 25, column 'Spent'",
+          "verbatim_row_label": "Travel Plan Monitoring (S106)"
+        },
+        "source_row_index": 25
+      },
+      {
+        "evidence_type": "reconciliation_component",
+        "amount_gbp": 1247.75,
+        "aggregation_role": "non_aggregating_evidence",
+        "description": "Source S106 spending line; reconciliation input only, not an additional indexed transport pot.",
+        "citation": {
+          "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
+          "page_number": 31,
+          "table_ref": "S106 Report h)(i), data row 26, column 'Spent'",
+          "verbatim_row_label": "Travel Plan Monitoring (S106)"
+        },
+        "source_row_index": 26
+      }
     ]
   }
 }
