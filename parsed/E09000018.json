@@ -49,8 +49,8 @@
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": 5519965.0,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
@@ -104,8 +104,8 @@
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": 295240.0,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
@@ -125,7 +125,7 @@
         "verbatim_row_label": null
       }
     },
-    "mayoral_cil_excluded_gbp": 1652786.0,
+    "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Thriving Community Fund (£445,288 available to allocate, p.12)"
   },
@@ -153,8 +153,8 @@
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": 3175891.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
@@ -210,7 +210,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic CIL allocated in 2025/26 (p.13 row 2) and spent in full during 2025/26 (p.15 row 9) for Pavement Pledge borough-wide.",
+      "description": "Strategic CIL allocation of £1,000,000 in 2025/26 (p.13 row 2) and expenditure of £1,000,000 in 2025/26 (p.15 row 9) for Pavement Pledge. The source does not establish that the expenditure exhausted that particular allocation.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": "13, 15",
@@ -221,7 +221,7 @@
     {
       "funding_stream": "Borough_CIL",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 86000.0,
       "planning_ref": null,
       "site_address": null,
@@ -230,18 +230,19 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic CIL allocated for Better Streets Improvements borough-wide.",
+      "description": "Strategic CIL allocated for Better Streets Improvements borough-wide. The source reports an allocation; the remaining balance is not established.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 13,
         "table_ref": "Strategic CIL Allocations (p.13)",
         "verbatim_row_label": "6. £86,000 Better Streets Improvements"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "S106",
       "category": "cycling_active_travel",
-      "status": "secured_not_received",
+      "status": "unverified",
       "amount_gbp": 100000.0,
       "planning_ref": "P/2024/2610",
       "site_address": "1 Burlington Lane, Chiswick",
@@ -250,18 +251,19 @@
       "lat": 51.483716,
       "lon": -0.255674,
       "clawback_expiry_date": null,
-      "description": "Active Travel contribution secured for 1 Burlington Lane, Chiswick, W4 2RR.",
+      "description": "Active Travel contribution secured for 1 Burlington Lane, Chiswick, W4 2RR. The source reports an agreement; receipt status is not confirmed.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 37,
         "table_ref": "Highways, Traffic & Transport (p.37)",
         "verbatim_row_label": "17. £100,000 1 Burlington Lane, Chiswick, W4 2RR Active Travel P/2024/2610"
-      }
+      },
+      "source_table_type": "secured_agreement"
     },
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "secured_not_received",
+      "status": "unverified",
       "amount_gbp": 100000.0,
       "planning_ref": "P/2024/2610",
       "site_address": "1 Burlington Lane, Chiswick",
@@ -270,18 +272,19 @@
       "lat": 51.483716,
       "lon": -0.255674,
       "clawback_expiry_date": null,
-      "description": "Healthy Streets contribution secured for 1 Burlington Lane, Chiswick, W4 2RR.",
+      "description": "Healthy Streets contribution secured for 1 Burlington Lane, Chiswick, W4 2RR. The source reports an agreement; receipt status is not confirmed.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 37,
         "table_ref": "Highways, Traffic & Transport (p.37)",
         "verbatim_row_label": "19. £100,000 1 Burlington Lane, Chiswick, W4 2RR Health Streets P/2024/2610"
-      }
+      },
+      "source_table_type": "secured_agreement"
     },
     {
       "funding_stream": "S106",
       "category": "cycling_active_travel",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 142243.0,
       "planning_ref": "P/2022/1142",
       "site_address": "Brentford High Street",
@@ -290,18 +293,19 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 allocated in 2025/26 for C9 or other active travel improvements on Brentford High Street (Cycling Provision, P/2022/1142).",
+      "description": "S106 allocated in 2025/26 for C9 or other active travel improvements on Brentford High Street (Cycling Provision, P/2022/1142). The source reports an allocation; the remaining balance is not established.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 39,
         "table_ref": "Highways Allocated 2025/26 (p.39)",
         "verbatim_row_label": "1. £142,243 C9 or other active travel improvements on Brentford High Street P/2022/1142 Cycling Provision"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "S106",
       "category": "highways_junctions",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 50000.0,
       "planning_ref": "P/2023/1974",
       "site_address": "A4/Ealing Road junction",
@@ -310,13 +314,14 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 allocated in 2025/26 for feasibility study for pedestrian crossing improvements at the A4/Ealing Road junction (Active Travel, P/2023/1974).",
+      "description": "S106 allocated in 2025/26 for feasibility study for pedestrian crossing improvements at the A4/Ealing Road junction (Active Travel, P/2023/1974). The source reports an allocation; the remaining balance is not established.",
       "citation": {
         "source_url": "https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26",
         "page_number": 39,
         "table_ref": "Highways Allocated 2025/26 (p.39)",
         "verbatim_row_label": "7. £50,000 Feasibility study for pedestrian crossing improvements at the A4/Ealing Road junction P/2023/1974 Active Travel"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -365,16 +370,17 @@
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "MCIL_STRIPPED_1652786: £1,586,675 passed to Mayor + £66,111 4% admin (p.7)",
+      "MAYORAL_CIL_HEADLINE_WITHHELD: source_url=https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26 | page_number=7 | table_ref=Overall CIL income in 2025/26 | verbatim_row_label='Mayoral CIL receipts passed to the Mayor of London in 2025/26 (96%)', 'Mayoral CIL receipts retained for administration purposes (4%)'. The reported amounts £1,586,675 and £66,111 sum to £1,652,786; no standalone total is printed.",
       "HOUNSLOW_SOURCE_ERROR_S106_P22_662329: p.22 reports £7,596,839 S106 allocated in 2025/26 vs £4,596,271 allocated & spent + £2,338,239 allocated & unspent (= £6,934,510), leaving an unexplained £662,329 gap (>£1,000)",
       "HOUNSLOW_SOURCE_ERROR_SCIL_SPEND_48284: pp.15-16 list 40 Strategic CIL spend rows summing to £4,516,562 vs printed Total Spent £4,564,846 (diff £48,284, >£1,000)",
       "HOUNSLOW_SOURCE_ERROR_LCIL_PRIOR_SPEND_134998: pp.19-20 list 28 prior-allocated Local CIL spend rows (table total misprints count '25') summing to £667,636 vs printed Total Spent £802,634 (diff £134,998, >£1,000; alloc rows sum to £1,266,344 vs printed £1,266,343, diff £1)",
-      "HOUNSLOW_PARA_1E_TOTAL_BOROUGH_CIL_SPEND_5519965: Sum of printed Borough CIL expenditure totals: SCIL £4,564,846 (p.16) + LCIL 2025/26 £54,072 (p.19) + prior-allocated LCIL £802,634 (p.20) + 5% Borough CIL admin £98,413 (p.7) = £5,519,965 (individual row sums give £5,336,683, diff £183,282 due to the two Council PDF table errors above)",
+      "HOUNSLOW_CIL_EXPENDITURE_WITHHELD: source_url=https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26 | page_number=7, 16, 19-20 | table_ref=CIL summary, Strategic CIL expenditure and Local CIL expenditure | verbatim_row_label='Total Spent'. A computed aggregate is not printed as a single figure; component totals disagree with detailed rows, so the total is null pending clarification.",
       "HOUNSLOW_PARA_1F_GROSS_ALLOC_NOT_RETAINED: p.13 Total Allocation £4,679,759 is gross in-year Strategic CIL allocations — at least £1,982,095 of listed projects were spent in 2025/26 on p.15 (£1,000,000 Pavement Pledge + £235,794 Priority Cycle Lanes + £107,227 Hostile Vehicle Mitigation + £51,734 Strand on the Green wall + £19,015 Green Fund + £568,325 New Brentford Fountain Leisure Centre) — and omits Local CIL & prior years; para_1f set null/not_reported",
       "HOUNSLOW_PARTIAL_DISCLOSURES_1L_I_1C_1L_IV: para_1l_i set null/not_reported (p.7 £1,574,614 is gross 80% income, not year-end retained); para_1c set null/not_reported (p.12 £150,048 is NCIL-only, omitting £234,080 SCIL Unallocated Reserve on p.13); para_1l_iv set null/not_reported (p.12 £150,048 is unallocated NCIL only, omitting £130,959 allocated-unspent 2025/26 LCIL [£185,031 - £54,072, p.19] and £463,709 printed prior-year allocated-unspent LCIL [£1,266,343 - £802,634, pp.19-20])",
       "HOUNSLOW_S106_3I_NULL_NO_MIXED_BASIS: Removed previously synthesised mixed-basis sum £5,514,130; p.22 does not report total cumulative retained S106 (omits prior-year allocated-unspent S106 and £662,329 allocation gap)",
-      "HOUNSLOW_S106_3C_SCOPE_CAVEAT: para_3c (£3,175,891, p.22) is reported as 'amount of unallocated (retained) S106 funds as of 31/03/2026' (total cumulative unallocated including 2025/26, rather than strictly prior-year receipts before 2025/26)",
-      "HOUNSLOW_PRIORITY_CYCLE_LANES_GROSS_ALLOC_DROPPED: Removed gross £330,000 Priority Cycle Lanes allocation (p.13 row 4) as a separate allocated_unspent pot to avoid double-counting against £235,794 spent in 2025/26 (p.15 row 6); residual £94,206 is not confirmed as unspent by the Council (cohort unstated)"
+      "HOUNSLOW_S106_3C_WITHHELD: source_url=https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26 | page_number=22 | table_ref=Summary of 2025/26 S106 contributions | verbatim_row_label='amount of unallocated (retained) S106 funds as of 31/03/2026'. The year-end balance is not split by receipt year, so the prior-receipts-only field is null.",
+      "HOUNSLOW_PRIORITY_CYCLE_LANES_GROSS_ALLOC_DROPPED: Removed gross £330,000 Priority Cycle Lanes allocation (p.13 row 4) as a separate allocated_unspent pot to avoid double-counting against £235,794 spent in 2025/26 (p.15 row 6); residual £94,206 is not confirmed as unspent by the Council (cohort unstated)",
+      "HOUNSLOW_LOCAL_CIL_COHORT_WITHHELD: source_url=https://www.hounslow.gov.uk/downloads/file/14817/infrastructure-funding-statement-2025-26 | page_number=12 | table_ref=Local CIL available for allocation in next funding round | verbatim_row_label='Collected in 2025/26'. The source labels the unallocated total an estimate and does not independently establish the retained receipt cohort."
     ]
   }
 }
