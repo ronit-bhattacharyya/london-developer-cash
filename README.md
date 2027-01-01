@@ -4,7 +4,7 @@ An independent, citation-backed tracker and search engine for London's statutory
 
 > **Not an incident-reporting tool:** London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the [Metropolitan Police website](https://www.met.police.uk/) (or City of London Police / British Transport Police where relevant), or call **101** for non-emergencies. In an emergency, always call **999**.
 
-## Live 2025/26 Coverage Snapshot
+## Repository-Reported 2025/26 Coverage Snapshot
 
 | Metric | Value |
 | --- | --- |
@@ -12,10 +12,10 @@ An independent, citation-backed tracker and search engine for London's statutory
 | **Published 2025/26 IFS** | **18** (`151` indexed transport pots; `2` quarantined pending human review: `E09000008` Croydon, `MDC-OPDC`) |
 | **Missing 2025/26 IFS** | **16** (zero fabricated figures; clean abstention + FOIA/EIR drafts in `data/foi_drafts/`) |
 | **Legacy transition** | **1** (`MDC-LLDC`, planning powers returned Dec 2024; not a current LPA) |
-| **Mayoral CIL stripped** | **100%** (`0` MCIL rows in search index) |
-| **Blocking CI gates** | **7 / 7 passing** (`eval/eval_retrieval.py --enforce-gates`) |
+| **Mayoral CIL handling** | Excluded from search under project policy; this snapshot does not verify all pass-through classifications |
+| **Blocking CI gates** | See the current PR checks; this snapshot is not a live check result |
 
-Each indexed monetary record is intended to carry a `source_url`, `page_number`, and `verbatim_row_label`; quarantined records are excluded pending review, and missing statements are not indexed. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
+Project data convention: each non-null monetary figure in `parsed/*.json` is required to carry a `source_url`, `page_number`, and `verbatim_row_label`. Quarantined records are excluded from search pending review, and missing statements are not indexed. This describes the project requirement; the snapshot below is repository-reported and is not independently audited by every CI check. Missing 2025/26 LPAs abstain automatically and surface an instant FOIA 2000 / EIR 2004 / CIL Reg 121A request draft.
 
 ## Quickstart (Local — No Node.js Required)
 
