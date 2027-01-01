@@ -1,8 +1,7 @@
 name: "PR Size Guard (<= 300 lines)"
 
 # This workflow is read from the trusted base branch and never executes PR code.
-# Results are bound to GitHub's exact synthetic merge commit. Mutable labels cannot
-# override the limit because their removal cannot atomically revoke a published pass.
+# Results are bound to GitHub's exact synthetic merge commit.
 on:
   pull_request_target:
     branches: [main]
@@ -10,17 +9,14 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0 * * * *"
 
 permissions:
   contents: read
   pull-requests: read
   statuses: write
 
-# All events sweep current candidates so replacing a queued run cannot strand one.
-concurrency:
-  group: pr-size-guard-global
-  cancel-in-progress: false
+# PR events validate only that PR; main sweeps validate every current candidate.
 
 jobs:
   pr-size-check:
@@ -32,6 +28,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          EVENT_PR_STATE: ${{ github.event.pull_request.state || '' }}
           MAX_LINES: "300"
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -69,7 +67,7 @@ jobs:
                           raise
                       wait = int(exc.headers.get("Retry-After") or "0")
                       reset = int(exc.headers.get("X-RateLimit-Reset") or "0")
-                      time.sleep(min(max(wait, reset - int(time.time()), 1), 60))
+                      time.sleep(max(wait, reset - int(time.time()), 1))
 
           def valid_count(value):
               return isinstance(value, int) and not isinstance(value, bool) and value >= 0
@@ -121,7 +119,7 @@ jobs:
           class UnverifiedCandidate(RuntimeError):
               pass
 
-          def evaluate(candidate, rows):
+          def evaluate(candidate, rows, detail_ready=False):
               if not all(candidate):
                   raise UnverifiedCandidate("Candidate is missing its immutable base, head, or merge SHA.")
               base, head, merge = candidate
@@ -135,7 +133,7 @@ jobs:
                   raise UnverifiedCandidate("Merge candidate parents do not match the listed base and head.")
 
               pr_number = rows[0]["number"]
-              pr = gh(f"/pulls/{pr_number}")
+              pr = rows[0] if detail_ready else gh(f"/pulls/{pr_number}")
               if revision(pr) != candidate:
                   raise UnverifiedCandidate(f"PR #{pr_number} changed while GitHub refreshed mergeability.")
               additions, deletions, changed = pr.get("additions"), pr.get("deletions"), pr.get("changed_files")
@@ -155,9 +153,9 @@ jobs:
                   raise RuntimeError(f"PR #{pr_number} totals disagree with the immutable file diff.")
               return file_counts
 
-          def process(candidate, rows):
+          def process(candidate, rows, detail_ready=False):
               try:
-                  additions, deletions = evaluate(candidate, rows)
+                  additions, deletions = evaluate(candidate, rows, detail_ready)
               except UnverifiedCandidate:
                   raise
               except Exception as exc:
@@ -194,11 +192,25 @@ jobs:
                   write_status(candidate[2], state, f"PR size guard {state}: {reason}")
               return state == "success"
 
-          expected_base = ""
-          if event_name in ("push", "schedule"):
-              expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
-              if not expected_base:
-                  raise RuntimeError("Could not resolve the current main branch SHA.")
+          if event_name == "pull_request_target":
+              if os.environ.get("EVENT_PR_STATE") != "open":
+                  sys.exit(0)
+              pr_number = os.environ.get("EVENT_PR_NUMBER", "").strip()
+              if not pr_number:
+                  raise RuntimeError("Pull request event is missing its PR number.")
+              pr = gh(f"/pulls/{pr_number}")
+              if (pr.get("base") or {}).get("ref") != "main":
+                  sys.exit(0)
+              try:
+                  passed = process(revision(pr), [pr], detail_ready=True)
+              except UnverifiedCandidate as exc:
+                  print(f"::error::Candidate is not ready: {exc}")
+                  sys.exit(1)
+              sys.exit(0 if passed else 1)
+
+          expected_base = str((gh("/branches/main").get("commit") or {}).get("sha") or "")
+          if not expected_base:
+              raise RuntimeError("Could not resolve the current main branch SHA.")
           prs = open_prs(expected_base)
           initial_revisions = {pr["number"]: revision(pr) for pr in prs}
           groups = {}
@@ -207,7 +219,7 @@ jobs:
 
           all_passed = True
           for candidate, rows in sorted(groups.items()):
-              if expected_base and candidate[0] != expected_base:
+              if candidate[0] != expected_base:
                   print(f"::error::PR candidate on stale base {candidate[0]} was not refreshed.")
                   all_passed = False
                   continue
