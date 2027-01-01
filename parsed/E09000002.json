@@ -136,15 +136,9 @@
         "verbatim_row_label": "CIL receipts recovered from a parish council in previous years retained at the end of 2025/26"
       }
     },
-    "mayoral_cil_excluded_gbp": 730630.68,
+    "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "B&D Giving / Neighbourhood Fund (every 6 months; p.21, p.34)",
-    "mayoral_cil_excluded_gbp_citation": {
-      "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
-      "page_number": 23,
-      "table_ref": "Section 5.1 CIL receipts 2025/26",
-      "verbatim_row_label": "Total amount of all CIL receipts collected including Mayoral CIL"
-    }
+    "ncil_open_bidding_window": "B&D Giving / Neighbourhood Fund (every 6 months; p.21, p.34)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -323,7 +317,7 @@
     "needs_human_review": true,
     "flags": [
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
-      "MCIL_EXCLUDED_DERIVED_730630_68: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | input row='Total amount of all CIL receipts collected including Mayoral CIL' = £1,771,608.71; input row='Total amount of CIL receipts collected excluding Mayoral CIL' = £1,040,978.03; derived difference £730,630.68 (the source does not print the difference as a separate row).",
+      "MCIL_EXCLUSION_DERIVATION_NOT_STRUCTURED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | input row='Total amount of all CIL receipts collected including Mayoral CIL' = £1,771,608.71; input row='Total amount of CIL receipts collected excluding Mayoral CIL' = £1,040,978.03; the arithmetic difference is £730,630.68. The source does not report this difference as a separate amount, so mayoral_cil_excluded_gbp is null.",
       "PARA_1G_III_SCOPE_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | source reports Regulation 61 administrative expenses of £81,274.14 (4.6%) but does not split Borough CIL and Mayoral CIL. Borough-only administrative expenses remain null/not_reported; no component split is inferred.",
       "NCIL_REG59F_RETAINED_OMITTED_P23_P33: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 reports Reg 59E parish recovery ('None') only and omits Reg 59F unparished NCIL retained balances; page_number=33 also reports £156,146.70 allocated in 2025/26, £0 passed to parish councils, and £253,315.75 passed to third parties (scope/timing not reconciled, so prior-year balance cannot be computed). para_1l_iii and para_1l_iv set to null / not_reported; Strategic CIL only (1(l)(1)+1(l)(2)) is £8,339,800.57.",
       "SCIL_PIP_ALLOCATION_SPLIT_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | pp.24-26 | the Strategic CIL table and p.26 note show a £2,883,640 Cabinet allocation to 12 projects combining Strategic CIL and Pride in Place funding, without a project-level split. The Gascoigne Road, Old Dagenham Park BMX track, and Park Bridges Backlog Repairs pots are omitted from structured transport pots pending confirmation of their project-level CIL shares.",
