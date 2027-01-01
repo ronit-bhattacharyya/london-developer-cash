@@ -338,12 +338,6 @@ def main() -> int:
     parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
     parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
     parser.add_argument("--no-promote", action="store_true", help="Evaluate a staging index without replacing production")
-    parser.add_argument(
-        "--diag-report-out",
-        default=None,
-        type=str,
-        help="Optional path to preserve evaluation report even when --enforce-gates fails (never promotes DB)",
-    )
     args = parser.parse_args()
 
     parsed_dir = REPO_ROOT / args.parsed_dir
@@ -454,20 +448,14 @@ def main() -> int:
         finalize_sqlite(staging_db)
         with staging_db.open("rb") as staged_file:
             staged_digest = hashlib.file_digest(staged_file, "sha256").hexdigest()
-        try:
-            run_step(
-                [
-                    sys.executable, "eval/eval_retrieval.py", "--db", str(staging_db),
-                    "--golden", str(golden), "--enforce-gates",
-                    "--report-out", str(staging_report),
-                ],
-                "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-            )
-        finally:
-            if args.diag_report_out and staging_report.is_file():
-                diag_dest = Path(args.diag_report_out)
-                diag_dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(staging_report, diag_dest)
+        run_step(
+            [
+                sys.executable, "eval/eval_retrieval.py", "--db", str(staging_db),
+                "--golden", str(golden), "--enforce-gates",
+                "--report-out", str(staging_report),
+            ],
+            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+        )
         verify_closed_sqlite(staging_db)
         if snapshot_digest(inputs, snapshot) != captured_digest:
             raise RuntimeError("Captured inputs changed during retrieval evaluation")
