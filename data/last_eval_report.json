@@ -6,8 +6,8 @@
     "mayoral_cil_contamination": 0.0,
     "abstention_accuracy": 1.0,
     "recall_at_5": 1.0,
-    "mrr": 0.9375,
-    "p95_latency_ms": 0.76
+    "mrr": 0.8889,
+    "p95_latency_ms": 0.62
   },
   "gates": {
     "borough_isolation_precision": {
@@ -36,12 +36,12 @@
       "passed": true
     },
     "mrr": {
-      "value": 0.9375,
+      "value": 0.8889,
       "rule": ">= 0.85",
       "passed": true
     },
     "p95_latency_ms": {
-      "value": 0.76,
+      "value": 0.62,
       "rule": "<= 150.0",
       "passed": true
     }
@@ -263,27 +263,20 @@
       "id": "L17_greenwich_liveable_neighbourhood_cycling",
       "type": "retrieval",
       "recall_at_5": 1.0,
-      "rr": 1.0,
+      "rr": 0.3333,
       "returned_ids": [
-        "E09000011-POT-004",
-        "E09000011-POT-006",
-        "E09000011-POT-005"
+        "E09000011-POT-003",
+        "E09000011-POT-005",
+        "E09000011-POT-004"
       ],
       "expected_ids": [
         "E09000011-POT-004"
       ]
     },
     {
-      "id": "L18_greenwich_gngf_ncil",
-      "type": "retrieval",
-      "recall_at_5": 1.0,
-      "rr": 1.0,
-      "returned_ids": [
-        "E09000011-POT-002"
-      ],
-      "expected_ids": [
-        "E09000011-POT-002"
-      ]
+      "id": "L18_greenwich_gngf_status_unverified",
+      "type": "no_results",
+      "passed": true
     },
     {
       "id": "L19_camden_missing_abstention",
@@ -293,6 +286,81 @@
     {
       "id": "L20_enfield_missing_abstention",
       "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_CITY_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_BARKING_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_BEXLEY_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_BRENT_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_BROMLEY_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_CROYDON_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_HACKNEY_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_HAMMERSMITH_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_HAVERING_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_HOUNSLOW_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_RBKC_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_REDBRIDGE_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_WALTHAM_FOREST_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_OPDC_quarantine_abstention",
+      "type": "abstention",
+      "passed": true
+    },
+    {
+      "id": "Q_GREENWICH_unallocated_status_abstention",
+      "type": "no_results",
       "passed": true
     }
   ]

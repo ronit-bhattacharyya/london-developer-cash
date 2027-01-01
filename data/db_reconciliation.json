@@ -1,14 +1,15 @@
 {
-  "db_sha256": "9a7b44ec76ee90d3711f26f07d8836ebebc11d875f00bd999d8dc6138e81f08d",
+  "db_sha256": "5a17cf6e4f1186c3b5cf31190cef5643b76c9d0107b0e16dec58866cdfde2e3b",
   "summary": {
     "origin_main_indexed_pots": 151,
-    "new_db_indexed_pots": 36,
+    "new_db_indexed_pots": 35,
     "active_lpas_count": 4,
     "quarantined_lpas_count": 14,
     "missing_2025_26_lpas_count": 16,
     "legacy_transition_lpas_count": 1,
     "quarantined_pots_in_db": 0,
-    "mcil_mentions_in_db": 0
+    "mcil_mentions_in_db": 0,
+    "negative_query_checks_passed": 20
   },
   "headline_totals_active_4": {
     "unspent_borough_cil_gbp": 165074608.39,
@@ -19,12 +20,8 @@
     "mcil_reporting": 1
   },
   "headline_totals_all_18_published": {
-    "unspent_borough_cil_gbp": 434750775.31,
-    "bcil_reporting": 14,
-    "retained_s106_gbp": 585979833.63,
-    "s106_reporting": 13,
-    "mayoral_cil_excluded_gbp": 19700095.03,
-    "mcil_reporting": 10
+    "status": "withheld_pending_scope_reconciliation",
+    "reason": "Published figures include disputed balances, inconsistent reporting bases, and potential OPDC/borough overlap; no combined total is presented as verified."
   },
   "active_lpas": [
     "E09000011",
@@ -58,53 +55,42 @@
       "status": "spent_in_year",
       "pots_count": 15,
       "total_gbp": 6709517.89
-    },
-    {
-      "status": "unallocated",
-      "pots_count": 1,
-      "total_gbp": 1640616.0
     }
   ],
   "active_pots_by_stream_and_status": [
     {
-      "funding_stream": "Borough_CIL",
       "status": "allocated_unspent",
+      "funding_stream": "Borough_CIL",
       "pots_count": 7,
       "total_gbp": 30862164.93
     },
     {
-      "funding_stream": "Borough_CIL",
-      "status": "spent_in_year",
-      "pots_count": 3,
-      "total_gbp": 4609168.99
-    },
-    {
-      "funding_stream": "Neighbourhood_CIL",
       "status": "allocated_unspent",
+      "funding_stream": "Neighbourhood_CIL",
       "pots_count": 5,
       "total_gbp": 4545116.4
     },
     {
-      "funding_stream": "Neighbourhood_CIL",
-      "status": "spent_in_year",
-      "pots_count": 5,
-      "total_gbp": 258157.85
-    },
-    {
-      "funding_stream": "Neighbourhood_CIL",
-      "status": "unallocated",
-      "pots_count": 1,
-      "total_gbp": 1640616.0
-    },
-    {
-      "funding_stream": "S106",
       "status": "allocated_unspent",
+      "funding_stream": "S106",
       "pots_count": 8,
       "total_gbp": 30751175.12
     },
     {
-      "funding_stream": "S106",
       "status": "spent_in_year",
+      "funding_stream": "Borough_CIL",
+      "pots_count": 3,
+      "total_gbp": 4609168.99
+    },
+    {
+      "status": "spent_in_year",
+      "funding_stream": "Neighbourhood_CIL",
+      "pots_count": 5,
+      "total_gbp": 258157.85
+    },
+    {
+      "status": "spent_in_year",
+      "funding_stream": "S106",
       "pots_count": 7,
       "total_gbp": 1842191.05
     }
@@ -329,91 +315,121 @@
   ],
   "negative_query_checks": [
     {
-      "id": "NEG_E09000001_city_new_bridge",
+      "id": "L10_ealing_missing_abstention",
+      "borough": "Ealing",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L11_tower_hamlets_missing_abstention",
+      "borough": "Tower Hamlets",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L18_greenwich_gngf_status_unverified",
+      "borough": "Greenwich",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L19_camden_missing_abstention",
+      "borough": "Camden",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "L20_enfield_missing_abstention",
+      "borough": "Enfield",
+      "hits": 0,
+      "passed": true
+    },
+    {
+      "id": "Q_CITY_quarantine_abstention",
       "borough": "City of London",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000002_barking_gascoigne",
+      "id": "Q_BARKING_quarantine_abstention",
       "borough": "Barking and Dagenham",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000004_bexley_erith",
+      "id": "Q_BEXLEY_quarantine_abstention",
       "borough": "Bexley",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000005_brent_canal",
+      "id": "Q_BRENT_quarantine_abstention",
       "borough": "Brent",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000006_bromley_s106",
+      "id": "Q_BROMLEY_quarantine_abstention",
       "borough": "Bromley",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000008_croydon_highways",
+      "id": "Q_CROYDON_quarantine_abstention",
       "borough": "Croydon",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000012_hackney_lldc",
+      "id": "Q_HACKNEY_quarantine_abstention",
       "borough": "Hackney",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000013_hf_king_street",
+      "id": "Q_HAMMERSMITH_quarantine_abstention",
       "borough": "Hammersmith and Fulham",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000016_havering_rainham",
+      "id": "Q_HAVERING_quarantine_abstention",
       "borough": "Havering",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000018_hounslow_cycle",
+      "id": "Q_HOUNSLOW_quarantine_abstention",
       "borough": "Hounslow",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000020_rbkc_hangars",
+      "id": "Q_RBKC_quarantine_abstention",
       "borough": "Kensington and Chelsea",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000026_redbridge_ekota",
+      "id": "Q_REDBRIDGE_quarantine_abstention",
       "borough": "Redbridge",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_E09000031_wf_leyton",
+      "id": "Q_WALTHAM_FOREST_quarantine_abstention",
       "borough": "Waltham Forest",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_MDC_OPDC_north_acton",
-      "borough": "MDC-OPDC",
+      "id": "Q_OPDC_quarantine_abstention",
+      "borough": "Old Oak and Park Royal Development Corporation",
       "hits": 0,
       "passed": true
     },
     {
-      "id": "NEG_greenwich_peninsula_unallocated",
+      "id": "Q_GREENWICH_unallocated_status_abstention",
       "borough": "Greenwich",
       "hits": 0,
       "passed": true

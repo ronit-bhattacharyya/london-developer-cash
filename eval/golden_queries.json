@@ -170,14 +170,11 @@
       ]
     },
     {
-      "id": "L18_greenwich_gngf_ncil",
+      "id": "L18_greenwich_gngf_status_unverified",
       "query": "Greenwich Neighbourhood Growth Fund GNGF Neighbourhood CIL",
       "borough": "Greenwich",
       "funding_stream": "Neighbourhood_CIL",
-      "expected_lpa_code": "E09000011",
-      "expected_pot_ids": [
-        "E09000011-POT-002"
-      ]
+      "expect_no_results": true
     },
     {
       "id": "L19_camden_missing_abstention",
@@ -190,6 +187,98 @@
       "query": "unspent cycling S106 and CIL in Enfield",
       "borough": "Enfield",
       "expect_abstain": true
+    },
+    {
+      "id": "Q_CITY_quarantine_abstention",
+      "query": "New Bridge Street City of London CIL",
+      "borough": "City of London",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_BARKING_quarantine_abstention",
+      "query": "Gascoigne estate Barking CIL",
+      "borough": "Barking and Dagenham",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_BEXLEY_quarantine_abstention",
+      "query": "Erith town centre Bexley S106",
+      "borough": "Bexley",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_BRENT_quarantine_abstention",
+      "query": "Brent canal transport CIL",
+      "borough": "Brent",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_BROMLEY_quarantine_abstention",
+      "query": "Bromley S106 cycling",
+      "borough": "Bromley",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_CROYDON_quarantine_abstention",
+      "query": "Croydon highways CIL",
+      "borough": "Croydon",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_HACKNEY_quarantine_abstention",
+      "query": "Hackney cycle and LLDC S106",
+      "borough": "Hackney",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_HAMMERSMITH_quarantine_abstention",
+      "query": "King Street Hammersmith CIL",
+      "borough": "Hammersmith and Fulham",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_HAVERING_quarantine_abstention",
+      "query": "Rainham Havering CIL",
+      "borough": "Havering",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_HOUNSLOW_quarantine_abstention",
+      "query": "Hounslow cycle S106",
+      "borough": "Hounslow",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_RBKC_quarantine_abstention",
+      "query": "Kensington hangars CIL",
+      "borough": "Kensington and Chelsea",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_REDBRIDGE_quarantine_abstention",
+      "query": "Redbridge S106 cycling",
+      "borough": "Redbridge",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_WALTHAM_FOREST_quarantine_abstention",
+      "query": "Leyton Waltham Forest S106",
+      "borough": "Waltham Forest",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_OPDC_quarantine_abstention",
+      "query": "North Acton Old Oak CIL",
+      "borough": "Old Oak and Park Royal Development Corporation",
+      "expect_abstain": true
+    },
+    {
+      "id": "Q_GREENWICH_unallocated_status_abstention",
+      "query": "Greenwich unallocated neighbourhood CIL balance",
+      "borough": "Greenwich",
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "unallocated",
+      "expect_no_results": true
     }
   ]
 }

@@ -672,7 +672,7 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 4133963.38,
+    "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
@@ -685,7 +685,7 @@
       "S106_APPENDIX1_DEED_SUM_VS_GRAND_TOTAL_18811397: Appendix 1 (pp.32-40) 35 'Total Contribution' deed rows sum to £93,071,125 vs printed Grand Total £74,259,728 (gap £18,811,397; includes variation/amended deeds such as 24/00743/FULEIA £5,474,463 'Amended by the above' and 25/01005/NMA £4,017,960 'Variation of 24/00743/FULEIA').",
       "S106_TABLE4_TABLE5_DATE_TYPO_P25: Printed '31/05/2026' instead of '31/03/2026'",
       "S106_TABLE6_EXCLUSION_NOTE: Two spent Moorgate urban integration rows containing the word 'Crossrail' (£12,796.34 + £4,762.67, pp.27-28) omitted from transport_and_active_travel_pots to avoid MCIL keyword false positives",
-      "QUARANTINED_MATERIAL_DISCREPANCIES: s106_retained_sum_diff_gbp=£4,133,963.38 and Table 3 internal row-sum error=£289,653.15 (> £1,000).",
+      "QUARANTINED_MATERIAL_DISCREPANCIES: Table 3 internal row-sum error=£289,653.15 (> £1,000). The 3(c)/3(e)/3(i) comparison is retained as a cohort diagnostic only; the reporting bases are not established as comparable.",
       "SCALAR_PROVENANCE_TOTAL_UNSPENT_BOROUGH_CIL_38075026_97: source_url=https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf | page_number=12 | verbatim_row_label='sum of Table 1 1(l)(ii..v)' (derived exact sum of cited para_1l_i..iv; schema stores scalar number|null).",
       "SCALAR_PROVENANCE_S106_RETAINED_SUM_DIFF_4133963_38: source_url=https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf | page_number=23-25 | verbatim_row_label='Table 4 3(c) + 3(e) minus printed 3(i) Monies retained' (derived diff; schema stores scalar number|null)."
     ]

@@ -230,26 +230,6 @@
       }
     },
     {
-      "funding_stream": "Neighbourhood_CIL",
-      "category": "ward_ncil_general",
-      "status": "unallocated",
-      "amount_gbp": 1640616.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Greenwich Neighbourhood Growth Fund (GNGF) retained Neighbourhood CIL (£1.5m proposed for next community bidding round).",
-      "citation": {
-        "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
-        "page_number": 22,
-        "table_ref": "Appendix 6, CIL Schedule 2 (l)(iii)-(iv) (doc p.43)",
-        "verbatim_row_label": "(l)(iii) CIL receipts for the reported year to which regulation 59E or 59F applied retained at the end of the reported year; (l)(iv) CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year"
-      }
-    },
-    {
       "funding_stream": "Borough_CIL",
       "category": "highways_junctions",
       "status": "spent_in_year",

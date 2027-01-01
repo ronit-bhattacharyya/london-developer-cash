@@ -467,19 +467,29 @@ class LCCRetrievalEngine:
         lpa = self.resolve_borough(borough) or self.infer_borough_from_query(query)
         lpa_code = lpa["lpa_code"] if lpa else None
 
-        # Safe abstention if target borough is missing its 2025/26 IFS
-        if lpa and lpa["compliance_status"] == "missing_2025_26":
+        # Safe abstention when the authority has no report or its published
+        # figures are quarantined pending human review.
+        if lpa and (
+            lpa["compliance_status"] == "missing_2025_26"
+            or lpa["needs_human_review"]
+        ):
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            reason = (
+                "published figures are quarantined pending human review"
+                if lpa["needs_human_review"]
+                else "has not published a 2025/26 Infrastructure Funding Statement"
+            )
             return {
                 "query": query,
                 "borough_filter": lpa["lpa_name"],
                 "lpa_code": lpa_code,
-                "compliance_status": "missing_2025_26",
+                "compliance_status": (
+                    "quarantined" if lpa["needs_human_review"] else "missing_2025_26"
+                ),
                 "abstained": True,
                 "foi_recommended": True,
                 "message": (
-                    f"{lpa['lpa_name']} has not published a 2025/26 Infrastructure Funding Statement "
-                    f"(statutory deadline: 31 Dec 2026). No figures fabricated; generate a Reg 121A FOI request."
+                    f"{lpa['lpa_name']} {reason}. No figures returned; generate a Reg 121A FOI request."
                 ),
                 "results": [],
                 "latency_ms": elapsed_ms,

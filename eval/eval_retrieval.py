@@ -67,6 +67,11 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
             latencies.append(res["latency_ms"])
             hits = res["results"]
 
+            if case.get("expect_no_results"):
+                ok = len(hits) == 0
+                case_reports.append({"id": case["id"], "type": "no_results", "passed": ok})
+                continue
+
             # Abstention cases (e.g., missing 2025/26 LPA)
             if case.get("expect_abstain"):
                 abstention_total += 1
