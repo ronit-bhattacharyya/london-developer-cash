@@ -40,4 +40,4 @@ def test_extracts_selected_pages_and_reconciles_fixture_rows(
     evidence.main(source)
     output = capsys.readouterr().out
     assert "--- PDF page 23 ---" in output and "--- PDF page 30 ---" in output
-    assert "Page 31 category rows: 15; sum: £5,528,068.59" in output
+    assert "Page 31 currency tokens: 15; sum: £5,528,068.59" in output

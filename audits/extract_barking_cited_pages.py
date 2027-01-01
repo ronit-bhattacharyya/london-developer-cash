@@ -35,9 +35,9 @@ def main(path: Path) -> None:
             if number == 31:
                 amounts = re.findall(r"£\s*([\d,]+(?:\.\d{2})?)", text)
                 total = sum((Decimal(value.replace(",", "")) for value in amounts), Decimal("0"))
-                print(f"Page 31 category rows: {len(amounts)}; sum: £{total:,.2f}")
+                print(f"Page 31 currency tokens: {len(amounts)}; sum: £{total:,.2f}")
                 if len(amounts) != 15 or total != Decimal("5528068.59"):
-                    raise ValueError("Page 31 category extraction does not match the recorded evidence")
+                    raise ValueError("Page 31 token extraction does not match the recorded evidence")
     finally:
         document.close()
 

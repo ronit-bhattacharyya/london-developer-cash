@@ -739,7 +739,7 @@
     "needs_human_review": true,
     "flags": [
       "S106_RETAINED_TOTALS_DIFFER: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15, 31 | table_ref=Table 3.1 and paragraph 3.13 | verbatim_row_label='Retained at the end of 2025/26', 'The total amount of money retained at the end of the reported year'. The source reports £39,554,293.58 and £39,916,009.77 respectively; their difference is £361,716.19. The derived difference and retained total are withheld from structured monetary fields.",
-      "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
+      "CIL_COMPONENT_DIFFERENCE_0_53: 1(b) £61,503.48 vs admin ringfence £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95; the £0.53 difference is unexplained (p.7)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
       "PDF_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed '2024/25' despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
       "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
