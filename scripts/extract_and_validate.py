@@ -37,10 +37,12 @@ try:
 except ImportError:
     PdfReader = None  # type: ignore[misc,assignment]
 
+BeautifulSoup: Any = None
 try:
-    from bs4 import BeautifulSoup
+    from bs4 import BeautifulSoup as _BeautifulSoup
+    BeautifulSoup = _BeautifulSoup
 except ImportError:
-    BeautifulSoup = None
+    pass
 
 MCIL_FORBIDDEN_KEYWORDS = (
     "mayoral cil",
