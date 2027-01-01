@@ -124,6 +124,87 @@ def _exact_pence(value: Any) -> int:
     return int(pence)
 
 
+_KINGSTON_S106_SOURCE_URL = (
+    "https://www.kingston.gov.uk/sites/default/files/2026-12/"
+    "IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf"
+)
+_KINGSTON_S106_SOURCE_SHA256 = "900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf"
+_KINGSTON_3F_EXPECTED_ROWS: dict[int, tuple[int, int, str]] = {
+    1: (29, 4_779_659, "CPP - Canbury Gardens Masterplan (S106)"),
+    2: (29, 1_280_000, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
+    3: (29, 1_279_267, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
+    4: (29, 300_733, "Fishponds Park Pathway Completion (s106) - Part of CPP"),
+    5: (29, 9_788_700, "Kingston Town Centre Highways Renegeration (Part 1) - Hostile Vehicle Mitigation"),
+    6: (29, 5_307_552, "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"),
+    7: (29, 1_500_000, "NW 5 Cambridge Road/Kingston Road Gocycle (S106)"),
+    8: (29, 1_035_000, "Pedestrian Crossing Coombe Lane West"),
+    9: (29, 3_728_438, "Skills, Employment, Business and Training initiatives"),
+    10: (30, 559_405, "Skills, Employment, Business and Training initiatives"),
+    11: (30, 420_915, "Skills, Employment, Business and Training initiatives"),
+    12: (30, 1_062_063, "Skills, Employment, Business and Training initiatives"),
+    13: (30, 6_000_000, "Skills, Employment, Business and Training initiatives"),
+    14: (30, 1_055_283, "Skills, Employment, Business and Training initiatives"),
+    15: (30, 2_800_000, "Skills, Employment, Business and Training initiatives"),
+    16: (30, 2_500_000, "Skills, Employment, Business and Training initiatives"),
+    17: (30, 5_128_788, "Skills, Employment, Business and Training initiatives"),
+    18: (30, 1_089_324, "Skills, Employment, Business and Training initiatives"),
+    19: (30, 782_457, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+    20: (30, 250_000, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+    21: (31, 750_000, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+    22: (31, 42_148, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+    23: (31, 1_917_387, "Tolworth and Kingston Children's Centres - Playground Equipment Replacement (S106)"),
+    24: (31, 100_000, "Travel Plan Monitoring (S106)"),
+    25: (31, 100_000, "Travel Plan Monitoring (S106)"),
+    26: (31, 124_775, "Travel Plan Monitoring (S106)"),
+}
+
+
+def _validate_kingston_3f_source_rows(
+    data: dict[str, Any], component_rows: list[dict[str, Any]], errors: list[str]
+) -> None:
+    """Match Kingston's asserted 3(f) reconciliation to its pinned official source rows."""
+    if data.get("lpa_code") != "E09000021":
+        return
+
+    source_is_verified = any(
+        doc.get("url") == _KINGSTON_S106_SOURCE_URL
+        and doc.get("sha256") == _KINGSTON_S106_SOURCE_SHA256
+        for doc in (data.get("source_documents") or [])
+        if isinstance(doc, dict)
+    )
+    if not source_is_verified:
+        errors.append("Kingston S106 paragraph 3(f) source document URL or SHA-256 does not match the verified report")
+
+    rows_by_index: dict[int, dict[str, Any]] = {}
+    for row in component_rows:
+        row_index = row.get("source_row_index")
+        if isinstance(row_index, int) and not isinstance(row_index, bool):
+            rows_by_index[row_index] = row
+
+    expected_indexes = set(_KINGSTON_3F_EXPECTED_ROWS)
+    if len(component_rows) != len(expected_indexes) or set(rows_by_index) != expected_indexes:
+        errors.append("Kingston S106 paragraph 3(f) evidence must contain exactly all 26 verified source rows")
+
+    for row_index, (expected_page, expected_pence, expected_label) in _KINGSTON_3F_EXPECTED_ROWS.items():
+        row = rows_by_index.get(row_index)
+        if row is None:
+            continue
+        citation = row.get("citation") or {}
+        try:
+            amount_pence = _exact_pence(row.get("amount_gbp"))
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+        if (
+            citation.get("source_url") != _KINGSTON_S106_SOURCE_URL
+            or str(citation.get("page_number")) != str(expected_page)
+            or citation.get("verbatim_row_label") != expected_label
+            or amount_pence != expected_pence
+        ):
+            errors.append(
+                f"Kingston S106 paragraph 3(f) source row {row_index} does not match its verified page, amount, label, and URL"
+            )
+
+
 def _normalize_pot_project_name(pot: dict[str, Any]) -> str:
     cit = pot.get("citation") or {}
     raw = str(cit.get("verbatim_row_label") or pot.get("description") or "").strip()
@@ -371,18 +452,29 @@ def validate_record(
     recon_flags = [str(f) for f in (recon.get("flags") or [])]
     flags_blob = " ".join(recon_flags).lower()
 
-    # Reconciliation components are source rows, not transport pots. Require a stable
-    # source identity, a cited row label, and exact-pence balance to the reported total.
+    # Validate every evidence amount, then check reconciliation components separately
+    # for identity and sum. Evidence rows are not transport pots or aggregates.
+    evidence_rows = [row for row in (recon.get("evidence_rows") or []) if isinstance(row, dict)]
+    evidence_amount_pence: dict[int, int] = {}
+    for row_number, evidence_row in enumerate(evidence_rows, start=1):
+        try:
+            evidence_amount_pence[id(evidence_row)] = _exact_pence(evidence_row.get("amount_gbp"))
+        except (InvalidOperation, ValueError, TypeError):
+            errors.append(f"reconciliation evidence row {row_number} has an invalid or non-whole-pence amount")
+
     component_rows = [
-        row for row in (recon.get("evidence_rows") or [])
-        if isinstance(row, dict) and row.get("evidence_type") == "reconciliation_component"
+        row for row in evidence_rows
+        if row.get("evidence_type") == "reconciliation_component"
     ]
-    claims_3f_reconciliation = any(
-        "3F" in flag.upper() and "RECONCIL" in flag.upper()
-        for flag in recon_flags
-    )
-    if claims_3f_reconciliation and not component_rows:
-        errors.append("claimed S106 paragraph 3(f) reconciliation has no reconciliation evidence components")
+    s106_3f_status = recon.get("s106_3f_reconciliation_status")
+    if s106_3f_status == "verified_components" and not component_rows:
+        errors.append("verified S106 paragraph 3(f) status requires reconciliation evidence components")
+    elif component_rows and s106_3f_status != "verified_components":
+        errors.append("S106 paragraph 3(f) reconciliation components require verified_components status")
+    if data.get("lpa_code") == "E09000021" and s106_3f_status != "verified_components":
+        errors.append("Kingston S106 paragraph 3(f) reconciliation requires structured verified_components status")
+    _validate_kingston_3f_source_rows(data, component_rows, errors)
+
     if component_rows:
         seen_component_ids: set[tuple[str, str, int]] = set()
         component_total_pence = 0
@@ -409,11 +501,11 @@ def validate_record(
                 if identity in seen_component_ids:
                     errors.append("duplicate reconciliation evidence source row identity")
                 seen_component_ids.add(identity)
-            try:
-                component_total_pence += _exact_pence(component.get("amount_gbp"))
-            except (InvalidOperation, ValueError, TypeError):
+            amount_pence = evidence_amount_pence.get(id(component))
+            if amount_pence is None:
                 component_amounts_valid = False
-                errors.append("reconciliation evidence component has an invalid or non-whole-pence amount")
+            else:
+                component_total_pence += amount_pence
 
         reported_total = (s106.get("para_3f_spent_in_year") or {}).get("amount_gbp")
         if reported_total is None:

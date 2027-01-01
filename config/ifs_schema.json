@@ -483,6 +483,15 @@
             "type": "string"
           }
         },
+        "s106_3f_reconciliation_status": {
+          "type": "string",
+          "enum": [
+            "verified_components",
+            "unreconciled",
+            "not_reported",
+            "not_checked"
+          ]
+        },
         "evidence_rows": {
           "type": "array",
           "items": {

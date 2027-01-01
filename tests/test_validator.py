@@ -234,15 +234,37 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
     ok, errors, _ = validate_record(missing, SCHEMA)
     assert ok is False
     assert any("reconciliation evidence total" in error for error in errors)
+    assert any("exactly all 26 verified source rows" in error for error in errors)
 
     no_components = copy.deepcopy(record)
     no_components["reconciliation_checks"]["evidence_rows"] = [
         row for row in no_components["reconciliation_checks"]["evidence_rows"]
         if row["evidence_type"] != "reconciliation_component"
     ]
+    no_components["reconciliation_checks"]["flags"] = ["Paragraph 3(f) reconciliation completed."]
     ok, errors, _ = validate_record(no_components, SCHEMA)
     assert ok is False
-    assert any("claimed S106 paragraph 3(f) reconciliation has no" in error for error in errors)
+    assert any("verified S106 paragraph 3(f) status requires" in error for error in errors)
+
+    status_missing = copy.deepcopy(record)
+    status_missing["reconciliation_checks"].pop("s106_3f_reconciliation_status")
+    ok, errors, _ = validate_record(status_missing, SCHEMA)
+    assert ok is False
+    assert any("requires structured verified_components status" in error for error in errors)
+
+    compensated = copy.deepcopy(record)
+    compensated_rows = [
+        row for row in compensated["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    ]
+    row_24 = next(row for row in compensated_rows if row["source_row_index"] == 24)
+    row_25 = next(row for row in compensated_rows if row["source_row_index"] == 25)
+    row_24["amount_gbp"] += row_25["amount_gbp"]
+    compensated["reconciliation_checks"]["evidence_rows"].remove(row_25)
+    ok, errors, _ = validate_record(compensated, SCHEMA)
+    assert ok is False
+    assert any("exactly all 26 verified source rows" in error for error in errors)
+    assert any("source row 24 does not match" in error for error in errors)
 
     fractional_penny = copy.deepcopy(record)
     fractional_component = next(
@@ -263,6 +285,30 @@ def test_kingston_gocycle_reconciliation_uses_26_distinct_source_rows() -> None:
     ok, errors, _ = validate_record(non_finite, SCHEMA)
     assert ok is False
     assert any("non-whole-pence amount" in error for error in errors)
+
+    wrong_source_row = copy.deepcopy(record)
+    first_component = next(
+        row for row in wrong_source_row["reconciliation_checks"]["evidence_rows"]
+        if row["evidence_type"] == "reconciliation_component"
+    )
+    first_component["amount_gbp"] += 0.01
+    ok, errors, _ = validate_record(wrong_source_row, SCHEMA)
+    assert ok is False
+    assert any("source row 1 does not match its verified" in error for error in errors)
+
+
+@pytest.mark.parametrize("evidence_type", ["reported_amount", "excluded_amount"])
+def test_all_non_component_evidence_amounts_must_be_whole_pence(evidence_type: str) -> None:
+    southwark = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    bad = copy.deepcopy(southwark)
+    row = next(
+        evidence for evidence in bad["reconciliation_checks"]["evidence_rows"]
+        if evidence["evidence_type"] == evidence_type
+    )
+    row["amount_gbp"] += 0.001
+    ok, errors, _ = validate_record(bad, SCHEMA)
+    assert ok is False
+    assert any("invalid or non-whole-pence amount" in error for error in errors)
 
 
 def test_h1_1_catches_issue_34_mcil_4pct_admin_coincidence_and_reg61_cap() -> None:

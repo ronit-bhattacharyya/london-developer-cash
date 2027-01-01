@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -119,20 +120,60 @@ def test_search_southwark_quarantine_abstention(client: TestClient) -> None:
     assert "quarantined" in data["message"].lower()
 
 
-def test_southwark_excluded_amounts_never_enter_transport_index(client: TestClient) -> None:
+def test_southwark_exclusions_and_mandela_record_in_eligible_index_fixture(tmp_path: Path) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    # Isolate the data-index check from the live search quarantine; public search remains tested above.
+    record["reconciliation_checks"]["needs_human_review"] = False
+    (parsed_dir / "E09000028.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    fixture_db = tmp_path / "eligible_southwark_fixture.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=fixture_db,
+    )
+
     excluded_source_rows = {
         "CIL Highways 2024-25",
         "TfL Transport S106 (paid to TfL)",
         "Fourth Tranche- Neighbourhood CIL – project allocations",
+        "WELLS WAY",
     }
-    with sqlite3.connect(api_main.DB_PATH) as conn:
+    with sqlite3.connect(fixture_db) as conn:
         rows = conn.execute(
-            "SELECT amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = ?",
+            "SELECT amount_gbp, verbatim_row_label, funding_stream, status FROM pots WHERE lpa_code = ?",
             ("E09000028",),
         ).fetchall()
 
-    indexed_labels = {label for _, label in rows}
+    indexed_labels = {label for _, label, _, _ in rows}
+    assert any(
+        amount == 249900.0
+        and label == "Mandela Way cycle infrastructure £250,000"
+        and stream == "S106"
+        and status == "allocated_unspent"
+        for amount, label, stream, status in rows
+    )
     assert excluded_source_rows.isdisjoint(indexed_labels)
+
+    previous_db_path = api_main.DB_PATH
+    api_main.DB_PATH = fixture_db
+    try:
+        with TestClient(api_main.app) as eligible_client:
+            response = eligible_client.post(
+                "/api/search",
+                json={
+                    "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+                    "borough": "Southwark",
+                },
+            )
+    finally:
+        api_main.DB_PATH = previous_db_path
+    data = response.json()
+    assert data["abstained"] is False
+    assert data["results"][0]["pot_id"] == "E09000028-POT-001"
+    assert data["results"][0]["amount_gbp"] == 249900.0
 
 
 def test_search_eligible_hackney_cycle_contribution_citation_and_draft(client: TestClient) -> None:
@@ -153,8 +194,9 @@ def test_search_eligible_hackney_cycle_contribution_citation_and_draft(client: T
     assert citation["source_url"] and citation["page_number"] not in (None, "") and citation["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
     assert draft and "at None" not in draft
-    assert "delivery timetable for spending this existing allocation" in draft
+    assert "delivery status and timetable for this cited project" in draft
     assert "commit to allocating these funds" not in draft
+    assert "LTN 1/20" not in draft
 
 
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
@@ -287,7 +329,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     assert "Totterdown Street" in draft
     assert "307m" in draft
     assert "306m" not in draft
-    assert "delivery timetable for spending this existing allocation" in draft
+    assert "delivery status and timetable for this cited project" in draft
 
 
 def test_foi_endpoint_and_404(client: TestClient) -> None:

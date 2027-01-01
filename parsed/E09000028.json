@@ -331,12 +331,12 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
     "flags": [
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED_AND_ADMIN_SCOPE_UNRECONCILED: source statements are preserved as non-aggregating evidence rows 3 and 4. On p.9 the report says £353,687.49 was collected as administration CIL on behalf of other charging authorities and says “Of this amount” £4,422,451.28 was spent. The reported spend exceeds the stated collection by a computed £4,068,763.79; the source does not reconcile the scope or explain the difference. Neither amount is a total Mayoral CIL figure.",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED_AND_ADMIN_SCOPE_UNRECONCILED: source statements are preserved as non-aggregating evidence rows 3 and 4. On p.9 the report describes administration CIL collected on behalf of other charging authorities and says “Of this amount” a larger sum was spent. The source does not reconcile the scope or explain the difference; no variance is computed, and neither amount is a total Mayoral CIL figure.",
       "NCIL_59E_59F_BALANCES_NOT_RECONCILED_TO_NEIGHBOURHOOD_CIL_TOTAL: The p.15 Regulation 59E/59F retention fields and the p.2 Schedule 2 Section 1(f) Neighbourhood CIL balance report different scopes. The source does not reconcile them; neither is substituted for the other.",
       "SOUTHWARK_POT007_CLASSIFICATION_UNRESOLVED: p.8 source row “CIL Highways 2024-25” is preserved as non-aggregating evidence row 1. The source does not identify NCIL vs SCIL; omit it from structured funding pots until the stream is confirmed. The residual assignment depends on a whole-row exclusivity assumption and is not source-confirmed.",
       "SOUTHWARK_TFL_PASSTHROUGH_EXCLUDED: p.46 source row “TfL Transport S106 (paid to TfL)” is preserved as non-aggregating evidence row 2 and excluded from borough transport/healthy-streets pots because the source explicitly identifies it as paid to TfL.",

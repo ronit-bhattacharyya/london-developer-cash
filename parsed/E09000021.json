@@ -355,6 +355,7 @@
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": true,
+    "s106_3f_reconciliation_status": "verified_components",
     "flags": [
       "REG_61_ADMIN_CAP_EXCEEDED",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: The report gives administration CIL collected on behalf of other authorities; it does not report an authority-wide Mayoral CIL total.",
