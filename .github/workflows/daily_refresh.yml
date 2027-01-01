@@ -8,9 +8,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: lcc-daily-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   stage2-validate-index-and-eval:
     runs-on: ubuntu-latest
+    env:
+      STAGING_DB: data/lcc_search.staging.${{ github.run_id }}.${{ github.run_attempt }}.db
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -28,14 +34,18 @@ jobs:
 
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         run: |
-          python scripts/daily_sync.py --parsed-dir parsed --no-promote
+          python scripts/daily_sync.py \
+            --parsed-dir parsed \
+            --no-promote \
+            --skip-evaluation \
+            --staging-db "$STAGING_DB"
           python eval/eval_retrieval.py \
-            --db data/lcc_search.staging.db \
+            --db "$STAGING_DB" \
             --golden eval/golden_queries.json \
             --enforce-gates \
             --report-out data/last_eval_report.json
 
-      - name: Write early-failure diagnostic if evaluation was not reached
+      - name: Write diagnostic if no evaluation report was produced
         if: failure()
         run: |
           if [ ! -f data/last_eval_report.json ]; then
@@ -48,8 +58,9 @@ jobs:
           Path("data/last_eval_report.json").write_text(
               json.dumps(
                   {
-                      "evaluation_completed": False,
-                      "status": "refresh_failed_before_evaluation",
+                      "evaluation_completed": None,
+                      "status": "refresh_failed_without_evaluation_report",
+                      "note": "The refresh failed before or during evaluation; no evaluation report was produced.",
                       "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
                       "commit_sha": os.environ.get("GITHUB_SHA"),
                   },
@@ -60,18 +71,20 @@ jobs:
           PY
           fi
 
-      - name: Upload Passing Staging Index
-        if: success()
-        uses: actions/upload-artifact@v7
-        with:
-          name: lcc-daily-tracker-staging-index
-          path: data/lcc_search.staging.db
-          if-no-files-found: error
-
       - name: Upload Evaluation Diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: lcc-daily-tracker-evaluation-report
           path: data/last_eval_report.json
+          if-no-files-found: error
+
+      - name: Upload Successful Refresh Artifacts
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lcc-daily-tracker-refresh
+          path: |
+            ${{ env.STAGING_DB }}
+            data/daily_changelog.json
           if-no-files-found: error

@@ -25,11 +25,43 @@ import sqlite3
 import subprocess
 import sys
 import urllib.request
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator, cast
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
+
+
+@contextmanager
+def _production_promotion_lock(lock_path: Path) -> Iterator[None]:
+    """Serialize the final production database replacement across processes."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as lock_file:
+        if os.name == "nt":
+            import msvcrt
+
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"0")
+                lock_file.flush()
+            lock_file.seek(0)
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            lock_api = cast(Any, fcntl)
+            lock_api.flock(lock_file.fileno(), lock_api.LOCK_EX)
+            try:
+                yield
+            finally:
+                lock_api.flock(lock_file.fileno(), lock_api.LOCK_UN)
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:
@@ -209,6 +241,17 @@ def main() -> int:
         action="store_true",
         help="Build and gate a staging index without replacing the production database",
     )
+    parser.add_argument(
+        "--skip-evaluation",
+        action="store_true",
+        help="Leave retrieval evaluation to an orchestrating workflow; requires --no-promote",
+    )
+    parser.add_argument(
+        "--staging-db",
+        default=None,
+        type=str,
+        help="Staging database path (defaults to a unique file under data/)",
+    )
     args = parser.parse_args()
 
     parsed_dir = REPO_ROOT / args.parsed_dir
@@ -225,10 +268,22 @@ def main() -> int:
     else:
         golden_path = "eval/golden_queries.json"
 
+    if args.skip_evaluation and not args.no_promote:
+        raise RuntimeError("--skip-evaluation requires --no-promote")
+    if not is_fixture_run and not args.no_promote:
+        requested_golden = Path(golden_path)
+        if not requested_golden.is_absolute():
+            requested_golden = REPO_ROOT / requested_golden
+        canonical_golden = REPO_ROOT / "eval" / "golden_queries.json"
+        if requested_golden.resolve() != canonical_golden.resolve():
+            raise RuntimeError(f"Live database promotion requires the canonical golden suite at {canonical_golden}")
+
     raw_dir = REPO_ROOT / args.raw_dir
     cache_path = REPO_ROOT / args.cache
-    staging_db = REPO_ROOT / "data" / "lcc_search.staging.db"
+    staging_arg = Path(args.staging_db) if args.staging_db else Path("data") / f"lcc_search.staging.{uuid.uuid4().hex}.db"
+    staging_db = (staging_arg if staging_arg.is_absolute() else REPO_ROOT / staging_arg).resolve()
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
+    promotion_lock = REPO_ROOT / "data" / "lcc_search.promotion.lock"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
 
     if not is_fixture_run and not args.no_promote:
@@ -240,8 +295,6 @@ def main() -> int:
     remote_events = []
     if args.check_remote:
         remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
-
-    old_snap = snapshot_db_summary(prod_db)
 
     # Stage 2.2: Validate schema, Reg 121A arithmetic, optional raw binaries & geocode cache provenance
     for cmd, label in build_stage2_validation_commands(
@@ -271,44 +324,50 @@ def main() -> int:
         "Stage 2.3 Build Staging Hybrid Index",
     )
 
-    # Stage 2.4: Enforce blocking CI retrieval gates
-    run_step(
-        [
-            sys.executable,
-            "eval/eval_retrieval.py",
-            "--db",
-            str(staging_db),
-            "--golden",
-            golden_path,
-            "--enforce-gates",
-            "--report-out",
-            "data/last_eval_report.json",
-        ],
-        "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
-    )
+    if not args.skip_evaluation:
+        # Stage 2.4: Enforce blocking CI retrieval gates
+        run_step(
+            [
+                sys.executable,
+                "eval/eval_retrieval.py",
+                "--db",
+                str(staging_db),
+                "--golden",
+                golden_path,
+                "--enforce-gates",
+                "--report-out",
+                "data/last_eval_report.json",
+            ],
+            "Stage 2.4 Retrieval CI Gates (--enforce-gates)",
+        )
+    else:
+        print("Stage 2.4 evaluation delegated to the calling workflow.")
 
     if is_fixture_run or args.no_promote:
         label = "fixture smoke run" if is_fixture_run else "--no-promote requested"
-        print(f"\nSUCCESS: Staging build and gates passed; production database was not replaced ({label}).")
+        gate_status = "index build completed; evaluation delegated" if args.skip_evaluation else "staging build and gates passed"
+        print(f"\nSUCCESS: {gate_status}; production database was not replaced ({label}).")
         return 0
 
     # Stage 2.5: Atomic promotion only after source, provenance, and retrieval gates pass.
-    new_snap = snapshot_db_summary(staging_db)
-    diff = compute_diff(old_snap, new_snap)
-    os.replace(staging_db, prod_db)
+    with _production_promotion_lock(promotion_lock):
+        old_snap = snapshot_db_summary(prod_db)
+        new_snap = snapshot_db_summary(staging_db)
+        diff = compute_diff(old_snap, new_snap)
+        os.replace(staging_db, prod_db)
 
-    history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-    history.insert(
-        0,
-        {
-            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-            "gates_passed": True,
-            "remote_events": remote_events,
-            "diff": diff,
-        },
-    )
-    changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+        history.insert(
+            0,
+            {
+                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                "gates_passed": True,
+                "remote_events": remote_events,
+                "diff": diff,
+            },
+        )
+        changelog_path.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
     print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 

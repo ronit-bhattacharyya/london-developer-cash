@@ -115,7 +115,7 @@ def _valid_base_record() -> dict[str, Any]:
                     "source_url": "https://example.gov.uk/ifs-2025-26.pdf",
                     "page_number": 1,
                     "table_ref": "Table 4",
-                    "verbatim_row_label": "High Road Segregated Cycleway",
+                    "verbatim_row_label": "High Road Segregated Cycleway allocated but unspent",
                 },
             }
         ],
@@ -244,7 +244,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
         "<p>Retained NCIL in-year £150,000.00 Retained NCIL prior years £100,000.00</p>"
         "<p>Secured S106 £2,000,000.00 Received S106 £900,000.00 Prior unallocated S106 £500,000.00</p>"
         "<p>Total allocated unspent at year-end £1,500,000.00 Spent S106 £400,000.00 Total retained S106 £2,000,000.00</p>"
-        "<p>High Road Segregated Cycleway £250,000.00</p>"
+        "<p>High Road Segregated Cycleway allocated but unspent £250,000.00</p>"
         "</body></html>"
     )
     html_file = lpa_raw / "ifs_2025_26.html"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import sqlite3
@@ -12,6 +13,7 @@ from typing import Any
 
 import pytest
 import scripts.daily_sync as daily_sync
+from scripts.extract_and_validate import validate_record
 
 
 def _promotion_record(
@@ -291,7 +293,11 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     raw_dir.mkdir(parents=True)
     data_dir.mkdir(parents=True)
     raw_file = raw_dir / "ifs.html"
-    raw_file.write_text("<html><body>Approved cycleway works £100.00.</body></html>", encoding="utf-8")
+    raw_file.write_text(
+        "<html><body><p>Total unspent Borough CIL balance £100.00.</p>"
+        "<p>Approved cycleway works allocated but unspent £100.00.</p></body></html>",
+        encoding="utf-8",
+    )
     digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
     record = _promotion_record(
         "E09000001", "raw/E09000001/ifs.html", "https://example.test/e01.html", digest
@@ -314,7 +320,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
                 "source_url": "https://example.test/e01.html",
                 "page_number": 1,
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Approved cycleway works",
+                "verbatim_row_label": "Approved cycleway works allocated but unspent",
             },
         }
     ]
@@ -343,7 +349,7 @@ def test_live_promotion_fails_when_geocode_cache_provenance_is_invalid(
     assert production.read_bytes() == b"production database marker"
 
 
-def test_verified_live_promotion_replaces_production_only_after_all_gates(
+def test_verified_live_promotion_uses_canonical_gate_before_replacement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = tmp_path / "repo"
@@ -356,7 +362,11 @@ def test_verified_live_promotion_replaces_production_only_after_all_gates(
 
     source_url = "https://example.test/southwark-ifs.html"
     raw_file = raw_lpa_dir / "ifs.html"
-    raw_file.write_text("<html><body>Approved cycleway works £100.00.</body></html>", encoding="utf-8")
+    raw_file.write_text(
+        "<html><body><p>Total unspent Borough CIL balance £100.00.</p>"
+        "<p>Approved cycleway works allocated but unspent £100.00.</p></body></html>",
+        encoding="utf-8",
+    )
     digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
     record = _promotion_record(
         "E09000028", "raw/E09000028/ifs.html", source_url, digest, template_code="E09000028"
@@ -368,7 +378,7 @@ def test_verified_live_promotion_replaces_production_only_after_all_gates(
                 "source_url": source_url,
                 "page_number": 1,
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Approved cycleway works £100.00",
+                "verbatim_row_label": "Total unspent Borough CIL balance £100.00",
             },
         }
     )
@@ -391,33 +401,37 @@ def test_verified_live_promotion_replaces_production_only_after_all_gates(
                 "source_url": source_url,
                 "page_number": 1,
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Approved cycleway works £100.00",
+                "verbatim_row_label": "Approved cycleway works allocated but unspent £100.00",
             },
         }
     ]
     (parsed_dir / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
+
+    invalid_measure = copy.deepcopy(record)
+    invalid_measure["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = (
+        "Approved cycleway works £100.00"
+    )
+    invalid_measure["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = (
+        "Approved cycleway works £100.00"
+    )
+    schema = json.loads((Path(__file__).resolve().parent.parent / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
+    valid_measure, measure_errors, _ = validate_record(
+        invalid_measure, schema, audit_strict=True, raw_dir=repo / "raw"
+    )
+    assert valid_measure is False
+    assert any("does not identify an unspent" in error for error in measure_errors)
+    assert any("does not support pot status 'allocated_unspent'" in error for error in measure_errors)
 
     cache_path = data_dir / "geocode_cache.json"
     cache_path.write_text(
         json.dumps({"pc:SE155GG": {"lat": 51.4912, "lon": -0.0785, "admin_district": "Southwark"}}),
         encoding="utf-8",
     )
-    golden_path = tmp_path / "positive-golden.json"
+    eval_dir = repo / "eval"
+    eval_dir.mkdir()
+    golden_path = eval_dir / "golden_queries.json"
     golden_path.write_text(
-        json.dumps(
-            {
-                "version": "positive-promotion-control",
-                "cases": [
-                    {
-                        "id": "verified_southwark_cycleway",
-                        "query": "Approved cycleway works",
-                        "borough": "Southwark",
-                        "expected_lpa_code": "E09000028",
-                        "expected_pot_ids": ["E09000028-POT-001"],
-                    }
-                ],
-            }
-        ),
+        (Path(__file__).resolve().parent.parent / "eval" / "golden_queries.json").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
@@ -437,7 +451,11 @@ def test_verified_live_promotion_replaces_production_only_after_all_gates(
     promoted: list[tuple[Path, Path]] = []
 
     def execute_real_stage(cmd: list[str], label: str) -> None:
-        _run_real_daily_sync_command(cmd, label)
+        if label == "Stage 2.4 Retrieval CI Gates (--enforce-gates)":
+            assert Path(cmd[cmd.index("--golden") + 1]).resolve() == golden_path.resolve()
+            assert "--enforce-gates" in cmd
+        else:
+            _run_real_daily_sync_command(cmd, label)
         completed_stages.append(label)
 
     real_replace = daily_sync.os.replace
@@ -461,6 +479,22 @@ def test_verified_live_promotion_replaces_production_only_after_all_gates(
     assert production.read_bytes() != old_bytes
     with sqlite3.connect(production) as conn:
         assert conn.execute("SELECT pot_id, amount_gbp FROM pots").fetchone() == ("E09000028-POT-001", 100.0)
+
+
+def test_live_promotion_rejects_custom_golden_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    parsed_dir = repo / "parsed"
+    eval_dir = repo / "eval"
+    parsed_dir.mkdir(parents=True)
+    eval_dir.mkdir()
+    (parsed_dir / "live.json").write_text("{}", encoding="utf-8")
+    (eval_dir / "golden_queries.json").write_text('{"cases": []}', encoding="utf-8")
+    custom = tmp_path / "custom.json"
+    custom.write_text('{"cases": []}', encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", repo)
+    monkeypatch.setattr("sys.argv", ["daily_sync.py", "--golden", str(custom)])
+    with pytest.raises(RuntimeError, match="requires the canonical golden suite"):
+        daily_sync.main()
 
 
 def test_live_sync_requires_raw_verification_before_promotion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

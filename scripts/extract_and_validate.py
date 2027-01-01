@@ -279,6 +279,31 @@ def _label_token_overlap(label: str, page_text: str) -> float:
     return matched / len(tokens)
 
 
+def _citation_label_supports_pot_status(status: str, label: str) -> bool:
+    """Require the cited row label itself to support the pot's lifecycle status."""
+    folded = re.sub(r"\s+", " ", label.casefold())
+    if status == "unverified":
+        return True
+    if status == "allocated_unspent":
+        return bool(re.search(r"\b(?:allocated|allocation|commissioned)\b", folded)) and bool(
+            re.search(r"\b(?:unspent|not\s+spent|remaining|balance|retained)\b", folded)
+        )
+    if status == "unallocated":
+        return bool(re.search(r"\bunallocated\b|\bpipeline\b", folded))
+    if status == "secured_not_received":
+        return bool(re.search(r"\bsecured\b", folded)) and bool(
+            re.search(
+                r"\b(?:not\s+received|secured\s+agreement|contributions?\s+secured|secured\s+(?:in|during))\b",
+                folded,
+            )
+        )
+    if status == "spent_in_year":
+        return bool(re.search(r"\b(?:spent|spend|expenditure|transferred)\b", folded)) and not bool(
+            re.search(r"\b(?:unspent|not\s+spent|allocated\s+but\s+not\s+spent)\b", folded)
+        )
+    return False
+
+
 def _derived_formula(note: str) -> tuple[list[float], float] | None:
     """Read a simple, explicitly stated addition/subtraction and its result."""
     number = r"(?:£\s*)?\d[\d,]*(?:\.\d+)?"
@@ -664,6 +689,15 @@ def validate_record(
                     emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
                 page_text = " ".join(str(page_map[p]) for p in p_ints)
+
+            if path == "cil.total_unspent_borough_cil_gbp" and not re.search(
+                r"\b(?:unspent|remaining|balance|retained)\b", lbl, re.IGNORECASE
+            ):
+                emit_audit(
+                    f"[H1.2] {path}: cited row label does not identify an unspent, remaining, retained, or balance measure"
+                )
+            if path.startswith("pot[") and not _citation_label_supports_pot_status(str(obj.get("status") or ""), lbl):
+                emit_audit(f"[H1.2] {path}: cited row label does not support pot status '{obj.get('status')}'")
 
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
