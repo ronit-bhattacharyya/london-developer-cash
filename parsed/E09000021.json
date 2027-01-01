@@ -359,7 +359,8 @@
       "REG_61_ADMIN_CAP_EXCEEDED",
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.10 notes £79,777.98 admin fee collected for other charging authorities",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
-      "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json)."
+      "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json).",
+      "GOCYCLE_S106_3F_RECONCILED_536818_94: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | pp.29-30 'S106 Report h)(i)' — all 26 drawdown rows (including p.29 data row 6 £53,075.52 and data row 7 £15,000.00 for 'NW 5 Cambridge Road/Kingston Road Gocycle (S106)') sum to £536,818.94 exact, matching para_3f_spent_in_year (£536,818.94)."
     ]
   }
 }
