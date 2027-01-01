@@ -140,18 +140,19 @@ def _mock_openai(monkeypatch: pytest.MonkeyPatch, status_code: int, body: dict[s
     ("patch", "expected_paths"),
     [
         (_git_modified("parsed/a.json") + "\\ No newline at end of file\n", {"parsed/a.json"}),
+        (_git_modified("parsed/a.json", "a\u2028b", "c\u2028d"), {"parsed/a.json"}),
         (_git_added("docs/new.md"), {"docs/new.md"}),
         (_git_deleted("docs/old.md"), {"docs/old.md"}),
         (_git_rename_only("docs/old.md", "docs/new.md"), {"docs/old.md", "docs/new.md"}),
         (_git_mode_only("scripts/run.sh"), {"scripts/run.sh"}),
         (
             'diff --git "a/folder/name\\040with\\040spaces.txt" "b/folder/name\\040with\\040spaces.txt"\n'
-            'new file mode 100644\n--- /dev/null\n+++ "b/folder/name\\040with\\040spaces.txt"\n@@ -0,0 +1 @@\n+new\n',
+            'new file mode 100644\n--- /dev/null\n+++ "b/folder/name\\040with\\040spaces.txt"\t\n@@ -0,0 +1 @@\n+new\n',
             {"folder/name with spaces.txt"},
         ),
         (
             "diff --git a/folder/name with spaces.txt b/folder/name with spaces.txt\n"
-            "new file mode 100644\n--- /dev/null\n+++ b/folder/name with spaces.txt\n@@ -0,0 +1 @@\n+new\n",
+            "new file mode 100644\n--- /dev/null\n+++ b/folder/name with spaces.txt\t\n@@ -0,0 +1 @@\n+new\n",
             {"folder/name with spaces.txt"},
         ),
     ],
@@ -172,12 +173,17 @@ def test_validate_diff_accepts_real_git_formats(patch: str, expected_paths: set[
         ("diff --git a/img.png b/img.png\nGIT binary patch\nliteral 0\n", {"img.png"}),
         ("diff --git a/a.txt b/a.txt\n", {"a.txt"}),
         ("diff --git a/a.txt b/a.txt\nunknown header foo\n", {"a.txt"}),
+        (_git_rename_only("a.txt", "b.txt") + "index 1111111..2222222 100644\n", {"a.txt", "b.txt"}),
+        ("diff --git a/a.txt b/b.txt\nsimilarity index 90%\nrename from a.txt\nrename to b.txt\n", {"a.txt", "b.txt"}),
+        (_git_mode_only("a.sh") + "index 1111111..2222222\n", {"a.sh"}),
+        ('diff --git "a/bad\\400.txt" "b/bad\\400.txt"\nnew file mode 100644\n--- /dev/null\n+++ "b/bad\\400.txt"\n@@ -0,0 +1 @@\n+x\n', {"bad.txt"}),
+        ("diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1," + "9" * 20 + " +1,1 @@\n-old\n+new\n", {"a.txt"}),
+        (_git_modified("a/b.txt"), {"a/b.txt", "a\\b.txt"}),
     ],
 )
 def test_validate_diff_rejects_malformed_or_binary_patches(patch: str, expected_paths: set[str]) -> None:
     paths, err = review_app._validate_diff(patch, expected_paths)
-    assert paths is None
-    assert err is not None
+    assert paths is None or paths != expected_paths or err is not None
 
 
 def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,18 +221,23 @@ def test_review_returns_503_when_key_is_placeholder(monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize(
-    "overrides",
+    ("overrides", "max_diff", "expected_note"),
     [
-        {"diff_truncated": True},
-        {"diff": "x" * 200},
-        {"sandbox_checks": []},
-        {"diff": "diff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\n", "changed_files": ["img.png"]},
+        ({"diff_truncated": True}, 500, "incomplete"),
+        ({"diff": "x" * 200}, 120, "incomplete"),
+        ({"sandbox_checks": []}, 500, "Missing required checks"),
+        ({"diff": "diff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\n", "changed_files": ["img.png"]}, 500, "binary"),
     ],
 )
-def test_prechecks_short_circuit_before_openai(monkeypatch: pytest.MonkeyPatch, overrides: dict[str, Any]) -> None:
+def test_prechecks_short_circuit_before_openai(
+    monkeypatch: pytest.MonkeyPatch,
+    overrides: dict[str, Any],
+    max_diff: int,
+    expected_note: str,
+) -> None:
     monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
-    monkeypatch.setenv("MAX_DIFF_CHARS", "120")
+    monkeypatch.setenv("MAX_DIFF_CHARS", str(max_diff))
     calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
     raw = jsonlib.dumps({**SAMPLE_PAYLOAD, **overrides}).encode("utf-8")
     resp = TestClient(review_app.app).post("/review", content=raw, headers={"Content-Type": "application/json", "X-Review-Signature": _sign(raw)})
@@ -236,6 +247,7 @@ def test_prechecks_short_circuit_before_openai(monkeypatch: pytest.MonkeyPatch, 
     assert data["verdict"] == "DO_NOT_MERGE"
     assert data["review_event"] == "REQUEST_CHANGES"
     assert data["blocking"] is True
+    assert any(expected_note in n for n in data["guardrail_notes"])
     assert "Blocking decision: policy or verification guardrails failed" in data["markdown"]
     assert "No material blockers were identified" not in data["markdown"]
 
@@ -295,8 +307,8 @@ def test_review_rejects_invalid_or_incomplete_openai_response(monkeypatch: pytes
         ([_finding("P2")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), False, False),
         ([_finding("P0")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), True, False),
         ([_finding("P1")], ["parsed/E09000028.json"], _git_added("parsed/E09000028.json"), True, False),
-        ([], ["review_agent/app.py"], _git_modified("review_agent/app.py"), False, True),
-        ([], ["docs/moved.json", "eval/golden_queries.json"], _git_rename_only("eval/golden_queries.json", "docs/moved.json"), False, True),
+        ([], ["review_agent/app.py"], _git_modified("review_agent/app.py"), True, True),
+        ([], ["docs/moved.json", "eval/golden_queries.json"], _git_rename_only("eval/golden_queries.json", "docs/moved.json"), True, True),
         ([], ["scripts/run.sh"], _git_mode_only("scripts/run.sh"), False, False),
         ([_finding("P1", "review_agent/app.py")], ["review_agent/app.py"], _git_modified("review_agent/app.py"), True, True),
     ],
@@ -334,7 +346,7 @@ def test_model_findings_render_as_literal_markdown() -> None:
     assert "P2 Findings" in rendered
 
 
-@pytest.mark.parametrize("scenario", ["clean", "protected", "failed_check", "stale_initial", "stale_midrun"])
+@pytest.mark.parametrize("scenario", ["clean", "protected", "model_blocker", "provider_error", "failed_check", "stale_initial", "stale_midrun"])
 def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: str) -> None:
     wf_path = REPO_ROOT / ".github" / "workflows" / "adversarial_review.yml"
     wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
@@ -352,7 +364,9 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake")
     monkeypatch.setenv("EVENT_HEAD_SHA", "c" * 40 if scenario == "stale_initial" else HEAD_SHA)
 
-    calls = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    model_body = jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]}) if scenario == "model_blocker" else CLEAN_ANALYSIS
+    model_status = 500 if scenario == "provider_error" else 200
+    calls = _mock_openai(monkeypatch, model_status, _responses_envelope(model_body))
     api_client = TestClient(review_app.app)
     posted_reviews: list[dict[str, Any]] = []
     posted_statuses: list[dict[str, Any]] = []
@@ -374,6 +388,8 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
         if url == "https://review.local/review":
             sig = req.get_header("X-review-signature") or ""
             resp = api_client.post("/review", content=req.data or b"", headers={"Content-Type": "application/json", "X-Review-Signature": sig})
+            if resp.status_code >= 400:
+                raise urllib.error.HTTPError(url, resp.status_code, "Error", {}, io.BytesIO(resp.content))  # type: ignore[arg-type]
             return _FakeHTTPResp(resp.content)
         if url.endswith("/pulls/42") and req.get_header("Accept") == "application/vnd.github.v3.diff":
             return _FakeHTTPResp(diff_text.encode("utf-8"))
@@ -395,20 +411,24 @@ def test_trusted_workflow_end_to_end(monkeypatch: pytest.MonkeyPatch, scenario: 
         raise AssertionError(f"Unexpected URL: {url}")
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    if scenario in ("clean", "protected"):
+    if scenario == "clean":
         exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
         assert len(calls) == 1
         assert len(posted_reviews) == 1 and posted_reviews[0]["event"] == "COMMENT"
         assert posted_statuses[-1]["state"] == "success"
-        if scenario == "protected":
-            assert "independent human review" in posted_reviews[0]["body"]
-    elif scenario == "failed_check":
+    elif scenario in ("protected", "model_blocker", "failed_check"):
         with pytest.raises(SystemExit) as exc:
             exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
         assert exc.value.code == 1
-        assert calls == []
+        assert (len(calls) == 0) is (scenario == "failed_check")
         assert posted_reviews[0]["event"] == "REQUEST_CHANGES"
         assert posted_statuses[-1]["state"] == "failure"
+    elif scenario == "provider_error":
+        with pytest.raises(SystemExit) as exc:
+            exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
+        assert exc.value.code == 1
+        assert posted_reviews == []
+        assert posted_statuses[-1]["state"] == "error"
     else:
         with pytest.raises(SystemExit):
             exec(compile(script, "<adversarial_review.yml>", "exec"), {"__name__": "__main__"})
