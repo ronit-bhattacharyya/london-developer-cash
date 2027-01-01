@@ -292,6 +292,10 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "pot_id": {
+            "type": "string",
+            "pattern": "^[A-Z0-9-]+-POT-[0-9]{3}$"
+          },
           "funding_stream": {
             "type": "string",
             "enum": [

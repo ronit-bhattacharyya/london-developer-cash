@@ -63,8 +63,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     no_results_pass = 0
     exclusion_total = 0
     exclusion_pass = 0
-    recalls = []
-    mrrs = []
+    recalls_by_target: dict[tuple[str, ...], list[float]] = {}
+    mrrs_by_target: dict[tuple[str, ...], list[float]] = {}
     latencies = []
     case_reports = []
 
@@ -138,7 +138,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                 recall = None
                 if expected_retrievable:
                     recall = len(found) / len(expected_retrievable)
-                    recalls.append(recall)
+                    target_key = tuple(sorted(expected_retrievable))
+                    recalls_by_target.setdefault(target_key, []).append(recall)
                 if excluded_ids:
                     exclusion_total += len(excluded_ids)
                     exclusion_pass += len(excluded_ids - set(returned_ids))
@@ -150,7 +151,8 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                         if pid in expected_retrievable:
                             rr = 1.0 / rank
                             break
-                    mrrs.append(rr)
+                    target_key = tuple(sorted(expected_retrievable))
+                    mrrs_by_target.setdefault(target_key, []).append(rr)
                 case_reports.append(
                     {
                         "id": case["id"],
@@ -172,10 +174,14 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "citation_completeness": round(citation_pass / citation_total, 4) if citation_total else 1.0,
         "mayoral_cil_contamination": round(mcil_hits / citation_total, 4) if citation_total else 0.0,
         "abstention_accuracy": round(abstention_pass / abstention_total, 4) if abstention_total else 1.0,
-        "no_results_accuracy": round(no_results_pass / no_results_total, 4) if no_results_total else 1.0,
+        "no_results_accuracy": round(no_results_pass / no_results_total, 4) if no_results_total else 0.0,
         "exclusion_accuracy": round(exclusion_pass / exclusion_total, 4) if exclusion_total else 1.0,
-        "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
-        "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
+        "recall_at_5": round(
+            sum(sum(scores) / len(scores) for scores in recalls_by_target.values()) / len(recalls_by_target), 4
+        ) if recalls_by_target else 0.0,
+        "mrr": round(
+            sum(sum(scores) / len(scores) for scores in mrrs_by_target.values()) / len(mrrs_by_target), 4
+        ) if mrrs_by_target else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,
     }
 

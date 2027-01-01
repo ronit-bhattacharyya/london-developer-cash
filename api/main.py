@@ -30,6 +30,10 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  # noqa: E402
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
+MONEY_IN_FLAG_RE = re.compile(
+    r"(?:£\s*\d[\d,]*(?:\.\d+)?|\bGBP\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*GBP\b)",
+    re.IGNORECASE,
+)
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 COMPARISON_JS_PATH = REPO_ROOT / "web" / "comparison.js"
@@ -175,7 +179,7 @@ def list_boroughs():
             legacy_transition = b.get("compliance_status") == "legacy_transition"
             period_ineligible = b.get("compliance_status") in {"legacy_transition", "missing_2025_26"}
             if period_ineligible:
-                flags = [flag for flag in flags if "£" not in flag]
+                flags = [flag for flag in flags if not MONEY_IN_FLAG_RE.search(flag)]
                 b["reconciliation_flags"] = flags
             stored_unspent_borough_cil = b.get("unspent_borough_cil_gbp")
             stored_retained_s106 = b.get("retained_s106_gbp")
@@ -189,7 +193,8 @@ def list_boroughs():
                 b["mayoral_cil_excluded_gbp"] = None
                 b["ncil_open_bidding_window"] = None
                 b["reporting_period_data_withheld"] = bool(
-                    stored_unspent_borough_cil is not None
+                    b.get("reporting_period_data_withheld")
+                    or stored_unspent_borough_cil is not None
                     or stored_retained_s106 is not None
                     or stored_mayoral_cil is not None
                     or stored_transport_stats["pot_count"]
@@ -219,7 +224,8 @@ def list_boroughs():
             borough_cil_quarantined = global_quarantine or "Borough_CIL" in b["quarantined_funding_streams"]
             s106_quarantined = global_quarantine or "S106" in b["quarantined_funding_streams"]
             b["unspent_borough_cil_withheld"] = bool(
-                (period_ineligible and stored_unspent_borough_cil is not None)
+                (period_ineligible and b.get("reporting_period_data_withheld"))
+                or (period_ineligible and stored_unspent_borough_cil is not None)
                 or b["unspent_borough_cil_withheld"]
                 or borough_cil_quarantined
                 or scalar_unverified
@@ -238,7 +244,8 @@ def list_boroughs():
                 or (stored_retained_s106 is not None and not retained_citation_complete)
             )
             b["retained_s106_withheld"] = bool(
-                (period_ineligible and stored_retained_s106 is not None)
+                (period_ineligible and b.get("reporting_period_data_withheld"))
+                or (period_ineligible and stored_retained_s106 is not None)
                 or s106_quarantined
                 or retained_withheld_by_reconciliation
                 or retained_evidence_incomplete
