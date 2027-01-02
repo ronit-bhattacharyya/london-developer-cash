@@ -349,6 +349,11 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert default["results"] == []
     assert all(result["status"] != "unverified" for result in default["results"])
 
+    explicit = client.post(
+        "/api/search", json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"}
+    ).json()
+    assert explicit["quarantined"] is True and explicit["results"] == []
+
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
     assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000011", "E09000013", "E09000021", "E09000028", "MDC-OPDC"} for result in unscoped["results"])
 

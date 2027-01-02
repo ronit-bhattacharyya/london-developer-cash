@@ -209,8 +209,8 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (i)",
-        "verbatim_row_label": "None"
+        "table_ref": "Appendix 6, Section 106 (i); printed response: None",
+        "verbatim_row_label": "(i) the total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer-term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held."
       }
     }
   },
@@ -287,7 +287,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 spent in FY2025/26 across Greenwich Town Centre Liveable Neighbourhood (£15,164 Wood Wharf), Cycle Training (£92,095 across 14 sites), and Blackwall Lane and Crossing Improvements (£466 Bugsbys Way, 55-57 (IKEA)). Cited Appendix 5 rows sum to £107,725 vs prose £108,023 (£298 gap, <= £1,000).",
+      "description": "S106 spent in FY2025/26 on cycling and active travel improvements, including Greenwich Town Centre Liveable Neighbourhood, Cycle Training and Blackwall Lane and Crossing Improvements; Appendix 5 component rows differ from the Section 3.3 total.",
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 11,
