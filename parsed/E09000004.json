@@ -72,7 +72,7 @@
     },
     "para_1f_allocated_not_spent": {
       "amount_gbp": 841742.0,
-      "reporting_basis": "in_year",
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
