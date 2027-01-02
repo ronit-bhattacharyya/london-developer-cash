@@ -117,11 +117,11 @@ GENERIC_RES = [re.compile(p, re.IGNORECASE) for p in GENERIC_PATTERNS]
 # Spatial hints required when site_address is missing and we inspect verbatim_row_label
 SPATIAL_HINT_RE = re.compile(
     r"\b(road|rd|street|st|lane|avenue|ave|way|drive|grove|gardens|park|parkway|"
-    r"close|place|square|terrace|hill|row|walk|bridge|station|corner|triangle|"
-    r"roundabout|junction|crossing|wharf|estate|circus|high\s+street|broadway|"
-    r"gateway|basin|canal|towpath|quay|crescent|court|house|yard|market|works|"
-    r"school|academy|centre|center|peninsula|village|common|heath|green|end|"
-    r"a\d+|m\d+|b\d+)\b",
+    r"close|place|square|terrace|hill|row|walk|bridge|footbridge|station|underground|"
+    r"corner|triangle|roundabout|junction|crossing|wharf|estate|circus|high\s+street|"
+    r"broadway|gateway|basin|canal|towpath|footpath|quay|crescent|court|house|yard|"
+    r"market|works|school|academy|centre|center|peninsula|village|common|heath|green|"
+    r"end|a\d+|m\d+|b\d+)\b",
     re.IGNORECASE,
 )
 
@@ -276,19 +276,28 @@ def _build_nominatim_query(pot: dict[str, Any]) -> str | None:
     q = candidate
     for rx in CLEAN_RE:
         q = rx.sub(" ", q)
+    q = re.sub(r"\s*\(off\s+[^)]+\)", " ", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bunderground\s+station\b", "Station", q, flags=re.IGNORECASE)
+    q = re.sub(r"\bfootbridge\b", "Bridge", q, flags=re.IGNORECASE)
     q = re.sub(
         r"\b(cycle infrastructure|cycle path|contraflow cycle path|cycle route|cycle parking|"
         r"cycling improvements?|active travel project|active travel|healthy streets|"
-        r"health streets|pedestrianisation|traffic calming|improvements?|works?|"
+        r"health streets|pedestrianisation|pedestrian safety|replacement paths?|public realm|"
+        r"traffic calming|improvements?|works?|footpath|greening|hostile vehicle mitigation|"
+        r"road safety\s*(?:&|and)\s*cycle provision|connectivity study|"
+        r"highways?\s+(?:works?|strengthening|renegeration|regeneration)|"
         r"renovation|regeneration|contribution|funding|scheme|phase\s*\d+|part\s*\d+|"
         r"programme|project|linear park|liveable neighbourhoods?|footway extension|"
         r"speed humps on|4 bicycle hangers for|cycle hangar|bike hangers?|"
-        r"crossing improvements at the|re-design|bike track|lighting|landscaping)\b",
+        r"crossing improvements at the|re-design|bike track|lighting|landscaping|pond)\b",
         " ",
         q,
         flags=re.IGNORECASE,
     )
     q = re.sub(r"[(),:;\"/–—]+", " ", q)
+    q = re.sub(r"\s+", " ", q).strip(" -.")
+    q = re.sub(r"^(?:(?:to|in|at|for|of)\s+(?:the\s+)?)+", "", q, flags=re.IGNORECASE)
+    q = re.sub(r"\s+area$", "", q, flags=re.IGNORECASE)
     q = re.sub(r"\s+", " ", q).strip(" -.")
     if len(q) < 4:
         return None
@@ -331,11 +340,15 @@ SAFE_OVERPASS_ROAD_RE = re.compile(r"^[A-Za-z0-9 '&.\-]+$")
 
 
 def _extract_junction_roads(pot: dict[str, Any]) -> list[str] | None:
-    """Extract >=2 named roads from an explicit road junction label (e.g. 'Willesden Lane / Cavendish Road junction, NW6')."""
+    """Extract >=2 named roads from an explicit road junction or dual-street label."""
     site = (pot.get("site_address") or "").strip()
     label = ((pot.get("citation") or {}).get("verbatim_row_label") or "").strip()
     candidate = site if site else label
-    if not candidate or "/" not in candidate or not JUNCTION_QUALIFIER_RE.search(candidate):
+    if not candidate:
+        return None
+    is_slash = "/" in candidate and bool(JUNCTION_QUALIFIER_RE.search(candidate))
+    is_and = not is_slash and bool(re.search(r"\band\b", candidate, re.IGNORECASE))
+    if not is_slash and not is_and:
         return None
     cleaned = candidate
     for rx in CLEAN_RE:
@@ -343,15 +356,19 @@ def _extract_junction_roads(pot: dict[str, Any]) -> list[str] | None:
     cleaned = LONDON_OUTWARD_POSTCODE_RE.sub(" ", cleaned)
     cleaned = re.sub(
         r"\b(?:pedestrian\s+crossing(?:\s+at(?:\s+the)?)?|crossing\s+improvements?\s+at(?:\s+the)?|"
-        r"feasibility\s+study\s+for|junction|crossing|corner|roundabout|gyratory|at\s+the)\b",
+        r"feasibility\s+study\s+for|4\s+bicycle\s+hangers?\s+for|public\s+realm|improvements?|"
+        r"highways?\s+strengthening|junction|crossing|corner|roundabout|gyratory|at\s+the)\b",
         " ",
         cleaned,
         flags=re.IGNORECASE,
     )
-    parts = [re.sub(r"[(),:;\"–—\[\]{}|]+", " ", p) for p in cleaned.split("/")]
+    raw_parts = cleaned.split("/") if is_slash else re.split(r"\s*,\s*|\s+\band\b\s+", cleaned, flags=re.IGNORECASE)
+    non_empty = [re.sub(r"\s+", " ", re.sub(r"[(),:;\"–—\[\]{}|]+", " ", p)).strip(" -.,") for p in raw_parts]
+    non_empty = [p for p in non_empty if p]
+    if is_and and len(non_empty) < 2:
+        return None
     roads: list[str] = []
-    for part in parts:
-        rd = re.sub(r"\s+", " ", part).strip(" -.,")
+    for rd in non_empty:
         if (
             len(rd) >= 3
             and SAFE_OVERPASS_ROAD_RE.fullmatch(rd)
@@ -359,12 +376,16 @@ def _extract_junction_roads(pot: dict[str, Any]) -> list[str] | None:
         ):
             if rd not in roads:
                 roads.append(rd)
+        elif is_and:
+            return None
     return roads if len(roads) >= 2 else None
 
 
-def _reverse_check_borough(lat: float, lon: float, cache: dict[str, Any]) -> dict[str, Any] | None:
+def _reverse_check_borough(
+    lat: float, lon: float, cache: dict[str, Any], *, refresh_null: bool = False
+) -> dict[str, Any] | None:
     key = f"rev:{lat:.4f},{lon:.4f}"
-    if key in cache:
+    if key in cache and not (refresh_null and cache[key] is None):
         return cache[key]
     had_ok_response = False
     for url in (
@@ -399,14 +420,20 @@ def _lookup_nominatim(
     cache: dict[str, Any],
     *,
     sleep_seconds: float = 1.05,
+    refresh_negative: bool = False,
 ) -> dict[str, Any] | None:
     full_q = f"{query}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{query}, London, UK"
     key = f"nom:{lpa_code}:{full_q.lower()}"
     if key in cache:
         cached = cache[key]
-        if cached is None or (isinstance(cached, dict) and cached.get("rejected")):
-            return None
-        if isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
+        if cached is None:
+            if not refresh_negative:
+                return None
+        elif isinstance(cached, dict) and cached.get("rejected"):
+            stale_rev_none = cached.get("reason") == "district_mismatch:None" and cached.get("validation_rules_version") != 2
+            if not (refresh_negative and stale_rev_none):
+                return None
+        elif isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
             allowed, _ = _is_allowed_nominatim_hit(cached, query)
             in_bounds = (
                 LONDON_LAT_MIN <= float(cached.get("lat", 0)) <= LONDON_LAT_MAX
@@ -414,7 +441,7 @@ def _lookup_nominatim(
             )
             if allowed and in_bounds and _district_matches(lpa_code, lpa_name, cached.get("admin_district")):
                 return cached
-            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules"}
+            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules", "validation_rules_version": 2}
             return None
         # Older positive cache entries predate the current OSM allowlist and
         # ambiguity check. Re-query so they pass both checks before reuse.
@@ -455,7 +482,7 @@ def _lookup_nominatim(
                 rejected_reasons.append((osm_class, osm_type, allow_reason, hit.get("display_name")))
                 continue
 
-            rev = _reverse_check_borough(lat, lon, cache)
+            rev = _reverse_check_borough(lat, lon, cache, refresh_null=refresh_negative)
             if not rev or not _district_matches(lpa_code, lpa_name, rev.get("admin_district")):
                 rejected_reasons.append(
                     (
@@ -487,6 +514,7 @@ def _lookup_nominatim(
                     "class": cls0,
                     "type": typ0,
                     "display_name": disp0,
+                    "validation_rules_version": 2,
                 }
             else:
                 cache[key] = None
@@ -546,6 +574,7 @@ def _lookup_overpass_junction(
     cache: dict[str, Any],
     *,
     sleep_seconds: float = 1.05,
+    refresh_negative: bool = False,
 ) -> dict[str, Any] | None:
     """Resolve an explicit named road junction via shared OSM highway intersection node(s)."""
     norm_roads = [r.strip() for r in roads if r.strip()]
@@ -554,16 +583,20 @@ def _lookup_overpass_junction(
     key = f"ovp:{lpa_code}:{'|'.join(r.lower() for r in norm_roads[:3])}"
     if key in cache:
         cached = cache[key]
-        if cached is None or (isinstance(cached, dict) and cached.get("rejected")):
-            return None
-        if isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
+        if cached is None:
+            if not refresh_negative:
+                return None
+        elif isinstance(cached, dict) and cached.get("rejected"):
+            if not (refresh_negative and cached.get("validation_rules_version") != 2):
+                return None
+        elif isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
             in_bounds = (
                 LONDON_LAT_MIN <= float(cached.get("lat", 0)) <= LONDON_LAT_MAX
                 and LONDON_LON_MIN <= float(cached.get("lon", 0)) <= LONDON_LON_MAX
             )
             if in_bounds and _district_matches(lpa_code, lpa_name, cached.get("admin_district")):
                 return cached
-            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules"}
+            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules", "validation_rules_version": 2}
             return None
 
     if sleep_seconds > 0:
@@ -595,7 +628,7 @@ def _lookup_overpass_junction(
             lon = float(elem["lon"])
             if not (LONDON_LAT_MIN <= lat <= LONDON_LAT_MAX and LONDON_LON_MIN <= lon <= LONDON_LON_MAX):
                 continue
-            rev = _reverse_check_borough(lat, lon, cache)
+            rev = _reverse_check_borough(lat, lon, cache, refresh_null=refresh_negative)
             if rev and _district_matches(lpa_code, lpa_name, rev.get("admin_district")):
                 valid_nodes.append({"lat": lat, "lon": lon, "rev": rev, "node_id": elem.get("id")})
 
@@ -742,6 +775,74 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
     return len(errors) == 0, errors, checked
 
 
+def _lookup_cached_only(pot: dict[str, Any], lpa_code: str, lpa_name: str, cache: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """Resolve an un-geocoded pot strictly from verified in-borough cache entries (no network)."""
+    pc = _extract_postcode(pot)
+    if pc:
+        val = cache.get(f"pc:{pc.upper().replace(' ', '')}")
+        if (
+            isinstance(val, dict)
+            and not val.get("rejected")
+            and val.get("lat") is not None
+            and val.get("lon") is not None
+            and LONDON_LAT_MIN <= float(val["lat"]) <= LONDON_LAT_MAX
+            and LONDON_LON_MIN <= float(val["lon"]) <= LONDON_LON_MAX
+            and _district_matches(lpa_code, lpa_name, val.get("admin_district"))
+        ):
+            return "T1", val
+    nq = _build_nominatim_query(pot)
+    if nq:
+        full_q = f"{nq}, {lpa_name}, London, UK" if lpa_code != "MDC-OPDC" else f"{nq}, London, UK"
+        val = cache.get(f"nom:{lpa_code}:{full_q.lower()}")
+        if (
+            isinstance(val, dict)
+            and not val.get("rejected")
+            and val.get("validation_rules_version") == 2
+            and val.get("lat") is not None
+            and val.get("lon") is not None
+            and LONDON_LAT_MIN <= float(val["lat"]) <= LONDON_LAT_MAX
+            and LONDON_LON_MIN <= float(val["lon"]) <= LONDON_LON_MAX
+            and _is_allowed_nominatim_hit(val, nq)[0]
+            and _district_matches(lpa_code, lpa_name, val.get("admin_district"))
+        ):
+            return "T2", val
+    j_roads = _extract_junction_roads(pot)
+    if j_roads:
+        val = cache.get(f"ovp:{lpa_code}:{'|'.join(r.lower() for r in j_roads[:3])}")
+        if (
+            isinstance(val, dict)
+            and not val.get("rejected")
+            and val.get("validation_rules_version") == 2
+            and val.get("lat") is not None
+            and val.get("lon") is not None
+            and LONDON_LAT_MIN <= float(val["lat"]) <= LONDON_LAT_MAX
+            and LONDON_LON_MIN <= float(val["lon"]) <= LONDON_LON_MAX
+            and _district_matches(lpa_code, lpa_name, val.get("admin_district"))
+        ):
+            return "T2", val
+    return None
+
+
+def check_cache_sync(parsed_dir: Path, cache_path: Path) -> tuple[bool, list[str], int]:
+    """Fail if provenance is broken OR any un-geocoded pot has an unapplied verified cache entry."""
+    ok, errors, checked = verify_cache_provenance(parsed_dir, cache_path)
+    if not cache_path.exists():
+        return ok, errors, checked
+    cache: dict[str, Any] = json.loads(cache_path.read_text(encoding="utf-8"))
+    for fpath in sorted(parsed_dir.glob("*.json")):
+        data = json.loads(fpath.read_text(encoding="utf-8"))
+        lpa_code = str(data.get("lpa_code") or "")
+        lpa_name = str(data.get("lpa_name") or "")
+        for idx, pot in enumerate(data.get("transport_and_active_travel_pots") or []):
+            if is_cited_city_s106_spend(lpa_code, pot):
+                continue
+            if pot.get("lat") is not None or pot.get("lon") is not None:
+                continue
+            if _lookup_cached_only(pot, lpa_code, lpa_name, cache) is not None:
+                errors.append(f"{lpa_code} pot[{idx}]: verified cached coordinate is not applied to parsed record")
+    return len(errors) == 0, errors, checked
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit-grade geocoder for parsed London IFS JSONs.")
     parser.add_argument("--parsed-dir", default="parsed", type=Path)
@@ -751,7 +852,32 @@ def main() -> int:
         action="store_true",
         help="Verify 100%% coordinate provenance in geocode_cache.json without issuing network calls",
     )
+    parser.add_argument(
+        "--check-sync",
+        action="store_true",
+        help="Verify 100%% provenance AND fail if any un-geocoded pot has an unapplied verified cache entry",
+    )
+    parser.add_argument(
+        "--offline-only",
+        action="store_true",
+        help="Apply verified cached coordinates from geocode_cache.json without issuing network calls",
+    )
+    parser.add_argument(
+        "--refresh-negative",
+        action="store_true",
+        help="Re-check stale null / district_mismatch:None cache entries with current validation rules",
+    )
     args = parser.parse_args()
+
+    if args.check_sync:
+        ok, errors, checked = check_cache_sync(args.parsed_dir, args.cache)
+        if not ok:
+            print(f"[FAIL] Geocode sync check failed ({len(errors)} error(s) across {checked} geocoded pots):", file=sys.stderr)
+            for err in errors:
+                print(f"  ERROR: {err}", file=sys.stderr)
+            return 1
+        print(f"[PASS] Geocode cache and parsed records are 100% in sync ({checked} geocoded pots).")
+        return 0
 
     if args.verify_cache:
         ok, errors, checked = verify_cache_provenance(args.parsed_dir, args.cache)
@@ -776,7 +902,9 @@ def main() -> int:
     total_pots = 0
 
     for fpath in sorted(args.parsed_dir.glob("*.json")):
-        data = json.loads(fpath.read_text(encoding="utf-8"))
+        raw_bytes = fpath.read_bytes()
+        newline = "\r\n" if b"\r\n" in raw_bytes else "\n"
+        data = json.loads(raw_bytes.decode("utf-8"))
         pots = data.get("transport_and_active_travel_pots") or []
         if not pots:
             continue
@@ -792,6 +920,25 @@ def main() -> int:
             if pot.get("lat") is not None and pot.get("lon") is not None:
                 before_geocoded += 1
                 after_geocoded += 1
+                continue
+
+            if args.offline_only:
+                hit = _lookup_cached_only(pot, lpa_code, lpa_name, cache)
+                if hit:
+                    tier, cached_res = hit
+                    pot["lat"], pot["lon"] = cached_res["lat"], cached_res["lon"]
+                    if tier == "T1" and not pot.get("postcode") and cached_res.get("postcode"):
+                        pot["postcode"] = cached_res["postcode"]
+                    if not pot.get("ward") and cached_res.get("ward"):
+                        pot["ward"] = cached_res["ward"]
+                    if tier == "T1":
+                        tier1_hits += 1
+                    else:
+                        tier2_hits += 1
+                    after_geocoded += 1
+                    changed = True
+                else:
+                    skipped_generic += 1
                 continue
 
             # Tier 1: Exact UK postcode
@@ -813,15 +960,18 @@ def main() -> int:
 
             # Tier 2: Named street/station/landmark via Nominatim + reverse borough check
             nq = _build_nominatim_query(pot)
-            if not nq:
+            j_roads = _extract_junction_roads(pot)
+            if not nq and not j_roads:
                 skipped_generic += 1
                 continue
 
-            res = _lookup_nominatim(nq, lpa_code, lpa_name, cache)
-            if not (res and not res.get("rejected")):
-                j_roads = _extract_junction_roads(pot)
-                if j_roads:
-                    res = _lookup_overpass_junction(j_roads, lpa_code, lpa_name, cache)
+            res = (
+                _lookup_nominatim(nq, lpa_code, lpa_name, cache, refresh_negative=args.refresh_negative)
+                if nq
+                else None
+            )
+            if not (res and not res.get("rejected")) and j_roads:
+                res = _lookup_overpass_junction(j_roads, lpa_code, lpa_name, cache, refresh_negative=args.refresh_negative)
             if res and not res.get("rejected"):
                 pot["lat"] = res["lat"]
                 pot["lon"] = res["lon"]
@@ -836,12 +986,15 @@ def main() -> int:
                 print(f"  [SKIP] {lpa_code} pot[{idx}]: no eligible Nominatim result")
 
         if changed:
-            fpath.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            args.cache.parent.mkdir(parents=True, exist_ok=True)
-            args.cache.write_text(json.dumps(cache, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+            payload = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").replace("\n", newline)
+            fpath.write_bytes(payload.encode("utf-8"))
+            if not args.offline_only:
+                args.cache.parent.mkdir(parents=True, exist_ok=True)
+                args.cache.write_text(json.dumps(cache, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    args.cache.parent.mkdir(parents=True, exist_ok=True)
-    args.cache.write_text(json.dumps(cache, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    if not args.offline_only:
+        args.cache.parent.mkdir(parents=True, exist_ok=True)
+        args.cache.write_text(json.dumps(cache, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print("\n=== Geocoding Summary ===")
     print(f"Total pots:        {total_pots}")
