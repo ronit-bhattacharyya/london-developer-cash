@@ -32,7 +32,7 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")["is_reg61_admin"] is True
     assert classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")["is_mcil_or_tfl_passthrough"] is True
     assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding", "Crossrail payment to TfL", "Elizabeth Line payments to TfL"))
-    assert not classify_row_semantics("Total CIL receipts excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"]
+    assert all(not classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Total CIL receipts excluding Mayoral CIL", "Mayoral CIL is excluded from Borough CIL totals"))
     assert not classify_row_semantics("Total CIL excluding Mayoral CIL and MCIL2")["is_mcil_or_tfl_passthrough"]
     assert not classify_row_semantics("Total receipts including non-Mayoral CIL")["is_mcil_or_tfl_passthrough"]
 

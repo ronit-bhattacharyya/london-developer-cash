@@ -58,7 +58,7 @@ def _has_unexcluded_mcil(text: str) -> bool:
         tail = _CLAUSE_RE.split(norm[match.end() :], maxsplit=1)[0]
         if _QUAL_EXCL_RE.search(prefix + " " + tail[:60]) or re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
             return True
-        if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!this\s+(?:pot|total|amount|figure)\b)))\b", tail, re.IGNORECASE):
+        if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!(?:this\s+(?:pot|total|amount|figure)|(?:borough\s+)?(?:cil\s+)?totals?)\b)))\b", tail, re.IGNORECASE):
             return True
         list_end = re.search(r"\s+and\s*$", prefix, re.IGNORECASE)
         prior = _MCIL_RE.search(prefix[:list_end.start()]) if list_end else None
