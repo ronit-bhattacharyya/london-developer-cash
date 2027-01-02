@@ -33,7 +33,7 @@ UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
-NEGATED_UNALLOCATED_QUERY_RE = re.compile(r"\bnot\s+(?:currently\s+)?unallocated\b", re.IGNORECASE)
+NEGATED_UNALLOCATED_QUERY_RE = re.compile(r"\bnot\s+(?:(?:currently|yet)\s+)?unallocated\b", re.IGNORECASE)
 NEGATED_UNSPENT_QUERY_RE = re.compile(
     r"\b(?:(?:is|are|was|were)\s+)?not\s+(?:currently\s+|yet\s+)?unspent\b", re.IGNORECASE
 )

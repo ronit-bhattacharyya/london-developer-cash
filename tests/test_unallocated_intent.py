@@ -60,8 +60,12 @@ def test_unallocated_never_includes_a_committed_allocation(engine) -> None:
     assert conflict["results"] == []
 
 
-def test_negated_unallocated_intent_excludes_unallocated_records(engine) -> None:
-    result = engine.search("cycling funds not unallocated", borough="Southwark", top_k=10)
+@pytest.mark.parametrize("query", [
+    "cycling funds not unallocated",
+    "cycling funds not yet unallocated",
+])
+def test_negated_unallocated_intent_excludes_unallocated_records(engine, query: str) -> None:
+    result = engine.search(query, borough="Southwark", top_k=10)
     assert {row["status"] for row in result["results"]} == {
         "allocated_unspent", "spent_in_year", "secured_not_received", "allocation_reported"
     }
