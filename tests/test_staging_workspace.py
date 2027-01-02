@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+
+import scripts.staging_workspace as staging_workspace
 from scripts.staging_workspace import reclaim_abandoned_stages, refresh_workspace
 
 
@@ -29,3 +32,22 @@ def test_each_refresh_gets_a_distinct_stage_directory(tmp_path):
     with refresh_workspace(tmp_path) as second:
         assert second.name != first_id
         assert second.is_dir()
+
+
+def test_reclaim_removes_lease_when_stage_was_already_removed(tmp_path):
+    lease = tmp_path / f".lcc-stage-{'a' * 32}.lock"
+    lease.write_bytes(b"0")
+    reclaim_abandoned_stages(tmp_path)
+    assert not lease.exists()
+
+
+def test_cleanup_failure_is_logged_and_keeps_retryable_lease(tmp_path, monkeypatch, caplog):
+    def fail_remove(*_args, **_kwargs):
+        raise OSError("access denied")
+
+    monkeypatch.setattr(staging_workspace.shutil, "rmtree", fail_remove)
+    with caplog.at_level(logging.WARNING):
+        with refresh_workspace(tmp_path) as stage:
+            lease = next(tmp_path.glob(".lcc-stage-*.lock"))
+    assert stage.exists() and lease.exists()
+    assert "Could not remove staging workspace" in caplog.text

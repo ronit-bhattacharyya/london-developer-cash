@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import importlib
+import logging
 import os
 import re
 import shutil
@@ -13,6 +14,8 @@ import uuid
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Iterator
+
+logger = logging.getLogger(__name__)
 
 
 def _module_attribute(module: ModuleType, name: str) -> Any:
@@ -84,11 +87,15 @@ def reclaim_abandoned_stages(data_dir: Path) -> None:
             with _file_lock(lease, blocking=False) as acquired:
                 if not acquired:
                     continue
-                shutil.rmtree(stage, ignore_errors=False)
+                try:
+                    shutil.rmtree(stage, ignore_errors=False)
+                except FileNotFoundError:
+                    pass
                 cleaned = True
             if cleaned:
                 lease.unlink(missing_ok=True)
-        except OSError:
+        except OSError as exc:
+            logger.warning("Could not reclaim abandoned staging workspace %s: %s", stage.name, exc)
             continue
 
 
@@ -112,8 +119,8 @@ def refresh_workspace(data_dir: Path) -> Iterator[Path]:
                     try:
                         shutil.rmtree(stage, ignore_errors=False)
                         cleaned = True
-                    except OSError:
-                        pass
+                    except OSError as exc:
+                        logger.warning("Could not remove staging workspace %s: %s", stage.name, exc)
         finally:
             if cleaned:
                 lease.unlink(missing_ok=True)
