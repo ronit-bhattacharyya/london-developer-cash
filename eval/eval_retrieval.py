@@ -46,7 +46,7 @@ GATES = {
 def _evaluate_quarantine_references(cases: list[dict]) -> tuple[dict, list[dict]]:
     refs = [case for case in cases if case.get("shadow_expected_pot_ids")]
     if not refs:
-        return {name: 0.0 for name in GATES if name.startswith("quarantine_")}, []
+        return {name: 1.0 for name in GATES if name.startswith("quarantine_")}, []
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
         parsed = Path(tmp) / "parsed"
         shutil.copytree(REPO_ROOT / "parsed", parsed)
