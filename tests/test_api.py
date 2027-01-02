@@ -315,44 +315,84 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
 
 
 def test_opdc_s106_cross_authority_totals_are_withheld(client: TestClient) -> None:
-    """Totals with mixed OPDC and host borough custody stay out of numeric fields."""
+    """Source custody splits stay machine-readable while mixed totals stay out of numeric fields."""
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     fields = {
-        "para_3a_secured_in_year": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Secured in 2025/26 — Total S106 funds"),
-        "para_3b_received_in_year": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Received in 2025/26 — Total S106 funds"),
-        "para_3c_prior_received_unallocated": ("Table 3.2: S106 Summary (prior to reporting year 2025/26)", "Received prior to 2025/26, remaining unallocated — Total S106 funds"),
-        "para_3e_allocated_not_spent": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Allocated (Unspent) in 2025/26 — Total S106 funds"),
-        "para_3f_spent_in_year": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Spent in 2025/26 — Total S106 funds"),
+        "para_3a_secured_in_year": (5_238_547.12, 5_225_707.12, 12_840.00, "Table 3.1: S106 Summary (reporting year 2025/26)", "Secured in 2025/26 — Total S106 funds"),
+        "para_3b_received_in_year": (13_431_619.20, 10_997_949.63, 2_433_669.57, "Table 3.1: S106 Summary (reporting year 2025/26)", "Received in 2025/26 — Total S106 funds"),
+        "para_3c_prior_received_unallocated": (19_835_782.59, 12_741_132.15, 7_094_650.44, "Table 3.2: S106 Summary (prior to reporting year 2025/26)", "Received prior to 2025/26, remaining unallocated — Total S106 funds"),
+        "para_3e_allocated_not_spent": (2_053_063.55, 682_902.44, 1_370_161.11, "Table 3.1: S106 Summary (reporting year 2025/26)", "Allocated (Unspent) in 2025/26 — Total S106 funds"),
+        "para_3f_spent_in_year": (8_675_561.06, 7_644_692.82, 1_030_868.24, "Table 3.1: S106 Summary (reporting year 2025/26)", "Spent in 2025/26 — Total S106 funds"),
+        "para_3i_total_retained_end_of_year": (39_554_293.58, 26_208_441.34, 13_345_852.24, "Table 3.1: S106 Summary (reporting year 2025/26)", "Retained at the end of 2025/26 — Total S106 funds"),
     }
     source_url = source["source_documents"][0]["url"]
-    for field, (table_ref, row_label) in fields.items():
+    for field, (reported, opdc_held, host_held, table_ref, row_label) in fields.items():
         money = source["s106_schedule_2_para_3"][field]
+        scope = json.loads(money["derivation_note"])
         assert money["amount_gbp"] is None
         assert money["reporting_basis"] == "not_reported"
-        assert money["citation"]["source_url"] == source_url
-        assert money["citation"]["page_number"] == 15
-        assert money["citation"]["table_ref"] == table_ref
-        assert money["citation"]["verbatim_row_label"] == row_label
+        assert scope["geographic_scope"] == "OPDC_area"
+        assert scope["additive_across_authorities"] is False
+        assert scope["reported_total_gbp"] == reported
+        split = scope["source_breakdown"]
+        assert [row["amount_gbp"] for row in split] == [opdc_held, host_held]
+        assert split[0]["holder_column"] == "S106 funds received by OPDC"
+        assert split[1]["holder_column"] == "S106 funds held by host borough under delegated authority"
+        assert round(sum(row["amount_gbp"] for row in split), 2) == reported
+        for row in split:
+            citation = row["citation"]
+            assert citation["source_url"] == source_url
+            assert citation["page_number"] == 15
+            assert citation["table_ref"] == table_ref
+            assert citation["verbatim_row_label"] == row_label
 
-    assert any(
-        flag.startswith("DELEGATED_S106_TOTALS_WITHHELD")
-        for flag in source["reconciliation_checks"]["flags"]
-    )
     boroughs = client.get("/api/boroughs").json()["boroughs"]
     opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
     assert opdc["indexed_unspent_transport_gbp"] == 0.0
 
-def test_opdc_disputed_period_balances_remain_withheld(client: TestClient) -> None:
-    record = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
-    assert record["reconciliation_checks"]["needs_human_review"] is True
-    disputed = {"SSP 2530", "SSP 2514", "SSP 2510"}
-    assert not any(pot.get("planning_ref") in disputed and pot.get("status") != "spent_in_year"
-                   for pot in record["transport_and_active_travel_pots"])
-    result = client.post("/api/search", json={"query": "North Acton", "borough": "OPDC",
-                                               "status": "unverified"}).json()
-    assert result["quarantined"] is True
-    assert result["results"] == []
 
+def test_opdc_boundary_locations_do_not_claim_confirmed_overlap() -> None:
+    source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    assert all(not pot.get("description", "").startswith("[OPDC-") for pot in source["transport_and_active_travel_pots"])
+    assert all(
+        not isinstance(pot.get("ward"), str) or "exclude from E" not in pot["ward"]
+        for pot in source["transport_and_active_travel_pots"]
+    )
+    assert not any(flag.startswith("OPDC_BOUNDARY_TAGS_REQUIRE_REVIEW:") for flag in source["reconciliation_checks"]["flags"])
+
+def test_opdc_disputed_period_balances_remain_withheld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    assert source["reconciliation_checks"]["needs_human_review"] is True
+    disputed = {"SSP 2530", "SSP 2514", "SSP 2510"}
+    assert not any(
+        pot.get("planning_ref") in disputed and pot.get("status") != "spent_in_year"
+        for pot in source["transport_and_active_travel_pots"]
+    )
+    spent = next(
+        pot for pot in source["transport_and_active_travel_pots"]
+        if pot.get("planning_ref") == "SSP 2514" and pot.get("status") == "spent_in_year"
+    )
+    assert spent["amount_gbp"] == 88_022.95
+    assert spent["citation"]["page_number"] == 33
+    assert spent["citation"]["verbatim_row_label"] == "SSP 2514 North Acton Gyratory Stage 2"
+
+    source["reconciliation_checks"]["needs_human_review"] = False
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(source), encoding="utf-8")
+    db_path = tmp_path / "opdc_unquarantined.db"
+    build_index(parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
+                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path)
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    with TestClient(api_main.app) as client:
+        boroughs = client.get("/api/boroughs").json()["boroughs"]
+        opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
+        assert opdc["quarantined"] is False
+        result = client.post(
+            "/api/search",
+            json={"query": "SSP 2510 SSP 2514 SSP 2530", "borough": "OPDC", "status": "unverified", "top_k": 25},
+        ).json()
+        assert not any(item.get("planning_ref") in disputed for item in result["results"])
 
 def test_councillor_question_draft_spent_secured_and_distance_rounding(status_client: TestClient) -> None:
     """#82 / #140: Spent/secured pots must not ask Cabinet to allocate; distances round consistently."""
