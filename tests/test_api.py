@@ -232,8 +232,37 @@ def test_opdc_period_disputed_allocations_are_review_only(tmp_path: Path) -> Non
         engine.close()
 
 
+def test_opdc_quarantine_keeps_disputed_rows_and_dated_spend(client: TestClient) -> None:
+    """The committed quarantined snapshot keeps review evidence and the independent 2025/26 spend row."""
+    source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    disputed_refs = {"SSP 2510", "SSP 2514", "SSP 2515", "SSP 2518", "SSP 2526", "SSP 2527", "SSP 2530"}
+    disputed = [
+        pot for pot in source["transport_and_active_travel_pots"]
+        if pot["planning_ref"] in disputed_refs and pot["status"] == "unverified"
+    ]
+    assert {pot["planning_ref"] for pot in disputed} == disputed_refs
+    assert all(pot["amount_gbp"] > 0 for pot in disputed)
+    assert all("2024/25" in pot["citation"]["table_ref"] for pot in disputed)
+
+    spend = next(
+        pot for pot in source["transport_and_active_travel_pots"]
+        if pot["planning_ref"] == "SSP 2514" and pot["status"] == "spent_in_year"
+    )
+    assert spend["amount_gbp"] == 88_022.95
+    assert spend["citation"]["page_number"] == 33
+    assert "Expenditure in 2025/26" in spend["citation"]["table_ref"]
+
+    explicit_review = client.post(
+        "/api/search",
+        json={"query": "SSP 2510 Wesley Estate CPZ", "borough": "MDC-OPDC", "status": "unverified"},
+    ).json()
+    assert explicit_review["quarantined"] is True
+    assert explicit_review["abstained"] is True
+    assert explicit_review["results"] == []
+
+
 def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClient) -> None:
-    """OPDC area totals carry an explicit custody split and are not borough transport-pot totals."""
+    """Mixed-authority totals remain queryable as cited evidence but not additive numeric fields."""
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     fields = {
         "para_3a_secured_in_year": (5_238_547.12, 5_225_707.12, 12_840.00),
@@ -245,11 +274,21 @@ def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClien
     for field, (reported, opdc_held, host_held) in fields.items():
         money = source["s106_schedule_2_para_3"][field]
         scope = json.loads(money["derivation_note"])
-        assert money["amount_gbp"] == reported
+        assert money["amount_gbp"] is None
+        assert money["reporting_basis"] == "not_reported"
         assert scope["geographic_scope"] == "OPDC_area"
         assert scope["additive_across_authorities"] is False
         assert scope["reported_total_gbp"] == reported
-        assert scope["custody_gbp"] == {"OPDC": opdc_held, "host_boroughs": host_held}
+        split = scope["source_breakdown"]
+        assert [row["amount_gbp"] for row in split] == [opdc_held, host_held]
+        assert split[0]["holder_column"] == "S106 funds received by OPDC"
+        assert split[1]["holder_column"] == "S106 funds held by host borough under delegated authority"
+        for row in split:
+            citation = row["citation"]
+            assert citation["source_url"] == source["source_documents"][0]["url"]
+            assert citation["page_number"] == 15
+            assert citation["verbatim_row_label"] == money["citation"]["verbatim_row_label"]
+            assert round(sum(item["amount_gbp"] for item in split), 2) == scope["reported_total_gbp"]
 
     boroughs = client.get("/api/boroughs").json()["boroughs"]
     opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")

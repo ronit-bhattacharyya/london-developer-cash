@@ -142,8 +142,8 @@
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
-      "amount_gbp": 5238547.12,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -151,11 +151,11 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
         "verbatim_row_label": "Secured in 2025/26"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":5238547.12,\"custody_gbp\":{\"OPDC\":5225707.12,\"host_boroughs\":12840.0},\"source_table\":\"Table 3.1\"}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":5238547.12,\"measurement_note\":\"secured-in-year commitment attribution; not cash custody\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":5225707.12,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Secured in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":12840.0,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Secured in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3b_received_in_year": {
-      "amount_gbp": 13431619.2,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -163,11 +163,11 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
         "verbatim_row_label": "Received in 2025/26"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":13431619.2,\"custody_gbp\":{\"OPDC\":10997949.63,\"host_boroughs\":2433669.57},\"source_table\":\"Table 3.1\"}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":13431619.2,\"measurement_note\":\"received-in-year source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":10997949.63,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":2433669.57,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": 19835782.59,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -175,11 +175,11 @@
         "table_ref": "Table 3.2: S106 Summary (prior to reporting year 2025/26); total S106 funds column",
         "verbatim_row_label": "Received prior to 2025/26, remaining unallocated"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":19835782.59,\"custody_gbp\":{\"OPDC\":12741132.15,\"host_boroughs\":7094650.44},\"source_table\":\"Table 3.2\"}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":19835782.59,\"measurement_note\":\"prior-received unallocated source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":12741132.15,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\",\"table_ref\":\"Table 3.2; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":7094650.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\",\"table_ref\":\"Table 3.2; host borough delegated authority column\"}}]}"
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 2053063.55,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -187,11 +187,11 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
         "verbatim_row_label": "Allocated (Unspent) in 2025/26"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":2053063.55,\"custody_gbp\":{\"OPDC\":682902.44,\"host_boroughs\":1370161.11},\"source_table\":\"Table 3.1\"}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":2053063.55,\"measurement_note\":\"allocated-unspent source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":682902.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1370161.11,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3f_spent_in_year": {
-      "amount_gbp": 8675561.06,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -199,7 +199,7 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
         "verbatim_row_label": "Spent in 2025/26"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":8675561.06,\"custody_gbp\":{\"OPDC\":7644692.82,\"host_boroughs\":1030868.24},\"source_table\":\"Table 3.1\"}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":8675561.06,\"measurement_note\":\"spent-in-year source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":7644692.82,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Spent in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1030868.24,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Spent in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3i_total_retained_end_of_year": {
       "amount_gbp": null,
@@ -743,7 +743,7 @@
     "flags": [
       "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | Table 3.1 p.15 row 'Retained at the end of 2025/26 — Total S106 funds' reports £39,554,293.58; paragraph 3.13 p.31 reports £39,916,009.77. The structured para_3i_total_retained_end_of_year amount is null/not_reported pending resolution.",
       "S106_TABLE_3_1_VS_3_5_ALLOCATIONS_GAP_8686_97: 23 itemised rows in Table 3.5 Allocations (pp.26-30, SSP 2508-2531, omitting SSP 2523) sum to £9,191,639.94 allocated and £2,044,376.58 unspent vs Table 3.1 (p.15) £9,200,326.91 and £2,053,063.55 (diff £8,686.97); SSP 2520 Spent printed as £87.96 on p.28 vs £87.69 on p.33 (unreconciled discrepancy £0.27)",
-      "PARA_3E_SOURCE_PERIOD_CONFIRMED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15 | table_ref=Table 3.1: S106 Summary (reporting year 2025/26) | verbatim_row_label='Allocated (Unspent) in 2025/26'. Table 3.1 explicitly reports £2,053,063.55 for 2025/26; the separate itemised Table 3.5 prints a 2024/25 heading and its row sum differs, so the aggregate is retained as source-reported and the itemised mismatch remains unresolved.",
+      "PARA_3E_SOURCE_PERIOD_CONFIRMED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15 | table_ref=Table 3.1: S106 Summary (reporting year 2025/26) | verbatim_row_label='Allocated (Unspent) in 2025/26'. The source-reported OPDC-area total and separately cited OPDC / host-borough columns are preserved in parseable derivation_note evidence; amount_gbp is null so the mixed-authority total is not directly additive pending agreement-level reconciliation.",
       "CIL_ADMIN_RINGFENCED_UNSPENT_3075_17: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=7 | table_ref=Section 2, paragraph 2.4 | verbatim_row_label='£3,075.17 (5%) will be ringfenced for administrative costs'. The amount is ringfenced, not spent; paragraph 2.7 separately states no OPDC CIL funds have been spent.",
       "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
@@ -753,7 +753,7 @@
       "OPDC_BOUNDARY_OVERLAP_UNVERIFIED: North Acton, Park Royal, Victoria Road, Old Oak Lane, Lakeside Drive, and Harlesden Canalside entries are recorded in OPDC source tables near delegated-authority geographies. Their borough-level contribution matching is unverified; no borough records are excluded and no duplication is asserted.",
       "OPDC_SSP_2510_OVERLAP_UNVERIFIED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=26 | table_ref=Table 3.5: S106 Allocations (heading printed 2024/25) | verbatim_row_label=SSP 2510 Controlled Parking Zone (CPZ) Review and Implementation. The OPDC IFS reports £49,433.41 allocated and £0.00 spent for the Wesley Estate / Park Royal Industrial CPZ; the relationship to host-borough-held contributions remains unverified. Do not exclude borough records or assume duplication without agreement-level matching.",
       "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)",
-      "OPDC_ALLOCATED_UNSPENT_CUSTODY_SPLIT: Table 3.1 p.15 reports the 2025/26 OPDC-area total £2,053,063.55, of which £682,902.44 is held by OPDC and £1,370,161.11 by host boroughs under delegated authority. The total remains available for OPDC-area queries and is not additive across authority totals pending agreement-level reconciliation."
+      "OPDC_ALLOCATED_UNSPENT_CUSTODY_SPLIT: Table 3.1 p.15 reports an OPDC-area allocated-unspent total of £2,053,063.55, split across the OPDC and host-borough delegated-authority columns. Both source columns and their row citations are preserved in parseable derivation_note evidence; amount_gbp is null to prevent direct cross-authority addition until agreement-level reconciliation."
     ]
   }
 }
