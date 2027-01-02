@@ -131,6 +131,21 @@ def null_or_str(val: str | None) -> str | None:
     return val
 
 
+@pytest.mark.parametrize("quarantined", [False, True])
+def test_incomplete_pot_citation_requires_quarantine(quarantined: bool) -> None:
+    rec = _valid_base_record()
+    rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = None
+    rec["reconciliation_checks"]["needs_human_review"] = quarantined
+
+    ok, errors, warnings = validate_record(rec, SCHEMA, audit_strict=True)
+    if quarantined:
+        assert ok, errors
+        assert any("pot[0]: incomplete citation" in warning for warning in warnings)
+    else:
+        assert not ok
+        assert any("pot[0]: incomplete citation" in error for error in errors)
+
+
 def test_clean_record_and_story_h2_schema_extensions() -> None:
     rec = _valid_base_record()
     rec["cil_schedule_2_para_1"]["para_1l_ii_retained_prior_strategic"]["is_derived"] = True

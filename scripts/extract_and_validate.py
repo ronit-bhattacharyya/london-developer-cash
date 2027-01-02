@@ -918,7 +918,7 @@ def validate_record(
         lbl = str(cit.get("verbatim_row_label") or "")
         tbl = str(cit.get("table_ref") or "")
         if not cit.get("source_url") or cit.get("page_number") in (None, "") or not lbl:
-            errors.append(f"pot[{idx}]: incomplete citation")
+            block_or_quarantine(f"pot[{idx}]: incomplete citation")
         if lbl and EDITORIAL_LABEL_RE.search(lbl):
             emit_audit(f"[H1.2] pot[{idx}]: verbatim_row_label contains editorial commentary ('{lbl}')")
 
