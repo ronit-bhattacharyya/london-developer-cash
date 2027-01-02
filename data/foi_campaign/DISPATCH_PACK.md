@@ -25,6 +25,8 @@
 | **Newham** | `E09000025` | [Open on WDTK](https://www.whatdotheyknow.com/new/newham_council) | `data/foi_drafts/E09000025_foi_draft.txt` |
 | **Sutton** | `E09000029` | [Open on WDTK](https://www.whatdotheyknow.com/new/sutton_borough_council) | `data/foi_drafts/E09000029_foi_draft.txt` |
 
+*All 11 WhatDoTheyKnow authority slugs (including Newham's `newham_council`) were verified against `https://www.whatdotheyknow.com/body/all-authorities.csv` on 2 January 2027.*
+
 ## Overdue Internal Review Template (Day 21+)
 
 ```text

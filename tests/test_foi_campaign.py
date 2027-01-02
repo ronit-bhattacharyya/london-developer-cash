@@ -3,17 +3,30 @@
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+VALID_REGISTER_STATUSES = {
+    "ready_to_send",
+    "sent",
+    "acknowledged",
+    "response_received",
+    "internal_review",
+    "closed_ingested",
+}
 
 
 def _missing_2025_26_codes() -> list[str]:
     codes: list[str] = []
     for p in sorted((REPO_ROOT / "parsed").glob("*.json")):
-        doc = json.loads(p.read_text(encoding="utf-8"))
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise AssertionError(f"Invalid JSON in {p.name}: {exc}") from exc
+        assert isinstance(doc, dict) and "lpa_code" in doc, f"Missing lpa_code in {p.name}"
         if doc.get("compliance_status") == "missing_2025_26":
             codes.append(doc["lpa_code"])
     return sorted(codes)
@@ -43,6 +56,13 @@ def test_wave1_campaign_register_and_dispatch_pack_stay_in_sync() -> None:
 
     for row in rows:
         code = row["lpa_code"]
+        status = row["status"]
+        assert status in VALID_REGISTER_STATUSES, f"{code}: invalid status {status!r}"
+        if status != "ready_to_send":
+            dt.date.fromisoformat(row["submitted_date"])
+            req = urlsplit(row["wdtk_request_url"])
+            assert req.scheme == "https" and req.netloc == "www.whatdotheyknow.com", code
+
         url = row["wdtk_new_request_url"]
         parsed = urlsplit(url)
         assert parsed.scheme == "https" and parsed.netloc == "www.whatdotheyknow.com"
