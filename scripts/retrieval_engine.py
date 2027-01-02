@@ -573,6 +573,17 @@ class LCCRetrievalEngine:
         if lpa and int(lpa.get("needs_human_review") or 0) == 1:
             flags = self._extract_reconciliation_flags(lpa)
             flag_note = "; ".join(flags[:3]) if flags else "Statutory arithmetic/reconciliation discrepancy flagged for human review."
+            if lpa["compliance_status"] == "legacy_transition":
+                message = (
+                    f"{lpa['lpa_name']} is a legacy transition authority. Its residual financial balances "
+                    f"require review; no unverified figures are included in search results. Reconciliation flags: {flag_note}"
+                )
+            else:
+                message = (
+                    f"{lpa['lpa_name']}'s 2025/26 Infrastructure Funding Statement is currently quarantined pending human "
+                    f"audit reconciliation and excluded from search results to prevent surfacing unverified figures. "
+                    f"Reconciliation flags: {flag_note}"
+                )
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             return {
                 "query": query,
@@ -583,11 +594,7 @@ class LCCRetrievalEngine:
                 "quarantined": True,
                 "foi_recommended": True,
                 "reconciliation_flags": flags,
-                "message": (
-                    f"{lpa['lpa_name']}'s 2025/26 Infrastructure Funding Statement is currently quarantined pending human "
-                    f"audit reconciliation and excluded from search results to prevent surfacing unverified figures. "
-                    f"Reconciliation flags: {flag_note}"
-                ),
+                "message": message,
                 "results": [],
                 "latency_ms": elapsed_ms,
             }

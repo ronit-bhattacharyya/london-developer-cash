@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 try:
     import jsonschema
@@ -50,6 +51,54 @@ MCIL_FORBIDDEN_KEYWORDS = (
     "crossrail",
     "elizabeth line cil",
 )
+
+# Normalized dash variants for TfL pass-through / remittance wording (leaves generic "TfL" allowed)
+DASH_VARIANTS_RE = re.compile(r"[\u2010-\u2015\u2212]")
+MATH_MINUS_RE = re.compile(r"[\u2010-\u2012\u2212]")
+TFL_PASSTHROUGH_RE = re.compile(
+    r"\b(?:tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
+    r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
+    re.IGNORECASE,
+)
+
+# Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
+_MCIL_TERM_RE = re.compile(
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)"
+    r"|elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
+    r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
+    re.IGNORECASE,
+)
+_COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?)\b", re.IGNORECASE)
+_UNAMB_NEG_BEFORE_RE = re.compile(
+    r"(?:^|[\s.;:,()])(?:does\s+not\s+(?:currently\s+)?include|not\s+including|without(?:\s+any)?|exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|excl\.?(?:\s+(?:all|any|the))?)\s*$",
+    re.IGNORECASE,
+)
+_UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
+
+
+def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
+    prefix, tail = text[max(0, start - 45) : start], text[end:]
+    if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|\b(?:but\s+(?:is\s+)?included|included\s+in\s+this)\b", prefix + " " + tail[:60], re.IGNORECASE):
+        return False
+    if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
+        return False
+    if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!this\s+(?:pot|total|amount|figure)\b)))\b", tail, re.IGNORECASE):
+        return False
+    if _UNAMB_NEG_BEFORE_RE.search(prefix):
+        return True
+    return bool(_UNAMB_NEG_AFTER_RE.search(tail))
+
+
+def _has_mcil_inclusion_contradiction(label: str) -> bool:
+    norm = DASH_VARIANTS_RE.sub("-", label)
+    if _COORD_BCIL_MCIL_RE.search(norm):
+        return True
+    for m in _MCIL_TERM_RE.finditer(norm):
+        if not _is_unambiguously_excluded(norm, m.start(), m.end()):
+            return True
+    return False
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
 EDITORIAL_LABEL_RE = re.compile(
@@ -263,9 +312,35 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 candidates.add(f"£{formatted_m} m")
                 candidates.add(f"{formatted_m}m")
 
-    compact_text = re.sub(r"\s+", " ", low)
+    space_text = re.sub(r"\s+", " ", low)
+    compact_text = MATH_MINUS_RE.sub("-", space_text)
     for cand in candidates:
-        if cand.lower() in compact_text:
+        c_low = cand.lower()
+        is_scaled = c_low.endswith("m")
+        for m in re.finditer(rf"(?<![\w,.]){re.escape(c_low)}(?!\d|[.,]\d)", compact_text):
+            after = compact_text[m.end() : m.end() + 40]
+            if is_scaled:
+                m_ill = re.match(r"^(?:illion|n)?(?![a-z0-9])", after)
+                if not m_ill:
+                    continue
+                after = compact_text[m.end() + m_ill.end() : m.end() + m_ill.end() + 40]
+            elif (
+                re.match(r"^[a-z0-9_]", after)
+                or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
+                or ("." not in c_low and re.match(r"^\s\d{3}(?!\d)", after))
+            ):
+                continue
+            if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
+                continue
+            if re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()]) and re.match(r"^\d{3}(?:[.,]|$)", c_low):
+                continue
+            if amount > 0:
+                raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
+                left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
+                if left.endswith("-") or raw_left.endswith(("\u2013", "\u2014", "\u2015")) or after.startswith(("-", "\u2013", "\u2014", "\u2015")) or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
+                    continue
+                if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
+                    continue
             return True
     return False
 
@@ -332,9 +407,43 @@ def validate_record(
     if status == "missing_2025_26":
         if not isinstance(data.get("transport_and_active_travel_pots"), list) or data["transport_and_active_travel_pots"]:
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
+        if data.get("publication_date") not in (None, ""):
+            errors.append("missing_2025_26 LPA must not specify a publication_date")
+        docs = data.get("source_documents")
+        valid_supporting_roles = {"s106_appendix", "cil_appendix", "mhclg_csv"}
+        valid_file_types = {"pdf", "docx", "xlsx", "csv", "html"}
+
+        def _valid_support_doc(d: Any) -> bool:
+            if not isinstance(d, dict):
+                return False
+            role, ft = d.get("doc_role"), d.get("file_type")
+            url, sha, lp = d.get("url"), d.get("sha256"), d.get("local_path")
+            if not (isinstance(role, str) and role in valid_supporting_roles and isinstance(ft, str) and ft in valid_file_types):
+                return False
+            if not (isinstance(url, str) and isinstance(sha, str) and isinstance(lp, str)):
+                return False
+            try:
+                parsed_url = urlparse(url)
+                hostname = parsed_url.hostname
+                _ = parsed_url.port
+            except ValueError:
+                return False
+            parts = lp.replace("\\", "/").split("/")
+            return (
+                parsed_url.scheme in ("http", "https")
+                and isinstance(hostname, str) and bool(hostname) and not re.search(r"\s", hostname)
+                and bool(re.fullmatch(r"[0-9a-fA-F]{64}", sha))
+                and len(parts) >= 2 and parts[0] == "raw" and all(p not in ("", ".", "..") for p in parts[1:])
+            )
+
+        if not isinstance(docs, list) or any(not _valid_support_doc(d) for d in docs):
+            errors.append("missing_2025_26 LPA source_documents must contain only valid non-main_ifs supporting metadata")
         required = {"cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"}, "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"}}
         opt_cil, scalar_cil = {"para_1d_prior_receipts_allocated_in_year", "para_1g_iii_admin_expenses"}, {"mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp", "ncil_open_bidding_window"}
+        headline_cit_cil = {"mayoral_cil_excluded_gbp_citation", "total_unspent_borough_cil_gbp_citation"}
         row_keys, cit_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "citation"}, {"source_url", "page_number", "table_ref", "verbatim_row_label"}
+        def _empty_cit(c: Any) -> bool:
+            return isinstance(c, dict) and set(c) <= cit_keys and c.get("source_url") == "" and c.get("page_number") is None and c.get("verbatim_row_label") is None and c.get("table_ref") in (None, "", "Schedule 2 Summary")
         for sec_name, req_keys in required.items():
             sec_obj = data.get(sec_name)
             if not isinstance(sec_obj, dict):
@@ -344,11 +453,12 @@ def validate_record(
             for k, v in sec_obj.items():
                 if sec_name == "cil_schedule_2_para_1" and k in scalar_cil:
                     is_bad = v is not None
+                elif sec_name == "cil_schedule_2_para_1" and k in headline_cit_cil:
+                    is_bad = v is not None and not _empty_cit(v)
                 elif k not in req_keys and not (sec_name == "cil_schedule_2_para_1" and k in opt_cil):
                     is_bad = True
                 else:
-                    cit = v.get("citation") if isinstance(v, dict) else None
-                    is_bad = (not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or not isinstance(cit, dict) or not (set(cit) <= cit_keys) or cit.get("source_url") != "" or cit.get("page_number") is not None or cit.get("verbatim_row_label") is not None or cit.get("table_ref") not in (None, "", "Schedule 2 Summary"))
+                    is_bad = not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or not _empty_cit(v.get("citation"))
                 if is_bad:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
@@ -384,6 +494,10 @@ def validate_record(
                     block_or_quarantine(
                         f"[H1.1] {path}: excludes_mayoral_cil=false without explicit MCIL-inclusion flag (or on spendable/retained CIL field)"
                     )
+            elif section_prefix == "cil" and v.get("excludes_mayoral_cil") is True and _has_mcil_inclusion_contradiction(lbl):
+                block_or_quarantine(
+                    f"[H1.1] {path}: excludes_mayoral_cil=true contradicts inclusion wording in verbatim_row_label ('{lbl}')"
+                )
 
             basis = v.get("reporting_basis")
             if basis == "cumulative":
@@ -409,6 +523,12 @@ def validate_record(
             (errors if audit_strict or raw_dir is not None else warnings).append(msg)
             continue
         _check_citation({"amount_gbp": amount, "citation": citation}, f"cil.{amount_key}", errors)
+        if amount_key == "total_unspent_borough_cil_gbp" and _has_mcil_inclusion_contradiction(
+            str(citation.get("verbatim_row_label") or "")
+        ):
+            block_or_quarantine(
+                f"[H1.1] cil.{amount_key}: headline total citation contradicts Mayoral CIL exclusion"
+            )
 
     # 2. H1.1 Reg 121A Statutory Arithmetic Invariants
     p1b = _amt(cil.get("para_1b_receipts_in_year"))
@@ -529,10 +649,16 @@ def validate_record(
         if lbl and EDITORIAL_LABEL_RE.search(lbl):
             emit_audit(f"[H1.2] pot[{idx}]: verbatim_row_label contains editorial commentary ('{lbl}')")
 
-        text_blob = f"{pot.get('description', '')} {lbl}".lower()
+        text_blob = DASH_VARIANTS_RE.sub("-", f"{pot.get('description', '')} {lbl}".lower())
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
+        for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
+            if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):
+                errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
+                break
+        if any(k in text_blob for k in ("mayoral community infrastructure levy", "elizabeth line levy")):
+            errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('mayoral levy')")
 
         p_status = str(pot.get("status") or "")
         p_stream = str(pot.get("funding_stream") or "")

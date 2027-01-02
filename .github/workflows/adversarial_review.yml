@@ -33,7 +33,7 @@ jobs:
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'PY'
-          import hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
+          import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request
           REPO, PR_NUM = os.environ["REPO"], int(os.environ["PR_NUMBER"])
           API, TOKEN, RUN_URL = f"https://api.github.com/repos/{REPO}", os.environ["GH_TOKEN"], os.environ["RUN_URL"]
           REQ = ("lint-typecheck-test", "docker-build", "stage2-validate-index-and-eval")
@@ -49,9 +49,9 @@ jobs:
           def status(sha, state, desc):
               gh(f"{API}/statuses/{sha}", "POST", {"state": state, "context": "adversarial-review", "target_url": RUN_URL, "description": desc[:140]})
           def is_sens(p):
-              n = p.replace("\\", "/").lstrip("/")
-              while n.startswith("./"): n = n[2:]
-              return n.lower().startswith(SENS)
+              raw = p.replace("\\", "/").split("/")
+              if ".." in raw: return True
+              return "/".join(s for s in raw if s and s != ".").lower().startswith(SENS)
           pr = gh(f"{API}/pulls/{PR_NUM}")
           base_sha, head_sha = pr["base"]["sha"], pr["head"]["sha"]
           assert pr["base"]["ref"] == "main", f"Unexpected base ref: {pr['base']['ref']}"
@@ -73,9 +73,8 @@ jobs:
               try:
                   diff_text, diff_trunc = gh(f"{API}/pulls/{PR_NUM}", accept="application/vnd.github.v3.diff"), False
               except urllib.error.HTTPError as e:
-                  if e.code in (406, 422): diff_text, diff_trunc = "", True
+                  if e.code in (406, 422): diff_text, diff_trunc = "# Diff unavailable from GitHub API", True
                   else: raise
-              if len(diff_text) > 120000: diff_text, diff_trunc = diff_text[:120000], True
               diff_trunc = diff_trunc or files_trunc
               deadline, latest = time.monotonic() + 360, {}
               while True:
@@ -92,10 +91,20 @@ jobs:
                   if all(latest.get(n, {}).get("status") == "completed" for n in REQ) or time.monotonic() >= deadline: break
                   time.sleep(10)
               checks = [{"name": n, "exit_code": 0 if latest.get(n, {}).get("status") == "completed" and latest[n].get("conclusion") == "success" else 1, "output_tail": f"status={latest.get(n, {}).get('status')}, conclusion={latest.get(n, {}).get('conclusion')}"} for n in REQ]
-              payload = {"repo": REPO, "pr_number": PR_NUM, "pr_title": pr.get("title") or "", "pr_body": pr.get("body") or "", "base_sha": base_sha, "head_sha": head_sha, "changed_files": changed, "diff": diff_text, "diff_truncated": diff_trunc, "sandbox_checks": checks}
+              raw_manifest, raw_manifest_status = None, "fetch_failed"
+              try:
+                  mc = gh(f"{API}/contents/raw/manifest.json?ref=main")
+                  if isinstance(mc, dict) and mc.get("encoding") == "base64" and isinstance(mc.get("content"), str) and mc["content"].strip():
+                      decoded = json.loads(base64.b64decode(mc["content"]).decode("utf-8"))
+                      if isinstance(decoded, dict):
+                          raw_manifest, raw_manifest_status = decoded, "trusted_main"
+              except Exception as exc:
+                  print(f"::warning::Failed to fetch raw/manifest.json from main: {exc}")
+                  raw_manifest, raw_manifest_status = None, "fetch_failed"
+              payload = {"repo": REPO, "pr_number": PR_NUM, "pr_title": pr.get("title") or "", "pr_body": pr.get("body") or "", "base_sha": base_sha, "head_sha": head_sha, "changed_files": changed, "diff": diff_text, "diff_truncated": diff_trunc, "sandbox_checks": checks, "raw_manifest": raw_manifest, "raw_manifest_status": raw_manifest_status}
               raw = json.dumps(payload).encode("utf-8")
               sig = "sha256=" + hmac.new(hmac_key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
-              with urllib.request.urlopen(urllib.request.Request(agent_url.rstrip("/") + "/review", data=raw, headers={"Content-Type": "application/json", "X-Review-Signature": sig}, method="POST"), timeout=130) as resp:
+              with urllib.request.urlopen(urllib.request.Request(agent_url.rstrip("/") + "/review", data=raw, headers={"Content-Type": "application/json", "X-Review-Signature": sig}, method="POST"), timeout=270) as resp:
                   res = json.loads(resp.read().decode("utf-8"))
               if not (isinstance(res, dict) and res.get("pr_number") == PR_NUM and res.get("head_sha") == head_sha and isinstance(res.get("markdown"), str) and res["markdown"].strip() and isinstance(res.get("blocking"), bool) and isinstance(res.get("guardrail_notes"), list)):
                   raise RuntimeError("Review agent returned invalid contract payload.")
@@ -112,7 +121,10 @@ jobs:
                   event = "COMMENT"
                   notes.append("Truncated diff/files or CI/review-agent path change; downgraded to COMMENT.")
               if gh(f"{API}/pulls/{PR_NUM}")["head"]["sha"] != head_sha: raise RuntimeError("PR head changed during review.")
-              hdr = f"### Adversarial Review (`{res['model']}`, reasoning=`{res['reasoning_effort']}`, verdict=`{verdict}`, action=`{event}`)\n_Commit `{head_sha[:7]}` | Trusted pull_request_target (no PR checkout) | Never commits fixes_\n\n"
+              effs = res.get("model_efforts") or [{"model": res["model"], "reasoning_effort": res["reasoning_effort"]}]
+              model_desc = ", ".join(f"`{m['model']}` (`{m['reasoning_effort']}`)" for m in effs if isinstance(m, dict) and m.get("model"))
+              chunk_desc = f" | Chunks `{res.get('chunks_reviewed')}/{res.get('chunks_total')}`" if (res.get("chunks_total") or 0) > 1 else ""
+              hdr = f"### Adversarial Review ({model_desc}, verdict=`{verdict}`, action=`{event}`)\n_Commit `{head_sha[:7]}`{chunk_desc} | Trusted pull_request_target (no PR checkout) | Never commits fixes_\n\n"
               n_md = ("**Policy guardrails applied:**\n" + "\n".join(f"- {n}" for n in notes) + "\n\n") if notes else ""
               def post_rev(ev, body):
                   return gh(f"{API}/pulls/{PR_NUM}/reviews", "POST", {"commit_id": head_sha, "body": body, "event": ev})
