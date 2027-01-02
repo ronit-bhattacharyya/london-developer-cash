@@ -26,6 +26,7 @@ import math
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 import time
 import unicodedata
@@ -367,12 +368,52 @@ def _require_promotion_lock_for_live_database_name(path: Path) -> None:
     canonical_live = (REPO_ROOT / "data" / "lcc_search.db").resolve()
     if _normalized_db_name(path.name) == _normalized_db_name(canonical_live.name):
         _require_promotion_lock(canonical_live.parent)
-        return
     configured_db = os.environ.get("LCC_DB_PATH")
     if configured_db:
         configured_live = Path(configured_db).resolve()
         if _normalized_db_name(path.name) == _normalized_db_name(configured_live.name):
             _require_promotion_lock(configured_live.parent)
+
+
+def _reject_unsafe_database_replacement(path: Path) -> None:
+    """Avoid pairing a newly replaced main DB with stale SQLite sidecars."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        info = None
+    if info is not None and not stat.S_ISLNK(info.st_mode):
+        raise ValueError(
+            "Refusing to replace an existing database; use SQLite backup publication to preserve WAL state."
+        )
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(f"{path}{suffix}")
+        try:
+            sidecar.lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError(
+            f"Refusing to publish while SQLite sidecar {sidecar.name} exists; clear it through SQLite publication."
+        )
+
+
+def _reject_unsafe_database_replacement_at(directory_fd: int, name: str) -> None:
+    """Check a destination relative to its pinned directory handle (POSIX)."""
+    try:
+        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        info = None
+    if info is not None and not stat.S_ISLNK(info.st_mode):
+        raise ValueError(
+            "Refusing to replace an existing database; use SQLite backup publication to preserve WAL state."
+        )
+    for suffix in ("-wal", "-shm", "-journal"):
+        try:
+            os.stat(f"{name}{suffix}", dir_fd=directory_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        raise ValueError(
+            f"Refusing to publish while SQLite sidecar {name}{suffix} exists; clear it through SQLite publication."
+        )
 
 
 def _reject_live_database_parent_target(path: Path) -> None:
@@ -399,6 +440,7 @@ def _replace_staged_index(
     _reject_live_database_parent_target(target_path)
     _require_promotion_lock_for_live_database_name(target_path)
     if os.name == "nt":
+        _reject_unsafe_database_replacement(target_path)
         _windows_replace_in_pinned_directory(staged_path, target_path,
                                              staged_directory_identity, staged_file_identity)
         return
@@ -419,6 +461,7 @@ def _replace_staged_index(
             try:
                 # Compare against live-directory handles opened before this destination.
                 _reject_live_database_directory_fd(target_directory, live_directories)
+                _reject_unsafe_database_replacement_at(target_directory, target_path.name)
                 os.replace(staged_path.name, target_path.name,
                            src_dir_fd=source_directory, dst_dir_fd=target_directory)
             finally:
@@ -603,6 +646,7 @@ def _build_index_at_path(
     """Build privately, then publish through the guarded atomic replacement."""
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(db_path)
+    _reject_unsafe_database_replacement(target_path)
     _require_promotion_lock_for_live_database_name(target_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:

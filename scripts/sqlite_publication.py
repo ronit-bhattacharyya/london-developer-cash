@@ -21,41 +21,52 @@ _PROMOTION_LOCK_ENV = "LCC_ACTIVE_PROMOTION_LOCKS"
 
 @contextlib.contextmanager
 def promotion_lock(data_dir: Path) -> Iterator[None]:
-    """Serialize production writers and identify the active lock in this execution context."""
-    lock = data_dir / ".lcc-promotion.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError as exc:
-        raise RuntimeError(f"Promotion lock exists: {lock}; confirm no run is active before removing it") from exc
-    owner_file = lock / "owner-token"
-    owner_token = uuid.uuid4().hex
-    try:
-        owner_fd = os.open(owner_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(owner_fd, "w", encoding="ascii") as handle:
-            handle.write(owner_token)
-    except BaseException:
-        lock.rmdir()
-        raise
-    active = _ACTIVE_PROMOTION_LOCKS.get()
-    active = active | {data_dir.resolve()}
-    token = _ACTIVE_PROMOTION_LOCKS.set(active)
+    """Serialize canonical and configured production writers in this context."""
+    lock_dirs = {data_dir.resolve()}
+    if configured_db := os.environ.get("LCC_DB_PATH"):
+        lock_dirs.add(Path(configured_db).resolve().parent)
+    ordered_dirs = sorted(lock_dirs, key=str)
     previous_env = os.environ.get(_PROMOTION_LOCK_ENV)
+    created: list[tuple[Path, Path, str]] = []
     try:
-        inherited_tokens = json.loads(previous_env) if previous_env else {}
-    except (TypeError, json.JSONDecodeError):
-        inherited_tokens = {}
-    inherited_tokens[str(data_dir.resolve())] = owner_token
-    os.environ[_PROMOTION_LOCK_ENV] = json.dumps(inherited_tokens, sort_keys=True)
-    try:
-        yield
+        for lock_dir in ordered_dirs:
+            lock = lock_dir / ".lcc-promotion.lock"
+            try:
+                lock.mkdir()
+            except FileExistsError as exc:
+                raise RuntimeError(
+                    f"Promotion lock exists: {lock}; confirm no run is active before removing it"
+                ) from exc
+            owner_file = lock / "owner-token"
+            owner_token = uuid.uuid4().hex
+            created.append((lock, owner_file, owner_token))
+            owner_fd = os.open(owner_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(owner_fd, "w", encoding="ascii") as handle:
+                handle.write(owner_token)
+
+        active = _ACTIVE_PROMOTION_LOCKS.get() | lock_dirs
+        token = _ACTIVE_PROMOTION_LOCKS.set(active)
+        try:
+            inherited_tokens = json.loads(previous_env) if previous_env else {}
+        except (TypeError, json.JSONDecodeError):
+            inherited_tokens = {}
+        if not isinstance(inherited_tokens, dict):
+            inherited_tokens = {}
+        for lock, _owner_file, owner_token in created:
+            inherited_tokens[str(lock.parent)] = owner_token
+        os.environ[_PROMOTION_LOCK_ENV] = json.dumps(inherited_tokens, sort_keys=True)
+        try:
+            yield
+        finally:
+            _ACTIVE_PROMOTION_LOCKS.reset(token)
+            if previous_env is None:
+                os.environ.pop(_PROMOTION_LOCK_ENV, None)
+            else:
+                os.environ[_PROMOTION_LOCK_ENV] = previous_env
     finally:
-        _ACTIVE_PROMOTION_LOCKS.reset(token)
-        if previous_env is None:
-            os.environ.pop(_PROMOTION_LOCK_ENV, None)
-        else:
-            os.environ[_PROMOTION_LOCK_ENV] = previous_env
-        owner_file.unlink(missing_ok=True)
-        lock.rmdir()
+        for lock, owner_file, _owner_token in reversed(created):
+            owner_file.unlink(missing_ok=True)
+            lock.rmdir()
 
 
 def _require_promotion_lock(data_dir: Path) -> None:

@@ -192,6 +192,49 @@ def test_staging_build_with_live_database_name_requires_promotion_lock(
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert not target.exists()
+    with promotion_lock(canonical_parent):
+        retrieval_engine._require_promotion_lock_for_live_database_name(target)
+
+
+def test_build_index_refuses_to_replace_existing_wal_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "existing.db"
+    target.parent.mkdir()
+    conn = sqlite3.connect(target)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("CREATE TABLE state (value TEXT)")
+        conn.execute("INSERT INTO state VALUES ('old snapshot')")
+        conn.commit()
+        assert Path(f"{target}-wal").exists()
+
+        with pytest.raises(ValueError, match="existing database"):
+            retrieval_engine.build_index(
+                tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+            )
+
+        assert conn.execute("SELECT value FROM state").fetchone()[0] == "old snapshot"
+    finally:
+        conn.close()
+
+
+def test_build_index_refuses_orphaned_wal_sidecar(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "missing.db"
+    target.parent.mkdir()
+    Path(f"{target}-wal").write_bytes(b"uncheckpointed WAL")
+
+    with pytest.raises(ValueError, match="sidecar"):
+        retrieval_engine.build_index(
+            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+        )
+
+    assert not target.exists()
+    assert Path(f"{target}-wal").read_bytes() == b"uncheckpointed WAL"
 
 
 def test_build_index_rejects_existing_symlink_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -97,6 +97,16 @@ def test_promotion_lock_is_visible_to_supported_child_writers(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
+def test_promotion_lock_normalizes_malformed_inherited_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv(publication._PROMOTION_LOCK_ENV, "[]")
+
+    with promotion_lock(tmp_path):
+        publication._require_promotion_lock(tmp_path)
+
+    assert not (tmp_path / ".lcc-promotion.lock").exists()
+    assert os.environ[publication._PROMOTION_LOCK_ENV] == "[]"
+
+
 def test_child_cannot_impersonate_an_active_promotion_lock(tmp_path):
     code = (
         "from pathlib import Path; "
