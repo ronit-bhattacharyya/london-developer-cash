@@ -279,9 +279,6 @@
       "planning_ref": null,
       "site_address": "Willesden Lane / Cavendish Road / The Avenue junction, NW6",
       "postcode": null,
-      "ward": "Mapesbury",
-      "lat": null,
-      "lon": null,
       "clawback_expiry_date": null,
       "description": "Strategic CIL commissioned unspent funding for Pedestrian crossing at Willesden Lane/Cavendish Road/The Avenue junction NW6.",
       "citation": {
@@ -289,7 +286,10 @@
         "page_number": 19,
         "table_ref": "Table 7: SCIL Commissioned (Allocated) Total",
         "verbatim_row_label": "Pedestrian crossing Willesden Lane/Cavendish Road/The Avenue junction NW6"
-      }
+      },
+      "lat": 51.543077,
+      "lon": -0.208411,
+      "ward": "Mapesbury"
     },
     {
       "funding_stream": "Borough_CIL",

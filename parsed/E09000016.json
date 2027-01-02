@@ -304,9 +304,6 @@
       "planning_ref": null,
       "site_address": null,
       "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
       "clawback_expiry_date": null,
       "description": "Schedule 2 S106 (g) repeats the £20,751.90 allocation while PDF p.14 separately reports £5,920 spent on Cycle Parking Improvements at Hornchurch Station; the source does not state whether the allocation is net of that spend, so the unspent balance is unverified.",
       "citation": {
@@ -314,7 +311,10 @@
         "page_number": 18,
         "table_ref": "Schedule 2 S106 (g)",
         "verbatim_row_label": "Cycle Parking Improvements at Hornchurch Station"
-      }
+      },
+      "lat": 51.553875,
+      "lon": 0.218109,
+      "ward": "St Andrew's"
     },
     {
       "funding_stream": "S106",

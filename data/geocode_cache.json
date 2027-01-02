@@ -35,6 +35,18 @@
   "nom:E09000001:city-wide table 5 pooled summary, city of london, london, uk": null,
   "nom:E09000001:finsbury circus liverpool street to moorgate, city of london, london, uk": null,
   "nom:E09000001:fleet street area, city of london, london, uk": null,
+  "nom:E09000001:fleet street, city of london, london, uk": {
+    "admin_district": "City of London",
+    "class": "highway",
+    "display_name": "Fleet Street, Blackfriars, City of London, Greater London, England, EC4A 2AG, United Kingdom",
+    "lat": 51.513892,
+    "lon": -0.110522,
+    "postcode": "EC4Y 1AA",
+    "source": "nominatim+postcodes.io",
+    "type": "primary",
+    "validation_rules_version": 2,
+    "ward": "Farringdon Without"
+  },
   "nom:E09000001:holborn gate heron house 319-332 high holborn wc1 wc2, city of london, london, uk": null,
   "nom:E09000001:lombard street, city of london, london, uk": {
     "admin_district": "City of London",
@@ -82,9 +94,16 @@
   },
   "nom:E09000006:church house gardens pond bromley, bromley, london, uk": null,
   "nom:E09000006:kelsey park beckenham, bromley, london, uk": {
+    "admin_district": "Bromley",
+    "class": "leisure",
     "display_name": "Kelsey Park, Beckenham, London Borough of Bromley, Greater London, England, United Kingdom",
-    "reason": "district_mismatch:None",
-    "rejected": true
+    "lat": 51.402014,
+    "lon": -0.022255,
+    "postcode": "BR3 6TT",
+    "source": "nominatim+postcodes.io",
+    "type": "park",
+    "validation_rules_version": 2,
+    "ward": "Kelsey & Eden Park"
   },
   "nom:E09000008:305 lloyd park coombe road walking and, croydon, london, uk": null,
   "nom:E09000008:363 cil - pampisford road purley - road safety issues, croydon, london, uk": null,
@@ -105,6 +124,18 @@
   "nom:E09000013:king street public realm, hammersmith and fulham, london, uk": null,
   "nom:E09000016:at hornchurch station, havering, london, uk": null,
   "nom:E09000016:beam parkway a1306, havering, london, uk": null,
+  "nom:E09000016:hornchurch station, havering, london, uk": {
+    "admin_district": "Havering",
+    "class": "railway",
+    "display_name": "Hornchurch, Station Lane, Hornchurch, London Borough of Havering, Greater London, England, RM12 6LS, United Kingdom",
+    "lat": 51.553875,
+    "lon": 0.218109,
+    "postcode": "RM12 6LS",
+    "source": "nominatim+postcodes.io",
+    "type": "station",
+    "validation_rules_version": 2,
+    "ward": "St Andrew's"
+  },
   "nom:E09000016:north street - romford ring road, havering, london, uk": null,
   "nom:E09000016:north street romford, havering, london, uk": {
     "admin_district": "Havering",
@@ -133,6 +164,18 @@
     "postcode": "RM12 4GF",
     "source": "nominatim+postcodes.io",
     "ward": "St Andrew's"
+  },
+  "nom:E09000017:stockley roundabout, hillingdon, london, uk": {
+    "admin_district": "Hillingdon",
+    "class": "highway",
+    "display_name": "Stockley Park Roundabout, Gould's Green, London Borough of Hillingdon, Greater London, England, UB11 1DB, United Kingdom",
+    "lat": 51.511967,
+    "lon": -0.449976,
+    "postcode": "UB11 1DB",
+    "source": "nominatim+postcodes.io",
+    "type": "tertiary",
+    "validation_rules_version": 2,
+    "ward": "Hayes Town"
   },
   "nom:E09000018:a4 ealing road junction, hounslow, london, uk": null,
   "nom:E09000020:bassett road, kensington and chelsea, london, uk": {
@@ -269,6 +312,19 @@
   "nom:MDC-OPDC:victoria road and old oak lane north acton, london, uk": null,
   "nom:MDC-OPDC:victoria road old oak mile, london, uk": null,
   "nom:MDC-OPDC:wesley estate park royal industrial cpz, london, uk": null,
+  "ovp:E09000005:willesden lane|cavendish road|the avenue": {
+    "admin_district": "Brent",
+    "class": "highway",
+    "display_name": "Willesden Lane / Cavendish Road / The Avenue junction (Brent)",
+    "lat": 51.543077,
+    "lon": -0.208411,
+    "osm_node_id": 2373562,
+    "postcode": "NW6 7YA",
+    "source": "overpass+postcodes.io",
+    "type": "junction",
+    "validation_rules_version": 2,
+    "ward": "Brondesbury Park"
+  },
   "pc:E107PB": {
     "admin_district": "Waltham Forest",
     "lat": 51.566212,
@@ -590,11 +646,6 @@
     "admin_district": "Havering",
     "postcode": "RM11 1TB",
     "ward": "St Andrew's"
-  },
-  "rev:51.5791,0.1799": {
-    "admin_district": "Havering",
-    "postcode": "RM1 1BP",
-    "ward": "St Edward's"
   },
   "rev:51.5791,0.1799": {
     "admin_district": "Havering",
