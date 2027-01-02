@@ -17,6 +17,7 @@ data/*.staging.db
 data/staging_eval_report.json
 data/geocode_cache.json
 data/last_eval_report.json
+data/last_refresh_status.json
 __pycache__
 *.py[cod]
 *.log

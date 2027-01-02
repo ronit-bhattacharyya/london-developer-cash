@@ -256,21 +256,36 @@ jobs:
       - name: Install Python dependencies
         if: steps.verify_sha.outputs.should_deploy == 'true'
         run: pip install -r requirements.txt
-      - name: Validate, rebuild staging index & enforce CI gates
-        if: steps.verify_sha.outputs.should_deploy == 'true'
+      - name: Authenticate to Google Cloud (read-only raw bucket SA)
+        if: steps.verify_sha.outputs.should_deploy == 'true' && vars.GCP_RAW_READER_SA != ''
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_RAW_READER_SA }}
+      - name: Set up Cloud SDK (raw bucket hydration)
+        if: steps.verify_sha.outputs.should_deploy == 'true' && vars.GCP_RAW_READER_SA != ''
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+      - name: Hydrate raw IFS documents from private GCS mirror (preserving checked-in manifest)
+        if: steps.verify_sha.outputs.should_deploy == 'true' && vars.GCP_RAW_READER_SA != ''
         run: |
-          python scripts/extract_and_validate.py --parsed-dir parsed --schema config/ifs_schema.json
-          python scripts/retrieval_engine.py build --parsed-dir parsed --lpas config/london_lpas.csv --hotspots config/lcc_danger_hotspots_2026.json --db data/lcc_search.staging.db
-          python eval/eval_retrieval.py --db data/lcc_search.staging.db --golden eval/golden_queries.json --enforce-gates
-          mv data/lcc_search.staging.db data/lcc_search.db
+          gcloud storage cp --recursive --no-clobber \
+            "gs://london-developer-cash-ifs-raw/E09*" \
+            "gs://london-developer-cash-ifs-raw/MDC-*" \
+            raw/ --quiet
+      - name: Fetch and verify published-status source documents
+        if: steps.verify_sha.outputs.should_deploy == 'true'
+        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw
+      - name: Validate, rebuild staging index, enforce CI gates & promote
+        if: steps.verify_sha.outputs.should_deploy == 'true'
+        run: python scripts/daily_sync.py --parsed-dir parsed
       - name: Authenticate to Google Cloud (production deploy SA)
         if: steps.verify_sha.outputs.should_deploy == 'true'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
       - if: steps.verify_sha.outputs.should_deploy == 'true'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
       - name: Deploy API to Cloud Run
         if: steps.verify_sha.outputs.should_deploy == 'true'
         run: gcloud run deploy london-developer-cash --source . --region europe-west2 --project london-developer-cash --allow-unauthenticated --quiet
@@ -290,9 +305,12 @@ jobs:
                   with urllib.request.urlopen(f"{base}/api/health", timeout=5) as r:
                       h = json.loads(r.read().decode())
                       assert r.status == 200 and h["pots_indexed"] > 0, h
+                  with urllib.request.urlopen(f"{base}/api/changes", timeout=5) as r:
+                      c = json.loads(r.read().decode())
+                      assert r.status == 200 and len(c.get("runs") or []) > 0, c
                   with urllib.request.urlopen(f"{base}/robots.txt", timeout=5) as r:
                       assert r.status == 200 and "Disallow: /" in r.read().decode()
-                  print("DEPLOY_SMOKE_OK:", h["pots_indexed"]); break
+                  print("DEPLOY_SMOKE_OK:", h["pots_indexed"], "latest_run:", c["runs"][0].get("run_at_utc")); break
               except Exception:
                   if i == 9: raise
                   time.sleep(3)
