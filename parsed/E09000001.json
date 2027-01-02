@@ -226,10 +226,9 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "Transforming Fleet Street"
-      },
-      "source_table_type": "remaining_balance"
+      }
     },
     {
       "funding_stream": "Borough_CIL",
@@ -247,10 +246,9 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "West Smithfield and Charterhouse Street Highway strengthening"
-      },
-      "source_table_type": "remaining_balance"
+      }
     },
     {
       "funding_stream": "Borough_CIL",
@@ -268,10 +266,9 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "Lombard Street Improvements"
-      },
-      "source_table_type": "remaining_balance"
+      }
     },
     {
       "funding_stream": "Borough_CIL",
@@ -289,10 +286,9 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "MOL Highways Strengthening works"
-      },
-      "source_table_type": "remaining_balance"
+      }
     },
     {
       "funding_stream": "Borough_CIL",
@@ -310,10 +306,9 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "Beech Street Transport & Public Realm Improvements"
-      },
-      "source_table_type": "remaining_balance"
+      }
     },
     {
       "funding_stream": "Borough_CIL",
@@ -331,10 +326,9 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "Barbican and Golden Lane Healthy Streets Plan"
-      },
-      "source_table_type": "remaining_balance"
+      }
     },
     {
       "funding_stream": "S106",
@@ -373,7 +367,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 33,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycle Hire Contribution"
+        "verbatim_row_label": "23/01423/FULEIA — Cycle Hire Contribution £220,000"
       }
     },
     {
@@ -393,7 +387,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 33,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "A10 Improvement Works Contribution"
+        "verbatim_row_label": "23/01423/FULEIA — A10 Improvement Works Contribution £1,000,000"
       }
     },
     {
@@ -411,9 +405,9 @@
       "description": "A10 Improvement Works Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-        "page_number": "37-38",
+        "page_number": 38,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "A10 Improvement Works Contribution"
+        "verbatim_row_label": "25/00223/FULEIA — A10 Improvement Works Contribution £1,200,000"
       }
     },
     {
@@ -431,9 +425,9 @@
       "description": "Cycle Hire Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-        "page_number": "37-38",
+        "page_number": 38,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycle Hire Contribution"
+        "verbatim_row_label": "25/00223/FULEIA — Cycle Hire Contribution £90,000"
       }
     },
     {
@@ -451,9 +445,9 @@
       "description": "Cycling Parking Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-        "page_number": "37-38",
+        "page_number": 38,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycling Parking Contribution"
+        "verbatim_row_label": "25/00223/FULEIA — Cycling Parking Contribution £32,000"
       }
     },
     {
@@ -473,7 +467,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 35,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycling Parking Contribution"
+        "verbatim_row_label": "24/00825/FULEIA — Cycling Parking Contribution £100,000"
       }
     },
     {
@@ -493,7 +487,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 35,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "A10 Improvement Works Contribution"
+        "verbatim_row_label": "24/00836/FULEIA — A10 Improvement Works Contribution £900,000"
       }
     },
     {
@@ -513,7 +507,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 35,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycle Hire Contribution"
+        "verbatim_row_label": "24/00836/FULEIA — Cycle Hire Contribution £100,000"
       }
     },
     {
@@ -533,7 +527,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 37,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycle Hire Contribution"
+        "verbatim_row_label": "24/01262/FULMAJ — Cycle Hire Contribution £120,000"
       }
     },
     {
@@ -553,7 +547,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 37,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Pedestrian Priority Programme Contribution"
+        "verbatim_row_label": "25/00041/FULMAJ — Pedestrian Priority Programme Contribution £300,000"
       }
     },
     {
@@ -573,7 +567,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 36,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycling Parking Contribution"
+        "verbatim_row_label": "24/01156/FULMAJ — Cycling Parking Contribution £24,000"
       }
     },
     {
@@ -593,7 +587,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 34,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycling Parking Contribution"
+        "verbatim_row_label": "24/00504/FULL — Cycling Parking Contribution £14,000"
       }
     },
     {
@@ -613,7 +607,7 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 36,
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
-        "verbatim_row_label": "Cycling Parking Contribution"
+        "verbatim_row_label": "24/01015/FULMAJ — Cycling Parking Contribution £1,200"
       }
     },
     {

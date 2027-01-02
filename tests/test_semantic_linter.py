@@ -29,6 +29,10 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert classify_row_semantics("Receipts", col_header="Receipts")["source_table_type"] is None and classify_row_semantics("Receipts and expenditure", col_header="In-year receipts and expenditure 2025/26", table_ref="CIL receipts and expenditure 2025/26")["source_table_type"] is None and classify_row_semantics("Expenditure", table_ref="Receipts 2025/26")["source_table_type"] == "in_year_spend"
     assert classify_row_semantics("S106", col_header="Allocated, but not Spent in 2025/26")["source_table_type"] == "remaining_balance"
     assert classify_row_semantics("Transforming Fleet Street", col_header="Balance", table_ref="CIL allocation & spend")["source_table_type"] == "remaining_balance"
+    assert classify_row_semantics(
+        "Transforming Fleet Street",
+        table_ref="Table 3: Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+    )["source_table_type"] is None
     s2 = classify_row_semantics("CIL funds", col_header="Closing Balance (all years retained)", table_ref="Table 2")
     assert s2["reporting_basis"] == "cumulative" and s2["source_table_type"] == "remaining_balance"
     assert classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")["is_reg61_admin"] is True

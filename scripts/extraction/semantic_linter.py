@@ -83,6 +83,12 @@ def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | No
         return "in_year_receipts"
     if basis == "cumulative" and _RECEIPTS_RE.search(text):
         return "cumulative_receipts"
+    if not is_row and re.search(
+        r"\btable\s*3\b.*\bcil\s+allocation\s*(?:&|and)\s*spend\b.*\b1\s*\(\s*f\s*\)",
+        text,
+        re.IGNORECASE,
+    ):
+        return None
     if (_ALLOCATED_GROSS_ROW_RE if is_row else _ALLOCATED_GROSS_RE).search(text):
         return "gross_allocation"
     return None

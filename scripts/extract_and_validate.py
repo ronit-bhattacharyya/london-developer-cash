@@ -1440,6 +1440,7 @@ def validate_record(
                 emit_audit(f"[H1.2] {path}: no extracted text available for cited source document")
                 return
 
+            p_ints: list[int] = []
             if "all" in page_map:
                 anchor = str(pnum).strip()
                 had_anchors = bool(page_map.get("__had_anchors__")) or any(
@@ -1487,6 +1488,15 @@ def validate_record(
                         elif audit.ocr_required:
                             emit_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
 
+            city_amount_context = page_text
+            if lpa_code == "E09000001" and p_ints:
+                city_amount_context = "\n".join(str(page_map[p]) for p in p_ints)
+                city_app_ref = re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", lbl)
+                if city_app_ref and city_app_ref.group(0) not in city_amount_context:
+                    previous_text = page_map.get(min(p_ints) - 1)
+                    if previous_text and city_app_ref.group(0) in str(previous_text):
+                        city_amount_context = f"{previous_text}\n{city_amount_context}"
+
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
                 if formula is None:
@@ -1513,7 +1523,7 @@ def validate_record(
                 and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
             ) and not (
                 lpa_code == "E09000001"
-                and _city_amount_in_cited_row(float(amt), lbl, page_text, city_planning_ref)
+                and _city_amount_in_cited_row(float(amt), lbl, city_amount_context, city_planning_ref)
             ):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"

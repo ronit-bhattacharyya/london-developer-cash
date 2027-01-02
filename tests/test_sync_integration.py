@@ -149,6 +149,9 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(
     assert all(case["production_lpa_isolated"] for case in references)
     assert all(case["lpa_isolated"] and case["excluded_ids_absent"] for case in references)
     assert all(case["hotspot_within_bound"] for case in references)
+    explicit_unverified = [case for case in references if case["production_status"] == "unverified"]
+    assert explicit_unverified
+    assert all(case["production_quarantine_enforced"] for case in explicit_unverified)
     retrievals = [case for case in report["cases"] if case["type"] == "retrieval"]
     brent_positive = next(case for case in retrievals if case["id"] == "L40_brent_grand_union_canal_bridge_spent")
     assert brent_positive["passed"]

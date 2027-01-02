@@ -215,15 +215,14 @@
       "expected_lpa_code": "__UNRESOLVED__"
     },
     {
-      "id": "L25_havering_hornchurch_cycle_parking",
-      "query": "Cycle Parking Improvements at Hornchurch Station S106 allocation",
-      "borough": "Havering",
-      "expected_lpa_code": "E09000016",
+      "id": "L25_brent_willesden_lane_crossing",
+      "query": "Willesden Lane Cavendish Road The Avenue junction pedestrian crossing SCIL allocated unspent",
+      "borough": "Brent",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000005",
       "expected_pot_ids": [
-        "E09000016-POT-005"
-      ],
-      "expect_abstain": true,
-      "shadow_status": "unverified"
+        "E09000005-POT-004"
+      ]
     },
     {
       "id": "L26_richmond_school_streets_allocated",
@@ -250,8 +249,8 @@
     },
     {
       "id": "L28_hillingdon_grand_union_canal_towpath",
-      "query": "Grand Union Canal Towpath Hayes allocated unspent S106",
-      "borough": "Hillingdon",
+      "query": "Hillingdon Grand Union Canal Towpath Hayes allocated unspent S106",
+      "borough": null,
       "status": "allocated_unspent",
       "expected_lpa_code": "E09000017",
       "expected_pot_ids": [
@@ -259,15 +258,14 @@
       ]
     },
     {
-      "id": "L29_greenwich_burney_street_s106_spent",
-      "query": "Greenwich Burney Street landscaping Heritage Action Zone S106 spent",
-      "borough": "Greenwich",
-      "status": "spent_in_year",
-      "expected_lpa_code": "E09000011",
+      "id": "L29_wandsworth_wess_bike_hangars",
+      "query": "Wandsworth WESS Bike Hangars Environment Sustainability Strategy CIL allocated unspent",
+      "borough": "Wandsworth",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000032",
       "expected_pot_ids": [
-        "E09000011-POT-012"
-      ],
-      "expect_abstain": true
+        "E09000032-POT-003"
+      ]
     },
     {
       "id": "L30_bromley_high_street_s106_spent",
@@ -389,6 +387,28 @@
       "expected_pot_ids": [
         "E09000005-POT-007"
       ]
+    },
+    {
+      "id": "L41_havering_explicit_unverified_quarantine",
+      "query": "Cycle Parking Improvements at Hornchurch Station S106 allocation",
+      "borough": "Havering",
+      "expected_lpa_code": "E09000016",
+      "expected_pot_ids": [
+        "E09000016-POT-005"
+      ],
+      "expect_abstain": true,
+      "shadow_status": "unverified"
+    },
+    {
+      "id": "L42_greenwich_burney_street_s106_quarantine",
+      "query": "Greenwich Burney Street landscaping Heritage Action Zone S106 spent",
+      "borough": "Greenwich",
+      "status": "spent_in_year",
+      "expected_lpa_code": "E09000011",
+      "expected_pot_ids": [
+        "E09000011-POT-012"
+      ],
+      "expect_abstain": true
     }
   ]
 }

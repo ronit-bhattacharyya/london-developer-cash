@@ -130,12 +130,15 @@ def _evaluate_quarantine_references(
                 if case.get("shadow_status") == "unverified":
                     default = engine.search(**opts)
                     hidden = not expected.intersection(h["pot_id"] for h in default["results"])
-                production = production_engine.search(**opts)
+                production_quarantined = case["expected_lpa_code"] in quarantined_lpas
+                production_status = case.get("status")
+                if production_quarantined and case.get("shadow_status") == "unverified":
+                    production_status = "unverified"
+                production = production_engine.search(**opts, status=production_status)
                 production_lpa_isolated = production.get("lpa_code") == case["expected_lpa_code"]
                 production_expected_hidden = not expected.intersection(
                     hit["pot_id"] for hit in production["results"]
                 )
-                production_quarantined = case["expected_lpa_code"] in quarantined_lpas
                 production_quarantine_enforced = bool(
                     not production_quarantined
                     or (
@@ -174,6 +177,7 @@ def _evaluate_quarantine_references(
                     "production_unverified_blocked": production_blocked,
                     "production_target_hidden_by_default": production_expected_hidden,
                     "production_quarantine_enforced": production_quarantine_enforced,
+                    "production_status": production_status,
                     "production_lpa_isolated": production_lpa_isolated,
                     "lpa_isolated": result["lpa_code"] == case["expected_lpa_code"],
                     "excluded_ids_absent": not blocked.intersection(returned),

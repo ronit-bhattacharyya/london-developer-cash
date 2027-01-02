@@ -323,6 +323,8 @@ def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> 
 
 def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
     import hashlib
+    import re
+    from decimal import Decimal
 
     record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
@@ -331,6 +333,41 @@ def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
     if not raw_path.is_file():
         pytest.skip("SHA-matched council raw files are unavailable in this CI checkout")
     assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+    from pypdf import PdfReader
+
+    pages = PdfReader(str(raw_path)).pages
+    page_37 = pages[36].extract_text() or ""
+    page_38 = pages[37].extract_text() or ""
+    page_38_flat = " ".join(page_38.split())
+    assert "25/00223/FULEIA" in page_37
+    continuation_rows = {
+        "A10 Improvement Works Contribution": 1_200_000.0,
+        "Cycle Hire Contribution": 90_000.0,
+        "Cycling Parking Contribution": 32_000.0,
+    }
+    for label, amount in continuation_rows.items():
+        pot = next(
+            item
+            for item in record["transport_and_active_travel_pots"]
+            if item["amount_gbp"] == amount
+        )
+        citation = pot["citation"]
+        assert citation["page_number"] == 38
+        assert "25/00223/FULEIA" in citation["verbatim_row_label"]
+        assert label in page_38_flat and f"{amount:,.0f}" in page_38_flat
+        assert not _city_amount_in_cited_row(amount, citation["verbatim_row_label"], page_38)
+        assert _city_amount_in_cited_row(
+            amount,
+            citation["verbatim_row_label"],
+            f"{page_37}\n{page_38}",
+        )
+
+    table_3 = [" ".join(line.split()) for line in (pages[14].extract_text() or "").splitlines()]
+    for pot in record["transport_and_active_travel_pots"][:6]:
+        row_label = pot["citation"]["verbatim_row_label"]
+        row = next(line for line in table_3 if row_label in line)
+        printed_amounts = [Decimal(value.replace(",", "")) for value in re.findall(r"£([\d,]+\.\d{2})", row)]
+        assert printed_amounts and printed_amounts[-1] == Decimal(str(pot["amount_gbp"]))
     ok, errors, _ = validate_record(
         record,
         SCHEMA,
