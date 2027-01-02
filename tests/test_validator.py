@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from scripts.extract_and_validate import (
     _amount_appears_on_page,
+    _city_amount_in_cited_row,
     _greenwich_transport_amount_in_prose,
     _richmond_cil_balance_after_placeholders,
     extract_docx_pages_with_table_breaks,
@@ -121,6 +122,13 @@ def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
     source = manifest["E09000016"]
     raw_path = REPO_ROOT / source["local_path"]
+    for label, amount in expected.items():
+        pot = pots[label]
+        assert pot["amount_gbp"] == amount
+        assert pot["status"] == "unverified"
+    assert record["reconciliation_checks"]["needs_human_review"] is True
+    if not raw_path.is_file():
+        pytest.skip("SHA-matched council raw files are unavailable in this CI checkout")
     assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
     pages = PdfReader(str(raw_path)).pages
     page_12, page_14, page_17, page_18 = (
@@ -129,13 +137,10 @@ def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
 
     for label, amount in expected.items():
         pot = pots[label]
-        assert pot["amount_gbp"] == amount
-        assert pot["status"] == "unverified"
         assert label in page_12 and f"{amount:,.2f}" in page_12
         assert label in page_17 or label in page_18
     assert "36,064.18" in page_14
     assert "5,920.00" in page_14
-    assert record["reconciliation_checks"]["needs_human_review"] is True
 
 
 def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> None:
@@ -146,6 +151,8 @@ def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> 
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
     source = manifest["E09000027"]
     raw_path = REPO_ROOT / source["local_path"]
+    if not raw_path.is_file():
+        pytest.skip("SHA-matched council raw files are unavailable in this CI checkout")
     assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
     page_2 = PdfReader(str(raw_path)).pages[1].extract_text() or ""
     assert "CIL Outstanding Balance - - 9,610,624.46" in " ".join(page_2.split())
@@ -161,6 +168,8 @@ def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
     source = manifest["E09000001"]
     raw_path = REPO_ROOT / source["local_path"]
+    if not raw_path.is_file():
+        pytest.skip("SHA-matched council raw files are unavailable in this CI checkout")
     assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
     ok, errors, _ = validate_record(
         record,
@@ -170,6 +179,24 @@ def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
         manifest=manifest,
     )
     assert ok, errors
+
+
+def test_city_row_matcher_requires_the_exact_cited_row() -> None:
+    source_rows = [
+        (
+            10_077_715.47,
+            "1(e). The total amount of CIL expenditure for the reported year",
+            "1(e). The total amount of CIL expenditure for the reported year £10,077,715.47 -",
+        ),
+        (
+            14_000.0,
+            "24/00504/FULL — Cycling Parking Contribution £14,000",
+            "24/00504/FULL\n- - - - Cycling Parking Contribution £14,000 -",
+        ),
+    ]
+    for amount, label, page_text in source_rows:
+        assert _city_amount_in_cited_row(amount, label, page_text)
+        assert not _city_amount_in_cited_row(amount, "Different cited row", page_text)
 
 
 def _money(
