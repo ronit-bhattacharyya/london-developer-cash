@@ -400,7 +400,10 @@ def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -
     class _IoStatusBlock(ctypes.Structure):
         _fields_ = [("Status", ctypes.c_void_p), ("Information", ctypes.c_size_t)]
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    win_dll = getattr(ctypes, "WinDLL")  # noqa: B009
+    win_error = getattr(ctypes, "WinError")  # noqa: B009
+    get_last_error = getattr(ctypes, "get_last_error")  # noqa: B009
+    kernel32 = win_dll("kernel32", use_last_error=True)
     create_file = kernel32.CreateFileW
     create_file.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
                             wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
@@ -408,7 +411,7 @@ def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -
     get_info = kernel32.GetFileInformationByHandle
     get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_FileInformation)]
     get_info.restype = wintypes.BOOL
-    ntdll = ctypes.WinDLL("ntdll")
+    ntdll = win_dll("ntdll")
     set_info = ntdll.NtSetInformationFile
     set_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_IoStatusBlock), wintypes.LPVOID,
                          wintypes.ULONG, wintypes.ULONG]
@@ -424,16 +427,16 @@ def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -
     destination = create_file(str(target_path.parent), file_list_directory | file_add_file | file_delete_child | file_read_attributes,
                               share_all, None, open_existing, file_flag_backup_semantics, None)
     if destination == invalid_handle:
-        raise ctypes.WinError(ctypes.get_last_error())
+        raise win_error(get_last_error())
     source = create_file(str(staged_path), 0x10000 | file_read_attributes, share_all,
                          None, open_existing, 0x80, None)
     if source == invalid_handle:
         close_handle(destination)
-        raise ctypes.WinError(ctypes.get_last_error())
+        raise win_error(get_last_error())
     try:
         destination_info = _FileInformation()
         if not get_info(destination, ctypes.byref(destination_info)):
-            raise ctypes.WinError(ctypes.get_last_error())
+            raise win_error(get_last_error())
         destination_identity = (destination_info.dwVolumeSerialNumber,
                                 destination_info.nFileIndexHigh, destination_info.nFileIndexLow)
         for live_path in _live_database_paths():
@@ -451,7 +454,7 @@ def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -
             try:
                 live_info = _FileInformation()
                 if not get_info(live_directory, ctypes.byref(live_info)):
-                    raise ctypes.WinError(ctypes.get_last_error())
+                    raise win_error(get_last_error())
                 live_identity = (live_info.dwVolumeSerialNumber, live_info.nFileIndexHigh, live_info.nFileIndexLow)
                 if destination_identity == live_identity:
                     raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
