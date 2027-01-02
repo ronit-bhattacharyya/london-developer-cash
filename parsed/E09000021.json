@@ -75,12 +75,12 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "is_derived": true,
-      "derivation_note": "169650.21 + 535584.89 = 705235.10 (Neighbourhood CIL Remaining £169,650.21 + Other CIL Cash Remaining £535,584.89 on p.4)",
+      "derivation_note": "169650.21 + 535584.89 = 705235.10 (calculated subtotal of Neighbourhood CIL Remaining £169,650.21 + Other CIL Cash Remaining £535,584.89 on p.4; council prints no Total row)",
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 4,
-        "table_ref": "CIL Report f)",
-        "verbatim_row_label": "f) The total amount of CIL allocated and not spent during the reported period is as follows"
+        "table_ref": "CIL Report f) table (columns Type / Remaining; rows Neighbourhood CIL and Other CIL Cash; calculated subtotal, not printed by council)",
+        "verbatim_row_label": "Neighbourhood CIL £169,650.21 Remaining; Other CIL Cash £535,584.89 Remaining"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -134,13 +134,13 @@
       "citation": {
         "source_url": "https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf",
         "page_number": 15,
-        "table_ref": "CIL Report m)(iv)",
-        "verbatim_row_label": "iv) The amount of CIL collected from 01 November 2015 to the start of the reported year under Regulations 59E and 59F that has not been spent is as follows: Regulation 59F £990,138.13"
+        "table_ref": "CIL Report m)(iv) table, column 'Retained'",
+        "verbatim_row_label": "Regulation 59F"
       }
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Kingston Neighbourhood CIL (4 neighbourhoods; £1.34m retained, p.15-16)"
+    "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -359,7 +359,7 @@
     "needs_human_review": true,
     "flags": [
       "REG_61_ADMIN_CAP_EXCEEDED",
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | p.10 verbatim source text: 'During the reported year £79,777.98 was collected as administration CIL on behalf of other charging authorities.' This amount is not a total Mayoral CIL figure.",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | p.10 verbatim source text: 'During the reported year £79,777.98 was collected as administration CIL on behalf of other charging authorities. Of this amount Borough CIL has allocated £830,365.34 towards administration expenses and £830,365.34 has been spent by Borough CIL for the administration of collecting CIL on behalf of other charging authorities.' These are other-authority administration figures, not a total Mayoral CIL figure; reported spend (£830,365.34) exceeds reported collection (£79,777.98) by £750,587.36 (unresolved council-side discrepancy).",
       "POT_002_SOURCE_TYPO: Council PDF p.28 prints \"Renegeration\" (retained verbatim in citation.verbatim_row_label); includes \"- Hostile Vehicle Mitigation\"",
       "NCIL_P15_P16_DIFF_0_01: source_url=https://www.kingston.gov.uk/sites/default/files/2026-12/IFS_Report_Kingston%20CIL%20FINAL%20.docx.pdf | page 15 verbatim_row_label='Regulation 59F £352,751.25' vs page 16 verbatim_row_label='Neighbourhood CIL Collected (FY 25/26) Totals 352,751.24' (computed diff £0.01; cause not stated in PDF; kept as flag text because reconciliation_checks has additionalProperties: false in config/ifs_schema.json).",
       "TOTAL_UNSPENT_BOROUGH_CIL_NOT_PRINTED: Kingston IFS pp.14-15 prints the four para 1(l) components individually (£1,932,042.81, £6,481,863.20, £352,751.25, £990,138.13) without a single combined headline total, so total_unspent_borough_cil_gbp is null.",

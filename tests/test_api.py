@@ -97,7 +97,7 @@ def test_map_endpoint(client: TestClient) -> None:
     assert data["counts"]["geocoded_pots"] > 0
     for pot in data["pots"]:
         assert pot["status"] != "unverified"
-        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"}
+        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"}
         cit = pot["citation"]
         assert cit["source_url"]
         assert cit["page_number"] not in (None, "")
@@ -105,14 +105,24 @@ def test_map_endpoint(client: TestClient) -> None:
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
-    resp = client.post(
+    quar = client.post(
         "/api/search",
         json={"query": "Mandela Way cycle infrastructure Old Kent Road S106", "borough": "Southwark"},
+    )
+    assert quar.status_code == 200
+    qdata = quar.json()
+    assert qdata["abstained"] is True
+    assert qdata["quarantined"] is True
+    assert qdata["results"] == []
+
+    resp = client.post(
+        "/api/search",
+        json={"query": "Wandsworth Bridge Cycleways funding", "borough": "Wandsworth"},
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["abstained"] is False
-    assert data["results"][0]["pot_id"] == "E09000028-POT-001"
+    assert data["results"][0]["pot_id"] == "E09000032-POT-001"
     cit = data["results"][0]["citation"]
     assert cit["source_url"] and cit["page_number"] not in (None, "") and cit["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
@@ -189,7 +199,7 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result["status"] != "unverified" for result in default["results"])
 
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
-    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"} for result in unscoped["results"])
+    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"} for result in unscoped["results"])
 
     explicit = client.post(
         "/api/search",

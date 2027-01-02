@@ -75,12 +75,12 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "is_derived": true,
-      "derivation_note": "17277248.79 + 3150093.76 = 20427342.55 (Neighbourhood CIL Remaining £17,277,248.79 + Other CIL Cash Remaining £3,150,093.76 on p.2)",
+      "derivation_note": "17277248.79 + 3150093.76 = 20427342.55 (calculated subtotal of Neighbourhood CIL Remaining £17,277,248.79 + Other CIL Cash Remaining £3,150,093.76 on p.2; council prints no Total row)",
       "citation": {
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 2,
-        "table_ref": "Schedule 2 Section 1(f)",
-        "verbatim_row_label": "f) The total amount of CIL allocated and not spent during the reported period is as follows"
+        "table_ref": "Schedule 2 Section 1(f) table (columns Type / Remaining; rows Neighbourhood CIL and Other CIL Cash; calculated subtotal, not printed by council)",
+        "verbatim_row_label": "Neighbourhood CIL £17,277,248.79 Remaining; Other CIL Cash £3,150,093.76 Remaining"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -140,7 +140,7 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": "Southwark Neighbourhood CIL Tranche 4 allocated Nov 2025 (£3,485,116.40 unspent; p.9)"
+    "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -376,9 +376,9 @@
     "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
-      "MAYORAL_CIL_TOTAL_NOT_REPORTED: source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf | p.9 verbatim source text: 'During the reported year £353,687.49 was collected as administration CIL on behalf of other charging authorities. Of this amount LB Southwark Local CIL has allocated £0.00 towards administration expenses and £4,422,451.28 has been spent by LB Southwark Local CIL for the administration of collecting CIL on behalf of other charging authorities.' These are other-authority administration figures, not a total Mayoral CIL figure.",
+      "MAYORAL_CIL_TOTAL_NOT_REPORTED: source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf | p.9 verbatim source text: 'During the reported year £353,687.49 was collected as administration CIL on behalf of other charging authorities. Of this amount LB Southwark Local CIL has allocated £0.00 towards administration expenses and £4,422,451.28 has been spent by LB Southwark Local CIL for the administration of collecting CIL on behalf of other charging authorities.' These are other-authority administration figures, not a total Mayoral CIL figure; reported spend (£4,422,451.28) exceeds stated collection (£353,687.49) by £4,068,763.79 (unresolved council-side source discrepancy; quarantined pending clarification).",
       "NCIL_59E_59F_BALANCES_NOT_RECONCILED_TO_NEIGHBOURHOOD_CIL_TOTAL: source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf | p.15, subsection 1(l)(iii), rows 'Regulation 59E' and 'Regulation 59F', each report £0.00 retained during the reported year; subsection 1(l)(iv), same row labels, each report £0.00 retained from prior years. p.2 row 'Neighbourhood CIL' reports Allocated £19,447,710.47, Spent £2,170,461.68, Remaining £17,277,248.79. The report does not reconcile the broad Neighbourhood CIL balance to the Regulation 59E/59F balances, so neither is treated as a substitute for the other.",
       "SOUTHWARK_POT007_CLASSIFICATION_UNRESOLVED: source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf | page_number=8 | verbatim_row_label='CIL Highways 2024-25' | amount_gbp=136269.75. The source does not identify NCIL vs SCIL, so the amount is omitted from structured funding pots pending stream confirmation. The p.2 aggregate residual would assign it to NCIL only under a whole-row exclusivity assumption; that is not source-confirmed.",
       "SOUTHWARK_TFL_PASSTHROUGH_EXCLUDED (non-aggregating exclusion record): source_url=https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf | page_number=46 | verbatim_row_label='TfL Transport S106 (paid to TfL)' | amount_gbp=81947.79 — excluded from borough transport/healthy streets pots because it is a pass-through transfer paid directly to TfL with no category detail on p.46.",
