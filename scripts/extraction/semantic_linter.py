@@ -140,7 +140,7 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             periods = re.findall(_FY, _DASH_RE.sub("-", f"{col_hdr} {table_ref} {row_label}"))
             if expected_flow and periods and data.get("reporting_year") and not any(period[:4] == str(data["reporting_year"])[:4] for period in periods):
                 issues.append(f"{sec_name}.{key}: citation periods {periods} differ from reporting_year '{data['reporting_year']}'")
-            flow_src = _detect_src_type(col_hdr, sem["reporting_basis"]) or _detect_src_type(table_ref, sem["reporting_basis"]) or _detect_src_type(row_label, sem["reporting_basis"], is_row=True) or _detect_src_type(col_hdr, "in_year") or _detect_src_type(table_ref, "in_year") or _detect_src_type(row_label, "in_year", is_row=True)
+            flow_src = _detect_src_type(col_hdr, sem["reporting_basis"]) or _detect_src_type(table_ref, sem["reporting_basis"]) or _detect_src_type(row_label, sem["reporting_basis"], is_row=True) or (_detect_src_type(row_label, "in_year", is_row=True) if re.fullmatch(r"(?:receipts?|received|expenditure|spend|spent)", row_label.strip(), re.IGNORECASE) else None)
             if expected_flow and obj.get("amount_gbp") is not None and flow_src in ("in_year_receipts", "in_year_spend", "cumulative_receipts", "cumulative_spend", "remaining_balance") and flow_src != f"in_year_{expected_flow}":
                 issues.append(f"{sec_name}.{key}: field expects {expected_flow} but citation infers '{flow_src}'")
             if obj.get("amount_gbp") is not None and (sem["is_mcil_or_tfl_passthrough"] or (sec_name == "cil" and obj.get("excludes_mayoral_cil") is False)):
