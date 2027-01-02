@@ -3,7 +3,7 @@
   "lpa_name": "Southwark",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2026-12-30T15:28:39Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "pdf",
       "sha256": "c6a8eeb057cc57d4897c62b0e31ca38f29f90b5f02a5bd928efe3119fa5f6a6e",
       "local_path": "raw/E09000028/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {

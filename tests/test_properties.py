@@ -18,7 +18,7 @@ from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 from scripts.extract_and_validate import _amount_appears_on_page, validate_record
 
-REPO_ROOT, URL, PINNED_MCIL = Path(__file__).resolve().parent.parent, "https://example.gov.uk/ifs-2025-26.pdf", ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
+REPO_ROOT, URL, PINNED_MCIL = Path(__file__).resolve().parent.parent, "https://www.westminster.gov.uk/ifs-2025-26.html", ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 GBP_POS, GBP_NN = st.floats(0.01, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2)), st.floats(0.0, 1e8, allow_nan=False, allow_infinity=False).map(lambda x: round(x, 2))
 LATS, LONS = st.floats(geocoder.LONDON_LAT_MIN, geocoder.LONDON_LAT_MAX, allow_nan=False, allow_infinity=False), st.floats(geocoder.LONDON_LON_MIN, geocoder.LONDON_LON_MAX, allow_nan=False, allow_infinity=False)
 
@@ -29,7 +29,7 @@ def _m(amt: float | None, basis: str = "in_year", lbl: str = "Row", excl: bool |
 
 def _rec() -> dict[str, Any]:
     hc = {"source_url": URL, "page_number": 1, "table_ref": "T1", "verbatim_row_label": "Headline"}
-    return {"lpa_code": "E09000099", "lpa_name": "Test Borough", "reporting_year": "2025/26", "compliance_status": "published_on_time", "publication_date": "2026-12-15", "source_documents": [{"url": URL, "file_type": "html", "sha256": "0" * 64, "local_path": "raw/E09000099/ifs.html", "doc_role": "main_ifs"}], "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": _m(1_200_000.0), "para_1b_receipts_in_year": _m(1_000_000.0), "para_1c_prior_receipts_unallocated": _m(200_000.0, "cumulative"), "para_1e_expenditure_in_year": _m(300_000.0), "para_1f_allocated_not_spent": _m(500_000.0, "cumulative", "CIL receipts, whenever collected, allocated not spent"), "para_1g_iii_admin_expenses": _m(50_000.0), "para_1l_i_retained_in_year_strategic": _m(600_000.0), "para_1l_ii_retained_prior_strategic": _m(400_000.0, "cumulative"), "para_1l_iii_retained_in_year_ncil": _m(150_000.0), "para_1l_iv_retained_prior_ncil": _m(100_000.0, "cumulative"), "mayoral_cil_excluded_gbp": 700_000.0, "mayoral_cil_excluded_gbp_citation": dict(hc), "total_unspent_borough_cil_gbp": 1_250_000.0, "total_unspent_borough_cil_gbp_citation": dict(hc), "ncil_open_bidding_window": None}, "s106_schedule_2_para_3": {"para_3a_secured_in_year": _m(2_000_000.0, excl=None), "para_3b_received_in_year": _m(900_000.0, excl=None), "para_3c_prior_received_unallocated": _m(500_000.0, "cumulative", excl=None), "para_3e_allocated_not_spent": _m(1_500_000.0, "cumulative", "Total allocated unspent", excl=None), "para_3f_spent_in_year": _m(400_000.0, excl=None), "para_3i_total_retained_end_of_year": _m(2_000_000.0, "cumulative", excl=None)}, "transport_and_active_travel_pots": [{"funding_stream": "S106", "category": "cycling_active_travel", "status": "allocated_unspent", "source_table_type": "remaining_balance", "amount_gbp": 250_000.0, "description": "Cycleway on High Rd", "citation": {"source_url": URL, "page_number": 1, "table_ref": "T4", "verbatim_row_label": "High Rd Cycleway"}}], "reconciliation_checks": {"arithmetic_passed": True, "needs_human_review": False, "flags": []}}
+    return {"lpa_code": "E09000033", "lpa_name": "Westminster", "reporting_year": "2025/26", "compliance_status": "published_on_time", "publication_date": "2026-12-15", "source_documents": [{"url": URL, "file_type": "html", "sha256": "884f9a9a0db9c2f94c0fd1fd2e155c14b48f984bbe5edba74c7215c7a47c2039", "local_path": "raw/E09000033/ifs_2025_26.html", "doc_role": "main_ifs", "reporting_year": "2025/26"}], "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": _m(1_200_000.0), "para_1b_receipts_in_year": _m(1_000_000.0), "para_1c_prior_receipts_unallocated": _m(200_000.0, "cumulative"), "para_1e_expenditure_in_year": _m(300_000.0), "para_1f_allocated_not_spent": _m(500_000.0, "cumulative", "CIL receipts, whenever collected, allocated not spent"), "para_1g_iii_admin_expenses": _m(50_000.0), "para_1l_i_retained_in_year_strategic": _m(600_000.0), "para_1l_ii_retained_prior_strategic": _m(400_000.0, "cumulative"), "para_1l_iii_retained_in_year_ncil": _m(150_000.0), "para_1l_iv_retained_prior_ncil": _m(100_000.0, "cumulative"), "mayoral_cil_excluded_gbp": 700_000.0, "mayoral_cil_excluded_gbp_citation": dict(hc), "total_unspent_borough_cil_gbp": 1_250_000.0, "total_unspent_borough_cil_gbp_citation": dict(hc), "ncil_open_bidding_window": None}, "s106_schedule_2_para_3": {"para_3a_secured_in_year": _m(2_000_000.0, excl=None), "para_3b_received_in_year": _m(900_000.0, excl=None), "para_3c_prior_received_unallocated": _m(500_000.0, "cumulative", excl=None), "para_3e_allocated_not_spent": _m(1_500_000.0, "cumulative", "Total allocated unspent", excl=None), "para_3f_spent_in_year": _m(400_000.0, excl=None), "para_3i_total_retained_end_of_year": _m(2_000_000.0, "cumulative", excl=None)}, "transport_and_active_travel_pots": [{"funding_stream": "S106", "category": "cycling_active_travel", "status": "allocated_unspent", "source_table_type": "remaining_balance", "amount_gbp": 250_000.0, "description": "Cycleway on High Rd", "citation": {"source_url": URL, "page_number": 1, "table_ref": "T4", "verbatim_row_label": "High Rd Cycleway"}}], "reconciliation_checks": {"arithmetic_passed": True, "needs_human_review": False, "flags": []}}
 
 
 def _missing_rec() -> dict[str, Any]:
@@ -163,6 +163,11 @@ def test_prop_amount_appears_on_page_matches_and_rejects_absent(amount: float, f
     assert _amount_appears_on_page(amount, f"Row £{other:,.2f} end.") is False
 
 
+def test_amount_after_blank_balance_cells_is_not_treated_as_negative() -> None:
+    assert _amount_appears_on_page(97_646_563.79, "CIL Outstanding Balance - - 97,646,563.79")
+    assert not _amount_appears_on_page(97_646_563.79, "CIL Outstanding Balance - - -97,646,563.79")
+
+
 @settings(max_examples=30, deadline=None)
 @given(stream=st.sampled_from(["S106", "Borough_CIL", "Neighbourhood_CIL", "S278"]), cat=st.sampled_from(["cycling_active_travel", "healthy_streets_public_realm", "highways_junctions", "cycle_parking_hangars", "ward_ncil_general"]), status=st.sampled_from(["unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"]), amount=GBP_POS)
 def test_prop_duplicate_pot_always_detected(stream: str, cat: str, status: str, amount: float) -> None:
@@ -229,10 +234,19 @@ def test_prop_months_until_monotonic(d1: dt.date, d2: dt.date, ref: dt.date) -> 
 
 @settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 @given(suffix=st.text("xzqjXZQJ0123456789_-", min_size=4, max_size=16))
-def test_prop_search_unknown_borough_always_fails_closed(tmp_path: Path, suffix: str) -> None:
+def test_prop_search_unknown_borough_always_fails_closed(tmp_path: Path, suffix: str, verified_source_builder) -> None:
     db, invalid = tmp_path / "prop.db", f"nonexistent-lpa-{suffix}"
     if not db.exists():
-        retrieval_engine.build_index(REPO_ROOT / "sample_data" / "parsed", REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db)
+        parsed = verified_source_builder["copy_parsed_dir"](
+            REPO_ROOT / "sample_data" / "parsed", tmp_path / "sample_parsed"
+        )
+        retrieval_engine.build_index(
+            parsed,
+            REPO_ROOT / "config" / "london_lpas.csv",
+            REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+            db,
+            raw_dir=verified_source_builder["raw_dir"],
+        )
     eng = retrieval_engine.LCCRetrievalEngine(db)
     try:
         assert eng.resolve_borough(invalid) is None and eng.search("cycling S106", borough=invalid)["borough_unresolved"] is True and eng.search("cycling S106", borough=invalid)["lpa_code"] is None and eng.search("cycling S106", borough=invalid)["results"] == []

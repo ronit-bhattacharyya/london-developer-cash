@@ -56,6 +56,7 @@ CORS_ORIGINS = [
 CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map"}
 _FTS_VALIDATION_LOCK = threading.Lock()
 _FTS_VALIDATED_SNAPSHOTS: set[tuple[str, str | None, tuple[tuple[int, int, int, int] | None, ...]]] = set()
+PUBLISHED_STATUSES = ("published_on_time", "published_late", "published_date_unknown")
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<rect width="64" height="64" rx="14" fill="#1d4ed8"/>'
@@ -269,6 +270,7 @@ def health():
             "built_at_utc": meta.get("built_at_utc"),
             "pots_indexed": int(meta.get("pot_count", 0)),
             "skipped_mcil": int(meta.get("skipped_mcil", 0)),
+            "published_lpas": sum(counts.get(status, 0) for status in PUBLISHED_STATUSES),
             "quarantined_lpas": quarantined_count,
             "lpa_compliance_breakdown": counts,
         }

@@ -3,7 +3,7 @@
   "lpa_name": "Waltham Forest",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2026-12-30T15:34:30Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "pdf",
       "sha256": "288fa91af4f85e1cf5d7c96ddb3dd1dc8b46a3737aaef57f256bdd40a49fe7ab",
       "local_path": "raw/E09000031/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {

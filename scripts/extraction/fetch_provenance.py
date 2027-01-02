@@ -13,7 +13,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -143,8 +143,12 @@ def _atomic_write_bytes(dest_path: Path, data: bytes) -> None:
 def _is_challenge_html(ctype: str, body: bytes) -> bool:
     return "html" in ctype.lower() and bool(_JS_CHALLENGE_RE.search(body[:8192].decode("utf-8", errors="ignore")))
 
-def _default_http_fetch(url: str, timeout: int, max_bytes: int = MAX_FETCH_BYTES) -> tuple[bytes, str, int, str, str | None, str | None]:
-    req = urllib.request.Request(url, headers={"User-Agent": "LCC-IFS-Harvester/1.0"})
+def _default_http_fetch(
+    url: str, timeout: int, max_bytes: int = MAX_FETCH_BYTES, request_headers: Mapping[str, str] | None = None
+) -> tuple[bytes, str, int, str, str | None, str | None]:
+    headers = {"User-Agent": "LCC-IFS-Harvester/1.0"}
+    headers.update(request_headers or {})
+    req = urllib.request.Request(url, headers=headers)
     with safe_urlopen(req, timeout=timeout) as resp:
         body = resp.read(max_bytes + 1)
         if len(body) > max_bytes:
@@ -156,7 +160,7 @@ def _default_http_fetch(url: str, timeout: int, max_bytes: int = MAX_FETCH_BYTES
 
 def fetch_with_fallback(
     url: str, dest_path: Path, *, http_fetcher: Callable[[str, int], tuple[bytes, str, int, str, str | None, str | None]] | None = None,
-    timeout: int = 20, max_bytes: int = MAX_FETCH_BYTES,
+    timeout: int = 20, max_bytes: int = MAX_FETCH_BYTES, request_headers: Mapping[str, str] | None = None,
 ) -> FetchProvenance:
     """Fetch HTTP(S) URL with pinned-IP SSRF guards, atomic writes, and fail-closed bot-gate handling."""
     if max_bytes <= 0:
@@ -164,7 +168,7 @@ def fetch_with_fallback(
     _pin_url(url, resolve_dns=False)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     now_utc = dt.datetime.now(dt.timezone.utc).isoformat()
-    body, final_url, status, ctype, etag, last_mod = http_fetcher(url, timeout) if http_fetcher else _default_http_fetch(url, timeout, max_bytes)
+    body, final_url, status, ctype, etag, last_mod = http_fetcher(url, timeout) if http_fetcher else _default_http_fetch(url, timeout, max_bytes, request_headers)
     if len(body) > max_bytes:
         raise ValueError(f"Response exceeded {max_bytes} byte limit for {url}")
     if status in BOT_GATE_STATUSES or _is_challenge_html(ctype, body):

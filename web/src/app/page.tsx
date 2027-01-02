@@ -187,7 +187,11 @@ export default function LCCBoroughSearchPage() {
               <option value="">All coverage entries</option>
               {boroughs.map((b) => {
                 const suffix =
-                  isQuarantined(b)
+                  b.compliance_status === "published_date_unknown"
+                    ? isQuarantined(b)
+                      ? "(Published; date unknown; quarantined)"
+                      : "(Published; date unknown)"
+                    : isQuarantined(b)
                     ? "(Quarantined; excluded from search)"
                     : b.compliance_status === "missing_2025_26"
                     ? "(IFS Missing)"

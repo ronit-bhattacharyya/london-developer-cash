@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_map_returns_unmapped_records_and_explicit_review_queue(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder
 ) -> None:
     parsed = tmp_path / "parsed"
     parsed.mkdir()
@@ -47,12 +47,15 @@ def test_map_returns_unmapped_records_and_explicit_review_queue(
             "lpa_name": name,
             "reporting_year": "2025/26",
             "compliance_status": "published_on_time",
+            "publication_date": "2026-10-01",
             "reconciliation_checks": {"needs_human_review": False},
             "transport_and_active_travel_pots": pots,
         }
+        verified_source_builder["attach"](record)
         (parsed / f"{code}.json").write_text(json.dumps(record), encoding="utf-8")
     db_path = tmp_path / "map.db"
-    build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db_path)
+    build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db_path,
+                raw_dir=verified_source_builder["raw_dir"])
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     client = TestClient(api_main.app)
 

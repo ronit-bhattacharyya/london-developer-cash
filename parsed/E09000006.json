@@ -3,7 +3,7 @@
   "lpa_name": "Bromley",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2026-12-30T15:15:27Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "docx",
       "sha256": "b62f6c9caa854abd6c4a1be36f8794588a2db27cd1c1ff62840eaca921dca3fa",
       "local_path": "raw/E09000006/Infrastructure_Funding_Statement_2025_to_2026.docx",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {

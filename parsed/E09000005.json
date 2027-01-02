@@ -3,7 +3,7 @@
   "lpa_name": "Brent",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2026-12-30T15:28:39Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "pdf",
       "sha256": "ff4a0d1019c6e6f1fe2cac9d72b133c23cb3e68d08a6b4ef644da534f1b485d5",
       "local_path": "raw/E09000005/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {
@@ -137,7 +138,19 @@
       }
     },
     "mayoral_cil_excluded_gbp": 2918790.24,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
+      "page_number": 11,
+      "table_ref": "Table 4: Total Mayoral CIL Collected 2025/26",
+      "verbatim_row_label": "Totals: £2,802,038.63 £116,751.61 £2,918,790.24"
+    },
     "total_unspent_borough_cil_gbp": 166742561.53,
+    "total_unspent_borough_cil_gbp_citation": {
+      "source_url": "https://www.brent.gov.uk/-/media/files/resident-documents/planning-and-bc-documents/brent-infrastructure-funding-statement-2025-to-2026.pdf?rev=c0f154af3d02473fa242a38f1fabd95a&hash=28AC64C37806C4CBD1529ED86363BC70",
+      "page_number": 18,
+      "table_ref": "Table 7: SCIL and NCIL receipts position at the end of 2025/26",
+      "verbatim_row_label": "SCIL £88,031,235.52 £62,097,200.00 £0 £150,128,435.52; NCIL £5,474,538.41 N/A £11,139,587.60 £16,614,126.01"
+    },
     "ncil_open_bidding_window": "Brent NCIL unallocated pool: \u00a311,139,587.60 (Table 7, p.20)"
   },
   "s106_schedule_2_para_3": {
@@ -359,6 +372,7 @@
       "OPDC_OVERLAP_BRENT_E09000005: Part of Brent lies inside MDC-OPDC; OPDC-held pots (e.g. Lakeside Drive, Harlesden Canalside) are tracked separately under MDC-OPDC to prevent double-counting",
       "MCIL_STRIPPED_2918790_24: Table 4 (p.11) shows \u00a32,802,038.63 paid to Mayor/TfL + \u00a3116,751.61 4% admin (note column typo 'Mayoral 24/25' inside 2025/26 table)",
       "CIL_1L_SPLIT_NOT_REPORTED: Table 7 (pp.18-20) reports total SCIL (\u00a3150,128,435.52) and NCIL (\u00a316,614,126.01) without in-year vs prior split",
+      "TOTAL_UNSPENT_CIL_DERIVED: Table 7 totals SCIL \u00a3150,128,435.52 + NCIL \u00a316,614,126.01 = \u00a3166,742,561.53; both components exclude Mayoral CIL",
       "S106_ROUNDING_0_30: Para 3.1.5 prints \u00a319,221,315.35 vs Table 13 sum \u00a319,221,315.05"
     ]
   }

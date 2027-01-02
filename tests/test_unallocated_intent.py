@@ -11,13 +11,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def engine(tmp_path: Path):
+def engine(tmp_path: Path, verified_source_builder):
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     statuses = ["unallocated", "allocated_unspent", "spent_in_year", "secured_not_received", "allocation_reported"]
     record = {
         "lpa_code": "E09000028", "lpa_name": "Southwark", "reporting_year": "2025/26",
-        "compliance_status": "published_on_time", "reconciliation_checks": {"needs_human_review": False},
+        "compliance_status": "published_on_time", "publication_date": "2026-10-01",
+        "reconciliation_checks": {"needs_human_review": False},
         "transport_and_active_travel_pots": [
             {
                 "funding_stream": "S106", "category": "cycling_active_travel", "status": status,
@@ -29,9 +30,11 @@ def engine(tmp_path: Path):
             for index, status in enumerate(statuses, 1)
         ],
     }
+    verified_source_builder["attach"](record)
     (parsed / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
     db = tmp_path / "search.db"
-    build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db,
+                raw_dir=verified_source_builder["raw_dir"])
     instance = LCCRetrievalEngine(db)
     try:
         yield instance

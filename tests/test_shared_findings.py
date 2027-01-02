@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder):
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     record = json.loads((ROOT / "sample_data/parsed/E09000028.json").read_text(encoding="utf-8"))
@@ -27,9 +27,11 @@ def index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         pot["description"] = f"Evidence for project {number}"
         pot["amount_gbp"] = float(100 + number)
         record["transport_and_active_travel_pots"].append(pot)
+    verified_source_builder["attach"](record)
     (parsed / "E09000028.json").write_text(json.dumps(record), encoding="utf-8")
     db = tmp_path / "index.db"
-    build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db,
+                raw_dir=verified_source_builder["raw_dir"])
     monkeypatch.setattr(api_main, "DB_PATH", db)
     return TestClient(api_main.app), db
 

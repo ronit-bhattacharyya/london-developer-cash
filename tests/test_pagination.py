@@ -8,7 +8,7 @@ from docx import Document
 from pypdf import PdfWriter
 from scripts.extract_and_validate import validate_record
 from scripts.extraction.pagination import extract_html_sections, normalize_docx_pagination
-from tests.test_properties import _rec
+from tests.test_properties import URL, _rec
 
 
 def test_extract_html_sections_anchors_implicit_close_and_collisions() -> None:
@@ -56,15 +56,18 @@ def test_html_block_closes_p_prefix_collision_and_duplicates() -> None:
 
 
 def test_validate_record_fails_closed_on_missing_html_anchor(tmp_path: Path) -> None:
-    doc = tmp_path / "raw" / "E09000099" / "ifs.html"
+    doc = tmp_path / "raw" / "E09000033" / "ifs.html"
     doc.parent.mkdir(parents=True)
 
     def _audit(html_bytes: bytes, pnum: object) -> list[str]:
         doc.write_bytes(html_bytes)
         rec = _rec()
-        rec["source_documents"][0]["sha256"] = hashlib.sha256(html_bytes).hexdigest()
+        digest = hashlib.sha256(html_bytes).hexdigest()
+        source_doc = rec["source_documents"][0]
+        source_doc.update(file_type="html", local_path="raw/E09000033/ifs.html", sha256=digest)
+        manifest = {"E09000033": {"status": "downloaded", "bytes_written": len(html_bytes), "url": URL, "final_url": URL, "file_type": "html", "local_path": source_doc["local_path"], "sha256": digest}}
         rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = pnum
-        return validate_record(rec, raw_dir=tmp_path / "raw", manifest={"E09000099": rec["source_documents"][0]}, audit_strict=True)[1]
+        return validate_record(rec, raw_dir=tmp_path / "raw", manifest=manifest, audit_strict=True)[1]
 
     anchored = b"<html><body><section id='section-cil' data-page='p2'>CIL retained \xc2\xa3100,000</section><div id='dup'>A \xc2\xa31</div><div id='dup'>B \xc2\xa32</div></body></html>"
     for bad in ("missing-anchor", "all", "html", "__had_anchors__", "1", "dup", "id:dup"):
@@ -81,14 +84,14 @@ def test_validate_record_fails_closed_on_missing_html_anchor(tmp_path: Path) -> 
     assert not any("anchor" in e or "synthetic" in e for e in _audit(plain, 1))
 
     # Bundled HTML must reject missing/other-page anchors rather than falling back to 'all'.
-    a, b = "https://council.example/ifs/a", "https://council.example/ifs/b"
+    a, b = "https://www.westminster.gov.uk/ifs/a", "https://www.westminster.gov.uk/ifs/b"
     bundle = (f"<!-- PAGE: a ({a}) --><html><head><link rel='canonical' href='{a}'></head><body>High Rd Cycleway \xc2\xa3250,000</body></html>"
               f"<!-- PAGE: b ({b}) --><html><head><link rel='canonical' href='{b}'></head><body>Other \xc2\xa31</body></html>").encode()
     doc.write_bytes(bundle)
     rec = _rec()
-    rec["source_documents"][0].update(url="https://council.example/ifs", sha256=hashlib.sha256(bundle).hexdigest())
+    rec["source_documents"][0].update(url="https://www.westminster.gov.uk/ifs", local_path="raw/E09000033/ifs.html", sha256=hashlib.sha256(bundle).hexdigest())
     rec["transport_and_active_travel_pots"][0]["citation"].update(source_url=a, page_number="b")
-    mf = {"E09000099": {**rec["source_documents"][0], "subpage_urls": [a, b]}}
+    mf = {"E09000033": {**rec["source_documents"][0], "status": "downloaded", "bytes_written": len(bundle), "final_url": "https://www.westminster.gov.uk/ifs", "subpage_urls": [a, b]}}
     assert any("cited HTML anchor 'b' not found" in e for e in validate_record(rec, raw_dir=tmp_path / "raw", manifest=mf, audit_strict=True)[1])
 
 
