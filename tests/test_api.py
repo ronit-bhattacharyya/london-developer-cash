@@ -442,6 +442,19 @@ def test_foi_endpoint_and_404(client: TestClient) -> None:
     opdc_foi = client.get("/api/boroughs/OPDC/foi")
     assert opdc_foi.status_code == 200
     assert opdc_foi.json()["lpa_code"] == "MDC-OPDC"
+    assert opdc_foi.json()["foi_source"] == "generic_template"
+
+    # Tailored overdue drafts are served when compliance_status == missing_2025_26
+    assert data["foi_source"] == "tailored_draft"
+    assert "OPDC" in data["foi_draft"]
+
+    camden_foi = client.get("/api/boroughs/E09000007/foi").json()
+    assert camden_foi["foi_source"] == "tailored_draft"
+    assert "IFS 2026 Final.pdf" in camden_foi["foi_draft"]
+
+    newham_foi = client.get("/api/boroughs/E09000025/foi").json()
+    assert newham_foi["foi_source"] == "tailored_draft"
+    assert "LLDC" in newham_foi["foi_draft"]
 
     missing = client.get("/api/boroughs/INVALID/foi")
     assert missing.status_code == 404

@@ -28,6 +28,7 @@ from retrieval_engine import LCCRetrievalEngine  # noqa: E402
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
+FOI_DRAFTS_DIR = REPO_ROOT / "data" / "foi_drafts"
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
@@ -264,8 +265,21 @@ def generate_foi(lpa_code: str):
         lpa = eng.resolve_borough(lpa_code)
         if not lpa:
             raise HTTPException(status_code=404, detail=f"Unknown LPA code: {lpa_code}")
+        code = lpa["lpa_code"]
         name = lpa["lpa_name"]
-        draft = f"""Subject: Freedom of Information / EIR Request — 2025/26 Infrastructure Funding Statement & Unspent S106/CIL Transport Contributions ({name})
+        foi_source = "generic_template"
+        draft = ""
+        if lpa["compliance_status"] == "missing_2025_26":
+            draft_path = (FOI_DRAFTS_DIR / f"{code}_foi_draft.txt").resolve()
+            if (
+                draft_path.parent == FOI_DRAFTS_DIR.resolve()
+                and draft_path.is_file()
+            ):
+                draft = draft_path.read_text(encoding="utf-8").strip()
+                if draft:
+                    foi_source = "tailored_draft"
+        if not draft:
+            draft = f"""Subject: Freedom of Information / EIR Request — 2025/26 Infrastructure Funding Statement & Unspent S106/CIL Transport Contributions ({name})
 
 Dear Freedom of Information Officer ({name}),
 
@@ -277,12 +291,13 @@ Under the Freedom of Information Act 2000 and the Environmental Information Regu
 
 Yours faithfully,
 [Local LCC Borough Group Coordinator — {name}]
-"""
+""".strip()
         return {
-            "lpa_code": lpa["lpa_code"],
+            "lpa_code": code,
             "lpa_name": name,
             "compliance_status": lpa["compliance_status"],
-            "foi_draft": draft.strip(),
+            "foi_source": foi_source,
+            "foi_draft": draft,
         }
     finally:
         eng.close()
