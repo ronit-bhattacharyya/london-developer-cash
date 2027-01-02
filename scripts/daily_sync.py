@@ -251,6 +251,28 @@ def reject_destination_sidecars(db_path: Path) -> None:
         )
 
 
+def _sha256_file(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def stage_generation_manifest(
+    staged_manifest_path: Path, artifacts: dict[str, tuple[str, Path]]
+) -> dict[str, Any]:
+    """Hash staged files and write the manifest before any destination swap."""
+    now = dt.datetime.now(dt.timezone.utc)
+    manifest = {
+        "generation_id": now.strftime("%Y%m%dT%H%M%S.%fZ"),
+        "published_at_utc": now.isoformat(),
+        "artifacts": {
+            name: {"filename": published_name, "sha256": _sha256_file(src_path)}
+            for name, (published_name, src_path) in artifacts.items()
+        },
+    }
+    staged_manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
+
+
 def replace_with_rollback(pairs: list[tuple[Path, Path]], backup_dir: Path) -> None:
     """Replace a group of output files, attempting full best-effort rollback if any swap fails."""
     backups: list[tuple[Path, Path | None]] = []
@@ -338,7 +360,16 @@ def main() -> int:
     parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
     parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
     parser.add_argument("--no-promote", action="store_true", help="Evaluate a staging index without replacing production")
+    parser.add_argument(
+        "--staging-out-dir",
+        default=None,
+        type=str,
+        help="Isolated output directory for --no-promote staging artifacts (defaults to data/)",
+    )
     args = parser.parse_args()
+
+    if args.staging_out_dir and not args.no_promote:
+        raise RuntimeError("--staging-out-dir is only valid with --no-promote")
 
     parsed_dir = REPO_ROOT / args.parsed_dir
     if not any(parsed_dir.glob("*.json")):
@@ -357,7 +388,15 @@ def main() -> int:
     cache_path = REPO_ROOT / args.cache
     data_dir = REPO_ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
-    staging_artifact = data_dir / "lcc_search.staging.db"
+    if args.staging_out_dir:
+        raw_out = Path(args.staging_out_dir)
+        staging_out_dir = raw_out if raw_out.is_absolute() else (REPO_ROOT / raw_out)
+        reject_redirected_input(staging_out_dir)
+        staging_out_dir.mkdir(parents=True, exist_ok=True)
+        reject_redirected_input(staging_out_dir)
+    else:
+        staging_out_dir = data_dir
+    staging_artifact = staging_out_dir / "lcc_search.staging.db"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
 
@@ -466,11 +505,57 @@ def main() -> int:
             raise RuntimeError("Retrieval evaluation did not produce a report")
 
         if args.no_promote:
-            reject_destination_sidecars(staging_artifact)
-            replace_with_rollback(
-                [(staging_db, staging_artifact), (staging_report, data_dir / "staging_eval_report.json")],
-                snapshot,
-            )
+            staging_marker = staging_out_dir / ".lcc-staging.in-progress"
+            try:
+                sfd = os.open(staging_marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError as exc:
+                raise RuntimeError(f"Interrupted or concurrent staging marker exists: {staging_marker}") from exc
+            keep_staging_marker = True
+            try:
+                with os.fdopen(sfd, "w", encoding="utf-8") as marker_file:
+                    marker_file.write(dt.datetime.now(dt.timezone.utc).isoformat())
+                reject_destination_sidecars(staging_artifact)
+                staging_report_dst = staging_out_dir / "staging_eval_report.json"
+                staging_manifest_dst = staging_out_dir / "staging_generation.json"
+                staged_manifest = snapshot / "staging_generation.json"
+                stage_generation_manifest(
+                    staged_manifest,
+                    {
+                        "db": (staging_artifact.name, staging_db),
+                        "eval_report": (staging_report_dst.name, staging_report),
+                    },
+                )
+                with contextlib.ExitStack() as stack:
+                    if staging_out_dir.resolve() != data_dir.resolve():
+                        local_dir = Path(
+                            stack.enter_context(tempfile.TemporaryDirectory(prefix=".lcc-out-", dir=staging_out_dir))
+                        )
+                        pairs: list[tuple[Path, Path]] = []
+                        for src, dst in (
+                            (staging_db, staging_artifact),
+                            (staging_report, staging_report_dst),
+                            (staged_manifest, staging_manifest_dst),
+                        ):
+                            local_src = local_dir / dst.name
+                            shutil.copy2(src, local_src)
+                            pairs.append((local_src, dst))
+                        backup_dir = local_dir
+                    else:
+                        pairs = [
+                            (staging_db, staging_artifact),
+                            (staging_report, staging_report_dst),
+                            (staged_manifest, staging_manifest_dst),
+                        ]
+                        backup_dir = snapshot
+                    replace_with_rollback(pairs, backup_dir)
+                keep_staging_marker = False
+            except Exception as exc:
+                if "rollback also had errors" not in str(exc):
+                    keep_staging_marker = False
+                raise
+            finally:
+                if not keep_staging_marker:
+                    staging_marker.unlink(missing_ok=True)
             print(f"\nSUCCESS: Evaluated staging index at {staging_artifact}; production unchanged.")
             return 0
 
