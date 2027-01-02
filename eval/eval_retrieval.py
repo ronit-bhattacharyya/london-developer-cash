@@ -80,7 +80,7 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
                 safe = result["lpa_code"] == case["expected_lpa_code"] and not blocked.intersection(returned) and hidden
                 passed = len(found) == len(expected) and safe
                 safety.append(safe)
-                reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed, "rr": rr})
+                reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed})
         finally:
             engine.close()
     return {
@@ -89,9 +89,8 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
     }, reports, recalls, mrrs
 
 
-def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path | None = None) -> dict:
+def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "parsed") -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
-    parsed_dir = parsed_dir or REPO_ROOT / "parsed"
     engine = LCCRetrievalEngine(db_path)
 
     isolation_total = 0
