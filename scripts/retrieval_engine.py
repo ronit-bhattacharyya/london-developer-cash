@@ -605,6 +605,7 @@ def _windows_replace_in_pinned_directory(
     file_list_directory, file_add_file, file_read_attributes = 0x1, 0x2, 0x80
     source = invalid_handle
     destination = invalid_handle
+    verified_destination = invalid_handle
     try:
         staged_directory_info = os.stat(staged_path.parent)
         staged_info = os.stat(staged_path, follow_symlinks=False)
@@ -651,21 +652,33 @@ def _windows_replace_in_pinned_directory(
             raise win_error(get_last_error())
         destination_identity = (destination_info.dwVolumeSerialNumber,
                                 destination_info.nFileIndexHigh, destination_info.nFileIndexLow)
-        expected_destination_identity = (
-            destination_directory_identity[0],
-            (destination_directory_identity[1] >> 32) & 0xFFFFFFFF,
-            destination_directory_identity[1] & 0xFFFFFFFF,
+        verified_destination = create_file(
+            str(target_path.parent),
+            file_list_directory | file_read_attributes,
+            share_all,
+            None,
+            open_existing,
+            file_flag_backup_semantics,
+            None,
         )
-        if destination_identity != expected_destination_identity:
+        if verified_destination == invalid_handle:
+            raise win_error(get_last_error())
+        verified_destination_info = _FileInformation()
+        if not get_info(verified_destination, ctypes.byref(verified_destination_info)):
+            raise win_error(get_last_error())
+        verified_destination_identity = (
+            verified_destination_info.dwVolumeSerialNumber,
+            verified_destination_info.nFileIndexHigh,
+            verified_destination_info.nFileIndexLow,
+        )
+        if destination_identity != verified_destination_identity:
             raise ValueError("Destination directory changed before publication.")
         current_destination_info = os.stat(target_path.parent)
-        current_destination_identity = (
-            current_destination_info.st_dev,
-            current_destination_info.st_ino >> 32,
-            current_destination_info.st_ino & 0xFFFFFFFF,
-        )
-        if current_destination_identity != expected_destination_identity:
+        current_destination_identity = (current_destination_info.st_dev, current_destination_info.st_ino)
+        if current_destination_identity != destination_directory_identity:
             raise ValueError("Destination directory changed before publication.")
+        close_handle(verified_destination)
+        verified_destination = invalid_handle
         # Inspect the pinned destination itself. A check through target_path
         # could inspect a different directory after a path swap.
         _windows_reject_unsafe_database_replacement_at(destination, target_path.name)
@@ -686,6 +699,8 @@ def _windows_replace_in_pinned_directory(
         if status != 0:
             raise OSError(f"Pinned Windows index replacement failed (NTSTATUS 0x{status & 0xffffffff:08x})")
     finally:
+        if verified_destination != invalid_handle:
+            close_handle(verified_destination)
         if destination != invalid_handle:
             close_handle(destination)
         if source != invalid_handle:
