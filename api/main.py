@@ -26,7 +26,7 @@ import unicodedata
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -40,6 +40,11 @@ from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
 FOI_DRAFTS_DIR = REPO_ROOT / "data" / "foi_drafts"
+RAW_MANIFEST_PATH = REPO_ROOT / "raw" / "manifest.json"
+GITHUB_ISSUES_NEW_URL = "https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/new"
+_FOI_CHECK_RE = re.compile(
+    r"check of the Council's public webpages on (?P<date>\d{1,2} [A-Z][a-z]+ \d{4}), (?P<detail>[^.\n]+)"
+)
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
@@ -267,6 +272,117 @@ def health():
         eng.close()
 
 
+def _github_issue_url(title: str, body: str, labels: list[str] | None = None) -> str:
+    params: dict[str, str] = {"title": title[:180], "body": body[:2000]}
+    if labels:
+        params["labels"] = ",".join(labels)
+    return f"{GITHUB_ISSUES_NEW_URL}?{urlencode(params)}"
+
+
+def _safe_http_url(url: Any) -> str | None:
+    if not isinstance(url, str):
+        return None
+    cleaned = url.strip()
+    if not cleaned:
+        return None
+    try:
+        parsed = urlsplit(cleaned)
+        _ = parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme in ("http", "https") and parsed.hostname:
+        return cleaned
+    return None
+
+
+def _extract_foi_check_info(code: str) -> tuple[str | None, str | None]:
+    if re.fullmatch(r"[A-Za-z0-9-]+", code):
+        draft_path = (FOI_DRAFTS_DIR / f"{code}_foi_draft.txt").resolve()
+        if draft_path.parent == FOI_DRAFTS_DIR.resolve() and draft_path.is_file():
+            text = draft_path.read_text(encoding="utf-8")
+            match = _FOI_CHECK_RE.search(text)
+            if match:
+                return match.group("date"), match.group("detail").strip()
+    if RAW_MANIFEST_PATH.is_file():
+        try:
+            manifest = json.loads(RAW_MANIFEST_PATH.read_text(encoding="utf-8"))
+        except ValueError:
+            manifest = {}
+        entry = manifest.get(code) if isinstance(manifest, dict) else None
+        if isinstance(entry, dict):
+            raw_ts = entry.get("checked_at_utc") or entry.get("fetched_at_utc")
+            if isinstance(raw_ts, str) and raw_ts.strip():
+                try:
+                    parsed = dt.datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+                    return f"{parsed.day} {parsed.strftime('%B %Y')}", "manifest record last checked"
+                except ValueError:
+                    pass
+    return None, None
+
+
+def _borough_open_data_metadata(lpa: dict[str, Any], flags: list[str]) -> dict[str, Any]:
+    code = str(lpa.get("lpa_code") or "")
+    name = str(lpa.get("lpa_name") or code)
+    status = str(lpa.get("compliance_status") or "")
+    src_url = _safe_http_url(lpa.get("source_url"))
+    last_checked_date, last_checked_detail = _extract_foi_check_info(code)
+    meta: dict[str, Any] = {
+        "last_checked_date": last_checked_date,
+        "last_checked_detail": last_checked_detail,
+        "report_issue_url": _github_issue_url(
+            f"Data issue: {name} ({code})",
+            (
+                f"Authority: {name} ({code})\n"
+                f"Compliance status: {status}\n"
+                f"Source URL: {src_url or 'N/A'}\n\n"
+                "Please describe the issue (wrong figure, missing citation, classification error, or broken link):"
+            ),
+            ["data-quality"],
+        ),
+    }
+    if status == "missing_2025_26":
+        if last_checked_date and last_checked_detail:
+            meta["status_caveat"] = (
+                f"Last checked {last_checked_date}: {last_checked_detail}. "
+                "No 2025/26 Infrastructure Funding Statement was found on the official council webpages checked."
+            )
+        elif last_checked_date:
+            meta["status_caveat"] = (
+                f"Last checked {last_checked_date}. "
+                "No 2025/26 Infrastructure Funding Statement was found on the official council webpages checked."
+            )
+        else:
+            meta["status_caveat"] = (
+                "No verified 2025/26 Infrastructure Funding Statement is indexed yet for this authority."
+            )
+        meta["submit_source_issue_url"] = _github_issue_url(
+            f"Source URL: {name} ({code}) 2025/26 IFS",
+            (
+                f"Authority: {name} ({code})\n"
+                f"Last checked: {last_checked_date or 'Unknown'}\n\n"
+                "Direct URL to the published 2025/26 Infrastructure Funding Statement (and any S106/CIL appendices):\n- "
+            ),
+            ["data-source"],
+        )
+    elif status != "legacy_transition" and bool(lpa.get("needs_human_review")):
+        verification_needed = flags or [
+            "Reconcile reported Schedule 2 headline totals against the primary council PDF/DOCX/HTML source."
+        ]
+        meta["verification_needed"] = verification_needed
+        flag_lines = "\n".join(f"- {item}" for item in verification_needed[:5])
+        meta["validate_issue_url"] = _github_issue_url(
+            f"Validate quarantined report: {name} ({code})",
+            (
+                f"Authority: {name} ({code})\n"
+                f"Official source URL: {src_url or 'N/A'}\n\n"
+                f"Verification needed:\n{flag_lines}\n\n"
+                "If you can help verify these rows against the official source, please paste the page number, table title, and verbatim wording/value below:"
+            ),
+            ["data-validation"],
+        )
+    return meta
+
+
 @app.get("/api/boroughs")
 def list_boroughs():
     eng = _get_engine()
@@ -308,6 +424,7 @@ def list_boroughs():
             # Never expose an unverified monetary total for a quarantined LPA.
             b["indexed_unspent_transport_gbp"] = 0.0 if b["quarantined"] else st["unspent_transport_gbp"]
             b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
+            b.update(_borough_open_data_metadata(b, flags))
         return {"count": len(lpas), "boroughs": lpas}
     finally:
         eng.close()
@@ -507,9 +624,40 @@ def search_pots(req: SearchRequest):
         )
         for result in out["results"]:
             _decorate_finding(result)
+            cit = result.get("citation") or {}
+            result["report_issue_url"] = _github_issue_url(
+                f"Data issue: {result.get('lpa_name')} {result.get('pot_id')}",
+                (
+                    f"Authority: {result.get('lpa_name')} ({result.get('lpa_code')})\n"
+                    f"Pot ID: {result.get('pot_id')}\n"
+                    f"Source URL: {cit.get('source_url') or 'N/A'}\n"
+                    f"Page: {cit.get('page_number') or 'N/A'}\n"
+                    f"Verbatim row: {cit.get('verbatim_row_label') or 'N/A'}\n\n"
+                    "Please describe the issue with this record:"
+                ),
+                ["data-quality"],
+            )
             record_draft = build_councillor_question_draft([result])
             if record_draft:
                 result["councillor_question_draft"] = record_draft
+        if out.get("lpa_code"):
+            lpa_row = eng.resolve_borough(out["lpa_code"])
+            if lpa_row:
+                raw_flags = list(out.get("reconciliation_flags") or [])
+                if not raw_flags:
+                    raw_json = lpa_row.get("reconciliation_flags_json")
+                    if isinstance(raw_json, str) and raw_json.strip():
+                        try:
+                            parsed = json.loads(raw_json)
+                            if isinstance(parsed, list):
+                                raw_flags = [str(f) for f in parsed]
+                        except json.JSONDecodeError:
+                            pass
+                out.update(_borough_open_data_metadata(lpa_row, raw_flags))
+                if out.get("abstained") and lpa_row.get("source_url"):
+                    safe_src = _safe_http_url(lpa_row.get("source_url"))
+                    if safe_src:
+                        out["source_url"] = safe_src
         draft = build_councillor_question_draft(out.get("results") or [])
         if draft:
             out["councillor_question_draft"] = draft
@@ -596,12 +744,22 @@ Under the Freedom of Information Act 2000 and the Environmental Information Regu
 Yours faithfully,
 [Local LCC Borough Group Coordinator — {name}]
 """.strip()
+        raw_flags_json = lpa.get("reconciliation_flags_json")
+        foi_flags: list[str] = []
+        if isinstance(raw_flags_json, str) and raw_flags_json.strip():
+            try:
+                parsed_foi_flags = json.loads(raw_flags_json)
+                if isinstance(parsed_foi_flags, list):
+                    foi_flags = [str(f) for f in parsed_foi_flags]
+            except json.JSONDecodeError:
+                pass
         return {
             "lpa_code": code,
             "lpa_name": name,
             "compliance_status": lpa["compliance_status"],
             "foi_source": foi_source,
             "foi_draft": draft,
+            **_borough_open_data_metadata(lpa, foi_flags),
         }
     finally:
         eng.close()

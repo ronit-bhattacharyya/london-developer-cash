@@ -21,6 +21,7 @@ COPY scripts/retrieval_engine.py ./scripts/retrieval_engine.py
 COPY web/standalone.html ./web/standalone.html
 COPY data/lcc_search.db ./data/lcc_search.db
 COPY data/daily_changelog.json ./data/daily_changelog.json
+COPY data/foi_drafts ./data/foi_drafts
 
 RUN chown -R appuser:appuser /app
 USER appuser
