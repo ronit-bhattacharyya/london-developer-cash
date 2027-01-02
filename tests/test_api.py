@@ -221,12 +221,47 @@ def test_staging_build_rejects_production_database_name_even_with_promotion_lock
     assert not target.exists()
 
 
-def test_build_index_refuses_to_replace_existing_wal_database(
+def test_staging_build_rejects_configured_symlink_filename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo_root = tmp_path / "repo"
+    (repo_root / "data").mkdir(parents=True)
+    production_target = tmp_path / "live" / "internal-index.sqlite"
+    production_target.parent.mkdir()
+    production_target.write_bytes(b"live database")
+    configured_path = tmp_path / "configured-production.db"
+    try:
+        configured_path.symlink_to(production_target)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", repo_root)
+    monkeypatch.setenv("LCC_DB_PATH", str(configured_path))
+    target = tmp_path / "staging" / configured_path.name
+
+    with pytest.raises(ValueError, match="staging database filename"):
+        retrieval_engine.build_index(
+            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+        )
+
+    assert not target.exists()
+    assert production_target.read_bytes() == b"live database"
+
+
+def test_build_index_refreshes_existing_staging_wal_database_with_sqlite_backup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     target = tmp_path / "staging" / "existing.db"
     target.parent.mkdir()
+
+    def populate_staging_index(
+        conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path
+    ) -> dict[str, str]:
+        conn.execute("CREATE TABLE refreshed (value TEXT)")
+        conn.execute("INSERT INTO refreshed VALUES ('new snapshot')")
+        return {}
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", populate_staging_index)
     conn = sqlite3.connect(target)
     try:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -235,12 +270,13 @@ def test_build_index_refuses_to_replace_existing_wal_database(
         conn.commit()
         assert Path(f"{target}-wal").exists()
 
-        with pytest.raises(ValueError, match="existing database"):
-            retrieval_engine.build_index(
-                tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
-            )
+        retrieval_engine.build_index(
+            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+        )
 
-        assert conn.execute("SELECT value FROM state").fetchone()[0] == "old snapshot"
+        assert conn.execute("SELECT value FROM refreshed").fetchone()[0] == "new snapshot"
+        with pytest.raises(sqlite3.OperationalError, match="no such table: state"):
+            conn.execute("SELECT value FROM state").fetchone()
     finally:
         conn.close()
 
@@ -482,6 +518,42 @@ def test_low_level_publication_rejects_production_database_filename(
         )
     assert not target.exists()
     assert staged.read_bytes() == b"staged database"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory-handle check")
+def test_windows_sidecar_check_uses_pinned_destination_handle(tmp_path: Path) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    destination = tmp_path / "destination"
+    moved_destination = tmp_path / "moved-destination"
+    destination.mkdir()
+    Path(f"{destination / 'candidate.db'}-wal").write_bytes(b"orphan WAL")
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    create_file.restype = wintypes.HANDLE
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = [wintypes.HANDLE]
+    close_handle.restype = wintypes.BOOL
+    handle = create_file(
+        str(destination), 0x1 | 0x80, 0x1 | 0x2 | 0x4,
+        None, 3, 0x02000000, None,
+    )
+    assert handle != wintypes.HANDLE(-1).value
+    try:
+        destination.rename(moved_destination)
+        destination.mkdir()
+        with pytest.raises(ValueError, match="candidate.db-wal"):
+            retrieval_engine._windows_reject_unsafe_database_replacement_at(handle, "candidate.db")
+    finally:
+        close_handle(handle)
+        shutil.rmtree(destination, ignore_errors=True)
+        if moved_destination.exists():
+            moved_destination.rename(destination)
 
 
 @pytest.fixture(scope="module")

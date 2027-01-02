@@ -329,9 +329,12 @@ def _normalized_db_name(name: str) -> str:
 
 
 def _live_database_paths() -> set[Path]:
-    paths = {(REPO_ROOT / "data" / "lcc_search.db").resolve()}
+    canonical_path = REPO_ROOT / "data" / "lcc_search.db"
+    paths = {canonical_path.absolute(), canonical_path.resolve()}
     if configured_db := os.environ.get("LCC_DB_PATH"):
-        paths.add(Path(configured_db).resolve())
+        configured_path = Path(configured_db)
+        paths.add(configured_path.absolute())
+        paths.add(configured_path.resolve())
     return paths
 
 
@@ -408,6 +411,86 @@ def _reject_unsafe_database_replacement_at(directory_fd: int, name: str) -> None
             continue
         raise ValueError(
             f"Refusing to publish while SQLite sidecar {name}{suffix} exists; clear it through SQLite publication."
+        )
+
+
+def _windows_reject_unsafe_database_replacement_at(directory_handle: int, name: str) -> None:
+    """Check a Windows destination relative to its pinned directory handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _IoStatusBlock(ctypes.Structure):
+        _fields_ = [("Status", ctypes.c_void_p), ("Information", ctypes.c_size_t)]
+
+    class _UnicodeString(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.USHORT),
+            ("MaximumLength", wintypes.USHORT),
+            ("Buffer", wintypes.LPWSTR),
+        ]
+
+    class _ObjectAttributes(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.ULONG),
+            ("RootDirectory", wintypes.HANDLE),
+            ("ObjectName", ctypes.POINTER(_UnicodeString)),
+            ("Attributes", wintypes.ULONG),
+            ("SecurityDescriptor", wintypes.LPVOID),
+            ("SecurityQualityOfService", wintypes.LPVOID),
+        ]
+
+    ntdll = getattr(ctypes, "WinDLL")("ntdll")  # noqa: B009
+    open_relative = ntdll.NtCreateFile
+    open_relative.argtypes = [
+        ctypes.POINTER(wintypes.HANDLE), wintypes.ULONG,
+        ctypes.POINTER(_ObjectAttributes), ctypes.POINTER(_IoStatusBlock),
+        wintypes.LPVOID, wintypes.ULONG, wintypes.ULONG, wintypes.ULONG,
+        wintypes.ULONG, wintypes.LPVOID, wintypes.ULONG,
+    ]
+    open_relative.restype = wintypes.LONG
+    kernel32 = getattr(ctypes, "WinDLL")("kernel32", use_last_error=True)  # noqa: B009
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = [wintypes.HANDLE]
+    close_handle.restype = wintypes.BOOL
+
+    entries = [(name, "database")]
+    entries.extend((f"{name}{suffix}", "sidecar") for suffix in ("-wal", "-shm", "-journal"))
+    not_found_statuses = {0xC000000F, 0xC0000034, 0xC000003A}
+    for entry_name, entry_type in entries:
+        encoded_name = entry_name.encode("utf-16le")
+        name_buffer = ctypes.create_unicode_buffer(entry_name)
+        unicode_name = _UnicodeString(
+            len(encoded_name), len(encoded_name) + 2,
+            ctypes.cast(name_buffer, wintypes.LPWSTR),
+        )
+        object_attributes = _ObjectAttributes(
+            ctypes.sizeof(_ObjectAttributes), directory_handle,
+            ctypes.pointer(unicode_name), 0x40, None, None,  # OBJ_CASE_INSENSITIVE
+        )
+        entry_handle = wintypes.HANDLE()
+        io_status = _IoStatusBlock()
+        status = open_relative(
+            ctypes.byref(entry_handle), 0x00100000 | 0x80,  # SYNCHRONIZE | FILE_READ_ATTRIBUTES
+            ctypes.byref(object_attributes), ctypes.byref(io_status), None,
+            0, 0x1 | 0x2 | 0x4, 1, 0x40 | 0x20, None, 0,  # FILE_OPEN, non-directory, synchronous
+        )
+        unsigned_status = status & 0xFFFFFFFF
+        if unsigned_status == 0:
+            close_handle(entry_handle)
+            if entry_type == "database":
+                raise ValueError(
+                    "Refusing to replace an existing database entry; use SQLite backup publication for existing databases."
+                )
+            raise ValueError(
+                f"Refusing to publish while SQLite sidecar {entry_name} exists; clear it through SQLite publication."
+            )
+        if unsigned_status in not_found_statuses:
+            continue
+        if unsigned_status == 0xC00000BA:  # STATUS_FILE_IS_A_DIRECTORY
+            raise ValueError(f"Refusing to publish while destination entry {entry_name} exists.")
+        raise OSError(
+            f"Could not inspect pinned destination entry {entry_name!r} "
+            f"(NTSTATUS 0x{unsigned_status:08x})."
         )
 
 
@@ -589,10 +672,12 @@ def _windows_replace_in_pinned_directory(
         )
         if current_destination_identity != expected_destination_identity:
             raise ValueError("Destination directory changed before publication.")
+        # Inspect the pinned destination itself. A check through target_path
+        # could inspect a different directory after a path swap.
+        _windows_reject_unsafe_database_replacement_at(destination, target_path.name)
         # The native rename below is no-replace. A concurrent SQLite writer
         # must create the main entry before any sidecar, so it makes the rename
         # fail rather than pairing its WAL or journal with this staged file.
-        _reject_unsafe_database_replacement(target_path)
 
         encoded_name = target_path.name.encode("utf-16le")
         filename_offset = _FileRenameInfo.FileName.offset
@@ -613,17 +698,56 @@ def _windows_replace_in_pinned_directory(
             close_handle(source)
 
 
+def _refresh_existing_staging_database(
+    staged_path: Path,
+    target_path: Path,
+    *,
+    expected_target_identity: tuple[int, int],
+    expected_directory_identity: tuple[int, int],
+) -> None:
+    """Refresh an existing non-production index through SQLite's backup API."""
+    directory_info = os.stat(target_path.parent)
+    if (directory_info.st_dev, directory_info.st_ino) != expected_directory_identity:
+        raise ValueError("Destination directory changed before SQLite backup publication.")
+    try:
+        target_info = target_path.lstat()
+    except FileNotFoundError as exc:
+        raise ValueError("Staging database disappeared before SQLite backup publication.") from exc
+    target_identity = (target_info.st_dev, target_info.st_ino)
+    if target_path.is_symlink() or not target_path.is_file() or target_identity != expected_target_identity:
+        raise ValueError("Staging database changed before SQLite backup publication.")
+    _reject_live_database_target(target_path)
+    _reject_production_database_filename(target_path)
+
+    source = sqlite3.connect(str(staged_path))
+    destination = sqlite3.connect(str(target_path), timeout=30)
+    try:
+        _guard_builder_connection(destination)
+        source.backup(destination)
+    finally:
+        destination.close()
+        source.close()
+
+
 def _build_index_at_path(
     parsed_dir: Path,
     lpas_csv: Path,
     hotspots_json: Path,
     db_path: Path,
 ) -> dict[str, Any]:
-    """Build privately, then publish through the guarded atomic replacement."""
+    """Build privately, then publish or refresh using SQLite's backup API."""
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(db_path)
     _reject_production_database_filename(target_path)
-    _reject_unsafe_database_replacement(target_path)
+    existing_target_identity: tuple[int, int] | None = None
+    try:
+        existing_target_info = target_path.lstat()
+    except FileNotFoundError:
+        _reject_unsafe_database_replacement(target_path)
+    else:
+        if target_path.is_symlink() or not target_path.is_file():
+            raise ValueError("Existing staging database must be a regular file.")
+        existing_target_identity = (existing_target_info.st_dev, existing_target_info.st_ino)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     destination_directory_info = os.stat(target_path.parent)
     destination_directory_identity = (destination_directory_info.st_dev, destination_directory_info.st_ino)
@@ -640,10 +764,18 @@ def _build_index_at_path(
             conn.commit()
         finally:
             conn.close()
-        _replace_staged_index(staged_path, target_path,
-                              staged_directory_identity=staged_directory_identity,
-                              staged_file_identity=staged_file_identity,
-                              destination_directory_identity=destination_directory_identity)
+        if existing_target_identity is None:
+            _replace_staged_index(staged_path, target_path,
+                                  staged_directory_identity=staged_directory_identity,
+                                  staged_file_identity=staged_file_identity,
+                                  destination_directory_identity=destination_directory_identity)
+        else:
+            _refresh_existing_staging_database(
+                staged_path,
+                target_path,
+                expected_target_identity=existing_target_identity,
+                expected_directory_identity=destination_directory_identity,
+            )
         summary["db_path"] = str(db_path)
         return summary
 
