@@ -19,6 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlsplit
@@ -401,6 +402,21 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                     continue
             return True
     return False
+
+
+def _positive_strategic_remainder_in_prose(amount: float, label: str, page_text: str) -> bool:
+    """Recognise a quoted narrative remainder without accepting accounting cells."""
+    normalized_label = " ".join(label.casefold().split())
+    match = re.fullmatch(
+        r"the remainder\s*\(\s*£\s*((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})\s*\)"
+        r"\s+will be retained as strategic cil\.?",
+        normalized_label,
+    )
+    if not match or amount <= 0 or Decimal(match.group(1).replace(",", "")) != Decimal(str(amount)):
+        return False
+    phrase = normalized_label.rstrip(".")
+    normalized_page = " ".join(page_text.casefold().split())
+    return bool(re.search(rf"(?:^|[.!?]\s+){re.escape(phrase)}(?=\.(?:\s|$)|$)", normalized_page))
 
 
 def _label_token_overlap(label: str, page_text: str) -> float:
@@ -923,7 +939,10 @@ def validate_record(
                 for operand in operands:
                     if not _amount_appears_on_page(operand, page_text):
                         emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
-            elif not _amount_appears_on_page(float(amt), page_text):
+            elif not _amount_appears_on_page(float(amt), page_text) and not (
+                path == "cil.para_1l_i_retained_in_year_strategic"
+                and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
+            ):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
                 )
