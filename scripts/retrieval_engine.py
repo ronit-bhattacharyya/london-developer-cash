@@ -966,15 +966,21 @@ def _build_index_at_path(
             )
             init_db(conn)
             if raw_dir is None:
-                summary = _populate_index(
-                    conn, parsed_dir, lpas_csv, hotspots_json,
-                    allow_synthetic_sources=allow_synthetic_sources,
-                )
+                if allow_synthetic_sources:
+                    summary = _populate_index(
+                        conn, parsed_dir, lpas_csv, hotspots_json,
+                        allow_synthetic_sources=True,
+                    )
+                else:
+                    summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
             else:
-                summary = _populate_index(
-                    conn, parsed_dir, lpas_csv, hotspots_json, raw_dir,
-                    allow_synthetic_sources=allow_synthetic_sources,
-                )
+                if allow_synthetic_sources:
+                    summary = _populate_index(
+                        conn, parsed_dir, lpas_csv, hotspots_json, raw_dir,
+                        allow_synthetic_sources=True,
+                    )
+                else:
+                    summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json, raw_dir)
             conn.commit()
         finally:
             conn.close()

@@ -38,7 +38,7 @@ def use_synthetic_publication_sources(publication_raw_dir: Path, monkeypatch: py
     monkeypatch.setattr(validator_module, "DEFAULT_RAW_DIR", publication_raw_dir)
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def verified_source_builder(tmp_path_factory: pytest.TempPathFactory):
     config_dir = Path(__file__).resolve().parent.parent / "config"
     with (config_dir / "london_lpas.csv").open(encoding="utf-8", newline="") as fh:

@@ -707,7 +707,7 @@ def _city_amount_in_cited_row(
     amount: float, label: str, page_text: str, planning_ref: str | None = None
 ) -> bool:
     """Match City amounts only to the cited application and the same physical row."""
-    if amount <= 0 or not label:
+    if amount < 0 or not label:
         return False
     lines = page_text.splitlines()
     app_ref_match = re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", label)
@@ -719,13 +719,14 @@ def _city_amount_in_cited_row(
 
     for index, line in enumerate(lines):
         candidate = re.sub(r"\s+-\s*$", "", line.rstrip())
-        if not _amount_appears_on_page(amount, candidate):
-            continue
-        if amount == 0 and not re.search(
-            r"(?:£\s*)?0(?:\.00)?(?=\s|$|[;,)])",
-            candidate,
-            re.IGNORECASE,
-        ):
+        amount_found = _amount_appears_on_page(amount, candidate)
+        if amount == 0:
+            amount_found = bool(re.search(
+                r"(?<![\d,.])(?:£\s*)?0(?:\.00)?(?![\d,.])(?=\s|$|[;,)])",
+                candidate,
+                re.IGNORECASE,
+            ))
+        if not amount_found:
             continue
         if app_ref:
             preceding_refs = [
@@ -1637,6 +1638,10 @@ def validate_record(
                     previous_text = page_map.get(min(p_ints) - 1)
                     if previous_text and city_app_ref.group(0) in str(previous_text):
                         city_amount_context = f"{previous_text}\n{city_amount_context}"
+            city_row_verified = (
+                lpa_code == "E09000001"
+                and _city_amount_in_cited_row(float(amt), lbl, city_amount_context, city_planning_ref)
+            )
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
                 if formula is None:
@@ -1767,8 +1772,7 @@ def validate_record(
                     and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
                 )
                 and not (
-                    lpa_code == "E09000001"
-                    and _city_amount_in_cited_row(float(amt), lbl, city_amount_context, city_planning_ref)
+                    city_row_verified
                 )
             ):
                 emit_raw_audit(
@@ -1782,7 +1786,12 @@ def validate_record(
                         f"[H1.2] {path}: verbatim_row_label ('{lbl}') has low token overlap ({overlap:.0%}) on cited page {pnum}"
                     )
 
-            if not is_derived and not prose_only_strategic_remainder and not has_any_cell_evidence:
+            if (
+                not is_derived
+                and not prose_only_strategic_remainder
+                and not city_row_verified
+                and not has_any_cell_evidence
+            ):
                 emit_raw_audit(f"[H1.2] {path}: non-derived amount requires table_id, col_header, and raw_cell_text")
             elif not is_derived and not prose_only_strategic_remainder and has_complete_cell_evidence:
                 doc_path = raw_paths_by_url.get(_source_url_key(src_url))

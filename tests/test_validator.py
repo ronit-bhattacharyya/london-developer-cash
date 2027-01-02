@@ -22,8 +22,8 @@ from scripts.extract_and_validate import (
     _richmond_cil_balance_after_placeholders,
     extract_docx_pages_with_table_breaks,
     main,
-    validate_record as _validate_record,
 )
+from scripts.extract_and_validate import validate_record as _validate_record
 from scripts.publication_provenance import is_verified_main_ifs_source
 
 
@@ -378,7 +378,7 @@ def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
         row = next(line for line in table_3 if row_label in line)
         printed_amounts = [Decimal(value.replace(",", "")) for value in re.findall(r"£([\d,]+\.\d{2})", row)]
         assert printed_amounts and printed_amounts[-1] == Decimal(str(pot["amount_gbp"]))
-    ok, errors, _ = validate_record(
+    ok, errors, _ = _validate_record(
         record,
         SCHEMA,
         audit_strict=True,
@@ -597,7 +597,7 @@ def test_incomplete_pot_citation_fails_even_when_quarantined(quarantined: bool) 
     rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = None
     rec["reconciliation_checks"]["needs_human_review"] = quarantined
 
-    ok, errors, warnings = validate_record(rec, SCHEMA, audit_strict=True)
+    ok, errors, warnings = validate_record_without_source_audit(rec, SCHEMA, audit_strict=True)
     assert not ok
     assert any("pot[0]: incomplete citation" in error for error in errors)
 

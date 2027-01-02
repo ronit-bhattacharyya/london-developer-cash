@@ -1119,18 +1119,17 @@ def test_windows_publication_opens_staged_entry_relative_to_pinned_directory(
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory: pytest.TempPathFactory, verified_source_builder) -> TestClient:
+def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
     tmp_db = tmp_path_factory.mktemp("lcc_api_test") / "lcc_search.test.db"
-    parsed_dir = verified_source_builder["copy_parsed_dir"](
-        REPO_ROOT / "parsed", tmp_path_factory.mktemp("lcc_api_parsed") / "parsed"
-    )
+    parsed_dir = tmp_path_factory.mktemp("lcc_api_parsed") / "parsed"
+    shutil.copytree(REPO_ROOT / "parsed", parsed_dir)
     build_index(
         parsed_dir=parsed_dir,
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=tmp_db,
-        raw_dir=verified_source_builder["raw_dir"],
+        raw_dir=REPO_ROOT / "raw",
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -1461,9 +1460,10 @@ def test_search_southwark_keeps_verified_pots_and_richmond_remains_searchable(cl
     assert "When is delivery planned" in draft
 
 
-def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path, verified_source_builder) -> None:
+def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
     """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
-    parsed_copy = verified_source_builder["copy_parsed_dir"](REPO_ROOT / "parsed", tmp_path / "parsed")
+    parsed_copy = tmp_path / "parsed"
+    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
     sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
     sw["reconciliation_checks"]["needs_human_review"] = False
     (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
@@ -1474,7 +1474,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=db_path,
-        raw_dir=verified_source_builder["raw_dir"],
+        raw_dir=REPO_ROOT / "raw",
     )
 
     # Directly verify all indexed Southwark rows without ranking or filters
@@ -1895,7 +1895,7 @@ def test_opdc_boundary_locations_do_not_claim_confirmed_overlap() -> None:
     assert any(flag.startswith("OPDC_BOUNDARY_ATTRIBUTION_UNVERIFIED:") for flag in source["reconciliation_checks"]["flags"])
 
 def test_opdc_disputed_period_balances_remain_withheld(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     assert source["reconciliation_checks"]["needs_human_review"] is True
@@ -1913,7 +1913,6 @@ def test_opdc_disputed_period_balances_remain_withheld(
     assert spent["citation"]["verbatim_row_label"] == "SSP 2514 North Acton Gyratory Stage 2"
 
     source["reconciliation_checks"]["needs_human_review"] = False
-    verified_source_builder["attach"](source)
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(source), encoding="utf-8")
@@ -1921,7 +1920,7 @@ def test_opdc_disputed_period_balances_remain_withheld(
     build_index(
         parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
         REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
-        raw_dir=verified_source_builder["raw_dir"],
+        raw_dir=REPO_ROOT / "raw",
     )
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     with TestClient(api_main.app) as client:

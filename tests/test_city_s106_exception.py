@@ -66,6 +66,7 @@ def test_synthetic_source_mode_checks_pinned_fixture_content(tmp_path: Path, mon
 
 def test_city_zero_prose_requires_an_explicit_numeric_zero() -> None:
     assert _city_amount_in_cited_row(0.0, "Transport contribution", "Transport contribution: £0.00")
+    assert not _city_amount_in_cited_row(0.0, "Transport contribution", "Transport contribution: £10.00")
     assert not _city_amount_in_cited_row(
         0.0,
         "Transport contribution",
