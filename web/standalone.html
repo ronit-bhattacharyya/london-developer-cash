@@ -102,11 +102,14 @@
     footer.site-footer a { color: var(--brand); text-decoration: none; font-weight: 500; }
     footer.site-footer a:hover { text-decoration: underline; }
     .tabs {
-      display: flex; gap: 8px; margin-top: 20px; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; border-bottom: 1px solid var(--border);
     }
     .tab-btn {
-      background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 16px;
+      background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px;
       font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer;
+    }
+    .tab-btn:focus-visible, .btn:focus-visible, .chip:focus-visible {
+      outline: 2px solid var(--brand); outline-offset: 2px;
     }
     .tab-btn.active { color: var(--brand); border-bottom-color: var(--brand); }
     .panel { display: none; margin-top: 20px; }
@@ -116,7 +119,19 @@
       padding: 20px; box-shadow: var(--shadow);
     }
     .grid { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
-    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) {
+      .container { padding: 18px 14px 40px; }
+      .grid { grid-template-columns: 1fr; }
+      .health-box { min-width: 0; width: 100%; }
+      .query-row { flex-direction: column; }
+      .filters select { width: 100%; }
+      .borough-totals { margin-left: 0; width: 100%; }
+      .amount-box { text-align: left; }
+    }
+    @media (max-width: 640px) {
+      .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+      .tab-btn { padding: 10px 8px; font-size: 13px; text-align: center; }
+    }
     label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
     select, input[type="text"] {
       width: 100%; border: 1px solid #cbd5e1; border-radius: 9px; padding: 9px 12px;
@@ -220,60 +235,29 @@
       </div>
     </header>
 
-    <section class="hero-card" aria-label="What this is">
-      <h2>What this is</h2>
-      <p class="hero-lead">
-        When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; see the coverage scorecard for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
-      </p>
-      <details class="legal-details" open>
-        <summary>Key legal provisions (plain-English guide) &#9662;</summary>
-        <div class="legal-grid">
-          <div class="legal-item">
-            <strong>Infrastructure Funding Statements (IFS)</strong>
-            Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Not every authority has published 2025/26 data; missing statements are flagged rather than estimated.
-          </div>
-          <div class="legal-item">
-            <strong>Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require developers to carry out works or make financial contributions. For monetary obligations, any unspent repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s specific spending and repayment terms.
-          </div>
-          <div class="legal-item">
-            <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
-            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where a neighbourhood plan was in place before the first planning permission for the development or permission was granted by a qualifying neighbourhood development order) passes to a local council where one exists, subject to the statutory exceptions; where there is no local council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
-          </div>
-          <div class="legal-item">
-            <strong>Mayoral CIL handling (project policy)</strong>
-            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
-          </div>
-        </div>
-      </details>
-      <div class="notice-bar" role="note">
-        <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
-      </div>
-    </section>
-
     <nav class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="search" role="tab">Borough Search</button>
-      <button class="tab-btn" data-tab="map" role="tab">Map View</button>
-      <button class="tab-btn" data-tab="scorecard" role="tab">Coverage Scorecard</button>
-      <button class="tab-btn" data-tab="changelog" role="tab">Daily Changelog</button>
+      <button class="tab-btn active" data-tab="search" role="tab" aria-selected="true">Find funding</button>
+      <button class="tab-btn" data-tab="map" role="tab" aria-selected="false">Map</button>
+      <button class="tab-btn" data-tab="scorecard" role="tab" aria-selected="false">Compare boroughs</button>
+      <button class="tab-btn" data-tab="changelog" role="tab" aria-selected="false">What&rsquo;s changed</button>
     </nav>
 
-    <!-- Tab 1: Borough Search -->
+    <!-- Tab 1: Find funding -->
     <section id="tab-search" class="panel active">
       <form id="searchForm" class="card">
         <div class="grid">
           <div>
-            <label for="boroughSelect">Borough / LPA</label>
+            <label for="boroughSelect">Choose your borough</label>
             <select id="boroughSelect">
               <option value="">All coverage entries</option>
             </select>
           </div>
           <div>
-            <label for="queryInput">Intelligent Borough Query</label>
+            <label for="queryInput">What are you looking for?</label>
             <div class="query-row">
               <input id="queryInput" type="text" value="Mandela Way cycle infrastructure Old Kent Road S106"
                 placeholder="e.g. unspent cycling S106 near Old Kent Road, or ward NCIL..." />
-              <button id="searchBtn" class="btn" type="submit">Search</button>
+              <button id="searchBtn" class="btn" type="submit">Find funding</button>
             </div>
           </div>
         </div>
@@ -294,7 +278,7 @@
             <option value="unverified">Unverified flow</option>
           </select>
           <select id="clawbackFilter" aria-label="Clawback window">
-            <option value="">Any Clawback Window</option>
+            <option value="">Any Deadline Window</option>
             <option value="12">Expiring within 12 months</option>
             <option value="24">Expiring within 24 months</option>
           </select>
@@ -312,6 +296,37 @@
       <p id="searchState" class="status-note" role="status" aria-live="polite">Choose a borough and search.</p>
       <div id="searchFeedback"></div>
       <div id="resultsContainer"></div>
+
+      <section class="hero-card" aria-label="About the data">
+        <h2>About the data</h2>
+        <p class="hero-lead">
+          When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; see Compare boroughs for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
+        </p>
+        <details class="legal-details">
+          <summary>Plain-English legal guide (IFS, S106, CIL) &#9662;</summary>
+          <div class="legal-grid">
+            <div class="legal-item">
+              <strong>Infrastructure Funding Statements (IFS)</strong>
+              Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Not every authority has published 2025/26 data; missing statements are flagged rather than estimated.
+            </div>
+            <div class="legal-item">
+              <strong>Section 106 (S106)</strong>
+              Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require developers to carry out works or make financial contributions. For monetary obligations, any unspent repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s specific spending and repayment terms.
+            </div>
+            <div class="legal-item">
+              <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
+              Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where a neighbourhood plan was in place before the first planning permission for the development or permission was granted by a qualifying neighbourhood development order) passes to a local council where one exists, subject to the statutory exceptions; where there is no local council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+            </div>
+            <div class="legal-item">
+              <strong>Mayoral CIL handling (project policy)</strong>
+              Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
+            </div>
+          </div>
+        </details>
+        <div class="notice-bar" role="note">
+          <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
+        </div>
+      </section>
     </section>
 
     <!-- Tab 2: Map View -->
@@ -670,26 +685,58 @@
       }
 
       const hits = data.results || [];
+      const dc = data.deadline_coverage;
+      const deadlineNote = dc && dc.eligible_records > 0
+        ? (dc.known_dates === 0
+          ? `0 of ${dc.eligible_records} records have recorded expiry dates — deadlines cannot be assessed.`
+          : `${dc.known_dates} of ${dc.eligible_records} records have recorded expiry dates (${dc.unknown_dates} unknown, ${dc.expired_dates} expired).`)
+        : "";
       if (!hits.length) {
-        box.innerHTML = '<div class="empty">No matching funding pots found. Try clearing a filter or broadening your query.</div>';
+        const emptyMsg = deadlineNote
+          ? `No matching funding pots found. ${esc(deadlineNote)}`
+          : "No matching funding pots found. Try clearing a filter or broadening your query.";
+        box.innerHTML = `<div class="empty">${emptyMsg}</div>`;
         return;
       }
 
-      const meta = `<div class="results-meta"><span>Showing <strong>${hits.length}</strong> citation-backed pot${hits.length === 1 ? "" : "s"}</span><span>Query latency: ${esc(data.latency_ms ?? "—")} ms</span></div>`;
+      const meta = `<div class="results-meta" style="flex-wrap:wrap;gap:6px;"><span>Showing <strong>${hits.length}</strong> citation-backed pot${hits.length === 1 ? "" : "s"}${deadlineNote ? ` &bull; ${esc(deadlineNote)}` : ""}</span><span>Query latency: ${esc(data.latency_ms ?? "—")} ms</span></div>`;
+      const potStatusPill = (st) => {
+        if (st === "unallocated") return '<span class="pill green">Unallocated</span>';
+        if (st === "allocated_unspent") return '<span class="pill amber">Allocated but unspent</span>';
+        if (st === "secured_not_received") return '<span class="pill indigo">Secured, not received</span>';
+        if (st === "spent_in_year") return '<span class="pill">Spent in year</span>';
+        if (st === "unverified") return '<span class="pill red">Unverified figure</span>';
+        return `<span class="pill">${esc((st || "unknown").replace(/_/g, " "))}</span>`;
+      };
+      const deadlinePill = (hit) => {
+        if (hit.clawback_state === "upcoming" && hit.clawback_expiry_date) {
+          return `<span class="pill amber">Deadline: ${esc(hit.clawback_expiry_date)} (${esc(hit.clawback_months_left)}m left)</span>`;
+        }
+        if (hit.clawback_state === "expired" && hit.clawback_expiry_date) {
+          return `<span class="pill red">Deadline passed: ${esc(hit.clawback_expiry_date)}</span>`;
+        }
+        if (hit.clawback_expiry_date) {
+          return `<span class="pill red">Clawback: ${esc(hit.clawback_expiry_date)} (${esc(hit.clawback_months_left)}m left)</span>`;
+        }
+        return '<span class="pill">Deadline not recorded</span>';
+      };
       const cards = hits.map((hit) => {
         const cit = hit.citation || {};
         const title = hit.site_address || hit.ward || cit.verbatim_row_label || hit.pot_id;
         const tablePart = cit.table_ref ? ` &bull; ${esc(cit.table_ref)}` : "";
         const sourceUrl = cit.source_url || "";
+        const sharePath = hit.share_identity && hit.share_revision
+          ? `/api/findings/${encodeURIComponent(hit.share_identity)}?revision=${encodeURIComponent(hit.share_revision)}&authority=${encodeURIComponent(hit.lpa_code || "")}&stream=${encodeURIComponent(hit.funding_stream || "")}`
+          : "";
         return `
           <article class="result-card">
             <div class="result-top">
-              <div style="flex:1; min-width:240px;">
+              <div style="flex:1; min-width:220px;">
                 <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
                   <span class="pill">${esc(hit.lpa_name)}</span>
                   <span class="pill indigo">${esc((hit.funding_stream || "").replace(/_/g, " "))}</span>
-                  <span class="pill green">${esc((hit.status || "").replace(/_/g, " "))}</span>
-                  ${hit.clawback_expiry_date ? `<span class="pill red">Clawback: ${esc(hit.clawback_expiry_date)} (${esc(hit.clawback_months_left)}m left)</span>` : ""}
+                  ${potStatusPill(hit.status)}
+                  ${deadlinePill(hit)}
                 </div>
                 <h3 class="result-title">${esc(title)}</h3>
                 <p class="result-desc">${esc(hit.description)}</p>
@@ -702,16 +749,25 @@
             </div>
             ${hit.nearest_hotspot ? `
               <div class="hotspot">
-                <strong>LCC Danger Hotspot Match:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away)
+                <strong>Context — nearby danger hotspot:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away; proximity does not confirm eligibility)
               </div>` : ""}
             <div class="citation">
               <span><strong>Audit Citation:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
-              ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Open Official Council Source &rarr;</a>` : ""}
+              <span style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                ${sharePath ? `<button type="button" class="btn btn-sm btn-outline act-share" data-share="${esc(sharePath)}">Copy finding link</button>` : ""}
+                ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Open Official Council Source &rarr;</a>` : ""}
+              </span>
             </div>
           </article>
         `;
       }).join("");
       box.innerHTML = meta + cards;
+      box.querySelectorAll(".act-share").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const base = window.location && window.location.origin ? window.location.origin : "";
+          copyText(`${base}${btn.dataset.share}`, btn);
+        });
+      });
     }
 
     function renderScorecard() {
@@ -960,8 +1016,14 @@
         }))
       });
 
+      const allRecords = (state.mapData.records || state.mapData.pots || []).filter((p) => {
+        if (bFilter && p.lpa_code !== bFilter) return false;
+        if (sFilter && p.funding_stream !== sFilter) return false;
+        return true;
+      });
+      const unmappedCount = Math.max(0, allRecords.length - filteredPots.length);
       document.getElementById("mapSummary").textContent =
-        `${filteredPots.length} geocoded pots • ${filteredHs.length} LCC Danger Hotspots`;
+        `${filteredPots.length} of ${allRecords.length} records mapped (${unmappedCount} unmapped) • ${filteredHs.length} LCC Danger Hotspots`;
 
       if (fitBounds && (filteredPots.length || filteredHs.length)) {
         const bounds = new maplibregl.LngLatBounds();
@@ -974,9 +1036,22 @@
     }
 
     function switchTab(name) {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        const active = b.dataset.tab === name;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
       document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${name}`));
-      if (name === "map") ensureMapInitialized();
+      if (name === "map") {
+        const selectedName = document.getElementById("boroughSelect").value;
+        const mapSel = document.getElementById("mapBoroughFilter");
+        const matched = state.boroughs.find((x) => x.lpa_name === selectedName);
+        if (matched && mapSel && Array.from(mapSel.options).some((o) => o.value === matched.lpa_code)) {
+          mapSel.value = matched.lpa_code;
+        }
+        ensureMapInitialized();
+        renderMapLayers(true);
+      }
     }
 
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
