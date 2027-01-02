@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(?:unspent|unallocated|(?:not\s+)?yet\s+(?:to\s+be\s+)?spent)\b",
+    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")

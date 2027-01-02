@@ -39,7 +39,13 @@ def engine(tmp_path: Path):
         instance.close()
 
 
-@pytest.mark.parametrize("query", ["unspent cycling", "cycling funds not yet spent", "cycling funds yet to be spent"])
+@pytest.mark.parametrize("query", [
+    "unspent cycling",
+    "cycling funds not yet spent",
+    "cycling funds yet to be spent",
+    "cycling funds not spent",
+    "cycling funds have not been spent",
+])
 def test_unspent_paraphrases_exclude_spent_and_unreceived(engine, query: str) -> None:
     result = engine.search(query, borough="Southwark", top_k=10)
     assert {row["status"] for row in result["results"]} == {"unallocated", "allocated_unspent"}
