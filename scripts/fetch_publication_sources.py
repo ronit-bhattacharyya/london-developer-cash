@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import sys
 import tempfile
 import urllib.error
 from pathlib import Path
@@ -16,10 +18,20 @@ from bs4 import BeautifulSoup
 
 if __package__:
     from .extraction.fetch_provenance import MAX_FETCH_BYTES, FetchProvenance, fetch_with_fallback
-    from .publication_provenance import RAW_PATH_RE, is_verified_main_ifs_source, load_manifest, load_primary_domains
+    from .publication_provenance import (
+        is_verified_main_ifs_source,
+        load_manifest,
+        load_primary_domains,
+        main_ifs_source_error,
+    )
 else:
     from extraction.fetch_provenance import MAX_FETCH_BYTES, FetchProvenance, fetch_with_fallback
-    from publication_provenance import RAW_PATH_RE, is_verified_main_ifs_source, load_manifest, load_primary_domains
+    from publication_provenance import (
+        is_verified_main_ifs_source,
+        load_manifest,
+        load_primary_domains,
+        main_ifs_source_error,
+    )
 
 PUBLISHED_STATUSES = {"published_on_time", "published_late", "published_date_unknown"}
 CITY_IFS_URL = "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf"
@@ -194,10 +206,23 @@ def _fetch_pinned_source(
         return provenance
 
 
-def fetch_publication_sources(parsed_dir: Path, raw_dir: Path, *, require_local: bool = False) -> int:
+def fetch_publication_sources(
+    parsed_dir: Path, raw_dir: Path, *, require_local: bool = False
+) -> dict[str, Any]:
+    """Verify or re-fetch every published authority's main IFS source.
+
+    Returns a report of verified authorities plus the ones that could not be verified
+    because their source was unreachable or the local bytes had drifted. Unreachable
+    sources are an environmental condition: they are quarantined and reported so the
+    indexer withholds that authority, instead of aborting the whole refresh. Malformed
+    or tampered record/manifest metadata still raises, because that is an integrity fault
+    that must never be silently downgraded. With ``require_local``, the pinned bytes
+    must already be present under ``raw_dir`` and the function never calls council URLs.
+    """
     manifest = load_manifest(raw_dir)
     domains = load_primary_domains()
-    verified = 0
+    verified: list[str] = []
+    unverified: dict[str, str] = {}
     for record_path in sorted(parsed_dir.glob("*.json")):
         record: dict[str, Any] = json.loads(record_path.read_text(encoding="utf-8"))
         status = record.get("compliance_status")
@@ -210,39 +235,41 @@ def fetch_publication_sources(parsed_dir: Path, raw_dir: Path, *, require_local:
         if not isinstance(entry, dict) or len(main_docs) != 1:
             raise ValueError(f"{code}: expected one main IFS and one manifest entry")
         doc = main_docs[0]
+
+        # Trust first: a record whose metadata disagrees with the manifest is never
+        # quarantined, it is rejected outright.
+        metadata_error = main_ifs_source_error(
+            doc, code, domains.get(code, ""), record.get("reporting_year"), entry
+        )
+        if metadata_error is not None:
+            raise ValueError(f"{code}: invalid main IFS manifest metadata ({metadata_error})")
+
         if is_verified_main_ifs_source(doc, code, domains.get(code, ""), record.get("reporting_year"), entry, raw_dir):
-            verified += 1
+            verified.append(code)
             continue
 
-        local_path = doc.get("local_path")
-        url = doc.get("url")
-        digest = doc.get("sha256")
-        relative_parts = local_path.split("/") if isinstance(local_path, str) else []
-        if (
-            not isinstance(local_path, str)
-            or not RAW_PATH_RE.fullmatch(local_path)
-            or not local_path.startswith(f"raw/{code}/")
-            or not isinstance(url, str)
-            or url not in {entry.get("url"), entry.get("final_url")}
-            or not isinstance(digest, str)
-            or digest.lower() != str(entry.get("sha256") or "").lower()
-            or not isinstance(entry.get("bytes_written"), int)
-            or entry["bytes_written"] <= 0
-        ):
-            raise ValueError(f"{code}: invalid main IFS manifest metadata")
-
+        local_path = str(doc["local_path"])
+        url = str(doc["url"])
+        digest = str(doc["sha256"])
+        relative_parts = local_path.split("/")
         target = raw_dir.joinpath(*relative_parts[1:])
+
+        # A drifted local copy may be refreshed only by explicit harvest jobs. Review and
+        # CI callers use require_local so all evidence comes from the hydrated raw mount.
         if target.exists():
-            raise ValueError(f"{code}: local source exists but does not match the manifest checksum")
+            if require_local:
+                raise ValueError(f"{code}: local source exists but does not match the manifest checksum")
+            target.unlink()
+        # A malformed manifest is an integrity fault: reject it before touching the network.
+        subpage_urls = entry.get("subpage_urls")
+        if subpage_urls is not None and (
+            not isinstance(subpage_urls, list)
+            or not all(isinstance(page_url, str) for page_url in subpage_urls)
+        ):
+            raise ValueError(f"{code}: manifest subpage_urls must be a list of strings")
         if require_local:
             raise ValueError(f"{code}: pinned source is missing from local raw/; remote fetching is disabled")
         try:
-            subpage_urls = entry.get("subpage_urls")
-            if subpage_urls is not None and (
-                not isinstance(subpage_urls, list)
-                or not all(isinstance(page_url, str) for page_url in subpage_urls)
-            ):
-                raise ValueError(f"{code}: manifest subpage_urls must be a list of strings")
             _fetch_pinned_source(
                 url,
                 target,
@@ -251,11 +278,23 @@ def fetch_publication_sources(parsed_dir: Path, raw_dir: Path, *, require_local:
                 subpage_urls=subpage_urls,
             )
         except ValueError as error:
-            raise ValueError(f"{code}: {error}") from error
+            # The council served bytes that disagree with the pinned manifest, so it has
+            # republished the statement. Withhold that authority until a human re-pins the
+            # checksum; never let unpinned bytes reach the register, and never let one
+            # council's editorial change abort every other council's verification.
+            unverified[code] = f"published source changed since it was pinned ({error})"
+            target.unlink(missing_ok=True)
+            continue
+        except (urllib.error.URLError, OSError) as error:
+            unverified[code] = f"source unreachable: {error}"
+            target.unlink(missing_ok=True)
+            continue
         if not is_verified_main_ifs_source(doc, code, domains.get(code, ""), record.get("reporting_year"), entry, raw_dir):
-            raise ValueError(f"{code}: fetched main IFS failed source provenance verification")
-        verified += 1
-    return verified
+            unverified[code] = "fetched main IFS failed source provenance verification"
+            target.unlink(missing_ok=True)
+            continue
+        verified.append(code)
+    return {"verified": verified, "unverified": unverified}
 
 
 def main() -> int:
@@ -266,9 +305,32 @@ def main() -> int:
         "--require-local", action="store_true",
         help="verify only source bytes already present under raw/; do not fetch from council websites",
     )
+    parser.add_argument(
+        "--report-out",
+        type=Path,
+        default=None,
+        help="Optional JSON path for the verified/unverified source coverage report",
+    )
     args = parser.parse_args()
-    count = fetch_publication_sources(args.parsed_dir, args.raw_dir, require_local=args.require_local)
-    print(f"Verified {count} main IFS source files for published-status records")
+    report = fetch_publication_sources(args.parsed_dir, args.raw_dir, require_local=args.require_local)
+    verified, unverified = report["verified"], report["unverified"]
+    print(f"Verified {len(verified)} main IFS source files for published-status records")
+    if unverified:
+        print(f"Unverified (quarantined) {len(unverified)} authority source(s):")
+        in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+        for code, reason in sorted(unverified.items()):
+            print(f"  - {code}: {reason}")
+            if in_actions:
+                # Annotate the run so a blocked council server is visible in the summary.
+                print(f"::warning title=Source unverified ({code})::{reason.replace(chr(10), ' ')}")
+    if args.report_out:
+        args.report_out.parent.mkdir(parents=True, exist_ok=True)
+        args.report_out.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+    # Fail closed only on a systemic outage: if every published authority is unverifiable
+    # there is nothing to index and the run should stop, not publish an empty register.
+    if not verified and unverified:
+        print("ERROR: no published authority source could be verified", file=sys.stderr)
+        return 1
     return 0
 
 

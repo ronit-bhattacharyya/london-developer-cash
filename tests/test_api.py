@@ -20,6 +20,8 @@ from scripts import retrieval_engine
 from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 from scripts.sqlite_publication import promotion_lock
 
+from conftest import _verified_source_builder
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -1319,30 +1321,43 @@ def test_index_rejects_published_status_without_a_main_source(
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
-    [("url", "https://example.gov.uk/ifs.pdf"),
-     ("url", "https://westminster.gov.uk.example.org/ifs.pdf"),
-     ("url", "https://www.westminster.gov.uk\\@example.org/ifs.pdf"),
-     ("url", "https://user@www.westminster.gov.uk/ifs.pdf"),
-     ("url", "https://www.westminster.gov.uk:bad/ifs.pdf"),
-     ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
-     ("local_path", "raw/borough/../../outside.pdf"),
-     ("local_path", "raw/E09000009/ifs.pdf"),
-     ("local_path", "raw/E09000033/invalid\u0000.pdf")],
+    ("field", "value", "reason"),
+    [
+        ("url", "https://example.gov.uk/ifs.pdf", "off-domain source URL has no trusted source_page"),
+        ("url", "https://westminster.gov.uk.example.org/ifs.pdf", "off-domain source URL has no trusted source_page"),
+        ("url", "https://www.westminster.gov.uk\\@example.org/ifs.pdf", "source URL is malformed"),
+        ("url", "https://user@www.westminster.gov.uk/ifs.pdf", r"source URL is not a plain council http\(s\) URL"),
+        ("url", "https://www.westminster.gov.uk:bad/ifs.pdf", "source URL is unparseable"),
+        ("sha256", "", "sha256 is not a 64-character hex digest"),
+        ("sha256", "g" * 64, "sha256 is not a 64-character hex digest"),
+        ("local_path", "", "local_path is not a contained raw/ path"),
+        ("local_path", "raw/borough/../../outside.pdf", "local_path is not a contained raw/ path"),
+        ("local_path", "raw/E09000009/ifs.pdf", "local_path is not inside raw/E09000033/"),
+        ("local_path", "raw/E09000033/invalid\u0000.pdf", "local_path is not a contained raw/ path"),
+    ],
 )
-def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Path, field: str, value: str) -> None:
+def test_index_rejects_untrusted_or_incomplete_unknown_date_source(
+    tmp_path: Path, field: str, value: str, reason: str
+) -> None:
     parsed = tmp_path / "parsed"
     parsed.mkdir()
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
     record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
     record["compliance_status"] = "published_date_unknown"
     record["publication_date"] = None
+    # Start from a sound, manifest-backed source so the only fault is the one under test.
+    builder = _verified_source_builder(raw_dir, tmp_path / "seed.db")
+    builder["attach"](record)
     doc = next(dict(source) for source in record["source_documents"] if source.get("doc_role") == "main_ifs")
     doc["reporting_year"] = "2025/26"
     doc[field] = value
     record["source_documents"] = [doc]
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
-        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
+    # A record that disagrees with its manifest is an integrity fault: it must stop the
+    # build, and it must say so precisely rather than reuse the generic "no source" text.
+    with pytest.raises(ValueError, match=f"untrusted main IFS metadata \\({reason}\\)"):
+        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db", raw_dir=raw_dir)
 
 
 def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None:
@@ -1704,7 +1719,8 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
 def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None:
     """Fully quarantined LPAs abstain; headline-quarantined LPAs serve verified pots with caveats."""
     for borough, expected_code in (
-        ("Greenwich", "E09000011"), ("Hammersmith and Fulham", "E09000013")
+        ("Greenwich", "E09000011"),
+        ("Hammersmith and Fulham", "E09000013"),
     ):
         resp = client.post("/api/search", json={"query": "unspent S106 transport", "borough": borough})
         assert resp.status_code == 200
@@ -1719,7 +1735,7 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
     for borough, expected_code, query in (
         ("Croydon", "E09000008", "unspent S106 transport"),
         ("MDC-OPDC", "MDC-OPDC", "cycling S106"),
-        ("City of London", "E09000001", "unspent S106 transport"),
+            ("City of London", "E09000001", "unspent S106 transport"),
     ):
         resp = client.post("/api/search", json={"query": query, "borough": borough})
         assert resp.status_code == 200

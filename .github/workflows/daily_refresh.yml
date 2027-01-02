@@ -97,7 +97,7 @@ jobs:
         run: test "${{ needs.hydrate-private-raw.outputs.raw_available }}" = true
 
       - name: Fetch and verify published-status source documents
-        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw --require-local
+        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw --require-local --report-out /tmp/source_coverage.json
 
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         id: stage2

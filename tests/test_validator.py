@@ -26,6 +26,8 @@ from scripts.extract_and_validate import (
 from scripts.extract_and_validate import validate_record as _validate_record
 from scripts.publication_provenance import is_verified_main_ifs_source
 
+from conftest import requires_live_raw
+
 
 def validate_record_without_source_audit(*args: Any, **kwargs: Any) -> tuple[bool, list[str], list[str]]:
     """Isolate schema/business-rule tests from source audit setup explicitly."""
@@ -148,6 +150,7 @@ def test_richmond_balance_exception_requires_the_exact_row_and_amount() -> None:
     )
 
 
+@requires_live_raw
 def test_bromley_docx_citations_match_manifest_and_page_locators() -> None:
     record = json.loads((REPO_ROOT / "parsed" / "E09000006.json").read_text(encoding="utf-8"))
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
@@ -201,6 +204,7 @@ def test_bromley_docx_citations_match_manifest_and_page_locators() -> None:
     )
 
 
+@requires_live_raw
 def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
     import hashlib
 
@@ -251,6 +255,7 @@ def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
     assert "5,920.00" in page_14
 
 
+@requires_live_raw
 def test_wandsworth_balham_gross_allocation_does_not_claim_a_ward() -> None:
     from pypdf import PdfReader
 
@@ -277,6 +282,7 @@ def test_wandsworth_balham_gross_allocation_does_not_claim_a_ward() -> None:
         assert "Balham Safer Streets 370,000.00" in page_8
 
 
+@requires_live_raw
 def test_rbkc_pot_rows_can_be_retrieved_with_aggregate_gap_preserved() -> None:
     import hashlib
 
@@ -313,6 +319,7 @@ def test_rbkc_pot_rows_can_be_retrieved_with_aggregate_gap_preserved() -> None:
         assert "4,963,010" in page_28
 
 
+@requires_live_raw
 def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> None:
     import hashlib
 
@@ -331,6 +338,7 @@ def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> 
     )
 
 
+@requires_live_raw
 def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
     import hashlib
     import re

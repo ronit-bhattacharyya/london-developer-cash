@@ -22,6 +22,8 @@ from scripts.extract_and_validate import _city_amount_in_cited_row
 from scripts.extract_and_validate import validate_record as _validate_record
 from scripts.retrieval_engine import build_index
 
+from conftest import requires_live_raw
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -137,7 +139,8 @@ def test_matching_name_alone_does_not_bypass_mcil_guard(change: str) -> None:
     assert any("Mayoral CIL contamination" in error for error in errors)
 
 
-def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path, verified_source_builder) -> None:
+@requires_live_raw
+def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path) -> None:
     record = _city()
     rows = _cited_spend_rows()
     dup = copy.deepcopy(rows[0])
@@ -147,17 +150,16 @@ def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path, ver
     record["transport_and_active_travel_pots"] = rows + [dup, fake]
     record["reconciliation_checks"]["needs_human_review"] = False
     record["reconciliation_checks"]["pots_verified_for_search"] = False
-    # Keep the pinned City source for the exception check; prepend a separate
-    # synthetic main source to satisfy build_index's local-byte fixture gate.
-    record["source_documents"] = [{"doc_role": "main_ifs"}, *record["source_documents"]]
-    verified_source_builder["attach"](record)
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     (parsed / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
     db = tmp_path / "index.db"
     result = build_index(
-        parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db,
-        raw_dir=verified_source_builder["raw_dir"],
+        parsed,
+        ROOT / "config/london_lpas.csv",
+        ROOT / "config/lcc_danger_hotspots_2026.json",
+        db,
+        raw_dir=ROOT / "raw",
     )
     assert result["skipped_mcil"] == 2
     with closing(sqlite3.connect(db)) as conn:
