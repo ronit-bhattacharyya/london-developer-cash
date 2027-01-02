@@ -132,7 +132,12 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     }]
     limited_golden = tmp_path / "limited-live-coverage.json"
     limited_golden.write_text(json.dumps({"cases": limited_cases}), encoding="utf-8")
-    limited = evaluate(db, limited_golden, require_quarantine_references=True)
+    limited = evaluate(
+        db,
+        limited_golden,
+        require_quarantine_references=True,
+        enforce_gates=True,
+    )
     assert limited["metrics"]["live_retrieval_lpa_coverage"] < 1.0
     assert limited["gates"]["live_retrieval_lpa_coverage"]["passed"] is False
 

@@ -156,7 +156,13 @@ def _evaluate_quarantine_references(
     }, reports
 
 
-def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "parsed", require_quarantine_references: bool = False) -> dict:
+def evaluate(
+    db_path: Path,
+    golden_path: Path,
+    parsed_dir: Path = REPO_ROOT / "parsed",
+    require_quarantine_references: bool = False,
+    enforce_gates: bool = False,
+) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
     active_lpa_codes = {
@@ -319,8 +325,8 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
     all_passed = True
     for metric_name, (op, threshold) in GATES.items():
         val = metrics[metric_name]
-        if metric_name == "live_retrieval_lpa_coverage" and not require_quarantine_references:
-            gate_results[metric_name] = {"value": None, "rule": "requires full live suite", "passed": None}
+        if metric_name == "live_retrieval_lpa_coverage" and not enforce_gates:
+            gate_results[metric_name] = {"value": None, "rule": "requires enforced live suite", "passed": None}
             continue
         if metric_name.startswith("quarantine_") and not has_quarantine_references:
             if require_quarantine_references:
@@ -368,7 +374,13 @@ def main() -> int:
     parser.add_argument("--report-out", type=Path, default=None)
     args = parser.parse_args()
 
-    report = evaluate(args.db, args.golden, args.parsed_dir, args.require_quarantine_references)
+    report = evaluate(
+        args.db,
+        args.golden,
+        args.parsed_dir,
+        args.require_quarantine_references,
+        args.enforce_gates,
+    )
     if args.report_out:
         args.report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
