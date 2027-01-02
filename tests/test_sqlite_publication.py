@@ -1,5 +1,7 @@
 import json
+import os
 import sqlite3
+import stat
 from contextlib import closing
 
 import pytest
@@ -36,14 +38,16 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     atomic_write_json(pending, {"promotion_id": "new", "entry": entry, "report": report})
     with open_read_snapshot(staged) as source, locked_live_target(live) as target:
         target.commit()
-        with pytest.raises(TimeoutError, match="remains in WAL"):
-            backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
-        assert pending.exists() and not changelog.exists() and not report_path.exists()
-        reader.close()
+        backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
+        assert pending.exists()
         assert recover_pending_changelog(live, changelog, pending, report_path)
         assert not pending.exists()
         assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry
         assert json.loads(report_path.read_text(encoding="utf-8")) == report
+        assert reader.execute("SELECT value FROM state").fetchone()[0] == "before"
+        with closing(sqlite3.connect(live)) as published:
+            assert published.execute("SELECT value FROM state").fetchone()[0] == "after"
+        reader.close()
     with closing(sqlite3.connect(live)) as conn:
         assert conn.execute("SELECT value FROM state").fetchone()[0] == "after" and conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
         assert conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0] == "new"
@@ -82,3 +86,15 @@ def test_backup_timeout_before_promotion_remains_failure(tmp_path, monkeypatch):
 
     assert json.loads(changelog.read_text(encoding="utf-8"))[0]["outcome"] == "interrupted"
     assert json.loads(report_path.read_text(encoding="utf-8")) == {"passed": False} and not pending.exists()
+
+
+def test_atomic_json_write_preserves_existing_permissions(tmp_path):
+    path = tmp_path / "report.json"
+    path.write_text('{"old":true}', encoding="utf-8")
+    os.chmod(path, 0o640)
+    expected_mode = stat.S_IMODE(path.stat().st_mode)
+
+    atomic_write_json(path, {"new": True})
+
+    assert path.read_text(encoding="utf-8") == '{\n  "new": true\n}'
+    assert stat.S_IMODE(path.stat().st_mode) == expected_mode

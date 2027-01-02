@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import sqlite3
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -83,8 +84,9 @@ def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, t
     source.backup(target, pages=128, progress=progress, sleep=0.1)
     target.commit()
     target.execute("PRAGMA busy_timeout=1000")
-    if (checkpoint := target.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()) and (checkpoint[0] != 0 or checkpoint[1] != checkpoint[2]):
-        raise TimeoutError("Snapshot was published, but active WAL readers prevented the checkpoint")
+    # A WAL commit is durable with synchronous=FULL. A reader may delay truncation,
+    # but that must not delay the matching audit records after promotion is visible.
+    target.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
 
 
 def _fsync_directory(path: Path) -> None:
@@ -107,21 +109,19 @@ def _promotion_id(path: Path) -> str | None:
         return str(row[0]) if row else None
 
 
-def _checkpoint_published_database(path: Path) -> None:
-    with contextlib.closing(sqlite3.connect(str(path), timeout=1)) as conn:
-        conn.execute("PRAGMA busy_timeout=1000")
-        if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
-            return
-        checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-        if checkpoint and (checkpoint[0] != 0 or checkpoint[1] != checkpoint[2]):
-            raise TimeoutError("Published snapshot remains in WAL while readers block checkpoint recovery")
-
-
 def atomic_write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing = path.lstat()
+    except FileNotFoundError:
+        existing_mode = None
+    else:
+        existing_mode = stat.S_IMODE(existing.st_mode) if stat.S_ISREG(existing.st_mode) else None
     fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     temp = Path(temp_name)
     try:
+        if existing_mode is not None:
+            os.chmod(temp, existing_mode)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(value, handle, indent=2)
             handle.flush()
@@ -150,7 +150,6 @@ def recover_pending_changelog(production: Path, changelog: Path, pending: Path, 
         raise ValueError("Pending changelog journal is invalid")
     promoted = _promotion_id(production) == journal["promotion_id"]
     if promoted:
-        _checkpoint_published_database(production)
         report = journal.get("report")
         if report is not None:
             if report_path is None or not isinstance(report, dict):

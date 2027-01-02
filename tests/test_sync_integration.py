@@ -88,6 +88,6 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
     assert "Verified 100% geocode cache provenance" in run.stdout
     assert "Overall: ALL GATES PASSED" in run.stdout
     assert hashlib.sha256(db.read_bytes()).hexdigest() != before
-    assert not Path(str(db) + "-journal").exists() and (not Path(str(db) + "-wal").exists() or Path(str(db) + "-wal").stat().st_size == 0)
+    assert not any(Path(str(db) + suffix).exists() for suffix in ("-wal", "-shm", "-journal"))
     with closing(sqlite3.connect(db)) as connection:
         assert connection.execute("PRAGMA quick_check").fetchone()[0] == "ok"

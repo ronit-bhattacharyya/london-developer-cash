@@ -604,13 +604,15 @@ def main() -> int:
         }
         with locked_live_target(prod_db) as live_target:
             old_snap = snapshot_summary(live_target)
-            # SQLite backup rejects an active destination transaction; promotion_lock serializes supported writers.
-            live_target.commit()
             with open_read_snapshot(staging_db) as staged_snapshot:
                 new_snap = snapshot_summary(staged_snapshot)
                 entry["diff"] = compute_diff(old_snap, new_snap)
                 report = json.loads(staging_report.read_text(encoding="utf-8"))
                 atomic_write_json(pending_changelog_path, {"promotion_id": promotion_id, "entry": entry, "report": report})
+                # The durable intent is recorded while SQLite still holds the reservation.
+                # Every supported production writer holds promotion_lock; direct build_index writes are rejected.
+                # SQLite backup needs a free destination transaction, so release the DB reservation only now.
+                live_target.commit()
                 backup_snapshot_with_recovery(
                     staged_snapshot, live_target, prod_db, changelog_path, pending_changelog_path,
                     data_dir / "last_eval_report.json",
