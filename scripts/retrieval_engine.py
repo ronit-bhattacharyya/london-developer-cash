@@ -877,7 +877,7 @@ def _build_index_at_path(
             if os.name == "nt"
             else (staged_directory_info.st_dev, staged_directory_info.st_ino)
         )
-        if staged_directory_info.st_dev != destination_directory_identity[0]:
+        if staged_directory_identity[0] != destination_directory_identity[0]:
             raise ValueError("Private staging and destination must be on the same filesystem for safe publication.")
         conn = sqlite3.connect(str(staged_path))
         try:
