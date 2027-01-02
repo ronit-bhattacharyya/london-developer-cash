@@ -17,7 +17,7 @@ env:
   FIREBASE_TOOLS_VERSION: "16.0.1"
 
 jobs:
-  pr-preview:
+  pr-preview-build:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -26,11 +26,42 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    steps:
+      - name: Checkout PR branch (no credentials)
+        uses: actions/checkout@v7
+
+      - name: Extract static standalone HTML
+        run: |
+          test -f web/standalone.html && test ! -L web/standalone.html
+          mkdir -p "${RUNNER_TEMP}/preview"
+          cp web/standalone.html "${RUNNER_TEMP}/preview/index.html"
+
+      - name: Upload preview HTML artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-preview-html
+          path: ${{ runner.temp }}/preview/index.html
+          retention-days: 1
+          if-no-files-found: error
+
+  pr-preview-deploy:
+    needs: pr-preview-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
       id-token: write
       pull-requests: write
     steps:
-      - name: Checkout PR branch (static assets only)
+      - name: Checkout trusted main config
         uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Download preview HTML artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: pr-preview-html
+          path: public
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -48,7 +79,6 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          cp web/standalone.html public/index.html
           npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "pr-${PR_NUMBER}" \
             --expires 7d --project london-developer-cash --non-interactive --json > /tmp/fb_preview.json
           python3 - <<'PY'
@@ -81,7 +111,7 @@ jobs:
   deploy-production:
     if: >-
       (
-        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
         (
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
@@ -100,80 +130,101 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
-      - name: Checkout verified commit SHA
+      - name: Checkout trusted main
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          ref: main
+
+      - name: Verify main tip matches evaluated CI SHA
+        id: verify_sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "${EVENT_NAME}" = "workflow_run" ]; then
+            if [ "${HEAD_SHA}" != "${RUN_HEAD_SHA}" ]; then
+              echo "Skipping superseded run (${RUN_HEAD_SHA}); main is at ${HEAD_SHA}."
+              echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          else
+            OK="$(gh api "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&branch=main&status=completed&per_page=50" \
+              --jq '[.workflow_runs[] | select(.name == "CI: Lint, Typecheck, API Tests & Docker Build" and .conclusion == "success")] | length')"
+            if [ "${OK}" = "0" ]; then
+              echo "::error::No successful CI run found for main commit ${HEAD_SHA}."
+              exit 1
+            fi
+          fi
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python 3.12
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Set up Node.js 22
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Install Python dependencies
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         run: pip install -r requirements.txt
 
       - name: Validate, rebuild staging index & enforce CI gates
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         run: |
           python scripts/extract_and_validate.py --parsed-dir parsed --schema config/ifs_schema.json
-          python scripts/retrieval_engine.py build \
-            --parsed-dir parsed \
-            --lpas config/london_lpas.csv \
-            --hotspots config/lcc_danger_hotspots_2026.json \
-            --db data/lcc_search.staging.db
-          python eval/eval_retrieval.py \
-            --db data/lcc_search.staging.db \
-            --golden eval/golden_queries.json \
-            --enforce-gates
+          python scripts/retrieval_engine.py build --parsed-dir parsed --lpas config/london_lpas.csv --hotspots config/lcc_danger_hotspots_2026.json --db data/lcc_search.staging.db
+          python eval/eval_retrieval.py --db data/lcc_search.staging.db --golden eval/golden_queries.json --enforce-gates
           mv data/lcc_search.staging.db data/lcc_search.db
 
       - name: Authenticate to Google Cloud (production deploy SA)
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
 
       - name: Set up gcloud CLI
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
       - name: Deploy API to Cloud Run
-        run: |
-          gcloud run deploy london-developer-cash \
-            --source . \
-            --region europe-west2 \
-            --project london-developer-cash \
-            --allow-unauthenticated \
-            --quiet
+        if: steps.verify_sha.outputs.should_deploy == 'true'
+        run: gcloud run deploy london-developer-cash --source . --region europe-west2 --project london-developer-cash --allow-unauthenticated --quiet
 
       - name: Deploy Firebase Hosting
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         run: |
           cp web/standalone.html public/index.html
           npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" deploy --only hosting --project london-developer-cash --non-interactive
 
       - name: Smoke-test live endpoints
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         run: |
           python3 - <<'PY'
           import json, time, urllib.request
           base = "https://london-developer-cash.web.app"
-          for attempt in range(10):
+          for i in range(10):
               try:
                   with urllib.request.urlopen(f"{base}/api/health", timeout=5) as r:
-                      health = json.loads(r.read().decode())
-                      assert r.status == 200 and health["pots_indexed"] > 0, health
+                      h = json.loads(r.read().decode())
+                      assert r.status == 200 and h["pots_indexed"] > 0, h
                   with urllib.request.urlopen(f"{base}/robots.txt", timeout=5) as r:
-                      robots = r.read().decode()
-                      assert r.status == 200 and "Disallow: /" in robots, robots
-                  print("DEPLOY_SMOKE_OK:", health["pots_indexed"])
+                      assert r.status == 200 and "Disallow: /" in r.read().decode()
+                  print("DEPLOY_SMOKE_OK:", h["pots_indexed"])
                   break
               except Exception:
-                  if attempt == 9:
+                  if i == 9:
                       raise
                   time.sleep(3)
           PY
