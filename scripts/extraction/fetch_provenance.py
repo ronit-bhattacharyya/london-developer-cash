@@ -23,7 +23,6 @@ MAX_FETCH_BYTES = 50 * 1024 * 1024
 _JS_CHALLENGE_RE = re.compile(r"(cf-browser-verification|just a moment|enable javascript|checking your browser|captcha)", re.I)
 _PinnedMap = dict[tuple[str, int], str]
 
-
 @dataclass(frozen=True)
 class FetchProvenance:
     """Audit provenance captured when fetching a raw council IFS document."""
@@ -37,7 +36,6 @@ class FetchProvenance:
     capture_method: str
     etag: str | None = None
     last_modified: str | None = None
-
 
 def _pin_url(url: str, *, resolve_dns: bool = True) -> tuple[str, int, str | None]:
     parts = urllib.parse.urlsplit(url)
@@ -60,10 +58,6 @@ def _pin_url(url: str, *, resolve_dns: bool = True) -> tuple[str, int, str | Non
     return host, port, first_ip
 
 
-def _validate_http_url(url: str, *, resolve_dns: bool = False) -> str | None:
-    return _pin_url(url, resolve_dns=resolve_dns)[2]
-
-
 class _BoundedFP:
     """Prevent HTTPRedirectHandler from draining unbounded redirect response bodies."""
     def __init__(self, fp: Any) -> None:
@@ -76,7 +70,6 @@ class _BoundedFP:
         return self._fp.close()
     def __getattr__(self, name: str) -> Any:
         return getattr(self._fp, name)
-
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     def __init__(self, pinned: _PinnedMap | None = None) -> None:
@@ -103,7 +96,6 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             raise
 
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
-
 
 def safe_urlopen(req_or_url: urllib.request.Request | str, timeout: int = 15) -> Any:
     """Open HTTP(S) request pinned to validated global IP with SSRF-guarded redirects."""
@@ -138,7 +130,6 @@ def safe_urlopen(req_or_url: urllib.request.Request | str, timeout: int = 15) ->
 
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), _H(), _HS(context=ctx), _SafeRedirectHandler(pinned)).open(req_or_url, timeout=timeout)
 
-
 def _atomic_write_bytes(dest_path: Path, data: bytes) -> None:
     fd, tmp_name = tempfile.mkstemp(prefix=".lcc_fetch_", dir=dest_path.parent)
     tmp_path = Path(tmp_name)
@@ -149,10 +140,8 @@ def _atomic_write_bytes(dest_path: Path, data: bytes) -> None:
     finally:
         tmp_path.unlink(missing_ok=True)
 
-
 def _is_challenge_html(ctype: str, body: bytes) -> bool:
-    return "html" in ctype.lower() and len(body) <= 512_000 and bool(_JS_CHALLENGE_RE.search(body[:8192].decode("utf-8", errors="ignore")))
-
+    return "html" in ctype.lower() and bool(_JS_CHALLENGE_RE.search(body[:8192].decode("utf-8", errors="ignore")))
 
 def _default_http_fetch(url: str, timeout: int, max_bytes: int = MAX_FETCH_BYTES) -> tuple[bytes, str, int, str, str | None, str | None]:
     req = urllib.request.Request(url, headers={"User-Agent": "LCC-IFS-Harvester/1.0"})
@@ -160,15 +149,19 @@ def _default_http_fetch(url: str, timeout: int, max_bytes: int = MAX_FETCH_BYTES
         body = resp.read(max_bytes + 1)
         if len(body) > max_bytes:
             raise ValueError(f"Response exceeded {max_bytes} byte limit for {url}")
+        length = resp.headers.get("Content-Length")
+        if length is not None and len(body) < int(length):
+            raise ValueError(f"Incomplete response for {url}: received {len(body)} of {length} bytes")
         return body, resp.geturl(), int(getattr(resp, "status", 200)), resp.headers.get("Content-Type", ""), resp.headers.get("ETag"), resp.headers.get("Last-Modified")
-
 
 def fetch_with_fallback(
     url: str, dest_path: Path, *, http_fetcher: Callable[[str, int], tuple[bytes, str, int, str, str | None, str | None]] | None = None,
     timeout: int = 20, max_bytes: int = MAX_FETCH_BYTES,
 ) -> FetchProvenance:
     """Fetch HTTP(S) URL with pinned-IP SSRF guards, atomic writes, and fail-closed bot-gate handling."""
-    _validate_http_url(url)
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be positive")
+    _pin_url(url, resolve_dns=False)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     now_utc = dt.datetime.now(dt.timezone.utc).isoformat()
     body, final_url, status, ctype, etag, last_mod = http_fetcher(url, timeout) if http_fetcher else _default_http_fetch(url, timeout, max_bytes)
@@ -180,7 +173,6 @@ def fetch_with_fallback(
         raise RuntimeError(f"HTTP fetch returned status {status} or empty body for {url}")
     _atomic_write_bytes(dest_path, body)
     return FetchProvenance(url, final_url, status, ctype, hashlib.sha256(body).hexdigest(), len(body), now_utc, "http", etag, last_mod)
-
 
 def record_fetch_provenance(manifest: dict[str, Any], lpa_code: str, lpa_name: str, prov: FetchProvenance, local_path: str) -> dict[str, Any]:
     """Merge fetch provenance into raw/manifest.json without discarding unrelated keys."""

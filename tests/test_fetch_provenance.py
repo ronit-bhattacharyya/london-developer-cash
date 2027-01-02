@@ -9,7 +9,9 @@ import socket
 import ssl
 import urllib.error
 import urllib.request
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,7 +22,6 @@ from scripts.extraction import fetch_provenance as fp
 def _pub_dns(host: str, *_a: Any, **_k: Any) -> list[tuple[Any, ...]]:
     ip = "169.254.169.254" if host == "meta" else ("127.0.0.1" if host in {"127.0.0.1", "evil.test"} else "93.184.216.34")
     return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 443))]
-
 
 def test_fetch_http_provenance_atomic_and_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     dest, payload, swaps = tmp_path / "ifs.pdf", b"%PDF-1.4 fake bytes", []
@@ -35,7 +36,7 @@ def test_fetch_http_provenance_atomic_and_fail_closed(tmp_path: Path, monkeypatc
     assert merged["existing_note"] == "keep" and merged["final_url"] == prov.final_url
     for st, body, ctype, match in (
         (206, b"part", "application/pdf", "status 206"), (404, b"no", "text/html", "status 404"), (200, b"", "application/pdf", "empty body"),
-        (403, b"denied", "text/html", "blocked or JS-gated"), (200, b"<html>Just a moment... enable javascript</html>", "text/html", "blocked or JS-gated"),
+        (403, b"denied", "text/html", "blocked or JS-gated"), (200, b"<html>Just a moment... enable javascript</html>" + b"x" * 512_001, "text/html", "blocked or JS-gated"),
     ):
         with pytest.raises(RuntimeError, match=match):
             fp.fetch_with_fallback("https://council.gov.uk/ifs", dest, http_fetcher=lambda _u, _t, s=st, b=body, c=ctype: (b, "https://council.gov.uk/ifs", s, c, None, None))
@@ -43,8 +44,15 @@ def test_fetch_http_provenance_atomic_and_fail_closed(tmp_path: Path, monkeypatc
         fp.fetch_with_fallback("https://council.gov.uk/big", dest, max_bytes=4, http_fetcher=lambda _u, _t: (b"12345", "https://council.gov.uk/big", 200, "application/pdf", None, None))
     with pytest.raises(ValueError, match="Disallowed URL scheme"):
         fp.fetch_with_fallback("file:///etc/passwd", dest)
+    with pytest.raises(ValueError, match="positive"):
+        fp.fetch_with_fallback("https://council.gov.uk/ifs", dest, max_bytes=-2, http_fetcher=lambda _u, _t: pytest.fail("fetch called"))
     assert dest.read_bytes() == payload
 
+def test_default_fetch_rejects_truncated_content_length(monkeypatch: pytest.MonkeyPatch) -> None:
+    resp = SimpleNamespace(status=200, headers={"Content-Length": "9"}, read=lambda _n: b"short", geturl=lambda: "https://council.gov.uk/ifs")
+    monkeypatch.setattr(fp, "safe_urlopen", lambda *_a, **_k: nullcontext(resp))
+    with pytest.raises(ValueError, match="Incomplete response"):
+        fp._default_http_fetch("https://council.gov.uk/ifs", timeout=2)
 
 def test_safe_urlopen_pins_ip_preserves_host_and_sni(monkeypatch: pytest.MonkeyPatch) -> None:
     calls, dns_calls, sni, sent = [], [], [], []
@@ -59,7 +67,6 @@ def test_safe_urlopen_pins_ip_preserves_host_and_sni(monkeypatch: pytest.MonkeyP
         assert resp.read() == b"ok"
     assert calls == [("93.184.216.34", 443)] and sni == ["council.gov.uk"] and len(dns_calls) == 1 and b"Host: council.gov.uk\r\n" in b"".join(sent)
 
-
 def test_safe_redirect_bounds_body_blocks_ssrf_and_rejects_head_303(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", _pub_dns)
     class _SpyFP:
@@ -73,7 +80,6 @@ def test_safe_redirect_bounds_body_blocks_ssrf_and_rejects_head_303(monkeypatch:
         handler.http_error_303(urllib.request.Request("https://council.gov.uk/ifs", method="HEAD"), fp2, 303, "See Other", {"location": "https://council.gov.uk/other"})
     out = handler.redirect_request(urllib.request.Request("https://council.gov.uk/ifs", method="HEAD"), None, 302, "Found", {}, "https://council.gov.uk/new")
     assert fp1.closed and fp2.closed and out is not None and out.get_method() == "HEAD"
-
 
 def test_check_remote_headers_uses_safe_urlopen_and_last_head_keys(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     lpas, manifest = tmp_path / "lpas.csv", tmp_path / "manifest.json"
