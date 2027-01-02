@@ -10,7 +10,7 @@ Please provide the following information in machine-readable format (CSV or XLSX
 2. A line-item schedule of all unallocated and allocated-but-unspent Section 106 contributions held as of 31 March 2026 earmarked for transport, highways, cycling, walking, Healthy Streets, or public realm, including: planning reference, site address/postcode, amount held (£), and contractual clawback/expiry date.
 3. Unspent Neighbourhood CIL (NCIL) balances by local committee / ward as of 31 March 2026 (plus the most recent available balance if updated since that date) and the dates of the next public community bidding window.
 
-If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+Please exclude Mayoral CIL (MCIL1/MCIL2) and TfL/GLA pass-through sums across all items above so borough-spendable totals are not overstated. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
 
 Yours faithfully,
 [Local LCC Borough Group Coordinator — Sutton]

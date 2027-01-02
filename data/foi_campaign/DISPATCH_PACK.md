@@ -5,9 +5,9 @@
 
 ## Pre-Flight Checklist
 
-1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using a real applicant name, paste the request text from each draft file below (replacing the `[Local LCC Borough Group Coordinator — ...]` placeholder with your real name if not auto-filled), and verify your full name appears in the WhatDoTheyKnow preview before submitting.
-2. **Rate pacing & privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Do not record personal emails or private caseworker details in `campaign_register.csv` (the file is public).
-3. **Track submissions:** Update `status`, `submitted_date`, and `wdtk_request_url` in `data/foi_campaign/campaign_register.csv` as each request is filed.
+1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using a real applicant name, paste the request text from each draft file into the WhatDoTheyKnow web form (replacing the `[Local LCC Borough Group Coordinator — ...]` placeholder with your real name inside the browser form only—never commit personal names into tracked `data/foi_drafts/*.txt` files), and verify your full name appears in the WhatDoTheyKnow preview before submitting.
+2. **Pacing & privacy:** Submit in small daily batches to avoid WhatDoTheyKnow anti-spam throttling. Do not record personal emails or private caseworker details in `campaign_register.csv` (the file is public).
+3. **Track submissions:** Update `status`, `submitted_date`, and `wdtk_request_url` in `data/foi_campaign/campaign_register.csv` as each request is filed. Once a borough publishes its 2025/26 IFS, update `parsed/<code>.json` and remove the resolved row from `campaign_register.csv` and this table in the same PR.
 
 ## Wave 1 — 11 Overdue 2025/26 LPAs
 
@@ -27,6 +27,8 @@
 
 *Before submitting each request, confirm the authority name displayed at the top of the WhatDoTheyKnow request form matches the target borough.*
 
+**Scope & MDC guardrails:** The 11 rows above are enforced against `parsed/*.json` (`compliance_status == "missing_2025_26"`) by `tests/test_foi_campaign.py` in CI. Every Wave 1 draft excludes Mayoral CIL (MCIL1/MCIL2) across all items; Ealing and Newham include OPDC and post-December-2024 LLDC separation clauses respectively. Any future waves covering other OPDC-overlap (Brent, Hammersmith & Fulham) or former-LLDC (Hackney, Tower Hamlets, Waltham Forest) boroughs must include the same MDC separation carve-outs.
+
 ## Overdue Internal Review Template (Day 21+)
 
 ```text
@@ -34,11 +36,11 @@ Dear Freedom of Information Officer,
 
 Please pass this on to the person who conducts Freedom of Information / Environmental Information Regulations reviews.
 
-I am writing to request an internal review of [Authority Name]'s handling of my FOI/EIR request '[Subject]' (received on [Receipt Date]).
+I am writing to request an internal review of [Authority Name]'s handling of my FOI/EIR request '[Subject]' (Reference: [Request Reference], received on [Receipt Date]).
 
 Under Section 10(1) of the Freedom of Information Act 2000 and Regulation 5(2) of the Environmental Information Regulations 2004, the authority should have responded promptly and within 20 working days. No substantive response has been received.
 
-Please complete the internal review and provide the requested information within 20 working days (in line with ICO Section 45 Code of Practice guidance), after which I may refer the matter to the Information Commissioner's Office (ICO).
+Please complete the internal review and provide the requested information within 20 working days (per non-statutory ICO Section 45 Code of Practice guidance), after which I may refer the matter to the Information Commissioner's Office (ICO).
 
 Yours faithfully,
 [Applicant Name]

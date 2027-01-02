@@ -39,7 +39,10 @@ def _validate_register_row(row: dict[str, str]) -> None:
     status = row["status"]
     if status not in VALID_REGISTER_STATUSES:
         raise ValueError(f"{code}: invalid status {status!r}")
-    if status != "ready_to_send":
+    if status == "ready_to_send":
+        if row["submitted_date"] or row["wdtk_request_url"]:
+            raise ValueError(f"{code}: ready_to_send row must not have submitted_date or request URL")
+    else:
         dt.date.fromisoformat(row["submitted_date"])
         req = urlsplit(row["wdtk_request_url"])
         if (
@@ -71,6 +74,8 @@ def test_wave1_drafts_cite_schedule_2_and_cost_limit_clause() -> None:
         text = draft_path.read_text(encoding="utf-8")
         assert "Schedule 2 CIL report and Section 106 summary" in text, code
         assert "Schedule 2 Paragraph 2 CIL report" not in text, code
+        assert "Paragraph 3 Section 106 summary" not in text, code
+        assert "MCIL1/MCIL2" in text, code
         assert "appropriate cost limit" in text, code
 
 
@@ -112,3 +117,5 @@ def test_register_row_validator_enforces_submitted_and_url_rules() -> None:
         _validate_register_row({**base, "wdtk_request_url": "https://example.org/foi"})
     with pytest.raises(ValueError, match="invalid WDTK new-request URL"):
         _validate_register_row({**base, "wdtk_new_request_url": "https://example.org/new/ealing"})
+    with pytest.raises(ValueError, match="ready_to_send row must not have"):
+        _validate_register_row({**base, "status": "ready_to_send"})
