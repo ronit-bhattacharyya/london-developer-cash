@@ -229,11 +229,12 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
     funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
     hotspot = target.get("nearest_hotspot") or {}
-    distance_m = hotspot.get("distance_m")
-    try:
-        distance_m = float(distance_m)
-    except (TypeError, ValueError):
-        distance_m = None
+    raw_distance_m = hotspot.get("distance_m")
+    distance_m = (
+        raw_distance_m
+        if isinstance(raw_distance_m, (int, float)) and not isinstance(raw_distance_m, bool)
+        else None
+    )
     hotspot_note = (
         f"The index places this record about {round(distance_m)}m from LCC Danger Hotspot "
         f"'{hotspot.get('name') or 'nearest'}'. "
