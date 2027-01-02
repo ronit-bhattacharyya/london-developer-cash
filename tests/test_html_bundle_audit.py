@@ -27,6 +27,7 @@ def test_bundle_returns_only_the_page_for_each_url() -> None:
     assert "£222" not in BeautifulSoup(pages[A], "html.parser").get_text()
     assert "£222" in BeautifulSoup(pages[B], "html.parser").get_text()
     assert _html_bundle_pages(_page(ROOT, "ordinary page"), ROOT) == {}
+    assert set(_html_bundle_pages(_bundle().replace("<!-- PAGE:", "<!-- page:"), ROOT)) == {A, B}
 
 
 @pytest.mark.parametrize("broken", [
@@ -67,6 +68,27 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     wrong_page["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = B
     ok, errors, _ = validate_record(wrong_page, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("not found verbatim" in error for error in errors)
+    lowercase_bundle = raw / "E09000099" / "lowercase.html"
+    lowercase_bundle.write_text(_bundle().replace("<!-- PAGE:", "<!-- page:"), encoding="utf-8")
+    lowercase_source = dict(source, local_path="raw/E09000099/lowercase.html")
+    lowercase_source["sha256"] = hashlib.sha256(lowercase_bundle.read_bytes()).hexdigest()
+    root_cited_record = copy.deepcopy(record)
+    root_cited_record["source_documents"] = [lowercase_source]
+    root_cited_record["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = ROOT
+    root_only_manifest = {"E09000099": dict(lowercase_source)}
+    ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=root_only_manifest, audit_strict=True)
+    assert not ok and any("citation source_url does not match" in error for error in errors)
+
+    later_source_path = raw / "E09000099" / "later.csv"
+    later_source_path.write_text("income £999", encoding="utf-8")
+    later_source = {
+        "url": A, "file_type": "csv", "local_path": "raw/E09000099/later.csv",
+        "sha256": hashlib.sha256(later_source_path.read_bytes()).hexdigest(),
+    }
+    collision_record = copy.deepcopy(record)
+    collision_record["source_documents"] = [source, later_source]
+    ok, errors, _ = validate_record(collision_record, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert not ok and any("source URL collision" in error for error in errors)
     unmarked = raw / "E09000099" / "unmarked.html"
     unmarked.write_text(_page(ROOT, "income £111"), encoding="utf-8")
     unmarked_source = dict(source, local_path="raw/E09000099/unmarked.html")

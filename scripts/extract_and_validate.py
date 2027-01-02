@@ -274,13 +274,14 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
 
 def _html_bundle_pages(raw_html: str, bundle_url: str) -> dict[str, str]:
     """Map marked, same-authority bundled pages to their own canonical HTML."""
-    if not raw_html.lstrip().startswith("<!-- PAGE:"):
+    marker_prefixes = list(re.finditer(r"<!--\s*PAGE\b", raw_html, re.IGNORECASE))
+    if not marker_prefixes:
         return {}
     if BeautifulSoup is None:
         raise ValueError("HTML bundle verification requires Beautiful Soup")
     marker = re.compile(r"<!--\s*PAGE:\s*[^\s()]+\s*\((https?://[^)]+)\)\s*-->", re.IGNORECASE)
     matches = list(marker.finditer(raw_html))
-    if not matches or raw_html[:matches[0].start()].strip():
+    if len(matches) != len(marker_prefixes) or raw_html[:matches[0].start()].strip():
         raise ValueError("HTML bundle markers are invalid")
     origin = urlsplit(bundle_url)
     if origin.scheme.lower() != "https" or not origin.hostname or origin.username or origin.password:
@@ -781,6 +782,14 @@ def validate_record(
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
 
+        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]]) -> None:
+            if not source_url:
+                return
+            if source_url in pages_by_url:
+                emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
+                return
+            pages_by_url[source_url] = source_entry
+
         if not docs:
             emit_audit("[H1.2] --raw-dir was supplied but source_documents is empty")
 
@@ -850,17 +859,16 @@ def validate_record(
                         ):
                             raise ValueError("HTML bundle requires matching source and manifest provenance")
                     else:
-                        if doc_url:
-                            pages_by_url[doc_url] = entry
+                        _register_source_url(doc_url, entry)
                     if any(page_url in pages_by_url for page_url in bundled_pages):
                         raise ValueError("HTML bundle page collides with another source URL")
                     for page_url, html in bundled_pages.items():
                         text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
-                        pages_by_url[page_url] = ("html", {"all": text, "html": html})
+                        _register_source_url(page_url, ("html", {"all": text, "html": html}))
                 except ValueError as exc:
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
-            elif doc_url:
-                pages_by_url[doc_url] = entry
+            else:
+                _register_source_url(doc_url, entry)
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")
