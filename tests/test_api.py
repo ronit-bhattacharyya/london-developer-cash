@@ -247,21 +247,12 @@ def test_staging_build_rejects_configured_symlink_filename(
     assert production_target.read_bytes() == b"live database"
 
 
-def test_build_index_refreshes_existing_staging_wal_database_with_sqlite_backup(
+def test_build_index_refuses_to_replace_existing_wal_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     target = tmp_path / "staging" / "existing.db"
     target.parent.mkdir()
-
-    def populate_staging_index(
-        conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path
-    ) -> dict[str, str]:
-        conn.execute("CREATE TABLE refreshed (value TEXT)")
-        conn.execute("INSERT INTO refreshed VALUES ('new snapshot')")
-        return {}
-
-    monkeypatch.setattr(retrieval_engine, "_populate_index", populate_staging_index)
     conn = sqlite3.connect(target)
     try:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -270,13 +261,12 @@ def test_build_index_refreshes_existing_staging_wal_database_with_sqlite_backup(
         conn.commit()
         assert Path(f"{target}-wal").exists()
 
-        retrieval_engine.build_index(
-            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
-        )
+        with pytest.raises(ValueError, match="existing database"):
+            retrieval_engine.build_index(
+                tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+            )
 
-        assert conn.execute("SELECT value FROM refreshed").fetchone()[0] == "new snapshot"
-        with pytest.raises(sqlite3.OperationalError, match="no such table: state"):
-            conn.execute("SELECT value FROM state").fetchone()
+        assert conn.execute("SELECT value FROM state").fetchone()[0] == "old snapshot"
     finally:
         conn.close()
 

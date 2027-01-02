@@ -37,6 +37,22 @@ def test_staging_database_name_avoids_configured_live_database_basename(
     assert daily_sync._staging_database_name() != first_stage_name
 
 
+def test_staging_database_name_avoids_resolved_configured_live_database_basename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    actual_live_db = tmp_path / "live" / "lcc_search.staging.db"
+    actual_live_db.parent.mkdir()
+    actual_live_db.touch()
+    configured_alias = tmp_path / "configured-live.db"
+    try:
+        configured_alias.symlink_to(actual_live_db)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    monkeypatch.setenv("LCC_DB_PATH", str(configured_alias))
+
+    assert daily_sync._staging_database_name() != actual_live_db.name
+
+
 def test_h5_1_check_remote_headers_preserves_sha256_and_local_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -279,7 +295,8 @@ def test_staging_manifest_pins_pair_and_blocks_concurrent_run(
     assert daily_sync.main() == 0
     gen = json.loads((tmp_path / "data/staging_generation.json").read_text(encoding="utf-8"))
     assert set(gen["artifacts"]) == {"db", "eval_report"}
-    assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(tmp_path / "data/lcc_search.staging.db")
+    staged_db_path = tmp_path / "data" / gen["artifacts"]["db"]["filename"]
+    assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(staged_db_path)
     assert gen["artifacts"]["eval_report"]["sha256"] == daily_sync._sha256_file(tmp_path / "data/staging_eval_report.json")
     marker = tmp_path / "data/.lcc-staging.in-progress"
     assert not marker.exists()
@@ -339,7 +356,8 @@ def test_staging_out_dir_isolates_artifacts_and_guards_mode(
     monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--no-promote", "--staging-out-dir", str(out_dir)])
     assert daily_sync.main() == 0
     gen = json.loads((out_dir / "staging_generation.json").read_text(encoding="utf-8"))
-    assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(out_dir / "lcc_search.staging.db")
+    staged_db_path = out_dir / gen["artifacts"]["db"]["filename"]
+    assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(staged_db_path)
     assert gen["artifacts"]["eval_report"]["sha256"] == daily_sync._sha256_file(out_dir / "staging_eval_report.json")
     assert not (out_dir / ".lcc-staging.in-progress").exists()
     assert not (tmp_path / "data/lcc_search.staging.db").exists()

@@ -698,56 +698,17 @@ def _windows_replace_in_pinned_directory(
             close_handle(source)
 
 
-def _refresh_existing_staging_database(
-    staged_path: Path,
-    target_path: Path,
-    *,
-    expected_target_identity: tuple[int, int],
-    expected_directory_identity: tuple[int, int],
-) -> None:
-    """Refresh an existing non-production index through SQLite's backup API."""
-    directory_info = os.stat(target_path.parent)
-    if (directory_info.st_dev, directory_info.st_ino) != expected_directory_identity:
-        raise ValueError("Destination directory changed before SQLite backup publication.")
-    try:
-        target_info = target_path.lstat()
-    except FileNotFoundError as exc:
-        raise ValueError("Staging database disappeared before SQLite backup publication.") from exc
-    target_identity = (target_info.st_dev, target_info.st_ino)
-    if target_path.is_symlink() or not target_path.is_file() or target_identity != expected_target_identity:
-        raise ValueError("Staging database changed before SQLite backup publication.")
-    _reject_live_database_target(target_path)
-    _reject_production_database_filename(target_path)
-
-    source = sqlite3.connect(str(staged_path))
-    destination = sqlite3.connect(str(target_path), timeout=30)
-    try:
-        _guard_builder_connection(destination)
-        source.backup(destination)
-    finally:
-        destination.close()
-        source.close()
-
-
 def _build_index_at_path(
     parsed_dir: Path,
     lpas_csv: Path,
     hotspots_json: Path,
     db_path: Path,
 ) -> dict[str, Any]:
-    """Build privately, then publish or refresh using SQLite's backup API."""
+    """Build privately, then publish through the guarded atomic replacement."""
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(db_path)
     _reject_production_database_filename(target_path)
-    existing_target_identity: tuple[int, int] | None = None
-    try:
-        existing_target_info = target_path.lstat()
-    except FileNotFoundError:
-        _reject_unsafe_database_replacement(target_path)
-    else:
-        if target_path.is_symlink() or not target_path.is_file():
-            raise ValueError("Existing staging database must be a regular file.")
-        existing_target_identity = (existing_target_info.st_dev, existing_target_info.st_ino)
+    _reject_unsafe_database_replacement(target_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     destination_directory_info = os.stat(target_path.parent)
     destination_directory_identity = (destination_directory_info.st_dev, destination_directory_info.st_ino)
@@ -764,18 +725,10 @@ def _build_index_at_path(
             conn.commit()
         finally:
             conn.close()
-        if existing_target_identity is None:
-            _replace_staged_index(staged_path, target_path,
-                                  staged_directory_identity=staged_directory_identity,
-                                  staged_file_identity=staged_file_identity,
-                                  destination_directory_identity=destination_directory_identity)
-        else:
-            _refresh_existing_staging_database(
-                staged_path,
-                target_path,
-                expected_target_identity=existing_target_identity,
-                expected_directory_identity=destination_directory_identity,
-            )
+        _replace_staged_index(staged_path, target_path,
+                              staged_directory_identity=staged_directory_identity,
+                              staged_file_identity=staged_file_identity,
+                              destination_directory_identity=destination_directory_identity)
         summary["db_path"] = str(db_path)
         return summary
 

@@ -91,14 +91,13 @@ def _normalized_database_name(name: str) -> str:
 
 
 def _staging_database_name() -> str:
-    """Choose a stage filename distinct from every configured production DB."""
+    """Choose a fresh stage filename distinct from configured production DBs."""
     live_names = {_normalized_database_name("lcc_search.db")}
     if configured_db := os.environ.get("LCC_DB_PATH"):
-        live_names.add(_normalized_database_name(Path(configured_db).name))
+        configured_path = Path(configured_db)
+        live_names.add(_normalized_database_name(configured_path.name))
+        live_names.add(_normalized_database_name(configured_path.resolve().name))
 
-    candidate = "lcc_search.staging.db"
-    if _normalized_database_name(candidate) not in live_names:
-        return candidate
     while True:
         candidate = f"lcc_search.staging.{uuid.uuid4().hex}.db"
         if _normalized_database_name(candidate) not in live_names:
