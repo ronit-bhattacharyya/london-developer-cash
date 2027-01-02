@@ -71,13 +71,18 @@ TFL_PASSTHROUGH_RE = re.compile(
 # Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
 _MCIL_TERM_RE = re.compile(
     r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?"
-    r"|crossrail(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b"
-    r"(?![^.;\n]{0,80}\b(?:levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:paid|transferred)\s+to\s+tfl)\b|[^.;\n]{0,80}£\s*\d))"
-    r"|elizabeth\s+line(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b"
-    r"(?![^.;\n]{0,80}\b(?:levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:paid|transferred)\s+to\s+tfl)\b|[^.;\n]{0,80}£\s*\d))"
+    r"|crossrail|elizabeth\s+line"
     r"|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
+    re.IGNORECASE,
+)
+_MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
+    r"^\s+(?:stations?|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b",
+    re.IGNORECASE,
+)
+_MCIL_FINANCIAL_CONTEXT_RE = re.compile(
+    r"\b(?:levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:paid|transferred)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
 _COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?)\b", re.IGNORECASE)
@@ -113,9 +118,23 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
     if _COORD_BCIL_MCIL_RE.search(norm):
         return True
     for m in _MCIL_TERM_RE.finditer(norm):
+        if _is_nonfinancial_project_reference(norm, m.start(), m.end()):
+            continue
         if not _is_unambiguously_excluded(norm, m.start(), m.end()):
             return True
     return False
+
+
+def _is_nonfinancial_project_reference(text: str, start: int, end: int) -> bool:
+    if text[start:end].casefold() not in {"crossrail", "elizabeth line"}:
+        return False
+    if not _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80]):
+        return False
+
+    clause_start = max(text.rfind(".", 0, start), text.rfind(";", 0, start), text.rfind("\n", 0, start)) + 1
+    clause_ends = [position for mark in (".", ";", "\n") if (position := text.find(mark, end)) >= 0]
+    clause_end = min(clause_ends) if clause_ends else len(text)
+    return not _MCIL_FINANCIAL_CONTEXT_RE.search(text[clause_start:clause_end])
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
 EDITORIAL_LABEL_RE = re.compile(
