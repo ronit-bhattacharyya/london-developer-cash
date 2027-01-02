@@ -5,7 +5,7 @@ from contextlib import closing
 import pytest
 from scripts.sqlite_publication import (
     atomic_write_json,
-    backup_snapshot,
+    backup_snapshot_with_recovery,
     locked_live_target,
     open_read_snapshot,
     recover_pending_changelog,
@@ -22,6 +22,7 @@ def make_index(path, run_id, value):
 
 def test_backup_preserves_wal_reader_snapshot(tmp_path):
     live, staged = tmp_path / "live.db", tmp_path / "stage.db"
+    changelog, pending, report_path = tmp_path / "changelog.json", tmp_path / ".pending.json", tmp_path / "report.json"
     make_index(live, "old", "before")
     with closing(sqlite3.connect(live)) as conn:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -30,12 +31,16 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     reader = sqlite3.connect(live)
     reader.execute("BEGIN")
     assert reader.execute("SELECT value FROM state").fetchone()[0] == "before"
+    entry, report = {"sync_run_id": "new", "outcome": "completed", "diff": {"events": []}}, {"passed": True}
+    atomic_write_json(pending, {"promotion_id": "new", "entry": entry, "report": report})
     with open_read_snapshot(staged) as source, locked_live_target(live) as target:
         target.commit()
         with pytest.raises(TimeoutError, match="checkpoint"):
-            backup_snapshot(source, target)
+            backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
         reader.close()
-        backup_snapshot(source, target)
+        assert not pending.exists()
+        assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry
+        assert json.loads(report_path.read_text(encoding="utf-8")) == report
     with closing(sqlite3.connect(live)) as conn:
         assert conn.execute("SELECT value FROM state").fetchone()[0] == "after" and conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
         assert conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0] == "new"

@@ -151,3 +151,20 @@ def recover_pending_changelog(production: Path, changelog: Path, pending: Path, 
         append_run(changelog, failed)
     pending.unlink(missing_ok=True)
     _fsync_directory(pending.parent)
+
+
+def backup_snapshot_with_recovery(
+    source: sqlite3.Connection,
+    target: sqlite3.Connection,
+    production: Path,
+    changelog: Path,
+    pending: Path,
+    report_path: Path,
+) -> None:
+    try:
+        backup_snapshot(source, target)
+    except TimeoutError:
+        if target.in_transaction:
+            target.rollback()
+        recover_pending_changelog(production, changelog, pending, report_path)
+        raise

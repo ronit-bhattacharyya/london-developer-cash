@@ -41,7 +41,7 @@ refresh_workspace = workspace_module.refresh_workspace
 try:
     from .sqlite_publication import (
         atomic_write_json,
-        backup_snapshot,
+        backup_snapshot_with_recovery,
         locked_live_target,
         open_read_snapshot,
         recover_pending_changelog,
@@ -51,7 +51,7 @@ try:
 except ImportError:
     from sqlite_publication import (
         atomic_write_json,
-        backup_snapshot,
+        backup_snapshot_with_recovery,
         locked_live_target,
         open_read_snapshot,
         recover_pending_changelog,
@@ -611,7 +611,10 @@ def main() -> int:
                 entry["diff"] = compute_diff(old_snap, new_snap)
                 report = json.loads(staging_report.read_text(encoding="utf-8"))
                 atomic_write_json(pending_changelog_path, {"promotion_id": promotion_id, "entry": entry, "report": report})
-                backup_snapshot(staged_snapshot, live_target)
+                backup_snapshot_with_recovery(
+                    staged_snapshot, live_target, prod_db, changelog_path, pending_changelog_path,
+                    data_dir / "last_eval_report.json",
+                )
         recover_pending_changelog(prod_db, changelog_path, pending_changelog_path, data_dir / "last_eval_report.json")
         print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
