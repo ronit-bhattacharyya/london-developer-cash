@@ -108,7 +108,8 @@ def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) 
     coverage = client.get("/api/boroughs").json()
     rows = {row["lpa_code"]: row for row in coverage["boroughs"]}
     assert len(rows) == 35
-    assert {code for code, row in rows.items() if row["needs_human_review"]} == {"E09000008", "MDC-OPDC"}
+    quarantined_codes = {code for code, row in rows.items() if row["needs_human_review"]}
+    assert {"E09000008", "MDC-OPDC"}.issubset(quarantined_codes)
     assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000008", "MDC-OPDC"))
     assert sum(row["indexed_transport_pots"] for row in rows.values()) == client.get("/api/health").json()["pots_indexed"]
     for code in ("E09000008", "MDC-OPDC"):

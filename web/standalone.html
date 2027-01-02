@@ -238,7 +238,7 @@
           </div>
           <div class="legal-item">
             <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
-            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists (unless the parish/town council and charging authority agree the charging authority retains it); where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+            Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where a neighbourhood plan was in place before the first planning permission for the development or permission was granted by a qualifying neighbourhood development order) passes to a local council where one exists, subject to the statutory exceptions; where there is no local council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
           </div>
           <div class="legal-item">
             <strong>Mayoral CIL handling (project policy)</strong>
@@ -350,7 +350,7 @@
           <label for="scoreFilter" style="margin:0;">Filter status:</label>
           <select id="scoreFilter">
             <option value="">All coverage entries</option>
-            <option value="published_on_time">Published 2025/26</option>
+            <option value="published">Published 2025/26 (on time or late)</option>
             <option value="missing_2025_26">Missing 2025/26 (FOI)</option>
             <option value="legacy_transition">Legacy transition</option>
             <option value="quarantined">Quarantined only</option>
@@ -418,7 +418,8 @@
         const tip = (b.reconciliation_flags || []).join(" | ") || "Quarantined pending human audit reconciliation";
         return `<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
       }
-      if (b.compliance_status === "published_on_time") return '<span class="pill green">Published</span>';
+      if (b.compliance_status === "published_on_time") return '<span class="pill green">Published on time</span>';
+      if (b.compliance_status === "published_late") return '<span class="pill green">Published late</span>';
       if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">IFS Missing</span>';
       if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
       return `<span class="pill">${esc(b.compliance_status)}</span>`;
@@ -457,10 +458,10 @@
       const cb = h.lpa_compliance_breakdown || {};
       const qCount = Number(h.quarantined_lpas || 0);
       document.getElementById("healthBox").innerHTML = `
-        <div><strong>Last CI-Gated Sync:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
+        <div><strong>Index built:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
         <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (matching MCIL labels filtered: ${esc(h.skipped_mcil)})</div>
         <div class="health-stats">
-          <span class="pill green">${esc(cb.published_on_time || 0)} published</span>
+          <span class="pill green">${esc(Number(cb.published_on_time || 0) + Number(cb.published_late || 0))} published (${esc(cb.published_on_time || 0)} on time, ${esc(cb.published_late || 0)} late)</span>
           <span class="pill red">${esc(qCount)} quarantined</span>
           <span class="pill amber">${esc(cb.missing_2025_26 || 0)} missing / FOI</span>
           <span class="pill">${esc(cb.legacy_transition || 0)} legacy</span>
@@ -476,9 +477,11 @@
       const sel = document.getElementById("boroughSelect");
       const prev = sel.value || "Southwark";
       sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs.map((b) => {
-        const suffix = b.compliance_status === "missing_2025_26"
-          ? " (IFS Missing)"
-          : (b.needs_human_review ? " (Quarantined)" : (b.compliance_status === "legacy_transition" ? " (Legacy)" : ""));
+        let suffix = "";
+        if (b.needs_human_review) suffix = " (Quarantined)";
+        else if (b.compliance_status === "missing_2025_26") suffix = " (IFS Missing)";
+        else if (b.compliance_status === "published_late") suffix = " (Published late)";
+        else if (b.compliance_status === "legacy_transition") suffix = " (Legacy)";
         return `<option value="${esc(b.lpa_name)}">${esc(b.lpa_name)}${suffix}</option>`;
       }).join("");
       if (state.boroughs.some((b) => b.lpa_name === prev)) sel.value = prev;
@@ -707,6 +710,7 @@
       const rows = state.boroughs.filter((b) => {
         if (!f) return true;
         if (f === "quarantined") return !!b.needs_human_review;
+        if (f === "published") return b.compliance_status === "published_on_time" || b.compliance_status === "published_late";
         return b.compliance_status === f;
       });
       document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;

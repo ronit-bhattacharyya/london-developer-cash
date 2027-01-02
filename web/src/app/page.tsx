@@ -143,7 +143,7 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">CIL &amp; Neighbourhood CIL</strong>
-            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% where the relevant neighbourhood plan or qualifying neighbourhood development order applies) passes to a parish or town council where one exists (unless the parish/town council and charging authority agree the charging authority retains it); where there is no parish or town council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% where a neighbourhood plan was in place before the first planning permission for the development or permission was granted by a qualifying neighbourhood development order) passes to a local council where one exists, subject to the statutory exceptions; where there is no local council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
           </div>
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
             <strong className="block text-slate-900 mb-1">Mayoral CIL handling (project policy)</strong>
@@ -180,6 +180,8 @@ export default function LCCBoroughSearchPage() {
                     ? "(Quarantined; excluded from search)"
                     : b.compliance_status === "missing_2025_26"
                     ? "(IFS Missing)"
+                    : b.compliance_status === "published_late"
+                    ? "(Published late)"
                     : b.compliance_status === "legacy_transition"
                     ? "(Legacy)"
                     : "";
