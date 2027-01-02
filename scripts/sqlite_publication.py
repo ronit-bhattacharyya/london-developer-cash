@@ -99,11 +99,22 @@ def _fsync_directory(path: Path) -> None:
 def _promotion_id(path: Path) -> str | None:
     if not path.exists():
         return None
-    with contextlib.closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+    # Open writable so SQLite can roll back a hot rollback journal before the ID is read.
+    with contextlib.closing(sqlite3.connect(str(path), timeout=30)) as conn:
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone():
             return None
         row = conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()
         return str(row[0]) if row else None
+
+
+def _checkpoint_published_database(path: Path) -> None:
+    with contextlib.closing(sqlite3.connect(str(path), timeout=1)) as conn:
+        conn.execute("PRAGMA busy_timeout=1000")
+        if str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
+            return
+        checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if checkpoint and (checkpoint[0] != 0 or checkpoint[1] != checkpoint[2]):
+            raise TimeoutError("Published snapshot remains in WAL while readers block checkpoint recovery")
 
 
 def atomic_write_json(path: Path, value: Any) -> None:
@@ -130,14 +141,16 @@ def append_run(path: Path, entry: dict[str, Any]) -> None:
     atomic_write_json(path, [entry, *history][:90])
 
 
-def recover_pending_changelog(production: Path, changelog: Path, pending: Path, report_path: Path | None = None) -> None:
+def recover_pending_changelog(production: Path, changelog: Path, pending: Path, report_path: Path | None = None) -> bool:
     if not pending.exists():
-        return
+        return False
     journal = json.loads(pending.read_text(encoding="utf-8"))
     entry = journal.get("entry") if isinstance(journal, dict) else None
     if not isinstance(entry, dict) or not isinstance(journal.get("promotion_id"), str):
         raise ValueError("Pending changelog journal is invalid")
-    if _promotion_id(production) == journal["promotion_id"]:
+    promoted = _promotion_id(production) == journal["promotion_id"]
+    if promoted:
+        _checkpoint_published_database(production)
         report = journal.get("report")
         if report is not None:
             if report_path is None or not isinstance(report, dict):
@@ -151,6 +164,7 @@ def recover_pending_changelog(production: Path, changelog: Path, pending: Path, 
         append_run(changelog, failed)
     pending.unlink(missing_ok=True)
     _fsync_directory(pending.parent)
+    return promoted
 
 
 def backup_snapshot_with_recovery(
@@ -166,5 +180,5 @@ def backup_snapshot_with_recovery(
     except TimeoutError:
         if target.in_transaction:
             target.rollback()
-        recover_pending_changelog(production, changelog, pending, report_path)
-        raise
+        if not recover_pending_changelog(production, changelog, pending, report_path):
+            raise
