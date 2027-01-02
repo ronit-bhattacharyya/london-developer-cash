@@ -16,6 +16,7 @@ __pycache__
 data/staging_eval_report.json
 data/generations
 data/active_generation.json
+data/.leases
 data/foi_drafts
 *.log
 .env

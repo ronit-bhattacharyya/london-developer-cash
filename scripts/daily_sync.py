@@ -33,9 +33,9 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .atomic_generation import publish_generation, resolve_active_generation
+    from .atomic_generation import open_generation, publish_generation
 else:
-    from atomic_generation import publish_generation, resolve_active_generation
+    from atomic_generation import open_generation, publish_generation
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -469,12 +469,12 @@ def main() -> int:
         captured_digest = snapshot_digest(inputs, snapshot)
         staging_db = snapshot / "lcc_search.db"
         staging_report = snapshot / "eval_report.json"
-        active_db, active_changelog, _ = (
-            resolve_active_generation(prod_db, changelog_path)
-            if not args.no_promote
-            else (prod_db, changelog_path, None)
-        )
-        old_snap = snapshot_db_summary(active_db) if not args.no_promote else {}
+        old_snap: dict[str, Any] = {}
+        history: list[dict[str, Any]] = []
+        if not args.no_promote:
+            with open_generation(prod_db, changelog_path) as (active_db, active_changelog, _):
+                old_snap = snapshot_db_summary(active_db)
+                history = json.loads(active_changelog.read_text(encoding="utf-8")) if active_changelog.exists() else []
 
         for cmd, label in build_stage2_validation_commands(
             snapshot_parsed, snapshot_raw, snapshot_cache,
@@ -571,7 +571,6 @@ def main() -> int:
 
         new_snap = snapshot_db_summary(staging_db)
         diff = compute_diff(old_snap, new_snap)
-        history = json.loads(active_changelog.read_text(encoding="utf-8")) if active_changelog.exists() else []
         history.insert(
             0,
             {

@@ -22,6 +22,7 @@ data/staging_eval_report.json
 data/coverage_snapshot.json
 data/generations/
 data/active_generation.json
+data/.leases/
 *.log
 
 # Environment & OS

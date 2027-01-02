@@ -19,19 +19,20 @@ import os
 import re
 import sys
 import unicodedata
+from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from atomic_generation import GenerationError, resolve_active_generation  # noqa: E402
+from atomic_generation import GenerationConflictError, GenerationError, GenerationPinFormatError, open_generation  # noqa: E402
 from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  # noqa: E402
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
@@ -64,6 +65,7 @@ app.add_middleware(
     allow_origins=CORS_ORIGINS,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-LCC-Generation"],
 )
 
 
@@ -76,25 +78,48 @@ async def add_security_and_cache_headers(request: Request, call_next):
     response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
     if request.method == "GET" and request.url.path in CACHEABLE_GET_PATHS:
         response.headers.setdefault("Cache-Control", "public, max-age=60")
+        vary = [v.strip() for v in response.headers.get("Vary", "").split(",") if v.strip()]
+        if "x-lcc-generation" not in {v.lower() for v in vary}:
+            vary.append("X-LCC-Generation")
+            response.headers["Vary"] = ", ".join(vary)
     return response
 
 
-def _resolve_generation_paths() -> tuple[Path, Path, str | None]:
+def _generation_ctx(request: Request, response: Response, generation_id: Optional[str] = None) -> Iterator[tuple[Path, Path, str | None]]:
+    hdr = request.headers.get("x-lcc-generation")
+    if generation_id and hdr and generation_id != hdr:
+        raise HTTPException(status_code=409, detail="Conflicting generation_id parameter and X-LCC-Generation header")
     try:
-        return resolve_active_generation(DB_PATH, CHANGELOG_PATH)
+        with open_generation(DB_PATH, CHANGELOG_PATH, pinned_id=generation_id or hdr) as ctx:
+            if ctx[2]:
+                response.headers["X-LCC-Generation"] = ctx[2]
+            yield ctx
+    except GenerationPinFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except GenerationConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except GenerationError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-def _open_engine() -> tuple[LCCRetrievalEngine, Path, str | None]:
-    resolved_db, _, gen_id = _resolve_generation_paths()
-    if not resolved_db.exists():
-        raise HTTPException(status_code=503, detail=f"Search index not built yet at {resolved_db}. Run `python scripts/daily_sync.py` first.")
-    return LCCRetrievalEngine(resolved_db), resolved_db, gen_id
-
-
 def _get_engine() -> LCCRetrievalEngine:
-    return _open_engine()[0]
+    if not DB_PATH.exists():
+        raise HTTPException(
+            status_code=503,
+            detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
+        )
+    return LCCRetrievalEngine(DB_PATH)
+
+
+def _engine_from_ctx(ctx: tuple[Path, Path, str | None]) -> LCCRetrievalEngine:
+    if ctx[0] == DB_PATH:
+        return _get_engine()
+    if not ctx[0].exists():
+        raise HTTPException(
+            status_code=503,
+            detail=f"Search index not built yet at {ctx[0]}. Run `python scripts/daily_sync.py` first.",
+        )
+    return LCCRetrievalEngine(ctx[0])
 
 
 class SearchRequest(BaseModel):
@@ -125,8 +150,8 @@ def favicon():
 
 
 @app.get("/api/health")
-def health():
-    eng, resolved_db, gen_id = _open_engine()
+def health(gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
+    eng, resolved_db, gen_id = _engine_from_ctx(gen_ctx), gen_ctx[0], gen_ctx[2]
     try:
         meta = dict(eng.conn.execute("SELECT key, value FROM meta WHERE key != 'idf_json'").fetchall())
         counts = dict(
@@ -149,8 +174,8 @@ def health():
 
 
 @app.get("/api/boroughs")
-def list_boroughs():
-    eng = _get_engine()
+def list_boroughs(gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
+    eng = _engine_from_ctx(gen_ctx)
     try:
         lpas = [dict(r) for r in eng.conn.execute("SELECT * FROM lpas ORDER BY lpa_name").fetchall()]
         hotspots_by_lpa: dict[str, list[dict]] = {}
@@ -189,7 +214,7 @@ def list_boroughs():
             # Never expose an unverified monetary total for a quarantined LPA.
             b["indexed_unspent_transport_gbp"] = 0.0 if b["quarantined"] else st["unspent_transport_gbp"]
             b["danger_hotspots"] = hotspots_by_lpa.get(b["lpa_code"], [])
-        return {"count": len(lpas), "boroughs": lpas}
+        return {"active_generation_id": gen_ctx[2], "count": len(lpas), "boroughs": lpas}
     finally:
         eng.close()
 
@@ -373,8 +398,8 @@ def _finding_from_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 @app.post("/api/search")
-def search_pots(req: SearchRequest):
-    eng = _get_engine()
+def search_pots(req: SearchRequest, gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
+    eng = _engine_from_ctx(gen_ctx)
     try:
         out = eng.search(
             query=req.query,
@@ -394,19 +419,20 @@ def search_pots(req: SearchRequest):
         draft = build_councillor_question_draft(out.get("results") or [])
         if draft:
             out["councillor_question_draft"] = draft
+        out["active_generation_id"] = gen_ctx[2]
         return out
     finally:
         eng.close()
 
 
 @app.get("/api/findings/{identity}")
-def get_shared_finding(identity: str, revision: str, authority: str, stream: str):
+def get_shared_finding(identity: str, revision: str, authority: str, stream: str, gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
     """Resolve a stable public finding link independently of pot_id/rank order (#175)."""
     if not re.fullmatch(r"[0-9a-f]{64}", identity) or not re.fullmatch(r"[0-9a-f]{64}", revision):
         raise HTTPException(status_code=422, detail="This finding link is invalid.")
     if len(authority) > 32 or len(stream) > 32:
         raise HTTPException(status_code=422, detail="This finding link is invalid.")
-    eng = _get_engine()
+    eng = _engine_from_ctx(gen_ctx)
     try:
         lpa = eng.resolve_borough(authority)
         if not lpa or lpa["lpa_code"] != authority:
@@ -438,14 +464,14 @@ def get_shared_finding(identity: str, revision: str, authority: str, stream: str
                 status_code=409,
                 detail="This finding's evidence has changed or is ambiguous. Run a new search and review the source.",
             )
-        return {"result": exact[0]}
+        return {"active_generation_id": gen_ctx[2], "result": exact[0]}
     finally:
         eng.close()
 
 
 @app.get("/api/boroughs/{lpa_code}/foi")
-def generate_foi(lpa_code: str):
-    eng = _get_engine()
+def generate_foi(lpa_code: str, gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
+    eng = _engine_from_ctx(gen_ctx)
     try:
         lpa = eng.resolve_borough(lpa_code)
         if not lpa:
@@ -478,6 +504,7 @@ Yours faithfully,
 [Local LCC Borough Group Coordinator — {name}]
 """.strip()
         return {
+            "active_generation_id": gen_ctx[2],
             "lpa_code": code,
             "lpa_name": name,
             "compliance_status": lpa["compliance_status"],
@@ -489,8 +516,8 @@ Yours faithfully,
 
 
 @app.get("/api/map")
-def map_data(include_unverified: bool = False):
-    eng = _get_engine()
+def map_data(include_unverified: bool = False, gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
+    eng = _engine_from_ctx(gen_ctx)
     try:
         pot_rows = eng.conn.execute(
             """
@@ -550,6 +577,7 @@ def map_data(include_unverified: bool = False):
         ).fetchall()
         hotspots = [dict(r) for r in hs_rows]
         return {
+            "active_generation_id": gen_ctx[2],
             "counts": {
                 "records": len(records),
                 "geocoded_pots": len(pots),
@@ -565,8 +593,8 @@ def map_data(include_unverified: bool = False):
 
 
 @app.get("/api/changes")
-def daily_changes():
-    _, resolved_changelog, gen_id = _resolve_generation_paths()
+def daily_changes(gen_ctx: tuple[Path, Path, str | None] = Depends(_generation_ctx)):
+    _, resolved_changelog, gen_id = gen_ctx
     if not resolved_changelog.exists():
         return {"active_generation_id": gen_id, "runs": []}
     try:
