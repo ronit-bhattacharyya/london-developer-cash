@@ -114,8 +114,9 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2", "Total receipts including Mayoral Community Infrastructure Levy",
         "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
-        "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts",
-        "Total CIL receipts including Elizabeth Line contributions",
+        "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts", "Total CIL receipts including Crossrail",
+        "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
+        "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "TfL pass-through not included in the administration subtotal but included in this pot",
         "Mayoral CIL excluded in part", "Total CIL receipts excluding Mayoral CIL only in part", "Total receipts not fully excluding Mayoral CIL", "Total receipts include not only Borough CIL but also Mayoral CIL",
         "Total unspent Borough CIL/MCIL2", "Total receipts including pass-through remittance from TfL", "Total CIL receipts including (Mayoral CIL)",
@@ -133,6 +134,11 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     bad_headline["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = "Total unspent Borough CIL plus MCIL2"
     ok, errs, _ = validate_record(bad_headline, audit_strict=True)
     assert not ok and any("headline total citation contradicts" in e for e in errs)
+    bad_pot_split = _rec()
+    bad_pot_split["transport_and_active_travel_pots"][0]["description"] = "Cycling pot excluding"
+    bad_pot_split["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = "TfL pass-through receipts"
+    ok, errs, _ = validate_record(bad_pot_split, audit_strict=True)
+    assert not ok and any("tfl pass-through" in e for e in errs)
 
 
 @pytest.mark.parametrize(
@@ -143,6 +149,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False), (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
         (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False), (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
         (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.0, "Row £123 456 end", False), (310462.5, "Row £310,462.50 380 Next Project", True), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row \u2014£123.45 end", False), (123.45, "Row £123.45\u2013 end", False), (123.45, "Row £123.45 \u2212 end", False),
+        (123.45, "Row £123.45 - end", False), (123.45, "Row £123.45 -", False),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False), (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
         (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True), (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
         (2_414_985.83, "the reported year £2,414,985.83 b Total amount of CIL receipts", True),

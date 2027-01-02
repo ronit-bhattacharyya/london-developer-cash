@@ -70,8 +70,10 @@ TFL_PASSTHROUGH_RE = re.compile(
 
 # Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
 _MCIL_TERM_RE = re.compile(
-    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)"
-    r"|elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?"
+    r"|crossrail(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b)"
+    r"|elizabeth\s+line(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b)"
+    r"|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
@@ -86,7 +88,14 @@ _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:in
 
 def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
     prefix, tail = text[max(0, start - 45) : start], text[end:]
-    if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|\b(?:but\s+(?:is\s+)?included|included\s+in\s+this)\b", prefix + " " + tail[:60], re.IGNORECASE):
+    if re.search(
+        r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b"
+        r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
+        r"|\bbut\s+(?:is\s+|are\s+)?included\b"
+        r"|(?<!not\s)\b(?:(?:which|that)\s+(?:is|are)\s+included|included\s+in\s+(?:this|the)\b)",
+        prefix + " " + tail[:80],
+        re.IGNORECASE,
+    ):
         return False
     if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
         return False
@@ -359,7 +368,13 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or raw_left.endswith(("\u2013", "\u2014", "\u2015")) or after.startswith(("-", "\u2013", "\u2014", "\u2015")) or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
+                if (
+                    left.endswith("-")
+                    or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
+                    or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
+                    or re.match(r"^\s+-(?:\s|$)", after)
+                    or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
+                ):
                     continue
                 if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
@@ -687,7 +702,9 @@ def validate_record(
         if lbl and EDITORIAL_LABEL_RE.search(lbl):
             emit_audit(f"[H1.2] pot[{idx}]: verbatim_row_label contains editorial commentary ('{lbl}')")
 
-        text_blob = DASH_VARIANTS_RE.sub("-", f"{pot.get('description', '')} {lbl}".lower())
+        desc_norm = DASH_VARIANTS_RE.sub("-", str(pot.get("description") or "").lower())
+        lbl_norm = DASH_VARIANTS_RE.sub("-", lbl.lower())
+        text_blob = f"{desc_norm} {lbl_norm}"
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
                 if bad == "crossrail":
@@ -698,10 +715,16 @@ def validate_record(
                         seen_city_s106_keys.add(exc_key)
                         continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
-        for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
-            if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):
-                errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
+        tfl_contaminated = False
+        for field_text in (desc_norm, lbl_norm):
+            for m_tfl in TFL_PASSTHROUGH_RE.finditer(field_text):
+                if not _is_unambiguously_excluded(field_text, m_tfl.start(), m_tfl.end()):
+                    tfl_contaminated = True
+                    break
+            if tfl_contaminated:
                 break
+        if tfl_contaminated:
+            errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
         if any(k in text_blob for k in ("mayoral community infrastructure levy", "elizabeth line levy")):
             errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('mayoral levy')")
 
