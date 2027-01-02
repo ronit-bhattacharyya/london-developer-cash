@@ -930,6 +930,7 @@ def test_vertex_tool_round_trip_and_fail_closed(tmp_path: Path, monkeypatch: pyt
         {"choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": CLEAN_ANALYSIS}}]},
         {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": CLEAN_ANALYSIS, "tool_calls": []}}]},
         {"choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "tool_calls": []}}]},
+        {"error": {"message": "boom"}, "choices": []},
     ]:
         _mock_vertex(monkeypatch, [bad])
         assert _post_review(code_req).status_code == 502

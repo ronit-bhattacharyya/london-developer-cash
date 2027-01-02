@@ -146,7 +146,7 @@ def _vertex_endpoint_url() -> str:
 
 
 def _providers_config_ok() -> bool:
-    provs = {_review_provider(), _escalation_provider()}
+    provs = {_review_provider(), _escalation_provider()} if _tiered_enabled() else {_review_provider()}
     return provs.issubset({"openai", "vertex_maas"}) and ("vertex_maas" not in provs or bool(_GCP_PROJECT_RE.fullmatch(_env("VERTEX_PROJECT_ID")) and _GCP_LOCATION_RE.fullmatch(_env("VERTEX_LOCATION", DEFAULT_VERTEX_LOCATION).lower())))
 
 
@@ -1193,16 +1193,19 @@ async def review_pr(request: Request) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid ReviewRequest payload: {exc}") from exc
 
-    base_provider, esc_provider = _review_provider(), _escalation_provider()
-    if not {base_provider, esc_provider}.issubset({"openai", "vertex_maas"}):
+    base_provider, tiered = _review_provider(), _tiered_enabled()
+    esc_provider = _escalation_provider() if tiered else base_provider
+    active_provs = {base_provider, esc_provider} if tiered else {base_provider}
+    if not active_provs.issubset({"openai", "vertex_maas"}):
         raise HTTPException(status_code=503, detail=f"Unsupported provider: {base_provider}/{esc_provider}")
 
     deadline = time.monotonic() + _review_timeout_seconds()
     model, effort, tier, routing_reason = _select_initial_model(req.changed_files)
     initial_provider = esc_provider if tier == "escalated_direct" else base_provider
     key = _openai_key()
-    vertex_endpoint = _vertex_endpoint_url() if "vertex_maas" in (initial_provider, esc_provider) else ""
-    if initial_provider == "openai" and (not key or key == PLACEHOLDER_KEY):
+    needed_provs = {initial_provider, esc_provider} if (tiered and tier == "fast") else {initial_provider}
+    vertex_endpoint = _vertex_endpoint_url() if "vertex_maas" in needed_provs else ""
+    if "openai" in needed_provs and (not key or key == PLACEHOLDER_KEY):
         raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured yet in Secret Manager.")
     chunk_max = _review_chunk_max_chars()
     max_chunks = _max_diff_chunks()
