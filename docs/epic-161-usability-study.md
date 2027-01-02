@@ -1,5 +1,7 @@
 # Usability study: finding and questioning a funding record
 
+For a moderator script, participant-facing task cards, an answer-key worksheet, and session/result templates, use the [Epic #161 usability study session kit](epic-161-usability-session-kit.md).
+
 Issue #178 tests the proposed 60-second goal. A heuristic review or automated browser check is not a substitute for a study with first-time users. No participant findings or success rates have been collected yet.
 
 ## Participants and setup
