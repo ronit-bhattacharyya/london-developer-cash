@@ -43,7 +43,8 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
         try:
             yield
         finally:
-            _ACTIVE_PROMOTION_LOCKS.reset(token)
+            if os.getpid() == lock_owner_pid:
+                _ACTIVE_PROMOTION_LOCKS.reset(token)
     finally:
         # A fork inherits the context-manager stack, including `created`. Only
         # the process that made the directories may remove the parent's locks.
