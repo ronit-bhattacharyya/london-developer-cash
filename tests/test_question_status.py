@@ -31,13 +31,24 @@ def test_missing_citation_does_not_create_a_draft() -> None:
 @pytest.mark.parametrize("citation", [
     {"source_url": "   ", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": 12, "page_number": "4", "verbatim_row_label": "Row"},
+    {"source_url": "not-a-url", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": "  ", "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": [], "verbatim_row_label": "Row"},
+    {"source_url": "https://example.test/source", "page_number": -1, "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "   "},
     {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": 12},
 ])
 def test_malformed_citation_does_not_create_a_draft(citation: dict) -> None:
     record = {"lpa_name": "Southwark", "status": "unallocated", "citation": citation}
+    assert build_councillor_question_draft([record]) is None
+
+
+@pytest.mark.parametrize("status,amount", [([], 12), ("unallocated", "not-a-number")])
+def test_malformed_result_does_not_create_a_draft(status: object, amount: object) -> None:
+    record = {
+        "lpa_name": "Southwark", "status": status, "amount_gbp": amount,
+        "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Row"},
+    }
     assert build_councillor_question_draft([record]) is None
 
 
@@ -83,12 +94,16 @@ def test_api_attaches_a_question_to_each_result(monkeypatch: pytest.MonkeyPatch)
 
     class Engine:
         def search(self, **kwargs):
-            return {"results": [row("First", "spent_in_year"), row("Second", "allocated_unspent")]}
+            malformed = row("Malformed", "unallocated")
+            malformed["status"] = []
+            malformed["amount_gbp"] = "not-a-number"
+            return {"results": [row("First", "spent_in_year"), row("Second", "allocated_unspent"), malformed]}
         def close(self):
             pass
 
     monkeypatch.setattr(api_main, "_get_engine", Engine)
     body = TestClient(api_main.app).post("/api/search", json={"query": "cycling"}).json()
-    first, second = body["results"]
+    first, second, malformed = body["results"]
     assert "First" in first["councillor_question_draft"] and "What was delivered" in first["councillor_question_draft"]
     assert "Second" in second["councillor_question_draft"] and "When is delivery planned" in second["councillor_question_draft"]
+    assert "councillor_question_draft" not in malformed

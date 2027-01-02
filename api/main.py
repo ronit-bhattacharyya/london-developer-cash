@@ -20,6 +20,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -212,22 +213,38 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     }
     eligible = []
     for result in results:
-        citation = result.get("citation") or {}
+        if not isinstance(result, dict):
+            continue
+        citation = result.get("citation")
         if not isinstance(citation, dict):
             continue
         source_url = citation.get("source_url")
         page_number = citation.get("page_number")
         row_label = citation.get("verbatim_row_label")
+        try:
+            parsed_source_url = urlsplit(source_url.strip()) if isinstance(source_url, str) else None
+        except ValueError:
+            parsed_source_url = None
+        page_text = str(page_number).strip() if isinstance(page_number, (str, int)) and not isinstance(page_number, bool) else ""
+        try:
+            valid_page = page_text.isdecimal() and int(page_text) > 0
+        except ValueError:
+            valid_page = False
         valid_citation = (
-            isinstance(source_url, str)
-            and bool(source_url.strip())
-            and isinstance(page_number, (str, int))
-            and not isinstance(page_number, bool)
-            and bool(str(page_number).strip())
+            parsed_source_url is not None
+            and parsed_source_url.scheme in ("http", "https")
+            and bool(parsed_source_url.netloc)
+            and valid_page
             and isinstance(row_label, str)
             and bool(row_label.strip())
         )
-        if isinstance(result.get("lpa_name"), str) and result["lpa_name"].strip() and result.get("status") in questions and valid_citation:
+        amount = result.get("amount_gbp")
+        valid_amount = amount is None or (
+            type(amount) is int or (type(amount) is float and math.isfinite(amount))
+        )
+        status = result.get("status")
+        lpa_name = result.get("lpa_name")
+        if isinstance(lpa_name, str) and lpa_name.strip() and isinstance(status, str) and status in questions and valid_citation and valid_amount:
             eligible.append(result)
     if not eligible:
         return None
@@ -248,7 +265,8 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
     expiry = target.get("clawback_expiry_date")
     deadline_note = f"The record lists a clawback expiry date of {expiry}. " if expiry else ""
-    hotspot = target.get("nearest_hotspot") or {}
+    raw_hotspot = target.get("nearest_hotspot")
+    hotspot = raw_hotspot if isinstance(raw_hotspot, dict) else {}
     raw_distance_m = hotspot.get("distance_m")
     distance_m = (
         raw_distance_m
