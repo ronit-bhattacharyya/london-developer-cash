@@ -876,7 +876,7 @@ def main() -> int:
             for err in errors:
                 print(f"  ERROR: {err}", file=sys.stderr)
             return 1
-        print(f"[PASS] Geocode cache and parsed records are 100% in sync ({checked} geocoded pots).")
+        print(f"[PASS] Verified 100% geocode cache provenance and sync across {checked} geocoded pots.")
         return 0
 
     if args.verify_cache:
