@@ -19,6 +19,7 @@ raw/*/*.html
 # Staging / ephemeral artifacts
 data/*.staging.db
 data/staging_eval_report.json
+data/coverage_snapshot.json
 *.log
 
 # Environment & OS
