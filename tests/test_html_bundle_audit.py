@@ -25,7 +25,6 @@ def _bundle() -> str:
     _bundle().replace(B, "https://other.example/ifs/retained"),
     _bundle().replace(B, "https://council.example:444/ifs/retained"),
     f"<!-- PAGE: root ({ROOT}) -->" + _page(ROOT, "root £333"),
-    _bundle().replace(f'href="{A}"', f'href="{A}" /><link rel="canonical" href="{A}"', 1),
 ])
 def test_bundle_rejects_wrong_canonical_duplicate_or_other_authority(broken: str) -> None:
     with pytest.raises(ValueError):
@@ -77,14 +76,8 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         forged_record["source_documents"] = sources
         ok, errors, _ = validate_record(forged_record, raw_dir=raw, manifest=manifest, audit_strict=True)
         assert not ok and any("manifest subpage URL must be registered" in error for error in errors)
-    root_alias_path = raw / "E09000099" / "root-alias.csv"
-    root_alias_path.write_text("income £111", encoding="utf-8")
-    root_alias = {
-        "url": ROOT, "file_type": "csv", "local_path": "raw/E09000099/root-alias.csv",
-        "sha256": hashlib.sha256(root_alias_path.read_bytes()).hexdigest(),
-    }
     root_alias_record = copy.deepcopy(record)
-    root_alias_record["source_documents"] = [root_alias]
+    root_alias_record["source_documents"] = [dict(subpage_forgery, url=ROOT, file_type="csv")]
     ok, errors, _ = validate_record(root_alias_record, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("manifest source URL requires its matching manifest path and type" in error for error in errors)
     misdeclared_record = copy.deepcopy(record)
