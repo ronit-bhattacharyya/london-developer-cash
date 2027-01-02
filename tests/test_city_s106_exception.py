@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from eval.eval_retrieval import evaluate
+from scripts import retrieval_engine
 from scripts.city_s106_exception import (
     DESCRIPTION,
     LABEL,
@@ -25,6 +26,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def validate_business_rules_without_source_audit(*args, **kwargs):
+    """Run focused synthetic exception cases without fabricating raw evidence.
+
+    The default strict raw audit has a direct regression test in test_validator.py.
+    """
     kwargs.setdefault("require_raw_dir", False)
     return _validate_record(*args, **kwargs)
 
@@ -44,6 +49,19 @@ def test_synthetic_source_mode_is_limited_to_checked_in_sample_fixture(tmp_path:
             tmp_path / "index.db",
             allow_synthetic_sources=True,
         )
+
+
+def test_synthetic_source_mode_checks_pinned_fixture_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "SAMPLE_DATA_FIXTURE_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="pinned sample_data/parsed fixture content hash"):
+        build_index(
+            ROOT / "sample_data" / "parsed",
+            ROOT / "config/london_lpas.csv",
+            ROOT / "config/lcc_danger_hotspots_2026.json",
+            tmp_path / "index.db",
+            allow_synthetic_sources=True,
+        )
+    assert not (tmp_path / "index.db").exists()
 
 
 def test_city_zero_prose_requires_an_explicit_numeric_zero() -> None:

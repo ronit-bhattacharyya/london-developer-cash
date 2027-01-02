@@ -1,3 +1,5 @@
+import hashlib
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -99,6 +101,75 @@ def test_html_cell_verification_requires_one_exact_cell() -> None:
     assert not table_cells.verify_cell_citation(250, "Cycleway", page_bound_cells, col_header="Amount", table_id="t1", page_numbers={2})[0]
 
 
+def test_cell_semantics_use_the_exact_measure_column_and_planning_obligation_context() -> None:
+    planning_obligation_spend = table_cells.TableCell(
+        14,
+        "pdf_p14_t1",
+        1,
+        1,
+        "305 Lloyd Park / Coombe Road Walking and Cycling Improvements",
+        "AMOUNT",
+        "�793.78",
+        table_context=(
+            "Items of infrastructure on which that money (received under planning obligations) "
+            "was spent, and the amount spent on each item."
+        ),
+        stream_context=(
+            "Items of infrastructure on which that money (received under planning obligations) "
+            "was spent, and the amount spent on each item."
+        ),
+    )
+    assert table_cells.verify_cell_citation(
+        793.78,
+        planning_obligation_spend.row_label,
+        [planning_obligation_spend],
+        col_header="AMOUNT",
+        table_id="pdf_p14_t1",
+        raw_cell_text="�793.78",
+        page_numbers={14},
+        status="spent_in_year",
+        source_table_type="in_year_spend",
+        expected_funding_stream="S106",
+        expected_reporting_year="2025/26",
+    )[0]
+
+    context = "Table 3 details of CIL allocation and spend in 2025-26"
+    balance = table_cells.TableCell(
+        15, "pdf_p15_t1", 1, 1, "Transforming Fleet Street", "Balance", "�8,516,923.12",
+        table_context=context, stream_context=context,
+    )
+    assert table_cells.verify_cell_citation(
+        8_516_923.12,
+        balance.row_label,
+        [balance],
+        col_header="Balance",
+        table_id="pdf_p15_t1",
+        raw_cell_text="�8,516,923.12",
+        page_numbers={15},
+        status="allocated_unspent",
+        source_table_type="remaining_balance",
+        expected_funding_stream="Borough_CIL",
+        expected_reporting_year="2025/26",
+    )[0]
+    allocated = table_cells.TableCell(
+        15, "pdf_p15_t1", 1, 1, "Transforming Fleet Street", "Allocated", "�8,516,923.12",
+        table_context=context, stream_context=context,
+    )
+    assert not table_cells.verify_cell_citation(
+        8_516_923.12,
+        allocated.row_label,
+        [allocated],
+        col_header="Allocated",
+        table_id="pdf_p15_t1",
+        raw_cell_text="�8,516,923.12",
+        page_numbers={15},
+        status="allocated_unspent",
+        source_table_type="remaining_balance",
+        expected_funding_stream="Borough_CIL",
+        expected_reporting_year="2025/26",
+    )[0]
+
+
 def test_html_cell_extraction_is_limited_to_the_cited_anchor() -> None:
     html = (
         "<section id='page-one'><p>Amounts in GBP thousands</p><table id='t1'><tr><th>Row</th><th>Amount</th></tr>"
@@ -145,6 +216,24 @@ def test_html_cell_extraction_is_limited_to_the_cited_anchor() -> None:
     )
     assert nested == []
     assert not table_cells.verify_cell_citation(3, "Cycleway", nested, col_header="Amount (£)", table_id="outer")[0]
+    diagnostics: list[str] = []
+    ambiguous = table_cells.extract_html_table_cells(
+        "<table id='ambiguous'><tr><th colspan='2'>Project / Amount</th></tr>"
+        "<tr><td>Cycleway</td><td>£250</td></tr></table>",
+        diagnostics=diagnostics,
+    )
+    assert ambiguous == []
+    assert any("unsupported spans" in item for item in diagnostics)
+    missing_anchor_diagnostics: list[str] = []
+    assert not table_cells.extract_html_table_cells(
+        "<table><tr><th>Project</th><th>Amount (£)</th></tr><tr><td>Cycleway</td><td>£250</td></tr></table>",
+        "missing-page",
+        diagnostics=missing_anchor_diagnostics,
+    )
+    assert any("anchor 'missing-page' was not found" in item for item in missing_anchor_diagnostics)
+    docx_diagnostics: list[str] = []
+    assert table_cells.extract_docx_table_cells(Path("not-rendered.docx"), diagnostics=docx_diagnostics) == []
+    assert any("rendered PDF" in item for item in docx_diagnostics)
 
     adjacent_tables = table_cells.extract_html_table_cells(
         "<p>Amounts in GBP thousands</p><table id='scaled'><tr><th>Row</th><th>Amount</th></tr>"
@@ -257,6 +346,50 @@ def test_table_units_and_layouts_fail_closed() -> None:
     for bad_header in ("<tr><th></th><th>Unspent</th></tr>", "<tr><th colspan='2'>Project / Unspent</th></tr>", "<tr><th>Project</th><th>Balance</th><th>Balance</th></tr>"):
         html = f"<table><tr><th>Project</th><th>Balance</th></tr>{bad_header}<tr><td>Cycleway</td><td>£250</td><td>£250</td></tr></table>"
         assert not table_cells.extract_html_table_cells(html)
+
+
+def test_mixed_thousand_and_million_units_reject_ambiguous_cells() -> None:
+    cells = table_cells.extract_html_table_cells(
+        "<p>Amounts are reported in thousands</p>"
+        "<table id='mixed-scale'><tr><th>Project</th><th>Amount (£000s)</th></tr>"
+        "<tr><td>Cycleway</td><td>£2.5m</td></tr></table>"
+    )
+    amount = next(cell for cell in cells if cell.col_index == 1)
+    assert amount.unit_scale is None
+    assert not table_cells.verify_cell_citation(
+        2_500_000, "Cycleway", cells, col_header="Amount (£000s)", table_id="mixed-scale"
+    )[0]
+
+
+def test_real_southwark_pdf_exposes_hash_pinned_unspent_cells() -> None:
+    root = Path(__file__).resolve().parent.parent
+    parsed = json.loads((root / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    source = next(document for document in parsed["source_documents"] if document.get("doc_role") == "main_ifs")
+    pdf_path = root / source["local_path"]
+    assert hashlib.sha256(pdf_path.read_bytes()).hexdigest() == source["sha256"]
+
+    cells = table_cells.extract_pdf_table_cells(pdf_path, pages=[43])
+    citation = parsed["transport_and_active_travel_pots"][0]["citation"]
+    matched = [
+        cell for cell in cells
+        if cell.row_label == citation["verbatim_row_label"]
+        and cell.col_header == "Unspent"
+        and cell.raw_cell_text == "£249,900.00"
+    ]
+    assert len(matched) == 1
+    assert table_cells.verify_cell_citation(
+        249_900,
+        citation["verbatim_row_label"],
+        cells,
+        col_header="Unspent",
+        table_id=matched[0].table_id,
+        raw_cell_text="£249,900.00",
+        page_numbers={43},
+        status="allocated_unspent",
+        source_table_type="remaining_balance",
+        expected_funding_stream="S106",
+        expected_reporting_year="2025/26",
+    )[0]
 
     caption = table_cells.extract_html_table_cells(
         "<table id='caption'><caption>Cycle Fund (£000s)</caption><tr><th>Project</th><th>Unspent</th></tr>"

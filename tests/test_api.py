@@ -1368,7 +1368,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert "Quarantined" in qb.get("quarantine_caveat", "")
         assert qb["indexed_unspent_transport_gbp"] == 0.0
 
-    # Headline-quarantined LPAs expose verified transport pots while withholding headlines
+    # Headline totals remain withheld while source-verified pots stay searchable.
     for hq_code in ("E09000008", "MDC-OPDC"):
         hqb = by_code[hq_code]
         assert hqb["quarantined"] is False
@@ -1377,6 +1377,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert hqb["unspent_borough_cil_gbp"] is None
         assert hqb["retained_s106_gbp"] is None
         assert len(hqb["reconciliation_flags"]) >= 1
+        assert any("POTS_PARTIAL_VERIFICATION" in flag for flag in hqb["reconciliation_flags"])
 
 
 def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) -> None:
@@ -1428,7 +1429,7 @@ def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
         assert all(record["status"] not in ("unverified", "allocation_reported") for record in collection)
 
 
-def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
+def test_search_southwark_keeps_verified_pots_and_richmond_remains_searchable(client: TestClient) -> None:
     sw = client.post(
         "/api/search",
         json={"query": "Mandela Way cycle infrastructure Old Kent Road S106", "borough": "Southwark"},
@@ -1517,6 +1518,138 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
         encoding="utf-8",
     )
     report = evaluate_retrieval(db_path=db_path, golden_path=golden_path, raw_dir=REPO_ROOT / "raw")
+    assert report["all_gates_passed"] is True
+    assert report["metrics"]["borough_isolation_precision"] == 1.0
+    assert report["metrics"]["citation_completeness"] == 1.0
+    assert report["metrics"]["mayoral_cil_contamination"] == 0.0
+    assert report["metrics"]["recall_at_5"] == 1.0
+    assert report["metrics"]["mrr"] == 1.0
+
+
+def test_bad_southwark_cell_excludes_only_its_pot_and_keeps_headline_quarantined(tmp_path: Path) -> None:
+    """An invalid exact cell excludes one pot while independently verified pots remain searchable."""
+    parsed_copy = tmp_path / "parsed"
+    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
+    sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
+    sw["reconciliation_checks"].update(
+        needs_human_review=False,
+        headline_needs_review=False,
+        pots_verified_for_search=True,
+        flags=[],
+    )
+    # The report's amount remains unchanged, but this exact-cell claim now
+    # contradicts the hash-pinned published PDF by one penny.
+    sw["transport_and_active_travel_pots"][0]["citation"]["raw_cell_text"] = "£249,900.01"
+    (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
+
+    db_path = tmp_path / "full_corpus_southwark_unquarantined.db"
+    build_index(
+        parsed_dir=parsed_copy,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+        raw_dir=REPO_ROOT / "raw",
+    )
+
+    # The source values and precision remain in parsed data; only the tampered pot is withheld.
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT pot_id, amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = 'E09000028' ORDER BY pot_id"
+        ).fetchall()
+    assert len(rows) == 7
+    assert all(row[0] != "E09000028-POT-001" for row in rows)
+    assert rows[-1][:2] == ("E09000028-POT-008", 3485116.4)
+    with sqlite3.connect(db_path) as conn:
+        status = conn.execute(
+            "SELECT needs_human_review, headline_needs_review, pots_verified_for_search, reconciliation_flags_json "
+            "FROM lpas WHERE lpa_code = 'E09000028'"
+        ).fetchone()
+    assert status is not None
+    assert status[:3] == (1, 1, 1)
+    assert "POTS_PARTIAL_VERIFICATION" in status[3]
+    assert "HEADLINE_VERIFICATION_FAILED" in status[3]
+    preserved = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
+    assert len(preserved["transport_and_active_travel_pots"]) == 8
+    assert preserved["transport_and_active_travel_pots"][0]["amount_gbp"] == 249900.0
+    assert preserved["transport_and_active_travel_pots"][7]["amount_gbp"] == 3485116.4
+
+
+def test_real_southwark_positive_retrieval_uses_primary_source_cells(tmp_path: Path) -> None:
+    """Keep the real Southwark pots searchable only through exact PDF table cells."""
+    parsed_dir = REPO_ROOT / "parsed"
+    raw_dir = REPO_ROOT / "raw"
+    record = json.loads((parsed_dir / "E09000028.json").read_text(encoding="utf-8"))
+    source = next(doc for doc in record["source_documents"] if doc.get("doc_role") == "main_ifs")
+    source_path = REPO_ROOT / source["local_path"]
+    assert hashlib.sha256(source_path.read_bytes()).hexdigest() == source["sha256"]
+    assert record["reconciliation_checks"]["headline_needs_review"] is True
+    assert record["reconciliation_checks"]["pots_verified_for_search"] is True
+    assert len(record["transport_and_active_travel_pots"]) == 8
+    assert all(
+        pot["citation"].get("table_id")
+        and pot["citation"].get("col_header")
+        and pot["citation"].get("raw_cell_text")
+        for pot in record["transport_and_active_travel_pots"]
+    )
+
+    db_path = tmp_path / "southwark_real_source.db"
+    summary = build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+        raw_dir=raw_dir,
+    )
+    assert summary["lpas_total"] == 35
+    with sqlite3.connect(db_path) as conn:
+        southwark_rows = conn.execute(
+            "SELECT pot_id, amount_gbp FROM pots WHERE lpa_code = 'E09000028' ORDER BY pot_id"
+        ).fetchall()
+        status = conn.execute(
+            "SELECT needs_human_review, headline_needs_review, pots_verified_for_search "
+            "FROM lpas WHERE lpa_code = 'E09000028'"
+        ).fetchone()
+    assert len(southwark_rows) == 8
+    assert southwark_rows[0] == ("E09000028-POT-001", 249900.0)
+    assert southwark_rows[7] == ("E09000028-POT-008", 3485116.4)
+    assert status == (1, 1, 1)
+
+    # Other LPAs retain independently cell verified pots even when the rest of
+    # their inventory or headline figures need review.
+    with sqlite3.connect(db_path) as conn:
+        partial_counts = dict(conn.execute(
+            "SELECT lpa_code, count(*) FROM pots WHERE lpa_code IN ('E09000008', 'MDC-OPDC', 'E09000001') GROUP BY lpa_code"
+        ).fetchall())
+    assert partial_counts["E09000008"] == 6
+    assert partial_counts["MDC-OPDC"] == 7
+    assert partial_counts["E09000001"] == 25
+
+    golden_path = tmp_path / "southwark_real_source_golden.json"
+    golden_path.write_text(
+        json.dumps({
+            "version": "southwark-published-ifs-cell-regression",
+            "cases": [
+                {
+                    "id": "L01_southwark_mandela_way_cycle",
+                    "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+                    "borough": "Southwark",
+                    "expected_lpa_code": "E09000028",
+                    "expected_pot_ids": ["E09000028-POT-001"],
+                },
+                {
+                    "id": "L02_southwark_ncil_tranche4",
+                    "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+                    "borough": "Southwark",
+                    "funding_stream": "Neighbourhood_CIL",
+                    "status": "allocated_unspent",
+                    "expected_lpa_code": "E09000028",
+                    "expected_pot_ids": ["E09000028-POT-008"],
+                },
+            ],
+        }),
+        encoding="utf-8",
+    )
+    report = evaluate_retrieval(db_path=db_path, golden_path=golden_path, raw_dir=raw_dir)
     assert report["all_gates_passed"] is True
     assert report["metrics"]["borough_isolation_precision"] == 1.0
     assert report["metrics"]["citation_completeness"] == 1.0

@@ -21,6 +21,11 @@ from scripts.extract_and_validate import validate_record as _validate_record
 
 
 def validate_business_rules_without_source_audit(*args: Any, **kwargs: Any) -> tuple[bool, list[str], list[str]]:
+    """Exercise schema/business invariants with synthetic records and no raw source fixture.
+
+    Strict source-audit defaults are covered directly in test_validator.py and by
+    the hash-pinned real-source retrieval tests.
+    """
     kwargs.setdefault("require_raw_dir", False)
     return _validate_record(*args, **kwargs)
 

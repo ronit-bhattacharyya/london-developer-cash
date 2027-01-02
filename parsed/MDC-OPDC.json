@@ -468,8 +468,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2507 Victoria Road Cycling Improvements"
-      }
+        "verbatim_row_label": "SSP 2507 Victoria Road Cycling Improvements",
+        "table_id": "pdf_p32_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£9,981.50"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -488,8 +492,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 33,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2514 North Acton Gyratory Stage 2"
-      }
+        "verbatim_row_label": "SSP 2514 North Acton Gyratory Stage 2",
+        "table_id": "pdf_p33_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£88,022.95"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -508,8 +516,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2407B North Acton Public Realm Delivery"
-      }
+        "verbatim_row_label": "SSP 2407B North Acton Public Realm Delivery",
+        "table_id": "pdf_p32_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£63,702"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -528,8 +540,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2433 North Acton Public Realm and Highways"
-      }
+        "verbatim_row_label": "SSP 2433 North Acton Public Realm and Highways",
+        "table_id": "pdf_p32_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£62,714.95"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -548,8 +564,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2504 North Acton Square Activation"
-      }
+        "verbatim_row_label": "SSP 2504 North Acton Square Activation",
+        "table_id": "pdf_p32_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£60,989.78"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -568,8 +588,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2427 North Acton CPZ"
-      }
+        "verbatim_row_label": "SSP 2427 North Acton CPZ",
+        "table_id": "pdf_p32_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£26,965.35"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -588,8 +612,12 @@
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 31,
         "table_ref": "Table 3.5: S106 Expenditure in 2025/26",
-        "verbatim_row_label": "SSP 2407A North Acton Public Realm Design"
-      }
+        "verbatim_row_label": "SSP 2407A North Acton Public Realm Design",
+        "table_id": "pdf_p31_t1",
+        "col_header": "S106 Amount Spent",
+        "raw_cell_text": "£15,926"
+      },
+      "source_table_type": "in_year_spend"
     }
   ],
   "reconciliation_checks": {

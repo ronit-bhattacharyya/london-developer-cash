@@ -881,6 +881,7 @@ def validate_record(
     raw_dir: Path | None = None,
     provenance_raw_dir: Path | None = None,
     require_raw_dir: bool = True,
+    pot_cells_only: bool = False,
     manifest: dict[str, Any] | None = None,
     ocr_backend: Any = None,
 ) -> tuple[bool, list[str], list[str]]:
@@ -1360,6 +1361,7 @@ def validate_record(
         manifest_subpage_urls = {_source_url_key(url, include_query=False, protect_trailing_slash=True) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
         raw_paths_by_url: dict[str, Path] = {}
         cells_cache: dict[tuple[Path, str, str], list[Any]] = {}
+        cells_diagnostics_cache: dict[tuple[Path, str, str], list[str]] = {}
 
         def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], raw_path: Path, *, bundled_page: bool = False, manifest_source: bool = False) -> None:
             if not source_url:
@@ -1801,7 +1803,18 @@ def validate_record(
                 else:
                     cited_page_numbers = set(_parse_cited_page_numbers(pnum))
                 if ckey not in cells_cache:
-                    cells_cache[ckey] = _tc.extract_html_table_cells(page_map["html"], "all" if is_bundled_page else pnum) if ft == "html" else load_cells_for_document(doc_path, ft, pages=_parse_cited_page_numbers(pnum))
+                    extraction_diagnostics: list[str] = []
+                    if ft == "html":
+                        cells_cache[ckey] = _tc.extract_html_table_cells(
+                            page_map["html"], "all" if is_bundled_page else pnum,
+                            diagnostics=extraction_diagnostics,
+                        )
+                    else:
+                        cells_cache[ckey] = load_cells_for_document(
+                            doc_path, ft, pages=_parse_cited_page_numbers(pnum),
+                            diagnostics=extraction_diagnostics,
+                        )
+                    cells_diagnostics_cache[ckey] = extraction_diagnostics
                 ok_cell, _, cell_msg = verify_cell_citation(
                     amt, lbl, cells_cache[ckey], col_header=col_hdr, table_id=table_id, raw_cell_text=raw_cell_text,
                     page_numbers=cited_page_numbers, status=obj.get("status"),
@@ -1810,12 +1823,15 @@ def validate_record(
                     expected_measure=expected_measure,
                 )
                 if not ok_cell:
+                    if not cells_cache[ckey] and cells_diagnostics_cache.get(ckey):
+                        cell_msg += "; extraction diagnostics: " + " | ".join(cells_diagnostics_cache[ckey])
                     emit_cell_audit(f"[H1.2] {path}: {cell_msg}", contradiction=True)
 
-        for sec_prefix, sec_obj in (("cil", cil), ("s106", s106)):
-            for k, v in sec_obj.items():
-                if isinstance(v, dict) and "amount_gbp" in v:
-                    _verify_against_raw(v, f"{sec_prefix}.{k}", is_derived=bool(v.get("is_derived")))
+        if not pot_cells_only:
+            for sec_prefix, sec_obj in (("cil", cil), ("s106", s106)):
+                for k, v in sec_obj.items():
+                    if isinstance(v, dict) and "amount_gbp" in v:
+                        _verify_against_raw(v, f"{sec_prefix}.{k}", is_derived=bool(v.get("is_derived")))
 
         for idx, pot in enumerate(pots):
             _verify_against_raw(
@@ -1829,15 +1845,16 @@ def validate_record(
                 ),
             )
 
-        for amount_key, citation_key in scalar_money_fields:
-            amount = cil.get(amount_key)
-            citation = cil.get(citation_key)
-            if amount is not None and isinstance(citation, dict):
-                _verify_against_raw(
-                    {"amount_gbp": amount, "citation": citation},
-                    f"cil.{amount_key}",
-                    is_derived=False,
-                )
+        if not pot_cells_only:
+            for amount_key, citation_key in scalar_money_fields:
+                amount = cil.get(amount_key)
+                citation = cil.get(citation_key)
+                if amount is not None and isinstance(citation, dict):
+                    _verify_against_raw(
+                        {"amount_gbp": amount, "citation": citation},
+                        f"cil.{amount_key}",
+                        is_derived=False,
+                    )
 
     for anomaly in lint_record_anomalies(data):
         emit_audit(f"[H1.5] {anomaly}")

@@ -227,8 +227,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
-        "verbatim_row_label": "Transforming Fleet Street"
-      }
+        "verbatim_row_label": "Transforming Fleet Street",
+        "table_id": "pdf_p15_t1",
+        "col_header": "Balance",
+        "raw_cell_text": "£8,516,923.12"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -247,8 +251,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
-        "verbatim_row_label": "West Smithfield and Charterhouse Street Highway strengthening"
-      }
+        "verbatim_row_label": "West Smithfield and Charterhouse Street Highway strengthening",
+        "table_id": "pdf_p15_t1",
+        "col_header": "Balance",
+        "raw_cell_text": "£1,215,994.69"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -267,8 +275,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
-        "verbatim_row_label": "Lombard Street Improvements"
-      }
+        "verbatim_row_label": "Lombard Street Improvements",
+        "table_id": "pdf_p15_t1",
+        "col_header": "Balance",
+        "raw_cell_text": "£500,000.00"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -287,8 +299,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
-        "verbatim_row_label": "MOL Highways Strengthening works"
-      }
+        "verbatim_row_label": "MOL Highways Strengthening works",
+        "table_id": "pdf_p15_t1",
+        "col_header": "Balance",
+        "raw_cell_text": "£253,655.87"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -307,8 +323,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
-        "verbatim_row_label": "Beech Street Transport & Public Realm Improvements"
-      }
+        "verbatim_row_label": "Beech Street Transport & Public Realm Improvements",
+        "table_id": "pdf_p15_t1",
+        "col_header": "Balance",
+        "raw_cell_text": "£194,521.20"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -327,8 +347,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
-        "verbatim_row_label": "Barbican and Golden Lane Healthy Streets Plan"
-      }
+        "verbatim_row_label": "Barbican and Golden Lane Healthy Streets Plan",
+        "table_id": "pdf_p15_t1",
+        "col_header": "Balance",
+        "raw_cell_text": "£128,279.25"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -347,8 +371,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 25,
         "table_ref": "Table 5 – Details of S106 contributions allocated but not spent as at 31 March 2026",
-        "verbatim_row_label": "Local Community Environment and Transport Improvements"
-      }
+        "verbatim_row_label": "Local Community Environment and Transport Improvements",
+        "table_id": "pdf_p25_t2",
+        "col_header": "Unspent S106 allocations at 31/05/2026",
+        "raw_cell_text": "£21,695,693.33"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -627,8 +655,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 14,
         "table_ref": "Table 2 – Details of CIL Expenditure in 2025-26, 1(g)(i)",
-        "verbatim_row_label": "L5-St Paul's Gyratory Transformation"
-      }
+        "verbatim_row_label": "L5-St Paul's Gyratory Transformation",
+        "table_id": "pdf_p14_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£2,528,893.97"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -647,8 +679,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 26,
         "table_ref": "Table 6 – Details of S106 spend in 2025-26, 3(h)(i)",
-        "verbatim_row_label": "L5-Finsbury Circus Access Improvements"
-      }
+        "verbatim_row_label": "L5-Finsbury Circus Access Improvements",
+        "table_id": "pdf_p26_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£334,844.60"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -667,8 +703,12 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 27,
         "table_ref": "Table 6 – Details of S106 spend in 2025-26, 3(h)(i)",
-        "verbatim_row_label": "Cycle Hire Contribution - 100 New Bridge Street - Planning Ref:22/00748/FULMAJ"
-      }
+        "verbatim_row_label": "Cycle Hire Contribution - 100 New Bridge Street - Planning Ref:22/00748/FULMAJ",
+        "table_id": "pdf_p27_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£27,879.77"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",

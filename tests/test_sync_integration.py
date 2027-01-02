@@ -160,7 +160,9 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     assert all(case["lpa_isolated"] and case["excluded_ids_absent"] for case in references)
     assert all(case["hotspot_within_bound"] for case in references)
     cell_quarantines = [case for case in report["cases"] if case["type"] == "cell_quarantine"]
-    assert len(cell_quarantines) == 17
+    # Four LPAs now expose separately verified pots while their headline values
+    # stay quarantined, so only fully unverified inventories remain blocked.
+    assert len(cell_quarantines) == 13
     assert all(case["passed"] for case in cell_quarantines)
     assert all(case["exact_source_values_retained"] for case in cell_quarantines)
     assert all(case["production_quarantine_enforced"] for case in cell_quarantines)

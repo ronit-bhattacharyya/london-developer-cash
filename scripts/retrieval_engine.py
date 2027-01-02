@@ -56,6 +56,7 @@ else:
     from city_s106_exception import city_s106_exception_key
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+SAMPLE_DATA_FIXTURE_SHA256 = "5feefc0df00f74f9f27800bc9e5096aa4e7a9fe2fe50ef0925b5c0f177ee4b95"
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
@@ -334,6 +335,8 @@ def build_index(
     fixture_parsed_dir = Path(__file__).resolve().parent.parent / "sample_data" / "parsed"
     if allow_synthetic_sources and parsed_dir.resolve() != fixture_parsed_dir.resolve():
         raise ValueError("synthetic source mode is restricted to the checked-in sample_data/parsed fixtures")
+    if allow_synthetic_sources and parsed_snapshot_sha256(parsed_dir) != SAMPLE_DATA_FIXTURE_SHA256:
+        raise ValueError("synthetic source mode requires the pinned sample_data/parsed fixture content hash")
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(target_path)
     _reject_production_database_filename(target_path)
@@ -1106,6 +1109,7 @@ def _populate_index(
         headline_review = 1 if (recon.get("headline_needs_review") is True or needs_review == 1) else 0
         is_published = rec["compliance_status"] in ("published_on_time", "published_late", "published_date_unknown")
         pots_verified = 0
+        verified_pot_indices: set[int] | None = None
         pots_downgrade_reason: str | None = None
         if recon.get("pots_verified_for_search") is True:
             if not is_published or has_auto_q or (needs_review == 1 and recon.get("headline_needs_review") is not True):
@@ -1122,8 +1126,44 @@ def _populate_index(
                 )
                 if audit_ok:
                     pots_verified = 1
+                    verified_pot_indices = set(range(len(rec.get("transport_and_active_travel_pots") or [])))
                 else:
-                    pots_downgrade_reason = audit_errors[0] if audit_errors else "strict raw audit failed"
+                    pot_error_indices = {
+                        int(match.group(1))
+                        for error in audit_errors
+                        if (match := re.match(r"^\[H1\.2\] pot\[(\d+)\]: ", error)) is not None
+                    }
+                    headline_errors = [
+                        error for error in audit_errors
+                        if re.match(r"^\[H1\.2\] (?:cil|s106)\.", error) is not None
+                    ]
+                    blocking_errors = [
+                        error for error in audit_errors
+                        if re.match(r"^\[H1\.2\] pot\[\d+\]: ", error) is None
+                        and re.match(r"^\[H1\.2\] (?:cil|s106)\.", error) is None
+                    ]
+                    pot_count = len(rec.get("transport_and_active_travel_pots") or [])
+                    if headline_errors:
+                        needs_review = 1
+                        headline_review = 1
+                        flags_list.append(f"HEADLINE_VERIFICATION_FAILED: {headline_errors[0]}")
+                    if not blocking_errors:
+                        verified_pot_indices = set(range(pot_count)) - pot_error_indices
+                        if verified_pot_indices:
+                            pots_verified = 1
+                            if pot_error_indices:
+                                needs_review = 1
+                                flags_list.append(
+                                    "POTS_PARTIAL_VERIFICATION: excluded pot indices "
+                                    + ", ".join(str(index) for index in sorted(pot_error_indices))
+                                )
+                        else:
+                            pots_downgrade_reason = next(
+                                (error for error in audit_errors if re.match(r"^\[H1\.2\] pot\[\d+\]: ", error)),
+                                audit_errors[0] if audit_errors else "strict raw audit failed",
+                            )
+                    else:
+                        pots_downgrade_reason = blocking_errors[0]
         # Fail closed if a record claims pots_verified_for_search=true but fails verification.
         if recon.get("pots_verified_for_search") is True and pots_verified == 0:
             needs_review = 1
@@ -1157,6 +1197,8 @@ def _populate_index(
 
         seen_city_s106_keys: set[tuple[str, float]] = set()
         for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
+            if verified_pot_indices is not None and idx not in verified_pot_indices:
+                continue
             cit = pot.get("citation") or {}
             # Enforce hard citation and MCIL guardrails at index time
             if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):

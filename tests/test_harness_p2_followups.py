@@ -15,6 +15,11 @@ from tests.test_properties import URL, _missing_rec, _rec
 
 
 def validate_business_rules_without_source_audit(*args: Any, **kwargs: Any) -> tuple[bool, list[str], list[str]]:
+    """Keep these synthetic business-rule cases independent of raw source files.
+
+    Strict source-audit defaults are tested separately with raw_dir omitted and
+    with hash-pinned source documents.
+    """
     kwargs.setdefault("require_raw_dir", False)
     return _validate_record(*args, **kwargs)
 

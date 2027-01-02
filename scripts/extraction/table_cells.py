@@ -14,9 +14,10 @@ _BILLIONS_RE = re.compile(r"(?:£|gbp)\s*(?:\d+(?:\.\d+)?\s*)?(?:b|bn|billions?)
 _MIXED_UNIT_RE = re.compile(r"\b(?:except|excluding|unless|other\s+than|but)\b", re.I)
 _UNIT_QUALIFIER_RE = re.compile(r"\b(?:mayoral|borough|cil|scil|ncil|mcil\d?|crossrail|elizabeth\s+line|tfl|s106|s278)\b", re.I)
 _TABLE_PERIOD_RE = re.compile(r"\b(?:19|20)\d{2}(?:\s*[/\-–—]\s*(?:19|20)?\d{2})?\b|\b(?:cumulative|in[\s-]year|year[\s-]to[\s-]date|prior[\s-]year|previous[\s-]year|year\s+ended)\b", re.I)
-_CURRENCY_RE = re.compile(r"£|\bgbp\b", re.I)
+_CURRENCY_RE = re.compile(r"£|\uFFFD|\bgbp\b", re.I)
 _MONEY_HDR_RE = re.compile(r"\b(?:amount|value|balance|spent|unspent|expenditure|income|fund(?:ing)?|grant|budget|cost|contribution|receipt|payment|allocat(?:ed|ion)|retain(?:ed)?|commit(?:ted)?|secur(?:ed)?|receiv(?:ed)?|collect(?:ed)?|revenue|capital|cil|s106|actual|forecast|outturn|opening|closing|surplus|deficit)\b", re.I)
 _STREAM_COL_RE = re.compile(r"\b(?:funding\s+stream|funding\s+source|stream\s+of\s+funding)\b", re.I)
+_ROW_LABEL_HEADER_RE = re.compile(r"\b(?:project|infrastructure|scheme|description|site|name)\b", re.I)
 _NONMONEY_HDR_RE = re.compile(r"%|#|\b(?:number|counts?|qty|quantity|applications?|approvals?|agreements?|projects?|schemes?|dwellings?|units?|homes?|households?|hectares?|population|percentage|percent|ratio|proportion|employees?|jobs?|fte|date|id|ref)\b|\bno\b\.?\s*(?:of\b)?", re.I)
 _NONMONEY_ROW_RE = re.compile(
     r"\b(?:number|counts?|qty|quantity|applications?|approvals?|agreements?|dwellings?|homes?|households?|"
@@ -26,7 +27,6 @@ _NONMONEY_ROW_RE = re.compile(
     r"\bno\b\.?\s*(?:of\b)?", re.I,
 )
 _PERCENT_ROW_RE = re.compile(r"\(\s*%\s*\)")
-_POT_SPEND_HDR_RE = re.compile(r"\b(?:spent|spend|expenditure|payments?|paid)\b", re.I)
 _POT_BALANCE_HDR_RE = re.compile(r"\b(?:remaining|unspent|balance|available)\b", re.I)
 _POT_RECEIPT_HDR_RE = re.compile(r"\b(?:receipts?|received|income)\b", re.I)
 _POT_SECURED_HDR_RE = re.compile(r"\bsecured\b", re.I)
@@ -45,7 +45,7 @@ _EXPECTED_MEASURE_RE = {
     "unspent_balance": re.compile(r"\b(?:unspent|balance|remaining|available)\b", re.I),
 }
 _POT_ALLOCATED_HDR_RE = re.compile(r"\b(?:allocated|allocation|committed|commitment)\b", re.I)
-_POT_ALLOCATED_NOT_SPENT_RE = re.compile(r"\ballocated\s+not\s+spent\b", re.I)
+_POT_ALLOCATED_NOT_SPENT_RE = re.compile(r"\ballocated(?:\s+but)?\s+not\s+spent\b", re.I)
 _PERIOD_CURRENT_RE = re.compile(r"\b(?:in[\s-]year|during\s+\d{4}/\d{2}|this\s+year|year\s+ended)\b", re.I)
 _PERIOD_CUMULATIVE_RE = re.compile(r"\b(?:cumulative|prior\s+year|previous\s+year|to\s+date|since\s+(?:inception|commencement|start))\b", re.I)
 _NUM_INT_RE = r"(?:\d+|\d{1,3}(?:,\d{3})+)"
@@ -80,7 +80,7 @@ def parse_cell_amount(
         negative, norm = True, norm[1:-1].strip()
     elif norm.startswith("-"):
         negative, norm = True, norm[1:].strip()
-    stripped = re.sub(r"^(?:£|gbp)\s*", "", norm, count=1, flags=re.I)
+    stripped = re.sub(r"^(?:£|gbp|\uFFFD)\s*", "", norm, count=1, flags=re.I)
     if not negative and stripped != norm and stripped.startswith("-"):
         negative, norm = True, stripped[1:].strip()
     else:
@@ -110,10 +110,11 @@ def _resolve_unit_scale(hdr: str, raw: str, unit_context: str, global_ctx: str, 
     raw_millions = bool(
         re.search(r"\s*(?:mn|m|millions?)\s*$", raw, re.I) and _MILLIONS_RE.search(raw)
     )
+    raw_scale_conflict = raw_millions and _THOUSANDS_RE.search(hdr + " " + context + " " + conflict_context)
     unit_text = hdr + " " + context + " " + conflict_context
     mixed_magnitude = bool(_THOUSANDS_RE.search(unit_text) and _MILLIONS_RE.search(unit_text))
     if (_NONMONEY_HDR_RE.search(hdr) or _NONMONEY_ROW_RE.search(row_label) or _PERCENT_ROW_RE.search(row_label)
-            or _BILLIONS_RE.search(unit_text) or conflicting_units or mixed_magnitude):
+            or _BILLIONS_RE.search(unit_text) or conflicting_units or mixed_magnitude or raw_scale_conflict):
         return None
     if explicit_millions or contextual_millions or raw_millions:
         return 1_000_000.0 if _MONEY_HDR_RE.search(hdr) or _CURRENCY_RE.search(hdr) or _CURRENCY_RE.search(raw) else None
@@ -199,6 +200,116 @@ def _pdf_has_ambiguous_spans(bboxes: list[list[tuple[float, ...] | None]]) -> bo
     return any(len(row) != len(headers) or any(b is not None and (h is None or abs(b[0] - h[0]) > 2 or abs(b[2] - h[2]) > 2) for i, b in enumerate(row) for h in [headers[i]]) or (p := [b for b in row if b is not None]) and any(abs(b[1] - p[0][1]) > 2 or abs(b[3] - p[0][3]) > 2 for b in p) for row in bboxes)
 
 
+def _pdf_header_for_cell(
+    cell_bbox: tuple[float, ...],
+    header_rows: list[tuple[list[str], list[tuple[float, ...] | None]]],
+) -> str | None:
+    """Map a merged PDF cell to headers by horizontal overlap, failing closed."""
+    cell_width = cell_bbox[2] - cell_bbox[0]
+    if cell_width <= 0:
+        return None
+    parts: list[str] = []
+    for texts, boxes in header_rows:
+        candidates: list[tuple[float, float, str]] = []
+        for text, box in zip(texts, boxes, strict=True):
+            if not text or box is None:
+                continue
+            header_width = box[2] - box[0]
+            overlap = max(0.0, min(cell_bbox[2], box[2]) - max(cell_bbox[0], box[0]))
+            ratio = overlap / cell_width
+            if ratio >= 0.8 and header_width > 0:
+                candidates.append((ratio, header_width, text))
+        if not candidates:
+            continue
+        best_ratio = max(candidate[0] for candidate in candidates)
+        best = [candidate for candidate in candidates if abs(candidate[0] - best_ratio) < 0.01]
+        narrowest = min(candidate[1] for candidate in best)
+        best = [candidate for candidate in best if abs(candidate[1] - narrowest) < 2.0]
+        labels = {candidate[2] for candidate in best}
+        if len(labels) != 1:
+            return None
+        part = next(iter(labels))
+        if _norm_text(part) not in {_norm_text(existing) for existing in parts}:
+            parts.append(part)
+    return " ".join(parts) or None
+
+
+def _extract_spanned_pdf_table_cells(
+    rows: list[list[str]],
+    bboxes: list[list[tuple[float, ...] | None]],
+    page_number: int,
+    table_id: str,
+    table_context: str,
+) -> list[TableCell]:
+    """Extract merged-column PDF tables only when each cell maps to one header."""
+    if len(rows) != len(bboxes) or len(rows) < 2:
+        return []
+    first_data_row = next(
+        (
+            index
+            for index, row in enumerate(rows[1:], start=1)
+            if any(parse_cell_amount(value, allow_any_decimal=True, allow_unit_suffix=True) is not None for value in row[1:])
+        ),
+        None,
+    )
+    if first_data_row is None:
+        return []
+    header_rows = [
+        ([" ".join(text.split()) for text in rows[index]], bboxes[index])
+        for index in range(first_data_row)
+    ]
+    result: list[TableCell] = []
+    for row_index in range(first_data_row, len(rows)):
+        row, row_boxes = rows[row_index], bboxes[row_index]
+        populated = [
+            (index, " ".join(text.split()), box)
+            for index, (text, box) in enumerate(zip(row, row_boxes, strict=True))
+            if text.strip() and box is not None
+        ]
+        if len(populated) < 2:
+            continue
+        populated.sort(key=lambda item: item[2][0])
+        row_label_parts = [populated[0][1]]
+        for _, text, box in populated[1:]:
+            header = _pdf_header_for_cell(box, header_rows)
+            if header and _ROW_LABEL_HEADER_RE.search(header) and parse_cell_amount(
+                text, allow_any_decimal=True, allow_unit_suffix=True
+            ) is None:
+                row_label_parts.append(text)
+        row_label = " ".join(row_label_parts)
+        visible_boxes = [item[2] for item in populated]
+        if any(
+            abs(box[1] - visible_boxes[0][1]) > 2.0 or abs(box[3] - visible_boxes[0][3]) > 2.0
+            for box in visible_boxes[1:]
+        ):
+            return []
+        cells: list[TableCell] = []
+        for _, raw, box in populated[1:]:
+            col_header = _pdf_header_for_cell(box, header_rows)
+            if col_header is None:
+                return []
+            cells.append(
+                TableCell(
+                    page_number,
+                    table_id,
+                    row_index,
+                    len(cells) + 1,
+                    row_label,
+                    col_header,
+                    raw,
+                    box,
+                    _resolve_unit_scale(
+                        col_header, raw, table_context, "", table_context, row_label
+                    ),
+                    table_context,
+                    table_context,
+                    "",
+                )
+            )
+        result.extend(cells)
+    return result
+
+
 def _pdf_table_context(page: Any, bbox: tuple[float, ...], other_bboxes: list[tuple[float, ...]] | None = None) -> str:
     if len(bbox) != 4:
         return ""
@@ -228,13 +339,25 @@ def _pdf_table_context(page: Any, bbox: tuple[float, ...], other_bboxes: list[tu
             nearby.append((gap, line))
     if not nearby:
         return ""
-    return " ".join(
+    context_lines = sorted(nearby, key=lambda item: item[1]["top"])
+    line_texts = [
         " ".join(str(word["text"]) for word in sorted(line["words"], key=lambda item: float(item["x0"])))
-        for _, line in sorted(nearby, key=lambda item: item[1]["top"])
-    )
+        for _, line in context_lines
+    ]
+    # Keep context within the most recent numbered/lettered section. Text from
+    # an earlier paragraph on the same page can describe a different measure
+    # (for example administration spend just above an unspent allocations table).
+    section_starts = [
+        index for index, text in enumerate(line_texts)
+        if re.match(r"\s*(?:\(?[a-z]\)|[a-z]\.|\(?[ivxlcdm]+\)|[ivxlcdm]+\.)\s+", text, re.I)
+    ]
+    context_start = section_starts[-1] if section_starts else max(0, len(line_texts) - 8)
+    return " ".join(line_texts[context_start:])
 
 
-def extract_pdf_table_cells(file_path: Path, pages: list[int] | None = None) -> list[TableCell]:
+def extract_pdf_table_cells(
+    file_path: Path, pages: list[int] | None = None, *, diagnostics: list[str] | None = None,
+) -> list[TableCell]:
     import pdfplumber
     out, target = [], set(pages) if pages is not None else None
     with pdfplumber.open(str(file_path)) as pdf:
@@ -242,47 +365,70 @@ def extract_pdf_table_cells(file_path: Path, pages: list[int] | None = None) -> 
             if target is not None and (idx + 1) not in target:
                 continue
             page_tables = page.find_tables()
+            if not page_tables and diagnostics is not None:
+                diagnostics.append(f"PDF page {idx + 1} has no extractable table geometry")
             table_bboxes = [tuple(float(v) for v in table.bbox) for table in page_tables]
             for t_idx, tbl in enumerate(page_tables):
                 rows = [[str(c or "") for c in r] for r in (tbl.extract() or [])]
                 boxes: list[list[tuple[float, ...] | None]] = [[tuple(float(v) for v in c) if c else None for c in r.cells] for r in tbl.rows]
-                if len(rows) != len(boxes) or _pdf_has_ambiguous_spans(boxes):
+                if len(rows) != len(boxes):
+                    if diagnostics is not None:
+                        diagnostics.append(f"PDF page {idx + 1} table {t_idx + 1} row text and cell geometry do not align")
                     continue
                 table_context = _pdf_table_context(
                     page, table_bboxes[t_idx], [bbox for other_idx, bbox in enumerate(table_bboxes) if other_idx != t_idx]
                 )
-                out.extend(
-                    _grid_to_cells(
-                        rows, idx + 1, f"pdf_p{idx + 1}_t{t_idx + 1}", boxes,
-                        unit_context=table_context,
-                        conflict_unit_context=table_context,
-                        table_context=table_context,
+                if _pdf_has_ambiguous_spans(boxes):
+                    spanned_cells = _extract_spanned_pdf_table_cells(
+                        rows, boxes, idx + 1, f"pdf_p{idx + 1}_t{t_idx + 1}", table_context
                     )
+                    if not spanned_cells and diagnostics is not None:
+                        diagnostics.append(f"PDF page {idx + 1} table {t_idx + 1} has ambiguous merged-cell geometry")
+                    out.extend(spanned_cells)
+                    continue
+                table_cells = _grid_to_cells(
+                    rows, idx + 1, f"pdf_p{idx + 1}_t{t_idx + 1}", boxes,
+                    unit_context=table_context,
+                    conflict_unit_context=table_context,
+                    table_context=table_context,
                 )
+                if not table_cells and diagnostics is not None:
+                    diagnostics.append(f"PDF page {idx + 1} table {t_idx + 1} has no unambiguous monetary cell grid")
+                out.extend(table_cells)
     return out
 
 
-def extract_docx_table_cells(file_path: Path, pages: list[int] | None = None) -> list[TableCell]:
+def extract_docx_table_cells(
+    file_path: Path, pages: list[int] | None = None, *, diagnostics: list[str] | None = None,
+) -> list[TableCell]:
     """Fail closed because OOXML page breaks do not prove rendered pagination.
 
     Tables can flow or split across pages without break markers. A rendered PDF
     source is required for page-bound DOCX cell verification.
     """
     del file_path, pages
+    if diagnostics is not None:
+        diagnostics.append("DOCX page-bound table cells require a rendered PDF source")
     return []
 
 
-def extract_html_table_cells(html_text: str, page_number: int | str = "all") -> list[TableCell]:
+def extract_html_table_cells(
+    html_text: str, page_number: int | str = "all", *, diagnostics: list[str] | None = None,
+) -> list[TableCell]:
     from bs4 import BeautifulSoup, NavigableString, Tag
 
     soup = BeautifulSoup(html_text, "html.parser")
     tables = soup.find_all("table")
     nested_table_ids = {id(inner) for outer in tables for inner in outer.find_all("table")}
     tables = [tbl for tbl in tables if id(tbl) not in nested_table_ids and tbl.find("table") is None]
+    if not tables and diagnostics is not None:
+        diagnostics.append("HTML source has no non-nested table elements")
     allow_adjacent_context = page_number == "all"
     if page_number != "all":
         anchor = str(page_number).strip()
         if anchor in {"", "all", "html", "__had_anchors__"}:
+            if diagnostics is not None:
+                diagnostics.append(f"HTML table anchor {anchor!r} is invalid or reserved")
             return []
         if anchor.startswith("id:"):
             matches = soup.find_all(id=anchor[3:])
@@ -292,6 +438,8 @@ def extract_html_table_cells(html_text: str, page_number: int | str = "all") -> 
             matches = soup.find_all(id=anchor) + soup.find_all(attrs={"data-page": anchor})
         unique_matches = list({id(node): node for node in matches}.values())
         if not unique_matches:
+            if diagnostics is not None:
+                diagnostics.append(f"HTML table anchor {anchor!r} was not found")
             has_anchors = any(
                 (node.get("id") and node.get("id") not in {"all", "html", "__had_anchors__"})
                 or (node.get("data-page") and node.get("data-page") not in {"all", "html", "__had_anchors__"})
@@ -302,6 +450,8 @@ def extract_html_table_cells(html_text: str, page_number: int | str = "all") -> 
             else:
                 return []
         elif len(unique_matches) != 1:
+            if diagnostics is not None:
+                diagnostics.append(f"HTML table anchor {anchor!r} matched multiple elements")
             return []
         else:
             node = unique_matches[0]
@@ -313,9 +463,13 @@ def extract_html_table_cells(html_text: str, page_number: int | str = "all") -> 
                 selected_tables = node.find_all("table")
                 allow_adjacent_context = True
             if not selected_tables:
+                if diagnostics is not None:
+                    diagnostics.append(f"HTML table anchor {anchor!r} contains no tables")
                 return []
             tables = [tbl for tbl in selected_tables if id(tbl) not in nested_table_ids and tbl.find("table") is None]
             if not tables:
+                if diagnostics is not None:
+                    diagnostics.append(f"HTML table anchor {anchor!r} contains only nested tables")
                 return []
 
     out: list[TableCell] = []
@@ -333,6 +487,10 @@ def extract_html_table_cells(html_text: str, page_number: int | str = "all") -> 
                     title_ctx = " ".join(filter(None, (title_ctx, cols[0].get_text(" ", strip=True))))
                     continue
             if spanned or (any(c.name == "th" for c in cols) and (not rows or all(c.name == "th" for c in cols)) and (header_rows := header_rows + 1) > 1):
+                if diagnostics is not None:
+                    diagnostics.append(
+                        f"HTML table {tbl.get('id') or t_idx + 1!r} has unsupported spans or repeated header rows"
+                    )
                 rows = []
                 break
             rows.append([c.get_text(" ", strip=True) for c in cols])
@@ -410,17 +568,32 @@ def extract_html_table_cells(html_text: str, page_number: int | str = "all") -> 
         table_context = " ".join(filter(None, (title_ctx, adjacent_context)))
         stream_context = " ".join(filter(None, (title_ctx, " ".join(reversed(heading_parts)))))
         ambient_context = " ".join(reversed(paragraph_parts))
-        out.extend(_grid_to_cells(
+        table_cells = _grid_to_cells(
             rows, page_number, str(tbl.get("id") or f"html_t{t_idx + 1}"),
             unit_context=unit_context, global_unit_context=title_ctx,
             conflict_unit_context=conflict_context, table_context=table_context,
             stream_context=stream_context, ambient_context=ambient_context,
-        ))
+        )
+        if not table_cells and diagnostics is not None:
+            diagnostics.append(f"HTML table {tbl.get('id') or t_idx + 1!r} has no unambiguous monetary cell grid")
+        out.extend(table_cells)
     return out
 
 
 def _norm_text(value: str) -> str:
     return " ".join(value.casefold().split())
+
+
+def _has_affirmative_spend_measure(text: str) -> bool:
+    negated_spend = re.compile(
+        r"\bnot(?:\s+(?:yet|currently))?(?:\s+(?:to\s+be|been))?\s*$|"
+        r"\b(?:remaining|yet|still)\s+to\s+be\s*$",
+        re.I,
+    )
+    for match in re.finditer(r"\b(?:spent|spend)\b", text, re.I):
+        if not negated_spend.search(text[max(0, match.start() - 40):match.start()]):
+            return True
+    return bool(re.search(r"\b(?:expenditure|payments?|paid)\b", text, re.I))
 
 
 def _column_semantic_conflict(
@@ -430,12 +603,18 @@ def _column_semantic_conflict(
     stream_context: str = "", ambient_context: str = "",
 ) -> str:
     semantic_context = f"{col_header} {table_context} {row_label}"
-    spent = bool(_POT_SPEND_HDR_RE.search(semantic_context))
+    spent = _has_affirmative_spend_measure(semantic_context)
     balance = bool(_POT_BALANCE_HDR_RE.search(semantic_context))
-    receipt = bool(_POT_RECEIPT_HDR_RE.search(semantic_context))
-    secured = bool(_POT_SECURED_HDR_RE.search(semantic_context))
+    contextual_measure_text = f"{table_context} {row_label}"
+    receipt = bool(_POT_RECEIPT_HDR_RE.search(col_header)) or (
+        not spent and bool(_POT_RECEIPT_HDR_RE.search(contextual_measure_text))
+    )
+    secured = bool(_POT_SECURED_HDR_RE.search(col_header)) or (
+        not spent and bool(_POT_SECURED_HDR_RE.search(contextual_measure_text))
+    )
     allocated = bool(_POT_ALLOCATED_HDR_RE.search(semantic_context))
     allocated_not_spent = bool(_POT_ALLOCATED_NOT_SPENT_RE.search(semantic_context))
+    balance_header = bool(_POT_BALANCE_HDR_RE.search(col_header))
     status_key = (status or "").casefold()
     source_key = (source_table_type or "").casefold()
     basis_key = (reporting_basis or "").casefold()
@@ -455,11 +634,17 @@ def _column_semantic_conflict(
         status_key in {"unallocated", "allocated_unspent"}
         and spent
         and not (status_key == "allocated_unspent" and allocated_not_spent)
+        and not (status_key == "allocated_unspent" and balance_header)
     ) or (status_key == "unallocated" and (allocated or allocated_not_spent))
     conflict = conflict or (status_key in {"unallocated", "allocated_unspent"} and secured)
     conflict = conflict or (status_key == "spent_in_year" and (balance or secured or receipt))
     conflict = conflict or (status_key == "secured_not_received" and (spent or balance or receipt))
-    conflict = conflict or (source_key == "remaining_balance" and (spent or receipt or secured) and not allocated_not_spent)
+    conflict = conflict or (
+        source_key == "remaining_balance"
+        and (spent or receipt or secured)
+        and not allocated_not_spent
+        and not balance_header
+    )
     conflict = conflict or (source_key == "in_year_spend" and (balance or receipt or secured))
     conflict = conflict or (source_key == "in_year_receipts" and (spent or balance or secured))
     conflict = conflict or (source_key == "secured_agreement" and (spent or balance or receipt))
@@ -467,13 +652,18 @@ def _column_semantic_conflict(
     conflict = conflict or (basis_key == "cumulative" and bool(_PERIOD_CURRENT_RE.search(period_context)))
     stream_key = (expected_funding_stream or "").casefold().replace("_", " ")
     header_has_source = bool(re.search(
-        r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line|s\s*106|borough(?:\s+cil)?|"
+        r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line|s\s*106|planning\s+obligations?|borough(?:\s+cil)?|scil|"
         r"neighbourhood\s+cil|ncil|s\s*278|tfl(?:\s+(?:cil|levy))?)\b", col_header, re.I,
     ))
+    s106_pattern = r"\bs\s*106\b|\bplanning\s+obligations?\b"
+    competing_cil_pattern = r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line|neighbourhood\s+cil|ncil|scil|s\s*278|tfl)\b"
+    generic_cil_is_borough = bool(re.search(r"\bcil\b", col_header + " " + stream_context, re.I)) and not bool(
+        re.search(competing_cil_pattern, col_header + " " + stream_context, re.I)
+    )
     table_markers = (
         bool(re.search(r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line)\b", stream_context, re.I)),
-        bool(re.search(r"\bs\s*106\b", stream_context, re.I)),
-        bool(re.search(r"\bborough\s+cil\b", stream_context, re.I)),
+        bool(re.search(s106_pattern, stream_context, re.I)),
+        bool(re.search(r"\b(?:borough\s+cil|scil)\b", stream_context, re.I)) or generic_cil_is_borough,
         bool(re.search(r"\b(?:neighbourhood|ncil)\s+cil\b|\bncil\b", stream_context, re.I)),
         bool(re.search(r"\bs\s*278\b", stream_context, re.I)),
         bool(re.search(r"\btfl(?:\s+(?:cil|levy|pass[\s-]?through|remittance))?\b", stream_context, re.I)),
@@ -482,8 +672,11 @@ def _column_semantic_conflict(
     qualifier_context = f"{col_header} {stream_context}" if not header_has_source or table_marker_count == 1 else col_header
     row_qualifier_context = f"{qualifier_context} {row_label}"
     has_mayoral = bool(re.search(r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line)\b", row_qualifier_context, re.I))
-    has_s106 = bool(re.search(r"\bs\s*106\b", row_qualifier_context, re.I))
-    has_borough_cil = bool(re.search(r"\bborough\s+cil\b", row_qualifier_context, re.I))
+    has_s106 = bool(re.search(s106_pattern, row_qualifier_context, re.I))
+    has_borough_cil = bool(re.search(r"\b(?:borough\s+cil|scil)\b", row_qualifier_context, re.I)) or (
+        bool(re.search(r"\bcil\b", row_qualifier_context, re.I))
+        and not bool(re.search(competing_cil_pattern, row_qualifier_context, re.I))
+    )
     has_ncil = bool(re.search(r"\b(?:neighbourhood|ncil)\s+cil\b|\bncil\b", row_qualifier_context, re.I))
     has_s278 = bool(re.search(r"\bs\s*278\b", row_qualifier_context, re.I))
     has_tfl_label = bool(re.search(r"\btfl\b", row_label, re.I))
@@ -500,8 +693,8 @@ def _column_semantic_conflict(
     )
     ambient_stream_markers = (
         bool(re.search(r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line)\b", ambient_context, re.I)),
-        bool(re.search(r"\bs\s*106\b", ambient_context, re.I)),
-        bool(re.search(r"\bborough\s+cil\b", ambient_context, re.I)),
+        bool(re.search(s106_pattern, ambient_context, re.I)),
+        bool(re.search(r"\b(?:borough\s+cil|scil)\b", ambient_context, re.I)),
         bool(re.search(r"\b(?:neighbourhood|ncil)\s+cil\b|\bncil\b", ambient_context, re.I)),
         bool(re.search(r"\bs\s*278\b", ambient_context, re.I)),
         bool(re.search(r"\btfl(?:\s+(?:cil|levy|pass[\s-]?through|remittance))?\b", ambient_context, re.I)),
@@ -609,12 +802,18 @@ def verify_cell_citation(amount_gbp: int | float, row_label: str, cells: list[Ta
     return (True, cell, "matched") if drift == 0 else (False, cell, f"cell mismatch{' (> £1,000 drift)' if drift > 1000.0 else ''}: expected £{amount_gbp:,.2f}, got '{cell.raw_cell_text}' (drift £{drift:,.2f})")
 
 
-def load_cells_for_document(file_path: Path, file_type: str, pages: list[int] | None = None) -> list[TableCell]:
+def load_cells_for_document(
+    file_path: Path, file_type: str, pages: list[int] | None = None, *, diagnostics: list[str] | None = None,
+) -> list[TableCell]:
     ft = file_type.lower()
     if ft == "pdf":
-        return extract_pdf_table_cells(file_path, pages=pages)
+        return extract_pdf_table_cells(file_path, pages=pages, diagnostics=diagnostics)
     if ft == "docx":
-        return extract_docx_table_cells(file_path, pages=pages)
+        return extract_docx_table_cells(file_path, pages=pages, diagnostics=diagnostics)
     if ft == "html":
-        return extract_html_table_cells(file_path.read_text(encoding="utf-8", errors="replace"))
+        return extract_html_table_cells(
+            file_path.read_text(encoding="utf-8", errors="replace"), diagnostics=diagnostics
+        )
+    if diagnostics is not None:
+        diagnostics.append(f"Unsupported source file type {file_type!r} for table-cell extraction")
     return []
