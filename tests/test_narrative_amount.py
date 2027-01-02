@@ -19,6 +19,7 @@ LABEL = "The remainder (£49,202.78) will be retained as strategic CIL"
     [
         (49_202.78, LABEL, f"Prior text. {LABEL}. Next text.", True),
         (49_202.78, LABEL, "The remainder (£49,202.78) will not be retained as strategic CIL.", False),
+        (49_202.78, LABEL, f"It is not true that {LABEL[0].lower() + LABEL[1:]}.", False),
         (49_202.78, LABEL, "The remainder (£49,202.78) will be retained as neighbourhood CIL.", False),
         (49_202.78, LABEL, "The remainder (£149,202.78) will be retained as strategic CIL.", False),
         (49_202.79, LABEL, LABEL, False),
@@ -77,12 +78,13 @@ def test_prose_remainder_exception_does_not_apply_to_other_fields(tmp_path: Path
     )
 
 
-@pytest.mark.parametrize("sentence,passes", [(LABEL, True), (f"{LABEL}.", True), (LABEL.replace("will be", "will not be"), False)])
+@pytest.mark.parametrize("sentence,passes", [(LABEL, True), (f"{LABEL}. Next sentence.", True), (LABEL.replace("will be", "will not be"), False)])
 def test_strict_raw_audit_checks_the_quoted_sentence(tmp_path: Path, sentence: str, passes: bool) -> None:
     raw = tmp_path / "raw"
     document = raw / "E09000099" / "ifs.html"
     document.parent.mkdir(parents=True)
-    content = f"<html><body>{sentence}.</body></html>".encode()
+    body = sentence if sentence.endswith(".") else f"{sentence}."
+    content = f"<html><body>{body}</body></html>".encode()
     document.write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
     record = _rec()
