@@ -83,11 +83,14 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
 
         published_rows = [r for r in register if r["compliance_status"] in PUBLISHED_STATUSES]
         published_codes = {r["lpa_code"] for r in published_rows}
-        quarantined_published = [r for r in published_rows if r["needs_human_review"]]
+        invalid_review_flags = [
+            r["lpa_code"] for r in register if r["needs_human_review"] not in (0, 1)
+        ]
+        quarantined_published = [r for r in published_rows if r["needs_human_review"] == 1]
         non_published_flagged = [
             r
             for r in register
-            if r["compliance_status"] not in (PUBLISHED_STATUSES | {"legacy_transition"}) and r["needs_human_review"]
+            if r["compliance_status"] not in (PUBLISHED_STATUSES | {"legacy_transition"}) and r["needs_human_review"] == 1
         ]
         eligible_published_codes = published_codes - {r["lpa_code"] for r in quarantined_published}
         missing = [r for r in register if r["compliance_status"] == "missing_2025_26"]
@@ -104,6 +107,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             "register_authority_codes_unique": not duplicate_register_codes,
             "register_matches_lpas_csv": set(register_by_code.keys()) == csv_codes,
             "all_statuses_allowed": not unknown_statuses,
+            "review_flags_are_boolean": not invalid_review_flags,
             "legacy_codes_match_expected": legacy_codes_in_db == LEGACY_ONLY_CODES,
             "statuses_cover_register": sum(statuses.values()) == len(register),
             "valid_database_built_at_utc": _is_valid_iso_timestamp(built_at_utc),
@@ -118,6 +122,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             raise ValueError(
                 f"Coverage snapshot checks failed: {checks} "
                 f"(unknown_statuses={unknown_statuses}, "
+                f"invalid_review_flags={invalid_review_flags}, "
                 f"duplicate_register_codes={duplicate_register_codes}, "
                 f"legacy_codes_in_db={sorted(legacy_codes_in_db)}, "
                 f"invalid_pot_owners={invalid_pot_owners}, "

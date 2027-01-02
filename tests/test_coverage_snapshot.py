@@ -17,7 +17,7 @@ def _write_csv(path: Path, codes: list[str]) -> Path:
 
 def _init_db(
     db_path: Path,
-    lpas: list[tuple[str, str, str, int]],
+    lpas: list[tuple[str, str, str, int | None]],
     pots: list[str],
     skipped_mcil: str | None = "0",
     allow_duplicate_lpas: bool = False,
@@ -198,3 +198,12 @@ def test_rejects_unknown_status_and_non_published_review_flag(tmp_path: Path) ->
     )
     with pytest.raises(ValueError, match="no_review_flags_outside_published_or_legacy"):
         summarize(db_flag, lpas_csv=csv_both)
+
+    db_unknown_flag = tmp_path / "unknown_review_flag.db"
+    _init_db(
+        db_unknown_flag,
+        [("E09000028", "Southwark", "published_on_time", None)],
+        ["E09000028"],
+    )
+    with pytest.raises(ValueError, match="review_flags_are_boolean"):
+        summarize(db_unknown_flag, lpas_csv=_write_csv(tmp_path / "unknown_flag.csv", ["E09000028"]))
