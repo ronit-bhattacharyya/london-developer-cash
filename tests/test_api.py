@@ -625,6 +625,7 @@ def test_build_index_preserves_verification_error_if_destination_cleanup_fails(
     real_unlink = os.unlink
     link_created = False
     target_stat_calls = 0
+    cleanup_unlink_attempted = False
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
         conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
@@ -644,7 +645,14 @@ def test_build_index_preserves_verification_error_if_destination_cleanup_fails(
         return real_stat(path, *args, **kwargs)
 
     def fail_target_unlink(path: str | os.PathLike[str], *args: object, **kwargs: object) -> None:
-        if kwargs.get("dir_fd") is not None and str(path) == target.name:
+        nonlocal cleanup_unlink_attempted
+        if (
+            link_created
+            and not cleanup_unlink_attempted
+            and kwargs.get("dir_fd") is not None
+            and str(path) == target.name
+        ):
+            cleanup_unlink_attempted = True
             raise PermissionError("destination cleanup denied")
         real_unlink(path, *args, **kwargs)
 
