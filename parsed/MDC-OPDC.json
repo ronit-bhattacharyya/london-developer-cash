@@ -82,8 +82,8 @@
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 49202.78,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
@@ -146,7 +146,7 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
         "verbatim_row_label": "Secured in 2025/26 — Total S106 funds"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":5238547.12,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":5225707.12,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Secured in 2025/26 — Total S106 funds\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":12840.0,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Secured in 2025/26 — Total S106 funds\"}}]}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":5238547.12,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":5225707.12,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds received by OPDC\",\"verbatim_row_label\":\"Secured in 2025/26\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":12840.0,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds held by host borough under delegated authority\",\"verbatim_row_label\":\"Secured in 2025/26\"}}],\"reported_total_citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: Total S106 funds\",\"verbatim_row_label\":\"Secured in 2025/26\"}}"
     },
     "para_3b_received_in_year": {
       "amount_gbp": null,
@@ -158,7 +158,7 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
         "verbatim_row_label": "Received in 2025/26 — Total S106 funds"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":13431619.2,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":10997949.63,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Received in 2025/26 — Total S106 funds\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":2433669.57,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Received in 2025/26 — Total S106 funds\"}}]}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":13431619.2,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":10997949.63,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds received by OPDC\",\"verbatim_row_label\":\"Received in 2025/26\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":2433669.57,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds held by host borough under delegated authority\",\"verbatim_row_label\":\"Received in 2025/26\"}}],\"reported_total_citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: Total S106 funds\",\"verbatim_row_label\":\"Received in 2025/26\"}}"
     },
     "para_3c_prior_received_unallocated": {
       "amount_gbp": null,
@@ -170,7 +170,7 @@
         "table_ref": "Table 3.2: S106 Summary (prior to reporting year 2025/26)",
         "verbatim_row_label": "Received prior to 2025/26, remaining unallocated — Total S106 funds"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":19835782.59,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":12741132.15,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.2: S106 Summary (prior to reporting year 2025/26)\",\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated — Total S106 funds\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":7094650.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.2: S106 Summary (prior to reporting year 2025/26)\",\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated — Total S106 funds\"}}]}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":19835782.59,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":12741132.15,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.2: S106 Summary (prior to reporting year 2025/26) — column: S106 funds received by OPDC\",\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":7094650.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.2: S106 Summary (prior to reporting year 2025/26) — column: S106 funds held by host borough under delegated authority\",\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\"}}],\"reported_total_citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.2: S106 Summary (prior to reporting year 2025/26) — column: Total S106 funds\",\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\"}}"
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": null,
@@ -182,7 +182,7 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
         "verbatim_row_label": "Allocated (Unspent) in 2025/26 — Total S106 funds"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":2053063.55,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":682902.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26 — Total S106 funds\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1370161.11,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26 — Total S106 funds\"}}]}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":2053063.55,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":682902.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds received by OPDC\",\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1370161.11,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds held by host borough under delegated authority\",\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\"}}],\"reported_total_citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: Total S106 funds\",\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\"}}"
     },
     "para_3f_spent_in_year": {
       "amount_gbp": null,
@@ -194,7 +194,7 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
         "verbatim_row_label": "Spent in 2025/26 — Total S106 funds"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":8675561.06,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":7644692.82,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Spent in 2025/26 — Total S106 funds\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1030868.24,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Spent in 2025/26 — Total S106 funds\"}}]}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":8675561.06,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":7644692.82,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds received by OPDC\",\"verbatim_row_label\":\"Spent in 2025/26\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1030868.24,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds held by host borough under delegated authority\",\"verbatim_row_label\":\"Spent in 2025/26\"}}],\"reported_total_citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: Total S106 funds\",\"verbatim_row_label\":\"Spent in 2025/26\"}}"
     },
     "para_3i_total_retained_end_of_year": {
       "amount_gbp": null,
@@ -206,7 +206,7 @@
         "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
         "verbatim_row_label": "Retained at the end of 2025/26 — Total S106 funds"
       },
-      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":39554293.58,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":26208441.34,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Retained at the end of 2025/26 — Total S106 funds\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":13345852.24,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26)\",\"verbatim_row_label\":\"Retained at the end of 2025/26 — Total S106 funds\"}}]}"
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":39554293.58,\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":26208441.34,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds received by OPDC\",\"verbatim_row_label\":\"Retained at the end of 2025/26\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":13345852.24,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: S106 funds held by host borough under delegated authority\",\"verbatim_row_label\":\"Retained at the end of 2025/26\"}}],\"reported_total_citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"table_ref\":\"Table 3.1: S106 Summary (reporting year 2025/26) — column: Total S106 funds\",\"verbatim_row_label\":\"Retained at the end of 2025/26\"}}"
     }
   },
   "transport_and_active_travel_pots": [
@@ -222,7 +222,7 @@
       "lat": 51.529752,
       "lon": -0.283946,
       "clawback_expiry_date": null,
-      "description": "Healthy Streets and Public Realm Contribution secured in S106 agreement signed 30 June 2025.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Healthy Streets and Public Realm Contribution secured in S106 agreement signed 30 June 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 18,
@@ -242,7 +242,7 @@
       "lat": 51.527286,
       "lon": -0.283145,
       "clawback_expiry_date": null,
-      "description": "Public Realm Improvements Contribution (uplift) secured in Deed of Variation signed 24 October 2025.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Public Realm Improvements Contribution (uplift) secured in Deed of Variation signed 24 October 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 18,
@@ -262,7 +262,7 @@
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "Short Stay Cycle Parking Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Short Stay Cycle Parking Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -282,7 +282,7 @@
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "North Acton Gyratory Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] North Acton Gyratory Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -302,7 +302,7 @@
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "North Acton Station Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] North Acton Station Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -322,7 +322,7 @@
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "Bus Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Bus Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -342,7 +342,7 @@
       "lat": 51.523022,
       "lon": -0.262274,
       "clawback_expiry_date": null,
-      "description": "Public Transport Contribution (North Acton Station) secured in S106 agreement signed 26 March 2026.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Public Transport Contribution (North Acton Station) secured in S106 agreement signed 26 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 21,
@@ -362,7 +362,7 @@
       "lat": 51.523022,
       "lon": -0.262274,
       "clawback_expiry_date": null,
-      "description": "Public Transport Contribution (Bus) secured in S106 agreement signed 26 March 2026.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Public Transport Contribution (Bus) secured in S106 agreement signed 26 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 21,
@@ -382,7 +382,7 @@
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "Phase 1 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Phase 1 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -402,7 +402,7 @@
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "Phase 2 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Phase 2 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -422,7 +422,7 @@
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "Phase 1 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Phase 1 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -442,7 +442,7 @@
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "Phase 2 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Phase 2 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -462,7 +462,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Progressing design for cycling improvements at Victoria Road (part of Old Oak Mile).",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Progressing design for cycling improvements at Victoria Road (part of Old Oak Mile).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -482,7 +482,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Developing highways and public realm design to carry out traffic modelling for the North Acton Gyratory.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Developing highways and public realm design to carry out traffic modelling for the North Acton Gyratory.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 33,
@@ -502,7 +502,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Park Royal Road triangle improvements and gyratory de-cluttering.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Park Royal Road triangle improvements and gyratory de-cluttering.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -522,7 +522,7 @@
       "lat": 51.523577,
       "lon": -0.259782,
       "clawback_expiry_date": null,
-      "description": "Delivering public realm improvements in North Acton.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Delivering public realm improvements in North Acton.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -542,7 +542,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Delivering improvements to the public realm at North Acton Station Square, including landscaping, lighting, utilities, seating and wayfinding enhancements.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Delivering improvements to the public realm at North Acton Station Square, including landscaping, lighting, utilities, seating and wayfinding enhancements.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -562,7 +562,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Implementation of controlled parking measures within the Park Royal Industrial Area to improve parking management and support local transport objectives.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Implementation of controlled parking measures within the Park Royal Industrial Area to improve parking management and support local transport objectives.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -582,7 +582,7 @@
       "lat": 51.523577,
       "lon": -0.259782,
       "clawback_expiry_date": null,
-      "description": "Design costs for elements of the North Acton Public Realm Prospectus.",
+      "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Design costs for elements of the North Acton Public Realm Prospectus.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 31,
@@ -610,7 +610,8 @@
       "SSP_2515_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF p.27 describes CCTV for general safety and security without establishing a transport-specific purpose.",
       "SSP_2527_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.30 and 33 combine cemetery footpaths with planting, playground and sports-pitch works without allocating the balance to transport.",
       "SSP_2526_EXCLUDED_FROM_TRANSPORT_INVENTORY: PDF pp.29 and 33 describe a mixed public-realm, artwork and CCTV project without identifying the transport-specific share of the remaining balance.",
-      "OPDC_DISPUTED_PERIOD_ALLOCATION_ROWS_WITHHELD: PDF pp.26, 27 and 30 print balances for SSP 2510, 2514 and 2530 under a 2024/25 allocation table heading; the values are retained as source evidence in audits/opdc-fund-holder-request.md, not as 2025/26 transport balances."
+      "OPDC_DISPUTED_PERIOD_ALLOCATION_ROWS_WITHHELD: PDF pp.26, 27 and 30 print balances for SSP 2510, 2514 and 2530 under a 2024/25 allocation table heading; the values are retained as source evidence in audits/opdc-fund-holder-request.md, not as 2025/26 transport balances.",
+      "OPDC_BOUNDARY_ATTRIBUTION_UNVERIFIED: Some project locations are near Ealing/Brent boundaries; no agreement-level host-borough match is established, so no borough total exclusion or duplicate attribution is inferred."
     ]
   }
 }

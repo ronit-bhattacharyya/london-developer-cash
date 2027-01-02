@@ -45,9 +45,10 @@ The current head's local validator result is:
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 [PASS] E09000002 (Barking and Dagenham) — 5 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
-[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 19 transport pots
+[FAIL] MDC-OPDC (Old Oak and Park Royal Development Corporation) — MDC-OPDC.json
+   ERROR: [H1.2] cil.para_1l_i_retained_in_year_strategic: non-derived amount_gbp (£49,202.78) not found verbatim on cited page 7
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
-Validated 3 LPA files: 3 passed, 0 failed.
+Validated 3 LPA files: 2 passed, 1 failed.
 ```
 
-The SHA-matched OPDC PDF page 7 states: “The remainder (£49,202.78) will be retained as strategic CIL.” Because the strict exact-amount validator does not accept the parenthesized form, the structured amount is withheld with `reporting_basis` set to `not_reported`; the source figure remains documented here. No validator code or threshold was changed.
+The SHA-matched OPDC PDF page 7 states: “The remainder (£49,202.78) will be retained as strategic CIL.” The strict exact-amount validator currently rejects this parenthesized source form. The structured amount remains sourced from the PDF, and the local strict audit records this validator false negative. No validator code or threshold was changed.

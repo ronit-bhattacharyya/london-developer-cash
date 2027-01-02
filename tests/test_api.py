@@ -318,12 +318,12 @@ def test_opdc_s106_cross_authority_totals_are_withheld(client: TestClient) -> No
     """Source custody splits stay machine-readable while mixed totals stay out of numeric fields."""
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     fields = {
-        "para_3a_secured_in_year": (5_238_547.12, 5_225_707.12, 12_840.00, "Table 3.1: S106 Summary (reporting year 2025/26)", "Secured in 2025/26 — Total S106 funds"),
-        "para_3b_received_in_year": (13_431_619.20, 10_997_949.63, 2_433_669.57, "Table 3.1: S106 Summary (reporting year 2025/26)", "Received in 2025/26 — Total S106 funds"),
-        "para_3c_prior_received_unallocated": (19_835_782.59, 12_741_132.15, 7_094_650.44, "Table 3.2: S106 Summary (prior to reporting year 2025/26)", "Received prior to 2025/26, remaining unallocated — Total S106 funds"),
-        "para_3e_allocated_not_spent": (2_053_063.55, 682_902.44, 1_370_161.11, "Table 3.1: S106 Summary (reporting year 2025/26)", "Allocated (Unspent) in 2025/26 — Total S106 funds"),
-        "para_3f_spent_in_year": (8_675_561.06, 7_644_692.82, 1_030_868.24, "Table 3.1: S106 Summary (reporting year 2025/26)", "Spent in 2025/26 — Total S106 funds"),
-        "para_3i_total_retained_end_of_year": (39_554_293.58, 26_208_441.34, 13_345_852.24, "Table 3.1: S106 Summary (reporting year 2025/26)", "Retained at the end of 2025/26 — Total S106 funds"),
+        "para_3a_secured_in_year": (5_238_547.12, 5_225_707.12, 12_840.00, "Table 3.1: S106 Summary (reporting year 2025/26)", "Secured in 2025/26"),
+        "para_3b_received_in_year": (13_431_619.20, 10_997_949.63, 2_433_669.57, "Table 3.1: S106 Summary (reporting year 2025/26)", "Received in 2025/26"),
+        "para_3c_prior_received_unallocated": (19_835_782.59, 12_741_132.15, 7_094_650.44, "Table 3.2: S106 Summary (prior to reporting year 2025/26)", "Received prior to 2025/26, remaining unallocated"),
+        "para_3e_allocated_not_spent": (2_053_063.55, 682_902.44, 1_370_161.11, "Table 3.1: S106 Summary (reporting year 2025/26)", "Allocated (Unspent) in 2025/26"),
+        "para_3f_spent_in_year": (8_675_561.06, 7_644_692.82, 1_030_868.24, "Table 3.1: S106 Summary (reporting year 2025/26)", "Spent in 2025/26"),
+        "para_3i_total_retained_end_of_year": (39_554_293.58, 26_208_441.34, 13_345_852.24, "Table 3.1: S106 Summary (reporting year 2025/26)", "Retained at the end of 2025/26"),
     }
     source_url = source["source_documents"][0]["url"]
     for field, (reported, opdc_held, host_held, table_ref, row_label) in fields.items():
@@ -336,14 +336,17 @@ def test_opdc_s106_cross_authority_totals_are_withheld(client: TestClient) -> No
         assert scope["reported_total_gbp"] == reported
         split = scope["source_breakdown"]
         assert [row["amount_gbp"] for row in split] == [opdc_held, host_held]
+        total_citation = scope["reported_total_citation"]
+        assert total_citation["table_ref"] == table_ref + " — column: Total S106 funds"
+        assert total_citation["verbatim_row_label"] == row_label
         assert split[0]["holder_column"] == "S106 funds received by OPDC"
         assert split[1]["holder_column"] == "S106 funds held by host borough under delegated authority"
         assert round(sum(row["amount_gbp"] for row in split), 2) == reported
-        for row in split:
+        for row, holder in zip(split, ("S106 funds received by OPDC", "S106 funds held by host borough under delegated authority"), strict=True):
             citation = row["citation"]
             assert citation["source_url"] == source_url
             assert citation["page_number"] == 15
-            assert citation["table_ref"] == table_ref
+            assert citation["table_ref"] == table_ref + " — column: " + holder
             assert citation["verbatim_row_label"] == row_label
 
     boroughs = client.get("/api/boroughs").json()["boroughs"]
@@ -351,14 +354,26 @@ def test_opdc_s106_cross_authority_totals_are_withheld(client: TestClient) -> No
     assert opdc["indexed_unspent_transport_gbp"] == 0.0
 
 
+def test_opdc_parenthesized_strategic_cil_amount_is_retained() -> None:
+    source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    amount = source["cil_schedule_2_para_1"]["para_1l_i_retained_in_year_strategic"]
+    assert amount["amount_gbp"] == 49_202.78
+    assert amount["reporting_basis"] == "in_year"
+    assert amount["citation"]["page_number"] == 7
+    assert "£49,202.78" in amount["citation"]["verbatim_row_label"]
+
+
 def test_opdc_boundary_locations_do_not_claim_confirmed_overlap() -> None:
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
-    assert all(not pot.get("description", "").startswith("[OPDC-") for pot in source["transport_and_active_travel_pots"])
-    assert all(
-        not isinstance(pot.get("ward"), str) or "exclude from E" not in pot["ward"]
-        for pot in source["transport_and_active_travel_pots"]
-    )
-    assert not any(flag.startswith("OPDC_BOUNDARY_TAGS_REQUIRE_REVIEW:") for flag in source["reconciliation_checks"]["flags"])
+    boundary = [
+        pot for pot in source["transport_and_active_travel_pots"]
+        if pot.get("description", "").startswith("[OPDC boundary overlap unverified; no duplicate confirmed]")
+    ]
+    assert len(boundary) == 19
+    assert all(pot.get("ward") is None for pot in boundary)
+    assert all("do not double-count" not in pot["description"] for pot in boundary)
+    assert all("exclude from E" not in pot["description"] for pot in boundary)
+    assert any(flag.startswith("OPDC_BOUNDARY_ATTRIBUTION_UNVERIFIED:") for flag in source["reconciliation_checks"]["flags"])
 
 def test_opdc_disputed_period_balances_remain_withheld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
