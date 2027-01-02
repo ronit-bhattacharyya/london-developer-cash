@@ -15,6 +15,8 @@ import sys
 from contextlib import closing
 from pathlib import Path
 
+from conftest import requires_live_raw
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -118,6 +120,7 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
         assert connection.execute("PRAGMA quick_check").fetchone()[0] == "ok"
 
 
+@requires_live_raw
 def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path) -> None:
     from eval.eval_retrieval import evaluate
     from scripts.retrieval_engine import build_index

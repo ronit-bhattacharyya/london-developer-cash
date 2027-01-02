@@ -20,6 +20,8 @@ from scripts.city_s106_exception import (
 from scripts.extract_and_validate import validate_record
 from scripts.retrieval_engine import build_index
 
+from conftest import requires_live_raw
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -90,6 +92,7 @@ def test_matching_name_alone_does_not_bypass_mcil_guard(change: str) -> None:
     assert any("Mayoral CIL contamination" in error for error in errors)
 
 
+@requires_live_raw
 def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path) -> None:
     record = _city()
     rows = _cited_spend_rows()

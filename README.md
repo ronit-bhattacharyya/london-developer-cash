@@ -28,10 +28,16 @@ Open:
 - **Web App UI:** http://127.0.0.1:8000/ (Borough Search, Coverage Scorecard, Daily Changelog)
 - **Swagger API Docs:** http://127.0.0.1:8000/docs
 
-For offline smoke tests against seed fixtures:
+For offline smoke tests against seed fixtures (they ship their own pinned sources under `sample_data/raw`):
 ```bash
 python scripts/daily_sync.py --parsed-dir sample_data/parsed
 ```
+
+Checkout note: council source binaries under `raw/*/` are gitignored, so a fresh clone has no
+live source bytes. The daily refresh re-fetches and verifies them, and any authority whose
+source stays unreachable or whose local copy has drifted is **quarantined** for that run
+(recorded as `SOURCE_UNVERIFIED_QUARANTINED`) rather than crashing the refresh. Check
+`/api/boroughs` or the `--report-out` coverage JSON to see which authorities were withheld.
 
 *(An optional Next.js scaffold is also present in `web/src/app/page.tsx` if you prefer hosting the frontend separately on Vercel.)*
 
