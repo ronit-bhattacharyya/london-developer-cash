@@ -146,7 +146,14 @@ jobs:
              [ "${RUN_EVENT}" = "schedule" ] && [ "${RUN_CONCLUSION}" != "success" ]; then
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
             if [ "${HEAD_SHA}" = "${RUN_HEAD_SHA}" ]; then
-              echo "record_refresh_status=true" >> "$GITHUB_OUTPUT"
+              GATES_OK="$(gh api "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&branch=main&status=completed&per_page=100" \
+                --jq '[.workflow_runs[] | select(.conclusion == "success" and (.path == ".github/workflows/ci.yml" or .path == "dynamic/github-code-scanning/codeql")) | .path] | unique | length')"
+              if [ "${GATES_OK}" = "2" ]; then
+                echo "record_refresh_status=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "Scheduled failure status withheld: main commit ${HEAD_SHA} lacks successful CI and CodeQL runs."
+                echo "record_refresh_status=false" >> "$GITHUB_OUTPUT"
+              fi
             else
               echo "Scheduled failure belongs to superseded main ${RUN_HEAD_SHA}; current main is ${HEAD_SHA}."
               echo "record_refresh_status=false" >> "$GITHUB_OUTPUT"
@@ -197,13 +204,13 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
-      - name: Require a scoped service account for failure status updates
-        if: steps.verify_sha.outputs.record_refresh_status == 'true' && steps.verify_sha.outputs.should_deploy != 'true' && vars.GCP_REFRESH_STATUS_SA == ''
+      - name: Require a scoped service account for refresh status updates
+        if: steps.verify_sha.outputs.record_refresh_status == 'true' && vars.GCP_REFRESH_STATUS_SA == ''
         run: |
           echo "::error::Set GCP_REFRESH_STATUS_SA to a service account scoped to update only this Cloud Run service."
           exit 1
       - name: Authenticate to Google Cloud (refresh status SA)
-        if: steps.verify_sha.outputs.record_refresh_status == 'true' && steps.verify_sha.outputs.should_deploy != 'true'
+        if: steps.verify_sha.outputs.record_refresh_status == 'true'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
