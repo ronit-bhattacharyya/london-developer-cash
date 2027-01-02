@@ -417,12 +417,14 @@ def _replace_staged_index(
     *,
     staged_directory_identity: tuple[int, int],
     staged_file_identity: tuple[int, int],
+    destination_directory_identity: tuple[int, int],
 ) -> None:
     """Publish only into an empty path within a pinned destination directory."""
     _reject_production_database_filename(target_path)
     if os.name == "nt":
         _windows_replace_in_pinned_directory(staged_path, target_path,
-                                             staged_directory_identity, staged_file_identity)
+                                             staged_directory_identity, staged_file_identity,
+                                             destination_directory_identity)
         return
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     # Pin the private staging directory before opening the destination. This
@@ -440,6 +442,9 @@ def _replace_staged_index(
                 raise ValueError("Staged index file changed before publication.")
             target_directory = os.open(target_path.parent, directory_flags)
             try:
+                destination_identity = os.fstat(target_directory)
+                if (destination_identity.st_dev, destination_identity.st_ino) != destination_directory_identity:
+                    raise ValueError("Destination directory changed before publication.")
                 _reject_unsafe_database_replacement_at(target_directory, target_path.name)
                 # An SQLite writer creates the main entry before its sidecars.
                 # If one races this check, the no-replace link below fails on
@@ -462,6 +467,7 @@ def _windows_replace_in_pinned_directory(
     target_path: Path,
     staged_directory_identity: tuple[int, int],
     staged_file_identity: tuple[int, int],
+    destination_directory_identity: tuple[int, int],
 ) -> None:
     import ctypes
     from ctypes import wintypes
@@ -568,13 +574,20 @@ def _windows_replace_in_pinned_directory(
             raise win_error(get_last_error())
         destination_identity = (destination_info.dwVolumeSerialNumber,
                                 destination_info.nFileIndexHigh, destination_info.nFileIndexLow)
+        expected_destination_identity = (
+            destination_directory_identity[0],
+            (destination_directory_identity[1] >> 32) & 0xFFFFFFFF,
+            destination_directory_identity[1] & 0xFFFFFFFF,
+        )
+        if destination_identity != expected_destination_identity:
+            raise ValueError("Destination directory changed before publication.")
         current_destination_info = os.stat(target_path.parent)
         current_destination_identity = (
             current_destination_info.st_dev,
             current_destination_info.st_ino >> 32,
             current_destination_info.st_ino & 0xFFFFFFFF,
         )
-        if current_destination_identity != destination_identity:
+        if current_destination_identity != expected_destination_identity:
             raise ValueError("Destination directory changed before publication.")
         # The native rename below is no-replace. A concurrent SQLite writer
         # must create the main entry before any sidecar, so it makes the rename
@@ -612,6 +625,8 @@ def _build_index_at_path(
     _reject_production_database_filename(target_path)
     _reject_unsafe_database_replacement(target_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
+    destination_directory_info = os.stat(target_path.parent)
+    destination_directory_identity = (destination_directory_info.st_dev, destination_directory_info.st_ino)
     with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
         staged_path = Path(directory) / target_path.name
         staged_directory_info = os.stat(staged_path.parent)
@@ -627,7 +642,8 @@ def _build_index_at_path(
             conn.close()
         _replace_staged_index(staged_path, target_path,
                               staged_directory_identity=staged_directory_identity,
-                              staged_file_identity=staged_file_identity)
+                              staged_file_identity=staged_file_identity,
+                              destination_directory_identity=destination_directory_identity)
         summary["db_path"] = str(db_path)
         return summary
 

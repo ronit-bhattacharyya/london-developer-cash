@@ -397,6 +397,47 @@ def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Pat
     assert live_db.read_bytes() == b"live database"
 
 
+def test_build_index_rejects_parent_swap_before_destination_is_pinned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows validates the native destination handle identity")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path / "repo")
+    target = tmp_path / "data" / "staged.db"
+    live_db = tmp_path / "live" / "lcc_search.db"
+    target.parent.mkdir()
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+    moved_parent = tmp_path / "data-original"
+    real_open, swapped = os.open, False
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged database')")
+        return {}
+
+    def open_with_parent_swap(path: str | os.PathLike[str], flags: int, *args: int, **kwargs: int) -> int:
+        nonlocal swapped
+        if Path(path) == target.parent and not swapped:
+            swapped = True
+            target.parent.rename(moved_parent)
+            target.parent.symlink_to(live_db.parent, target_is_directory=True)
+            try:
+                return real_open(path, flags, *args, **kwargs)
+            finally:
+                target.parent.unlink()
+                moved_parent.rename(target.parent)
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "open", open_with_parent_swap)
+    with pytest.raises(ValueError, match="Destination directory changed"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert swapped
+    assert live_db.read_bytes() == b"live database"
+    assert not target.exists()
+
+
 def test_build_index_rejects_live_filename_before_opening_destination_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -430,12 +471,14 @@ def test_low_level_publication_rejects_production_database_filename(
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", repo_root)
     staged_dir_info = staged_dir.stat()
     staged_info = staged.stat()
+    target_dir_info = target.parent.stat()
     with pytest.raises(ValueError, match="staging database filename"):
         retrieval_engine._replace_staged_index(
             staged,
             target,
             staged_directory_identity=(staged_dir_info.st_dev, staged_dir_info.st_ino),
             staged_file_identity=(staged_info.st_dev, staged_info.st_ino),
+            destination_directory_identity=(target_dir_info.st_dev, target_dir_info.st_ino),
         )
     assert not target.exists()
     assert staged.read_bytes() == b"staged database"
