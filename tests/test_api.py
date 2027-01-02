@@ -570,3 +570,97 @@ def test_changes_endpoint_matches_ui_keys(client: TestClient) -> None:
         assert "gates_passed" in top
         assert "diff" in top
         assert "new_pots_count" in top["diff"]
+
+
+def test_request_engines_are_closed_on_success_and_error(client, monkeypatch):
+    real_get_engine = api_main._get_engine
+    created = []
+    def tracked_engine():
+        engine = real_get_engine()
+        assert engine.conn.in_transaction
+        closed = []
+        real_close = engine.close
+        def close():
+            closed.append(True)
+            real_close()
+        engine.close = close
+        created.append(closed)
+        return engine
+    monkeypatch.setattr(api_main, "_get_engine", tracked_engine)
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/boroughs").status_code == 200
+    assert client.get("/api/map").status_code == 200
+    assert client.post("/api/search", json={"query": "cycling", "borough": "Southwark"}).status_code == 200
+    assert client.get("/api/boroughs/UNKNOWN/foi").status_code == 404
+    assert len(created) == 5 and all(row == [True] for row in created)
+
+
+def test_uninitialized_index_returns_503(tmp_path, monkeypatch):
+    db = tmp_path / "empty.db"
+    sqlite3.connect(db).close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    response = TestClient(api_main.app).get("/api/health")
+    assert response.status_code == 503 and "not yet initialized" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("bad_metadata", [False, True])
+def test_partial_index_or_bad_metadata_returns_503(tmp_path, monkeypatch, bad_metadata):
+    db = tmp_path / "partial.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", ("not-json" if bad_metadata else "{}",))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    response = TestClient(api_main.app).get("/api/health")
+    assert response.status_code == 503
+
+
+def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypatch):
+    db = tmp_path / "bad-idf.db"
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                       "CREATE TABLE lpas (lpa_code TEXT); CREATE TABLE pots (pot_id TEXT);"
+                       "CREATE TABLE hotspots (id TEXT); CREATE TABLE pots_fts (value TEXT);")
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", ('{"cycling": "invalid"}',))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
+
+
+@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "missing_idf", "null_idf"])
+def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
+    db = tmp_path / "invalid.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    conn = sqlite3.connect(db)
+    try:
+        if defect == "missing_column":
+            conn.execute("ALTER TABLE pots DROP COLUMN description")
+        elif defect == "non_fts":
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute("CREATE TABLE pots_fts (pot_id TEXT, lpa_code TEXT, lpa_name TEXT, ward TEXT, site_address TEXT, postcode TEXT, category TEXT, funding_stream TEXT, nearest_hotspot_name TEXT, description TEXT, verbatim_row_label TEXT)")
+        elif defect == "missing_idf":
+            conn.execute("DELETE FROM meta WHERE key='idf_json'")
+        else:
+            conn.execute("ALTER TABLE meta RENAME TO old_meta")
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("INSERT INTO meta SELECT key, value FROM old_meta")
+            conn.execute("UPDATE meta SET value=NULL WHERE key='idf_json'")
+            conn.execute("DROP TABLE old_meta")
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
+
+
+def test_bundled_legacy_index_without_optional_flags_remains_usable(tmp_path, monkeypatch):
+    bundled = REPO_ROOT / "data/lcc_search.db"
+    db = tmp_path / "bundled.db"
+    shutil.copyfile(bundled, db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    client = TestClient(api_main.app)
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/map").status_code == 200
