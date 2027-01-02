@@ -47,6 +47,7 @@ def test_map_returns_unmapped_records_and_explicit_review_queue(
             "lpa_name": name,
             "reporting_year": "2025/26",
             "compliance_status": "published_on_time",
+            "publication_date": "2025-10-01",
             "reconciliation_checks": {"needs_human_review": False},
             "transport_and_active_travel_pots": pots,
         }

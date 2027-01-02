@@ -17,7 +17,8 @@ def engine(tmp_path: Path):
     statuses = ["unallocated", "allocated_unspent", "spent_in_year", "secured_not_received", "allocation_reported"]
     record = {
         "lpa_code": "E09000028", "lpa_name": "Southwark", "reporting_year": "2025/26",
-        "compliance_status": "published_on_time", "reconciliation_checks": {"needs_human_review": False},
+        "compliance_status": "published_on_time", "publication_date": "2025-10-01",
+        "reconciliation_checks": {"needs_human_review": False},
         "transport_and_active_travel_pots": [
             {
                 "funding_stream": "S106", "category": "cycling_active_travel", "status": status,
