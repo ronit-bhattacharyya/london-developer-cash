@@ -82,6 +82,9 @@ def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, t
 
     source.backup(target, pages=128, progress=progress, sleep=0.1)
     target.commit()
+    checkpoint = target.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if checkpoint and checkpoint[0] == 0 and checkpoint[1] == checkpoint[2]:
+        target.execute("PRAGMA journal_mode=DELETE")
 
 
 def _fsync_directory(path: Path) -> None:

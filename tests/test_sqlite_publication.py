@@ -13,11 +13,10 @@ from scripts.sqlite_publication import (
 
 
 def make_index(path, run_id, value):
-    with closing(sqlite3.connect(path)) as conn:
+    with sqlite3.connect(path) as conn:
         conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE state (value TEXT);")
         conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", (run_id,))
         conn.execute("INSERT INTO state VALUES (?)", (value,))
-        conn.commit()
 
 
 def test_backup_preserves_wal_reader_snapshot(tmp_path):

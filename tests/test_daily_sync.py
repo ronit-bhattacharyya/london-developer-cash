@@ -125,7 +125,6 @@ def _promotion_repo(tmp_path: Path) -> None:
                  "eval/golden_queries.json", "data/geocode_cache.json"):
         (tmp_path / path).write_text("{}", encoding="utf-8")
     with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
-        conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
         conn.execute("CREATE TABLE marker (value TEXT)")
         conn.execute("INSERT INTO marker VALUES ('original')")
         conn.commit()
