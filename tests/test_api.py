@@ -1271,6 +1271,9 @@ def test_blank_query_browse_sort_pagination_and_isolation(
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     tc = TestClient(api_main.app)
 
+    expected_city_pots = len([p for p in city["transport_and_active_travel_pots"] if p.get("status") != "unverified"])
+    expected_total = 4 + expected_city_pots
+
     # Blank & whitespace queries browse all verified pots sorted by pot size descending, excluding unverified
     resp = tc.post("/api/search", json={"query": "", "top_k": 50})
     assert resp.status_code == 200
@@ -1278,8 +1281,13 @@ def test_blank_query_browse_sort_pagination_and_isolation(
     assert data["abstained"] is False
     assert data["sort_by"] == "amount_desc"
     assert data["offset"] == 0
-    assert data["total_matches"] == len(data["results"]) >= 5
+    assert data["total_matches"] == expected_total
+    assert len(data["results"]) == expected_total
     assert all(r["status"] != "unverified" for r in data["results"])
+    assert all(
+        r["citation"]["source_url"] and r["citation"]["page_number"] and r["citation"]["verbatim_row_label"]
+        for r in data["results"]
+    )
     assert [r["amount_gbp"] for r in data["results"]] == sorted(
         (r["amount_gbp"] for r in data["results"]), reverse=True
     )
