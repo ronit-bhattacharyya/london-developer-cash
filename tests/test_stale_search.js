@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const INLINE_SCRIPT_RE = /<script>\s*([\s\S]*?)<\/script>/i;
 
 class Element {
   constructor() { this.value = ''; this.textContent = ''; this.html = ''; this.children = []; this.events = {}; this.dataset = {}; }
@@ -15,7 +16,7 @@ class Element {
 }
 function setup() {
   const html = fs.readFileSync('web/standalone.html', 'utf8');
-  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+  const script = html.match(INLINE_SCRIPT_RE)[1];
   const source = script.slice(0, script.lastIndexOf('    (async () => {'));
   const elements = {}, get = id => elements[id] ||= new Element();
   get('boroughSelect').value = 'Southwark';
@@ -32,6 +33,10 @@ function setup() {
   }
   return {get, requests, complete, context, quickChip};
 }
+
+test('inline script extraction accepts upper-case HTML tags', () => {
+  assert.equal('<SCRIPT>sample()</SCRIPT>'.match(INLINE_SCRIPT_RE)[1], 'sample()');
+});
 
 test('switching borough or filters clears results, draft and example query', async () => {
   const ui = setup();
