@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import math
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -266,7 +265,13 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
 
 
 @settings(max_examples=40, deadline=None)
-@given(old_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40), new_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40))
-def test_prop_compute_diff_conservation(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
-    d = daily_sync.compute_diff({"pots": {k: {} for k in old_ids}, "compliance": {}}, {"pots": {k: {} for k in new_ids}, "compliance": {}})
-    assert d["new_pots_count"] == len(new_ids - old_ids) and d["removed_pots_count"] == len(old_ids - new_ids) and len(old_ids) + d["new_pots_count"] - d["removed_pots_count"] == len(new_ids) and math.isfinite(d["new_pots_count"])
+@given(old_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), min_size=1, max_size=40), new_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), min_size=1, max_size=40))
+def test_prop_compute_diff_never_treats_ordinal_ids_as_source_identity(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
+    lpa = {"lpa_code": "E09000028", "reporting_year": "2025/26", "source_url": "https://example.test/source", "compliance_status": "published_on_time", "needs_human_review": 0, "quarantined_funding_streams_json": "[]"}
+    row = {"lpa_code": "E09000028", "reporting_year": "2025/26", "funding_stream": "S106", "status": "unallocated", "reporting_basis": "in_year", "amount_gbp": 1, "source_url": lpa["source_url"], "page_number": "4", "verbatim_row_label": "Valid cited row"}
+    def snapshot(ids, amount):
+        return {"pots": {key: {**row, "pot_id": key, "amount_gbp": amount} for key in ids}, "compliance": {}, "lpas": {lpa["lpa_code"]: lpa}, "available": True}
+    d = daily_sync.compute_diff(snapshot(old_ids, 1), snapshot(new_ids, 2))
+    assert d["new_pots_count"] is None and d["removed_pots_count"] is None and d["new_pot_ids"] == []
+    assert d["record_counts_complete"] is False and d["baseline_available"] is True
+    assert all(event["kind"] == "index_details_changed" for event in d["events"])
