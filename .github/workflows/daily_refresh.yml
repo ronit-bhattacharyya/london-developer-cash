@@ -65,3 +65,42 @@ jobs:
             ${{ steps.stage2.outputs.staging_out }}/staging_eval_report.json
             ${{ steps.stage2.outputs.staging_out }}/staging_generation.json
             ${{ steps.stage2.outputs.staging_out }}/coverage_snapshot.json
+
+  check-remote-publications:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check seeded council IFS URLs
+        run: python scripts/check_remote_publications.py --out "${RUNNER_TEMP}/remote_alert.md"
+
+      - name: Open or update remote publication alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ALERT_FILE: ${{ runner.temp }}/remote_alert.md
+        run: |
+          if [ ! -s "${ALERT_FILE}" ]; then
+            echo "No new or updated council IFS publications detected."
+            exit 0
+          fi
+          ISSUE_NUM="$(gh issue list -R "${REPO}" --state open --limit 50 --json number,body,author \
+            --jq '[.[] | select(.author.login == "app/github-actions" and (.body | contains("<!-- ifs-remote-publication-alert -->")))][0].number // ""')"
+          if [ -n "${ISSUE_NUM}" ]; then
+            gh issue edit "${ISSUE_NUM}" -R "${REPO}" --body-file "${ALERT_FILE}"
+          else
+            gh issue create -R "${REPO}" \
+              --title "New or updated London 2025/26 IFS publication detected" \
+              --body-file "${ALERT_FILE}"
+          fi
