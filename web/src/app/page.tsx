@@ -47,6 +47,10 @@ interface BoroughRow {
   ncil_open_bidding_window?: string | null;
 }
 
+const isQuarantined = (borough: BoroughRow) =>
+  borough.compliance_status !== "legacy_transition" &&
+  Boolean(borough.needs_human_review || borough.quarantined);
+
 const gbp = (v?: number | null) =>
   v == null ? "—" : `£${Math.round(v).toLocaleString("en-GB")}`;
 
@@ -176,7 +180,7 @@ export default function LCCBoroughSearchPage() {
               <option value="">All coverage entries</option>
               {boroughs.map((b) => {
                 const suffix =
-                  b.needs_human_review || b.quarantined
+                  isQuarantined(b)
                     ? "(Quarantined; excluded from search)"
                     : b.compliance_status === "missing_2025_26"
                     ? "(IFS Missing)"
@@ -238,7 +242,7 @@ export default function LCCBoroughSearchPage() {
             <div className="ml-auto text-slate-600">
               Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
               <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
-              {Boolean(activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined) && (
+              {isQuarantined(activeBoroughMeta) && (
                 <span
                   title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
                   className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"

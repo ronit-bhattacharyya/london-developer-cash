@@ -62,6 +62,15 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert resp.headers.get("permissions-policy") is not None
 
 
+def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
+    root = Path(__file__).resolve().parent.parent
+    standalone = (root / "web" / "standalone.html").read_text(encoding="utf-8")
+    next_page = (root / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
+    assert 'b.compliance_status !== "legacy_transition" && Boolean(' in standalone
+    assert 'borough.compliance_status !== "legacy_transition" &&' in next_page
+    assert 'if (b.compliance_status === "legacy_transition") return' in standalone
+
+
 def test_favicon(client: TestClient) -> None:
     resp = client.get("/favicon.ico")
     assert resp.status_code == 200

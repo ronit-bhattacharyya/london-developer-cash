@@ -413,15 +413,18 @@
       try { return new Date(iso).toLocaleString("en-GB"); } catch { return esc(iso); }
     };
 
+    const isQuarantined = (b) =>
+      b.compliance_status !== "legacy_transition" && Boolean(b.needs_human_review || b.quarantined);
+
     const statusBadge = (b) => {
-      if (b.needs_human_review) {
+      if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
+      if (isQuarantined(b)) {
         const tip = (b.reconciliation_flags || []).join(" | ") || "Quarantined pending human audit reconciliation";
         return `<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
       }
       if (b.compliance_status === "published_on_time") return '<span class="pill green">Published on time</span>';
       if (b.compliance_status === "published_late") return '<span class="pill green">Published late</span>';
       if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">IFS Missing</span>';
-      if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
       return `<span class="pill">${esc(b.compliance_status)}</span>`;
     };
 
@@ -478,7 +481,7 @@
       const prev = sel.value || "Southwark";
       sel.innerHTML = '<option value="">All coverage entries</option>' + state.boroughs.map((b) => {
         let suffix = "";
-        if (b.needs_human_review) suffix = " (Quarantined)";
+        if (isQuarantined(b)) suffix = " (Quarantined)";
         else if (b.compliance_status === "missing_2025_26") suffix = " (IFS Missing)";
         else if (b.compliance_status === "published_late") suffix = " (Published late)";
         else if (b.compliance_status === "legacy_transition") suffix = " (Legacy)";
@@ -709,17 +712,17 @@
       const f = document.getElementById("scoreFilter").value;
       const rows = state.boroughs.filter((b) => {
         if (!f) return true;
-        if (f === "quarantined") return !!b.needs_human_review;
+        if (f === "quarantined") return isQuarantined(b);
         if (f === "published") return b.compliance_status === "published_on_time" || b.compliance_status === "published_late";
         return b.compliance_status === f;
       });
       document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;
       const tbody = document.getElementById("scorecardBody");
       tbody.innerHTML = rows.map((b) => {
-        const qCaveat = b.needs_human_review
+        const qCaveat = isQuarantined(b)
           ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Quarantined / unverified)</div>'
           : "";
-        const flagNote = b.needs_human_review && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
+        const flagNote = isQuarantined(b) && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
           ? `<div style="font-size:11px;color:var(--red-text);margin-top:2px;">${esc(b.reconciliation_flags[0])}</div>`
           : "";
         return `
