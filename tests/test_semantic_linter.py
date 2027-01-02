@@ -1,4 +1,3 @@
-"""Tests for Layer 5 header-aware semantic classification and anomaly linting."""
 from __future__ import annotations
 
 import json

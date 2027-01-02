@@ -1,4 +1,3 @@
-"""Header-aware statutory semantic classification and anomaly linting (Layer 5)."""
 from __future__ import annotations
 
 import re
