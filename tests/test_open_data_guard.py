@@ -215,7 +215,7 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     with pytest.raises(RuntimeError, match="missing_2025_26"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
-    # Previously auto-quarantined record retaining a monetary field must fail closed even when another LPA is clean.
+    # Previously auto-quarantined record retaining a monetary field must fail closed (both strict-passing and strict-failing).
     (parsed_dir / "E09000009.json").unlink()
     valid_missing = json.loads((REPO_ROOT / "parsed" / "E09000009.json").read_text(encoding="utf-8"))
     (parsed_dir / "E09000009.json").write_text(json.dumps(valid_missing), encoding="utf-8")
@@ -227,16 +227,32 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     with pytest.raises(RuntimeError, match="Previously auto-quarantined record .* still retains monetary fields"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
-    # Zero clean unquarantined published LPAs must refuse wholesale quarantine even with valid missing/quarantined records.
+    prev_q_bad["transport_and_active_travel_pots"][0]["amount_gbp"] = 99999.0
+    (parsed_dir / "E09000033.json").write_text(json.dumps(prev_q_bad), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Previously auto-quarantined record .* still retains monetary fields"):
+        daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+
+    # Zero clean published non-empty LPAs must refuse wholesale quarantine even with valid missing/quarantined/unparseable/empty records.
     prev_q, prev_q_m = _clean_html_lpa(raw_dir, "E09000033", "Westminster")
     quarantine_record_for_verification(prev_q, ["[H1.2] prior discrepancy"])
     (parsed_dir / "E09000033.json").write_text(json.dumps(prev_q), encoding="utf-8")
-    (raw_dir / "manifest.json").write_text(json.dumps({"E09000028": clean_m, "E09000033": prev_q_m}), encoding="utf-8")
+    unparse_rec, unparse_m = _clean_html_lpa(raw_dir, "E09000015", "Harrow")
+    unparse_rec["compliance_status"] = "unparseable"
+    (parsed_dir / "E09000015.json").write_text(json.dumps(unparse_rec), encoding="utf-8")
+    empty_pub, empty_pub_m = _clean_html_lpa(raw_dir, "E09000016", "Havering")
+    quarantine_record_for_verification(empty_pub, [])
+    empty_pub["reconciliation_checks"].update(needs_human_review=False, flags=[])
+    (parsed_dir / "E09000016.json").write_text(json.dumps(empty_pub), encoding="utf-8")
+    (raw_dir / "manifest.json").write_text(
+        json.dumps({"E09000028": clean_m, "E09000033": prev_q_m, "E09000015": unparse_m, "E09000016": empty_pub_m}),
+        encoding="utf-8",
+    )
     clean_rec["transport_and_active_travel_pots"][0]["amount_gbp"] = 99999.0
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
     with pytest.raises(RuntimeError, match="Zero LPAs passed strict audit"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
-    (parsed_dir / "E09000033.json").unlink()
+    for name in ("E09000033.json", "E09000015.json", "E09000016.json"):
+        (parsed_dir / name).unlink()
 
     # Original record base-validation failure in a headline must fail closed before quarantine clears it.
     (parsed_dir / "E09000009.json").unlink()

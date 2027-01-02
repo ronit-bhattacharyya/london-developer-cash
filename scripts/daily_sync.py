@@ -570,6 +570,15 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
     for fpath in sorted(parsed_dir.glob("*.json")):
         rec = json.loads(fpath.read_text(encoding="utf-8"))
         status = rec.get("compliance_status")
+        recon = rec.get("reconciliation_checks") or {}
+        is_auto_quarantined = any(
+            str(flag).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:")
+            for flag in (recon.get("flags") or [])
+        )
+        if is_auto_quarantined and not _all_monetary_fields_withheld(rec):
+            raise RuntimeError(
+                f"Previously auto-quarantined record {fpath.name} still retains monetary fields"
+            )
         strict_ok, strict_errors, _ = validate_record(
             rec,
             schema_obj,
@@ -578,19 +587,11 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
             manifest=manifest,
         )
         if strict_ok:
-            recon = rec.get("reconciliation_checks") or {}
-            is_auto_quarantined = any(
-                str(flag).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:")
-                for flag in (recon.get("flags") or [])
-            )
-            if is_auto_quarantined and not _all_monetary_fields_withheld(rec):
-                raise RuntimeError(
-                    f"Previously auto-quarantined record {fpath.name} still retains monetary fields"
-                )
             if (
-                status not in ("missing_2025_26", "legacy_transition")
+                status in ("published_on_time", "published_late")
                 and not recon.get("needs_human_review")
                 and not is_auto_quarantined
+                and not _all_monetary_fields_withheld(rec)
             ):
                 clean_count += 1
             continue
