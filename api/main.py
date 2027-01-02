@@ -328,15 +328,9 @@ def _borough_open_data_metadata(lpa: dict[str, Any], flags: list[str]) -> dict[s
     }
     if status == "missing_2025_26":
         if last_checked_date and last_checked_detail:
-            meta["status_caveat"] = (
-                f"Last checked {last_checked_date}: {last_checked_detail}. "
-                "No 2025/26 Infrastructure Funding Statement was found on the official council webpages checked."
-            )
+            meta["status_caveat"] = f"Last checked {last_checked_date}: {last_checked_detail}."
         elif last_checked_date:
-            meta["status_caveat"] = (
-                f"Last checked {last_checked_date}. "
-                "No 2025/26 Infrastructure Funding Statement was found on the official council webpages checked."
-            )
+            meta["status_caveat"] = f"Last checked {last_checked_date}."
         else:
             meta["status_caveat"] = (
                 "No verified 2025/26 Infrastructure Funding Statement is indexed yet for this authority."

@@ -289,7 +289,11 @@ export default function LCCBoroughSearchPage() {
           </h2>
           <p className="text-sm text-amber-800 mt-1">
             {response.message}
-            {response.last_checked_date ? ` (Last checked: ${response.last_checked_date})` : ""}
+            {response.status_caveat
+              ? ` ${response.status_caveat}`
+              : response.last_checked_date
+              ? ` (Last checked: ${response.last_checked_date})`
+              : ""}
           </p>
           {Array.isArray(response.verification_needed || response.reconciliation_flags) &&
             (response.verification_needed || response.reconciliation_flags).length > 0 && (
@@ -306,6 +310,16 @@ export default function LCCBoroughSearchPage() {
             >
               Generate FOIA 2000 / CIL Reg 121A Request
             </button>
+            {response.quarantined && safeHttpUrl(response.source_url) && (
+              <a
+                href={safeHttpUrl(response.source_url)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-blue-700 underline"
+              >
+                Open official council source →
+              </a>
+            )}
             {response.quarantined && safeHttpUrl(response.validate_issue_url) && (
               <a
                 href={safeHttpUrl(response.validate_issue_url)!}

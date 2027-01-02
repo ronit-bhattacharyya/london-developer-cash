@@ -39,9 +39,11 @@ def test_missing_borough_exposes_full_check_detail_and_submit_issue_url(
 ) -> None:
     boroughs = {b["lpa_code"]: b for b in transparency_client.get("/api/boroughs").json()["boroughs"]}
     ealing = boroughs["E09000009"]
+    expected_detail = "both ealing.gov.uk and open.ealing.gov.uk stop at the 2024/25 IFS"
+    expected_caveat = f"Last checked 2 January 2027: {expected_detail}."
     assert ealing["last_checked_date"] == "2 January 2027"
-    assert "both ealing.gov.uk and open.ealing.gov.uk stop at the 2024/25 IFS" in ealing["last_checked_detail"]
-    assert "open.ealing.gov.uk" in ealing["status_caveat"]
+    assert ealing["last_checked_detail"] == expected_detail
+    assert ealing["status_caveat"] == expected_caveat
     submit_parsed = urlsplit(ealing["submit_source_issue_url"])
     assert submit_parsed.scheme == "https" and submit_parsed.netloc == "github.com"
     assert submit_parsed.path == "/ronit-bhattacharyya/london-ifs-tracker/issues/new"
@@ -57,7 +59,7 @@ def test_missing_borough_exposes_full_check_detail_and_submit_issue_url(
     search = transparency_client.post("/api/search", json={"query": "cycling", "borough": "Ealing"}).json()
     assert search["abstained"] is True
     assert search["last_checked_date"] == "2 January 2027"
-    assert "open.ealing.gov.uk" in search["status_caveat"]
+    assert search["status_caveat"] == expected_caveat
     assert search["submit_source_issue_url"].startswith("https://github.com/")
 
     foi = transparency_client.get("/api/boroughs/E09000009/foi").json()
