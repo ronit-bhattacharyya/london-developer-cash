@@ -59,6 +59,10 @@ except ImportError:
         snapshot_summary,
         stamp_promotion_id,
     )
+if __package__:
+    from .extraction.fetch_provenance import safe_urlopen
+else:
+    from extraction.fetch_provenance import safe_urlopen
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -89,7 +93,7 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
             code = row["lpa_code"]
             req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "LCC-IFS-DailyTracker/1.0"})
             try:
-                with urllib.request.urlopen(req, timeout=15) as resp:
+                with safe_urlopen(req, timeout=15) as resp:
                     etag = resp.headers.get("ETag")
                     last_mod = resp.headers.get("Last-Modified")
                     prev = manifest.get(code)
@@ -124,6 +128,10 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
                                 # Keep the artifact URL tied to its stored digest/path.
                                 # The current registry URL is remote polling metadata only.
                                 "remote_url": url,
+                                "last_head_final_url": resp.geturl() if callable(getattr(resp, "geturl", None)) else url,
+                                "last_head_status": int(getattr(resp, "status", 200)),
+                                "last_head_content_type": resp.headers.get("Content-Type"),
+                                "last_head_capture_method": "http_head",
                                 "remote_etag": etag,
                                 "remote_last_modified": last_mod,
                                 "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
