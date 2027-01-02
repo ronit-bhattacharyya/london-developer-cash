@@ -25,6 +25,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlsplit
 
+if __package__:
+    from .city_s106_exception import city_s106_exception_key
+else:
+    from city_s106_exception import city_s106_exception_key
+
 try:
     import jsonschema
 except ImportError:
@@ -739,6 +744,7 @@ def validate_record(
     aggregate_tables_by_stream: dict[str, set[str]] = {}
     narrative_pots_unspent: list[tuple[int, str, str, str]] = []
 
+    seen_city_s106_keys: set[tuple[str, float]] = set()
     for idx, pot in enumerate(pots):
         cit = pot.get("citation") or {}
         lbl = str(cit.get("verbatim_row_label") or "")
@@ -751,6 +757,13 @@ def validate_record(
         text_blob = DASH_VARIANTS_RE.sub("-", f"{pot.get('description', '')} {lbl}".lower())
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
+                if bad == "crossrail":
+                    exc_key = city_s106_exception_key(
+                        data.get("lpa_code", ""), data.get("source_documents") or [], pot
+                    )
+                    if exc_key is not None and exc_key not in seen_city_s106_keys:
+                        seen_city_s106_keys.add(exc_key)
+                        continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
         for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
             if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):

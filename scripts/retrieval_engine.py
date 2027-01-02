@@ -29,6 +29,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .city_s106_exception import city_s106_exception_key
+else:
+    from city_s106_exception import city_s106_exception_key
+
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
@@ -243,6 +248,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             page_number TEXT NOT NULL,
             table_ref TEXT,
             verbatim_row_label TEXT NOT NULL,
+            source_table_type TEXT,
+            source_doc_sha256 TEXT,
             search_text TEXT NOT NULL,
             tfidf_vec_json TEXT NOT NULL
         );
@@ -353,6 +360,7 @@ def build_index(
         if rec["compliance_status"] == "missing_2025_26" or needs_review:
             continue
 
+        seen_city_s106_keys: set[tuple[str, float]] = set()
         for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
             cit = pot.get("citation") or {}
             # Enforce hard citation and MCIL guardrails at index time
@@ -360,8 +368,12 @@ def build_index(
                 continue
             check_blob = f"{pot.get('description', '')} {cit.get('verbatim_row_label', '')}"
             if _is_mcil_contaminated(check_blob):
-                skipped_mcil += 1
-                continue
+                exc_key = city_s106_exception_key(code, rec.get("source_documents") or [], pot)
+                if exc_key is not None and exc_key not in seen_city_s106_keys:
+                    seen_city_s106_keys.add(exc_key)
+                else:
+                    skipped_mcil += 1
+                    continue
 
             nearest_hs_id = None
             nearest_hs_name = None
@@ -421,6 +433,11 @@ def build_index(
                     "page_number": str(cit["page_number"]),
                     "table_ref": cit.get("table_ref"),
                     "verbatim_row_label": cit["verbatim_row_label"],
+                    "source_table_type": pot.get("source_table_type"),
+                    "source_doc_sha256": next(
+                        (d.get("sha256") for d in (rec.get("source_documents") or []) if d.get("url") == cit["source_url"]),
+                        None,
+                    ),
                     "search_text": search_text,
                 }
             )
@@ -452,6 +469,7 @@ def build_index(
                 :clawback_expiry_date, :clawback_months_left, :nearest_hotspot_id,
                 :nearest_hotspot_name, :nearest_hotspot_dist_m, :description,
                 :source_url, :page_number, :table_ref, :verbatim_row_label,
+                :source_table_type, :source_doc_sha256,
                 :search_text, :tfidf_vec_json
             )
             """,
@@ -835,6 +853,8 @@ class LCCRetrievalEngine:
                         else None
                     ),
                     "description": c["description"],
+                    "source_table_type": c["source_table_type"] if "source_table_type" in c.keys() else None,
+                    "source_doc_sha256": c["source_doc_sha256"] if "source_doc_sha256" in c.keys() else None,
                     "citation": {
                         "source_url": c["source_url"],
                         "page_number": c["page_number"],

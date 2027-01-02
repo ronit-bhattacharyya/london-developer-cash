@@ -24,6 +24,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from city_s106_exception import city_s106_indexed_exception_key  # noqa: E402
 from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine  # noqa: E402
 
 GATES = {
@@ -55,6 +56,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     mrrs = []
     latencies = []
     case_reports = []
+    seen_city_s106_keys: set[tuple[str, float]] = set()
 
     try:
         for case in golden["cases"]:
@@ -102,8 +104,17 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                 if cit.get("source_url") and cit.get("page_number") not in (None, "") and cit.get("verbatim_row_label"):
                     citation_pass += 1
                 blob = f"{h.get('description', '')} {cit.get('verbatim_row_label', '')}".lower()
-                if any(bad in blob for bad in MCIL_DENYLIST):
-                    mcil_hits += 1
+                matched_bad = [bad for bad in MCIL_DENYLIST if bad in blob]
+                if matched_bad:
+                    exc_key = (
+                        city_s106_indexed_exception_key(h.get("lpa_code", ""), h)
+                        if matched_bad == ["crossrail"]
+                        else None
+                    )
+                    if exc_key is not None and exc_key not in seen_city_s106_keys:
+                        seen_city_s106_keys.add(exc_key)
+                    else:
+                        mcil_hits += 1
 
             # Recall@5 and MRR
             expected_ids = set(case.get("expected_pot_ids") or [])
