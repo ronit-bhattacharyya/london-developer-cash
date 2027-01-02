@@ -469,14 +469,11 @@ def _replace_staged_index(
                         for late_live_directory in late_live_directories:
                             os.close(late_live_directory)
                     _reject_unsafe_database_replacement_at(target_directory, target_path.name)
-                    # Linux can link the opened inode directly; other POSIX systems use
-                    # the name inside the already-pinned private staging directory.
-                    proc_fd = Path("/proc/self/fd") / str(source_file_descriptor)
-                    if sys.platform.startswith("linux") and proc_fd.parent.is_dir():
-                        os.link(proc_fd, target_path.name, dst_dir_fd=target_directory, follow_symlinks=True)
-                    else:
-                        os.link(staged_path.name, target_path.name, src_dir_fd=source_directory,
-                                dst_dir_fd=target_directory, follow_symlinks=False)
+                    descriptor_dir = Path("/proc/self/fd" if sys.platform.startswith("linux") else "/dev/fd")
+                    if not descriptor_dir.is_dir():
+                        raise RuntimeError("Safe staged-file publication requires descriptor-based hard links.")
+                    os.link(descriptor_dir / str(source_file_descriptor), target_path.name,
+                            dst_dir_fd=target_directory, follow_symlinks=True)
                 finally:
                     os.close(target_directory)
             finally:
@@ -592,6 +589,13 @@ def _windows_replace_in_pinned_directory(
             raise win_error(get_last_error())
         staged_native_identity = (source_info.dwVolumeSerialNumber,
                                  source_info.nFileIndexHigh, source_info.nFileIndexLow)
+        expected_native_identity = (
+            staged_file_identity[0],
+            (staged_file_identity[1] >> 32) & 0xFFFFFFFF,
+            staged_file_identity[1] & 0xFFFFFFFF,
+        )
+        if staged_native_identity != expected_native_identity:
+            raise ValueError("Staged index file changed before publication.")
         verified_source = create_file(str(staged_path), file_read_attributes, share_all,
                                       None, open_existing, 0x80, None)
         if verified_source == invalid_handle:
