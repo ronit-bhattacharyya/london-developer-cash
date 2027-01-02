@@ -328,11 +328,19 @@ def build_index(
     hotspots_json: Path,
     db_path: Path,
     raw_dir: Path | None = None,
+    *,
+    allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
+    fixture_parsed_dir = Path(__file__).resolve().parent.parent / "sample_data" / "parsed"
+    if allow_synthetic_sources and parsed_dir.resolve() != fixture_parsed_dir.resolve():
+        raise ValueError("synthetic source mode is restricted to the checked-in sample_data/parsed fixtures")
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(target_path)
     _reject_production_database_filename(target_path)
-    return _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, target_path, raw_dir)
+    return _build_index_at_path(
+        parsed_dir, lpas_csv, hotspots_json, target_path, raw_dir,
+        allow_synthetic_sources=allow_synthetic_sources,
+    )
 
 
 def _normalized_db_path(path: Path) -> str:
@@ -908,6 +916,8 @@ def _build_index_at_path(
     hotspots_json: Path,
     db_path: Path,
     raw_dir: Path | None = None,
+    *,
+    allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
     """Build privately, then publish through the guarded atomic replacement."""
     target_path = db_path.parent.resolve() / db_path.name
@@ -953,9 +963,15 @@ def _build_index_at_path(
             )
             init_db(conn)
             if raw_dir is None:
-                summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
+                summary = _populate_index(
+                    conn, parsed_dir, lpas_csv, hotspots_json,
+                    allow_synthetic_sources=allow_synthetic_sources,
+                )
             else:
-                summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json, raw_dir)
+                summary = _populate_index(
+                    conn, parsed_dir, lpas_csv, hotspots_json, raw_dir,
+                    allow_synthetic_sources=allow_synthetic_sources,
+                )
             conn.commit()
         finally:
             conn.close()
@@ -973,6 +989,8 @@ def _populate_index(
     lpas_csv: Path,
     hotspots_json: Path,
     raw_dir: Path | None = None,
+    *,
+    allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
     _guard_builder_connection(conn)
 
@@ -1029,7 +1047,7 @@ def _populate_index(
     raw_root = raw_dir or Path(__file__).resolve().parent.parent / "raw"
     raw_manifest = load_manifest(raw_root)
     fixture_parsed_dir = Path(__file__).resolve().parent.parent / "sample_data" / "parsed"
-    is_sample_fixture_set = parsed_dir.resolve() == fixture_parsed_dir.resolve()
+    is_sample_fixture_set = allow_synthetic_sources and parsed_dir.resolve() == fixture_parsed_dir.resolve()
 
     for fpath in sorted(parsed_dir.glob("*.json")):
         parsed_bytes = fpath.read_bytes()
@@ -1711,6 +1729,10 @@ def main() -> int:
     p_build.add_argument("--hotspots", required=True, type=Path)
     p_build.add_argument("--db", required=True, type=Path)
     p_build.add_argument("--raw-dir", default=None, type=Path, help="Optional raw/ directory to verify pots_verified_for_search records")
+    p_build.add_argument(
+        "--sample-data-fixture", action="store_true",
+        help="Build the offline synthetic regression fixture without claiming real raw-source provenance",
+    )
 
     p_query = sub.add_parser("query", help="Run an intelligent borough search query")
     p_query.add_argument("--db", required=True, type=Path)
@@ -1721,7 +1743,11 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "build":
-        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db, raw_dir=args.raw_dir)
+        summary = build_index(
+            args.parsed_dir, args.lpas, args.hotspots, args.db,
+            raw_dir=args.raw_dir,
+            allow_synthetic_sources=args.sample_data_fixture,
+        )
         print(json.dumps(summary, indent=2))
         return 0
     if args.cmd == "query":
