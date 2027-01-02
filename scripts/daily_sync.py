@@ -41,7 +41,7 @@ refresh_workspace = workspace_module.refresh_workspace
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 EXPECTED_LPAS = frozenset(f"E090000{i:02d}" for i in range(1, 34)) | {"MDC-OPDC", "MDC-LLDC"}
-GOLDEN_SHA256 = "3a65b7859f00c275bf576a0e734f53b9adb62d8bf1cede4c2848ac8ad8f8f25a"
+GOLDEN_SHA256 = "36ab6351422d03d769af6c06fb0889b98490057090f84360618872bad854ae28"
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:
