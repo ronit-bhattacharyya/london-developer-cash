@@ -330,7 +330,7 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
         current = [row for row in new_pots.values() if row.get("lpa_code") == code]
         same_sources = len({row.get("source_url") for row in previous + current}) == 1
         one_reporting_basis = len({row.get("reporting_basis") for row in previous + current}) == 1
-        rows_valid = bool(previous and current) and same_sources and one_reporting_basis and all(
+        rows_valid = same_sources and one_reporting_basis and all(
             _complete_feed_record(row, owner) for rows, owner in ((previous, before), (current, after)) for row in rows
         )
         if not scope_valid or not rows_valid:

@@ -37,8 +37,8 @@ def test_index_changes_stay_generic_and_ignore_ordinal_ids():
         snap({"ordinal-8": pot(), "ordinal-9": pot(site_address="Route B")}),
     )
     assert changed["events"] == [{"lpa_code": CODE, "kind": "index_details_changed"}]
-    assert changed["new_pots_count"] is None and changed["removed_pots_count"] is None
-    assert "amount_gbp" not in changed["events"][0] and "ordinal-1" not in str(changed["events"])
+    assert changed["new_pots_count"] is None and changed["removed_pots_count"] is None and "amount_gbp" not in changed["events"][0] and "ordinal-1" not in str(changed["events"])
+    assert all(sync.compute_diff(old, new)["events"] == [{"lpa_code": CODE, "kind": "index_details_changed"}] for old, new in ((snap({}), before), (before, snap({}))))
     assert reordered["events"] == []
 
 
