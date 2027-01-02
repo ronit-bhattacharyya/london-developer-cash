@@ -2,13 +2,13 @@ Subject: Freedom of Information / EIR Request — Overdue 2025/26 Infrastructure
 
 Dear Freedom of Information Officer (London Borough of Islington),
 
-Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, and with reference to the Council's statutory duty under Regulation 121A of the Community Infrastructure Levy Regulations 2010 (as amended) to publish an Infrastructure Funding Statement (IFS) for 2025/26 by 31 December 2026, please note that as of 2 January 2027, the latest published IFS on islington.gov.uk covers 2024/25 and no 2025/26 IFS appeared in the October/November 2026 Executive agendas or delegated decisions.
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, and with reference to the Council's statutory duty under Regulation 121A of the Community Infrastructure Levy Regulations 2010 (as amended) to publish an Infrastructure Funding Statement (IFS) for 2025/26 by 31 December 2026, please note that based on our check of the Council's public webpages on 2 January 2027, the latest published IFS on islington.gov.uk covers 2024/25 and no 2025/26 IFS appeared in the October/November 2026 Executive agendas or delegated decisions.
 
 Please provide the following information in machine-readable format (CSV or XLSX), alongside a direct public URL if already published elsewhere:
 
-1. A copy of (or direct public URL to) Islington's 2025/26 Infrastructure Funding Statement (Schedule 2 Paragraph 1 Borough CIL summary and Paragraph 3 Section 106 summary, excluding Mayoral CIL), together with confirmation of the expected publication date if not yet published.
+1. A copy of (or direct public URL to) Islington's 2025/26 Infrastructure Funding Statement (Schedule 2 Paragraph 2 CIL report and Paragraph 3 Section 106 summary, excluding Mayoral CIL), together with confirmation of the expected publication date if not yet published.
 2. A line-item schedule of all unallocated and allocated-but-unspent Section 106 contributions held as of 31 March 2026 earmarked for transport, highways, cycling, walking, Healthy Streets, or public realm, including: planning reference, site address/postcode, amount held (£), and contractual clawback/expiry date.
-3. Current unspent Local / Neighbourhood CIL (LCIL/NCIL) balances by ward as of 31 March 2026 and the dates of the next public community bidding window.
+3. Unspent Local / Neighbourhood CIL (LCIL/NCIL) balances by ward as of 31 March 2026 (plus the most recent available balance if updated since that date) and the dates of the next public community bidding window.
 
 Yours faithfully,
 [Local LCC Borough Group Coordinator — Islington]
