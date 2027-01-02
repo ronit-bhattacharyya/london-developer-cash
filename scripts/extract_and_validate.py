@@ -83,7 +83,7 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
+    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|contributions?\s+from|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
@@ -100,8 +100,15 @@ _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:in
 _UNAMBIG_EXCLUSION_CONTRADICTION_RE = re.compile(
     r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b"
     r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
-    r"|\bbut\s+(?:is\s+|are\s+)?included\b"
-    r"|(?<!not\s)\b(?:(?:which|that)\s+(?:(?:is|are|remains?|still)\s+)?included|which\s+continues\s+to\s+be\s+included)",
+    r"|\bbut\s+(?:is\s+|are\s+)?(?:also\s+)?included\b",
+    re.IGNORECASE,
+)
+_MCIL_RELATIVE_INCLUSION_RE = re.compile(
+    r"\b(?:(?:which|that)\s+(?:(?:is|are|remains?|still)\s+)?included|which\s+continues\s+to\s+be\s+included)",
+    re.IGNORECASE,
+)
+_MCIL_CROSS_CLAUSE_INCLUSION_RE = re.compile(
+    r";\s*(?:it|that|mcil\d?|mayoral\s+cil)\s+(?:(?:is|are|remains?|still)\s+)?included\s+in\s+this\s+total\b",
     re.IGNORECASE,
 )
 
@@ -139,6 +146,9 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
             clause_start = boundaries[boundary_index][1]
             boundary_index += 1
         clause_end = boundaries[boundary_index][0] if boundary_index < len(boundaries) else len(norm)
+        prefix = norm[max(0, m.start() - 45) : m.start()]
+        if _UNAMB_NEG_BEFORE_RE.search(prefix) and _MCIL_CROSS_CLAUSE_INCLUSION_RE.match(norm, clause_end):
+            return True
         if _is_nonfinancial_project_reference(
             norm, m.start(), m.end(), clause_start, clause_end, boundary_index, clause_contexts
         ):
@@ -149,6 +159,16 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
                 clause_start + match.start()
                 for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(clause_text)
             ]
+            contradiction_contexts[boundary_index].extend(
+                clause_start + match.start()
+                for match in _MCIL_RELATIVE_INCLUSION_RE.finditer(clause_text)
+                if not re.search(
+                    r"\binterest\s*$",
+                    clause_text[max(0, match.start() - 24) : match.start()],
+                    re.IGNORECASE,
+                )
+            )
+            contradiction_contexts[boundary_index].sort()
         if not _is_unambiguously_excluded(
             norm, m.start(), m.end(), clause_end, contradiction_contexts[boundary_index]
         ):
