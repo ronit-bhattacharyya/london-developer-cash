@@ -119,10 +119,10 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
                 "citation": {"verbatim_row_label": "Pending MCIL reconciliation"},
             },
         },
-        "s106_schedule_2_para_3": {},
+        "s106_schedule_2_para_3": [],
         "transport_and_active_travel_pots": [
-            {"clawback_deadline": "2055-03-31", "description": "TfL pass-through cycling fund", "citation": {"verbatim_row_label": "Scheme A"}},
-            {"citation": {"verbatim_row_label": "Crossrail levy"}},
+            {"clawback_deadline": "2055-03-31", "description": "Transport for London pass-through cycling fund", "citation": {"verbatim_row_label": "Scheme A"}},
+            {"funding_stream": "MCIL2", "citation": {"verbatim_row_label": "Crossrail levy"}}, "not-a-dict",
         ],
     }
     issues = lint_record_anomalies(record)

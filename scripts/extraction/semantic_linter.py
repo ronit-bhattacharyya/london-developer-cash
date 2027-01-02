@@ -4,14 +4,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
-_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
+_DASH_RE, _FY = re.compile(r"[\u2010-\u2015\u2212]"), r"20\d{2}[/-](?:20)?\d{2}"
+_TFL = r"(?:tfl|transport\s+for\s+london)"
 _MCIL_RE = re.compile(
-    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|"
-    r"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)|"
-    r"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|"
-    r"tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
-    r"pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl|"
-    r"cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
+    rf"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|"
+    rf"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)|"
+    rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|"
+    rf"{_TFL}(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
+    rf"pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+{_TFL}|"
+    rf"cil\s+(?:remitted|remittance|paid|passed)\s+to\s+{_TFL})\b",
     re.IGNORECASE,
 )
 _EXCL_BEFORE_RE = re.compile(
@@ -27,7 +28,6 @@ _QUAL_EXCL_RE = re.compile(
 )
 _ADMIN_RE = re.compile(r"\b(?:reg(?:ulation)?\s*61|admin(?:istrative|istration)?\s+(?:expenses?|costs?|fee))\b", re.IGNORECASE)
 _RETAINED_RE = re.compile(r"\b(?:retained|unspent|closing\s+balance|carried\s+forward|remaining\s+balance)\b", re.IGNORECASE)
-_FY = r"20\d{2}[/-](?:20)?\d{2}"
 _FLOW_WORDS = r"(?:receipts?|received|collected|income|spent|expenditure|applied|disbursed)"
 _IN_YEAR_HDR_RE = re.compile(
     rf"\b(?:in[- ]year|{_FY}\s+{_FLOW_WORDS}|{_FLOW_WORDS}\s+(?:in\s+|for\s+|during\s+)?{_FY}|"
@@ -118,28 +118,31 @@ def detect_malformed_years(text: str, *, min_year: int = 1990, max_year: int = 2
     return bad
 
 
+def _as_dict(val: Any) -> dict[str, Any]:
+    return val if isinstance(val, dict) else {}
+
+
 def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
     """Return Layer 5 semantic anomalies for malformed years, MCIL leakage, and header/basis contradictions."""
     issues: list[str] = []
     for idx, pot in enumerate(data.get("transport_and_active_travel_pots") or []):
-        cit = pot.get("citation") or {}
-        deadline = str(pot.get("clawback_deadline") or "")
-        for yr in detect_malformed_years(f"deadline {deadline}" if deadline else ""):
-            issues.append(f"pot[{idx}]: malformed clawback_deadline year {yr}")
-        row_label = str(cit.get("verbatim_row_label") or "")
-        desc = str(pot.get("description") or "")
-        for yr in detect_malformed_years(f"{desc} {row_label}"):
-            issues.append(f"pot[{idx}]: malformed year {yr} in pot text/citation")
-
+        if not isinstance(pot, dict):
+            continue
+        cit, deadline = _as_dict(pot.get("citation")), str(pot.get("clawback_deadline") or "")
+        issues.extend(f"pot[{idx}]: malformed clawback_deadline year {yr}" for yr in detect_malformed_years(f"deadline {deadline}" if deadline else ""))
+        row_label, desc = str(cit.get("verbatim_row_label") or ""), str(pot.get("description") or "")
+        issues.extend(f"pot[{idx}]: malformed year {yr} in pot text/citation" for yr in detect_malformed_years(f"{desc} {row_label}"))
         sem = classify_row_semantics(row_label, str(cit.get("col_header") or ""), str(cit.get("table_ref") or ""))
-        if sem["is_mcil_or_tfl_passthrough"] or _has_unexcluded_mcil(desc):
+        if sem["is_mcil_or_tfl_passthrough"] or any(_has_unexcluded_mcil(str(pot.get(k) or "")) for k in ("description", "funding_stream", "category", "site_address")):
             issues.append(f"pot[{idx}]: header/row classifies as MCIL/TfL pass-through")
 
-    for sec_name, sec in (("cil", data.get("cil_schedule_2_para_1") or {}), ("s106", data.get("s106_schedule_2_para_3") or {})):
+    for sec_name, sec in (("cil", data.get("cil_schedule_2_para_1")), ("s106", data.get("s106_schedule_2_para_3"))):
+        if not isinstance(sec, dict):
+            continue
         for key, obj in sec.items():
             if not isinstance(obj, dict) or "amount_gbp" not in obj:
                 continue
-            cit = obj.get("citation") or {}
+            cit = _as_dict(obj.get("citation"))
             col_hdr = str(cit.get("col_header") or "")
             sem = classify_row_semantics(str(cit.get("verbatim_row_label") or ""), col_hdr, str(cit.get("table_ref") or ""))
             if obj.get("amount_gbp") is not None and sem["is_mcil_or_tfl_passthrough"]:
