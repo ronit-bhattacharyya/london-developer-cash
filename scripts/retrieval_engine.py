@@ -26,6 +26,7 @@ import math
 import os
 import re
 import sqlite3
+import stat
 import sys
 import tempfile
 import time
@@ -509,7 +510,7 @@ def _replace_staged_index(
                                              staged_directory_identity, staged_file_identity,
                                              destination_directory_identity)
         return
-    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     # Pin the private staging directory before opening the destination. This
     # keeps a destination-path swap from substituting the staged source.
     source_directory = os.open(staged_path.parent, directory_flags)
@@ -710,16 +711,25 @@ def _build_index_at_path(
     _reject_production_database_filename(target_path)
     _reject_unsafe_database_replacement(target_path)
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    destination_directory_info = os.stat(target_path.parent)
+    destination_directory_info = target_path.parent.lstat()
+    if not stat.S_ISDIR(destination_directory_info.st_mode):
+        raise ValueError("Staging destination parent must be a real directory, not a symlink or file.")
     destination_directory_identity = (destination_directory_info.st_dev, destination_directory_info.st_ino)
-    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
+    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.") as directory:
+        current_destination_info = target_path.parent.lstat()
+        if (not stat.S_ISDIR(current_destination_info.st_mode)
+                or (current_destination_info.st_dev, current_destination_info.st_ino) != destination_directory_identity):
+            raise ValueError("Destination directory changed before the private build started.")
         staged_path = Path(directory) / target_path.name
         staged_directory_info = os.stat(staged_path.parent)
         staged_directory_identity = (staged_directory_info.st_dev, staged_directory_info.st_ino)
+        if staged_directory_info.st_dev != destination_directory_identity[0]:
+            raise ValueError("Private staging and destination must be on the same filesystem for safe publication.")
         conn = sqlite3.connect(str(staged_path))
-        staged_file_info = os.stat(staged_path, follow_symlinks=False)
-        staged_file_identity = (staged_file_info.st_dev, staged_file_info.st_ino)
         try:
+            _guard_builder_connection(conn)
+            staged_file_info = os.stat(staged_path, follow_symlinks=False)
+            staged_file_identity = (staged_file_info.st_dev, staged_file_info.st_ino)
             init_db(conn)
             summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
             conn.commit()

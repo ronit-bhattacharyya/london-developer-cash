@@ -84,7 +84,7 @@ def test_pending_recovery_requires_active_promotion_lock(tmp_path):
 
 
 def test_child_process_cannot_inherit_promotion_lock_authority(tmp_path):
-    lock_dir = tmp_path / f"lock{';' if os.name == 'nt' else ':'}child"
+    lock_dir = tmp_path / "lock-child"
     lock_dir.mkdir()
     code = (
         "from pathlib import Path; "

@@ -464,6 +464,64 @@ def test_build_index_rejects_parent_swap_before_destination_is_pinned(
     assert not target.exists()
 
 
+def test_build_index_does_not_create_private_build_under_redirected_destination_parent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Creating symlinks is unavailable on this Windows runner")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path / "repo")
+    target = tmp_path / "data" / "staged.db"
+    live_db = tmp_path / "live" / "lcc_search.db"
+    target.parent.mkdir()
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+    moved_parent = tmp_path / "data-original"
+    real_temporary_directory = retrieval_engine.tempfile.TemporaryDirectory
+
+    def temporary_directory_with_parent_swap(*args: object, **kwargs: object) -> object:
+        target.parent.rename(moved_parent)
+        target.parent.symlink_to(live_db.parent, target_is_directory=True)
+        return real_temporary_directory(*args, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine.tempfile, "TemporaryDirectory", temporary_directory_with_parent_swap)
+    try:
+        with pytest.raises(ValueError, match="Destination directory changed"):
+            retrieval_engine.build_index(
+                tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+            )
+    finally:
+        target.parent.unlink()
+        moved_parent.rename(target.parent)
+
+    assert live_db.read_bytes() == b"live database"
+    assert not target.exists()
+
+
+def test_build_index_checks_opened_database_before_initializing_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+    target = tmp_path / "staging" / "staged.db"
+    real_connect = sqlite3.connect
+
+    def connect_live_database(_path: str, *args: object, **kwargs: object) -> sqlite3.Connection:
+        return real_connect(live_db, *args, **kwargs)
+
+    def fail_if_initialized(_conn: sqlite3.Connection) -> None:
+        pytest.fail("The live database connection must be rejected before initialization.")
+
+    monkeypatch.setattr(retrieval_engine.sqlite3, "connect", connect_live_database)
+    monkeypatch.setattr(retrieval_engine, "init_db", fail_if_initialized)
+    with pytest.raises(ValueError, match="Direct writes to the live database"):
+        retrieval_engine.build_index(
+            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+        )
+    assert live_db.read_bytes() == b"live database"
+
+
 def test_build_index_rejects_live_filename_before_opening_destination_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
