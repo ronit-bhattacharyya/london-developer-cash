@@ -236,3 +236,72 @@ def test_production_rejects_a_redirected_canonical_golden(
     with pytest.raises(RuntimeError, match="symlink"):
         daily_sync.main()
     assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+
+
+def test_exclusive_marker_blocks_overlapping_promotion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _promotion_repo(tmp_path)
+    marker = tmp_path / "data/.lcc-promotion.in-progress"
+    marker.write_text("existing", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
+    monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+
+    def fake_step(cmd: list[str], label: str) -> None:
+        if "Build" in label:
+            db = Path(cmd[cmd.index("--db") + 1])
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE marker (value TEXT)")
+                conn.commit()
+        if "Retrieval" in label:
+            Path(cmd[cmd.index("--report-out") + 1]).write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(daily_sync, "run_step", fake_step)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _path: {"pots": {}, "compliance": {}})
+    with pytest.raises(RuntimeError, match="concurrent promotion marker"):
+        daily_sync.main()
+    assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+    assert marker.read_text(encoding="utf-8") == "existing"
+
+
+def test_manifest_swap_failure_rolls_back_all_outputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _promotion_repo(tmp_path)
+    (tmp_path / "data/daily_changelog.json").write_text('[{"old":true}]', encoding="utf-8")
+    (tmp_path / "data/last_eval_report.json").write_text('{"old":true}', encoding="utf-8")
+    (tmp_path / "data/generation.json").write_text('{"old":true}', encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
+    monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+
+    def fake_step(cmd: list[str], label: str) -> None:
+        if "Build" in label:
+            db = Path(cmd[cmd.index("--db") + 1])
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE marker (value TEXT)")
+                conn.execute("INSERT INTO marker VALUES ('evaluated')")
+                conn.commit()
+        if "Retrieval" in label:
+            Path(cmd[cmd.index("--report-out") + 1]).write_text('{"new":true}', encoding="utf-8")
+
+    real_replace = daily_sync.os.replace
+
+    def fail_manifest_replace(src: Path | str, dst: Path | str) -> None:
+        if Path(dst).name == "generation.json" and Path(src).name == "generation.json":
+            raise OSError("simulated manifest replace failure")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(daily_sync, "run_step", fake_step)
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _path: {"pots": {}, "compliance": {}})
+    monkeypatch.setattr(daily_sync.os, "replace", fail_manifest_replace)
+    with pytest.raises(OSError, match="simulated manifest replace failure"):
+        daily_sync.main()
+    assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+    assert (tmp_path / "data/daily_changelog.json").read_text(encoding="utf-8") == '[{"old":true}]'
+    assert (tmp_path / "data/last_eval_report.json").read_text(encoding="utf-8") == '{"old":true}'
+    assert (tmp_path / "data/generation.json").read_text(encoding="utf-8") == '{"old":true}'
+    assert not (tmp_path / "data/.lcc-promotion.in-progress").exists()

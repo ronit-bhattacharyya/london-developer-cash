@@ -256,18 +256,30 @@ def _sha256_file(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def write_generation_manifest(manifest_path: Path, artifacts: dict[str, Path], tmp_dir: Path) -> dict[str, Any]:
-    """Atomically publish a generation manifest pinning digests of all swapped outputs."""
+def stage_generation_manifest(
+    staged_manifest_path: Path, artifacts: dict[str, tuple[str, Path]]
+) -> dict[str, Any]:
+    """Hash staged files and write the manifest before any destination swap."""
+    now = dt.datetime.now(dt.timezone.utc)
     manifest = {
-        "generation_id": dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
-        "published_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "generation_id": now.strftime("%Y%m%dT%H%M%SZ"),
+        "published_at_utc": now.isoformat(),
         "artifacts": {
-            name: {"filename": path.name, "sha256": _sha256_file(path)}
-            for name, path in artifacts.items()
+            name: {"filename": published_name, "sha256": _sha256_file(src_path)}
+            for name, (published_name, src_path) in artifacts.items()
         },
     }
+    staged_manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
+
+
+def write_generation_manifest(manifest_path: Path, artifacts: dict[str, Path], tmp_dir: Path) -> dict[str, Any]:
+    """Atomically publish a generation manifest pinning digests of all swapped outputs."""
     staged = tmp_dir / f".{manifest_path.name}.tmp"
-    staged.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest = stage_generation_manifest(
+        staged,
+        {name: (path.name, path) for name, path in artifacts.items()},
+    )
     os.replace(staged, manifest_path)
     return manifest
 
@@ -489,55 +501,82 @@ def main() -> int:
         if args.no_promote:
             reject_destination_sidecars(staging_artifact)
             staging_report_dst = data_dir / "staging_eval_report.json"
-            replace_with_rollback(
-                [(staging_db, staging_artifact), (staging_report, staging_report_dst)],
-                snapshot,
+            staging_manifest_dst = data_dir / "staging_generation.json"
+            staged_manifest = snapshot / "staging_generation.json"
+            stage_generation_manifest(
+                staged_manifest,
+                {
+                    "db": (staging_artifact.name, staging_db),
+                    "eval_report": (staging_report_dst.name, staging_report),
+                },
             )
-            write_generation_manifest(
-                data_dir / "staging_generation.json",
-                {"db": staging_artifact, "eval_report": staging_report_dst},
+            replace_with_rollback(
+                [
+                    (staging_db, staging_artifact),
+                    (staging_report, staging_report_dst),
+                    (staged_manifest, staging_manifest_dst),
+                ],
                 snapshot,
             )
             print(f"\nSUCCESS: Evaluated staging index at {staging_artifact}; production unchanged.")
             return 0
 
         in_progress_marker = data_dir / ".lcc-promotion.in-progress"
-        if in_progress_marker.exists():
+        try:
+            fd = os.open(in_progress_marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError as exc:
             raise RuntimeError(
-                f"Interrupted promotion marker exists: {in_progress_marker}; verify generation consistency before clearing"
+                f"Interrupted or concurrent promotion marker exists: {in_progress_marker}; verify generation consistency before clearing"
+            ) from exc
+        clean_rollback = False
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as marker_file:
+                marker_file.write(dt.datetime.now(dt.timezone.utc).isoformat())
+            new_snap = snapshot_db_summary(staging_db)
+            diff = compute_diff(old_snap, new_snap)
+            history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+            history.insert(
+                0,
+                {
+                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                    "gates_passed": True,
+                    "remote_events": remote_events,
+                    "diff": diff,
+                },
             )
-        new_snap = snapshot_db_summary(staging_db)
-        diff = compute_diff(old_snap, new_snap)
-        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-        history.insert(
-            0,
-            {
-                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-                "gates_passed": True,
-                "remote_events": remote_events,
-                "diff": diff,
-            },
-        )
-        staged_changelog = snapshot / "changelog.json"
-        staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-        reject_destination_sidecars(prod_db)
-        report_dst = data_dir / "last_eval_report.json"
-        in_progress_marker.write_text(dt.datetime.now(dt.timezone.utc).isoformat(), encoding="utf-8")
-        replace_with_rollback(
-            [
-                (staging_db, prod_db),
-                (staged_changelog, changelog_path),
-                (staging_report, report_dst),
-            ],
-            snapshot,
-        )
-        write_generation_manifest(
-            data_dir / "generation.json",
-            {"db": prod_db, "changelog": changelog_path, "eval_report": report_dst},
-            snapshot,
-        )
-        in_progress_marker.unlink(missing_ok=True)
+            staged_changelog = snapshot / "changelog.json"
+            staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+            reject_destination_sidecars(prod_db)
+            report_dst = data_dir / "last_eval_report.json"
+            manifest_dst = data_dir / "generation.json"
+            staged_manifest = snapshot / "generation.json"
+            stage_generation_manifest(
+                staged_manifest,
+                {
+                    "db": (prod_db.name, staging_db),
+                    "changelog": (changelog_path.name, staged_changelog),
+                    "eval_report": (report_dst.name, staging_report),
+                },
+            )
+            try:
+                replace_with_rollback(
+                    [
+                        (staging_db, prod_db),
+                        (staged_changelog, changelog_path),
+                        (staging_report, report_dst),
+                        (staged_manifest, manifest_dst),
+                    ],
+                    snapshot,
+                )
+            except Exception as exc:
+                if "rollback also had errors" not in str(exc):
+                    clean_rollback = True
+                raise
+            clean_rollback = True
+        finally:
+            if clean_rollback:
+                in_progress_marker.unlink(missing_ok=True)
         print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 

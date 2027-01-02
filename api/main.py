@@ -77,7 +77,58 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
+_GENERATION_CACHE: dict[tuple[str, ...], tuple[tuple[int, int], ...]] = {}
+
+
+def _check_generation_consistency(db_path: Path, changelog_path: Path | None = None) -> None:
+    """Fail closed while promotion is in progress or when generation digests mismatch."""
+    data_dir = db_path.parent
+    marker = data_dir / ".lcc-promotion.in-progress"
+    if marker.exists():
+        raise HTTPException(
+            status_code=503,
+            detail="Index promotion in progress; retry shortly.",
+        )
+    manifest_path = data_dir / "generation.json"
+    if not manifest_path.exists():
+        return
+    try:
+        manifest_stat = manifest_path.stat()
+        targets: list[tuple[str, Path]] = [("db", db_path)]
+        if changelog_path is not None and changelog_path.parent == data_dir:
+            targets.append(("changelog", changelog_path))
+        stats: list[tuple[int, int]] = [(manifest_stat.st_mtime_ns, manifest_stat.st_size)]
+        for _name, target in targets:
+            if not target.exists():
+                raise HTTPException(status_code=503, detail="Generation consistency check failed.")
+            st = target.stat()
+            stats.append((st.st_mtime_ns, st.st_size))
+        cache_key = (str(manifest_path), *(str(t) for _, t in targets))
+        sig = tuple(stats)
+        if _GENERATION_CACHE.get(cache_key) == sig:
+            return
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        artifacts = manifest.get("artifacts")
+        if not isinstance(artifacts, dict):
+            raise HTTPException(status_code=503, detail="Generation consistency check failed.")
+        for name, target in targets:
+            entry = artifacts.get(name)
+            expected = entry.get("sha256") if isinstance(entry, dict) else None
+            if not isinstance(expected, str) or not expected:
+                raise HTTPException(status_code=503, detail="Generation consistency check failed.")
+            with target.open("rb") as handle:
+                actual = hashlib.file_digest(handle, "sha256").hexdigest()
+            if actual != expected:
+                raise HTTPException(status_code=503, detail="Generation consistency check failed.")
+        _GENERATION_CACHE[cache_key] = sig
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Generation consistency check failed.") from exc
+
+
 def _get_engine() -> LCCRetrievalEngine:
+    _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
     if not DB_PATH.exists():
         raise HTTPException(
             status_code=503,
@@ -544,6 +595,7 @@ def map_data(include_unverified: bool = False):
 
 @app.get("/api/changes")
 def daily_changes():
+    _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
     if not CHANGELOG_PATH.exists():
         return {"runs": []}
     return {"runs": json.loads(CHANGELOG_PATH.read_text(encoding="utf-8"))}

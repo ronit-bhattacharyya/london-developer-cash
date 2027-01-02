@@ -34,6 +34,7 @@ jobs:
         run: |
           test -s data/lcc_search.staging.db
           test -s data/staging_eval_report.json
+          test -s data/staging_generation.json
 
       - name: Upload Evaluated Staging Artifacts
         if: success()
@@ -44,3 +45,4 @@ jobs:
           path: |
             data/lcc_search.staging.db
             data/staging_eval_report.json
+            data/staging_generation.json
