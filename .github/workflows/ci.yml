@@ -57,11 +57,14 @@ jobs:
       - name: Run API contract tests (pytest)
         run: pytest -v
 
+      - name: Materialize checksum-pinned offline fixture sources
+        run: python scripts/materialize_offline_fixture_sources.py --raw-dir "${RUNNER_TEMP}/lcc-fixture-raw"
+
       - name: Run offline fixture retrieval regression gate
         run: |
           python scripts/retrieval_engine.py build \
             --parsed-dir sample_data/parsed \
-            --raw-dir sample_data/raw \
+            --raw-dir "${RUNNER_TEMP}/lcc-fixture-raw" \
             --lpas config/london_lpas.csv \
             --hotspots config/lcc_danger_hotspots_2026.json \
             --db /tmp/lcc_fixtures.db
