@@ -48,6 +48,9 @@ def test_coverage_and_compliance_changes_are_distinct():
     assert CODE in coverage["identity_comparison_incomplete_lpas"]
     assert compliance["events"] == [{"lpa_code": CODE, "kind": "compliance_changed"}]
     assert compliance["compliance_transitions"] == [{"lpa_code": CODE, "from": "published_on_time", "to": "missing_2025_26"}]
+    quarantine_a = snap({"ordinal-1": pot()}, quarantined_funding_streams_json='["S106","S278"]')
+    quarantine_b = snap({"ordinal-1": pot()}, quarantined_funding_streams_json='["S278","S106"]')
+    assert not any(event["kind"] == "coverage_changed" for event in sync.compute_diff(quarantine_a, quarantine_b)["events"])
 
 
 def test_missing_snapshot_citation_or_scope_never_claims_a_change():
@@ -76,7 +79,8 @@ def test_mayoral_cil_and_unknown_amounts_are_incomplete():
            pot(funding_stream="Borough_CIL", verbatim_row_label="Crossrail pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Elizabeth Line pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="TfL pass-through"),
-           pot(funding_stream="Borough_CIL", verbatim_row_label="Transport for London pass-through"), pot(amount_gbp=None)]
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Transport for London pass-through"),
+           pot(funding_stream="S278", description="Pass-through from TfL"), pot(amount_gbp=None)]
     for row in bad:
         diff = sync.compute_diff(before, snap({"ordinal-1": row}))
         assert diff["events"] == [] and CODE in diff["identity_comparison_incomplete_lpas"]

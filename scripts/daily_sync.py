@@ -208,8 +208,16 @@ def _mayoral_cil_row(row: dict[str, Any]) -> bool:
     text = " ".join(str(row.get(field) or "") for field in ("funding_stream", "category", "description", "table_ref", "verbatim_row_label"))
     text = text.replace("_", " ")
     explicit = re.search(r"\b(?:mayor(?:al|['’]s|\s+of\s+london)?|mcil(?:\s*[12])?|crossrail|elizabeth\s+line)\b", text, re.IGNORECASE)
-    cil_stream = str(row.get("funding_stream") or "").replace("_", " ").casefold() in {"borough cil", "mayoral cil"}
-    return bool(explicit or (cil_stream and re.search(r"\b(?:tfl|transport\s+for\s+london)\b.{0,32}\bpass[- ]?through\b", text, re.IGNORECASE)))
+    pass_through = r"\b(?:tfl|transport\s+for\s+london)\b.{0,32}\bpass[- ]?through\b|\bpass[- ]?through\b.{0,32}\b(?:tfl|transport\s+for\s+london)\b"
+    return bool(explicit or re.search(pass_through, text, re.IGNORECASE))
+
+
+def _quarantine_scope(value: Any) -> tuple[str, ...] | None:
+    try:
+        parsed = json.loads(value) if isinstance(value, str) else None
+    except json.JSONDecodeError:
+        return None
+    return tuple(sorted(parsed)) if isinstance(parsed, list) and all(isinstance(item, str) for item in parsed) else None
 
 
 def _safe_feed_url(value: Any) -> bool:
@@ -307,8 +315,8 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
             incomplete.add(code)
             continue
 
-        before_scope = (before.get("source_url"), before.get("reporting_year"), before.get("quarantined_funding_streams_json"))
-        after_scope = (after.get("source_url"), after.get("reporting_year"), after.get("quarantined_funding_streams_json"))
+        before_scope = (before.get("source_url"), before.get("reporting_year"), _quarantine_scope(before.get("quarantined_funding_streams_json")))
+        after_scope = (after.get("source_url"), after.get("reporting_year"), _quarantine_scope(after.get("quarantined_funding_streams_json")))
         scope_valid = (
             _safe_feed_url(before.get("source_url")) and _safe_feed_url(after.get("source_url"))
             and _valid_feed_year(before.get("reporting_year")) and before.get("reporting_year") == after.get("reporting_year")
