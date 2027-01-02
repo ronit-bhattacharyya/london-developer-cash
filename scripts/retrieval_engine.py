@@ -33,9 +33,13 @@ UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
-NEGATED_UNALLOCATED_QUERY_RE = re.compile(r"\bnot\s+(?:(?:currently|yet)\s+)?unallocated\b", re.IGNORECASE)
+NEGATED_UNALLOCATED_QUERY_RE = re.compile(
+    r"\b(?:(?:not\s+(?:(?:currently|yet)\s+)?unallocated)|(?:(?:isn't|aren't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?unallocated))\b",
+    re.IGNORECASE,
+)
 NEGATED_UNSPENT_QUERY_RE = re.compile(
-    r"\b(?:(?:is|are|was|were)\s+)?not\s+(?:currently\s+|yet\s+)?unspent\b", re.IGNORECASE
+    r"\b(?:(?:(?:is|are|was|were)\s+)?not\s+(?:currently\s+|yet\s+)?unspent|(?:isn't|aren't|wasn't|weren't)\s+(?:currently\s+|yet\s+)?unspent)\b",
+    re.IGNORECASE,
 )
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 

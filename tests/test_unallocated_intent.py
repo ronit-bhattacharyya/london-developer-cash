@@ -63,6 +63,8 @@ def test_unallocated_never_includes_a_committed_allocation(engine) -> None:
 @pytest.mark.parametrize("query", [
     "cycling funds not unallocated",
     "cycling funds not yet unallocated",
+    "cycling isn't unallocated",
+    "cycling funds aren't unallocated",
 ])
 def test_negated_unallocated_intent_excludes_unallocated_records(engine, query: str) -> None:
     result = engine.search(query, borough="Southwark", top_k=10)
@@ -71,8 +73,12 @@ def test_negated_unallocated_intent_excludes_unallocated_records(engine, query: 
     }
 
 
-def test_negated_unspent_intent_excludes_unspent_records(engine) -> None:
-    result = engine.search("cycling funds that are not unspent", borough="Southwark", top_k=10)
+@pytest.mark.parametrize("query", [
+    "cycling funds that are not unspent",
+    "cycling funds aren't unspent",
+])
+def test_negated_unspent_intent_excludes_unspent_records(engine, query: str) -> None:
+    result = engine.search(query, borough="Southwark", top_k=10)
     assert {row["status"] for row in result["results"]} == {
         "spent_in_year", "secured_not_received", "allocation_reported"
     }
