@@ -63,6 +63,9 @@ def test_map_returns_unmapped_records_and_explicit_review_queue(
     assert result["counts"]["records"] == 3
     assert result["counts"]["geocoded_pots"] == 1
     assert result["counts"]["unmapped_records"] == 2
+    assert result["counts"]["unspent_records"] == 2
+    assert result["counts"]["unspent_geocoded_pots"] == 1
+    assert result["counts"]["unspent_unmapped_records"] == 1
     assert len(result["records"]) == 3
     assert len(result["pots"]) == 1
     assert all(rec["lat"] is not None and rec["lon"] is not None for rec in result["pots"])
@@ -86,3 +89,89 @@ def test_map_returns_unmapped_records_and_explicit_review_queue(
     guarded = client.get("/api/map?include_unverified=true").json()
     assert all(rec["lpa_code"] not in {"E09000028", "E09000032"} for rec in guarded["records"])
     assert guarded["counts"]["records"] == 1
+
+
+def test_map_ui_defaults_to_unspent_status_colors_and_unmapped_table() -> None:
+    """Standalone Map tab defaults to unspent, styles circles by status, and lists unmapped pots."""
+    import shutil
+    import subprocess
+
+    node_bin = shutil.which("node") or (
+        r"C:\Program Files\nodejs\node.exe" if Path(r"C:\Program Files\nodejs\node.exe").is_file() else None
+    )
+    if not node_bin:
+        pytest.skip("Node is needed to exercise standalone map JS")
+
+    script = r"""
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+
+const html = fs.readFileSync('web/standalone.html', 'utf8');
+assert.match(html, /"circle-color":\s*\["match",\s*\["get",\s*"status"\]/);
+assert.match(html, /"unallocated",\s*"#059669"/);
+assert.match(html, /"allocated_unspent",\s*"#d97706"/);
+assert.match(html, /"spent_in_year",\s*0\.18/);
+assert.match(html, /id="mapStatusFilter"/);
+assert.match(html, /id="mapUnmappedBody"/);
+
+const scriptMatch = html.match(/<script>\s*([\s\S]*?)<\/script>/i)[1];
+const src = scriptMatch.slice(0, scriptMatch.lastIndexOf('    (async () => {'));
+class El {
+  constructor() { this.value = ''; this.checked = false; this.textContent = ''; this.innerHTML = ''; this.events = {}; this.dataset = {}; }
+  addEventListener(t, fn) { (this.events[t] ||= []).push(fn); }
+  querySelectorAll() { return []; }
+  getAttribute() { return null; }
+  hasAttribute() { return false; }
+  setAttribute() {}
+  removeAttribute() {}
+  matches() { return false; }
+}
+const els = {}, get = (id) => (els[id] ||= new El());
+get('mapStatusFilter').value = 'unspent';
+let potsGeo = null;
+const fakeMap = {
+  getSource(name) {
+    if (name === 'pots') return { setData(d) { potsGeo = d; } };
+    if (name === 'hotspots') return { setData() {} };
+    return null;
+  },
+  fitBounds() {}
+};
+const ctx = vm.createContext({
+  document: { getElementById: get, createElement: () => new El(), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+  window: { location: { origin: 'http://localhost' } },
+  navigator: {}, setTimeout, clearTimeout, console
+});
+vm.runInContext(src, ctx);
+vm.runInContext(`
+  state.map = globalThis.__map;
+  state.mapData = {
+    hotspots: [{ id: 'HS1', lpa_code: 'E09000032', lat: 51.43, lon: -0.16 }],
+    records: [
+      { pot_id: 'P1', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'Borough_CIL', status: 'allocated_unspent', amount_gbp: 908000, site_address: 'Wandsworth Bridge', lat: 51.464859, lon: -0.187707, description: 'Cycleways', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 5, verbatim_row_label: 'Wandsworth Bridge Cycleways' } },
+      { pot_id: 'P2', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'S106', status: 'spent_in_year', amount_gbp: 1071905, site_address: 'Burntwood Lane', lat: 51.4422, lon: -0.170583, description: 'Spent corridor', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 9, verbatim_row_label: 'Burntwood Lane' } },
+      { pot_id: 'P3', lpa_code: 'E09000005', lpa_name: 'Brent', funding_stream: 'Neighbourhood_CIL', status: 'unallocated', amount_gbp: 11139587, site_address: 'Borough-wide NCIL Unallocated Pool', lat: null, lon: null, description: 'NCIL pool', citation: { source_url: 'https://brent.gov.uk/ifs.pdf', page_number: 20, verbatim_row_label: 'Unallocated' } },
+      { pot_id: 'P4', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'Borough_CIL', status: 'allocated_unspent', amount_gbp: 23437000, site_address: 'Wandsworth Town Centre', lat: null, lon: null, description: 'Town centre', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 5, verbatim_row_label: 'Wandsworth Town Centre' } }
+    ]
+  };
+`, Object.assign(ctx, { __map: fakeMap }));
+
+ctx.updateMapView(false);
+// 1. Default 'unspent' excludes spent_in_year (P2) from map pins, keeping only P1
+assert.strictEqual(potsGeo.features.length, 1);
+assert.strictEqual(potsGeo.features[0].properties.pot_id, 'P1');
+assert.strictEqual(potsGeo.features[0].properties.status, 'allocated_unspent');
+// 2. Unmapped table lists P4 (£23.4M) and P3 (£11.1M), sorted descending, with OSM link on named site P4 but not Borough-wide P3
+assert.match(get('mapUnmappedBody').innerHTML, /Wandsworth Town Centre[\s\S]*Borough-wide NCIL Unallocated Pool/);
+assert.match(get('mapUnmappedBody').innerHTML, /openstreetmap\.org\/search\?query=Wandsworth%20Town%20Centre/);
+assert.doesNotMatch(get('mapUnmappedBody').innerHTML, /Borough-wide%20NCIL/);
+assert.doesNotMatch(get('mapUnmappedBody').innerHTML, /Burntwood Lane/);
+
+// 3. Switching to 'all' brings P2 onto the map
+get('mapStatusFilter').value = 'all';
+ctx.updateMapView(false);
+assert.strictEqual(potsGeo.features.length, 2);
+"""
+    subprocess.run([node_bin, "-e", script], cwd=ROOT, check=True, capture_output=True, text=True)
+

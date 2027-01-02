@@ -540,11 +540,20 @@
     .changelog-item:last-child { border-bottom: none; }
     .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
     .status-note { margin-top: 14px; font-size: 12px; color: var(--subtle); }
-    #mapCanvas { width: 100%; height: 540px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt); }
+    #mapCanvas { width: 100%; height: 520px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-alt); }
     .map-legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
-    .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: middle; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(15,23,42,0.2); }
+    .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: middle; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(15,23,42,0.28); }
+    .dot-hollow { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: middle; background: rgba(148,163,184,0.22); border: 2px solid #475569; }
+    .dot-hotspot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 5px; vertical-align: middle; background: #b91c1c; border: 2px solid #fff; box-shadow: 0 0 0 2px #dc2626; }
+    .map-unmapped-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+    .map-unmapped-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+    .map-unmapped-header h2 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+    .map-toggle-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; margin: 0; }
+    @media (forced-colors: active) {
+      .dot, .dot-hollow, .dot-hotspot { forced-color-adjust: none; }
+    }
     .maplibregl-popup-content {
-      max-width: 320px; font-size: 12px; line-height: 1.45; border-radius: 10px; padding: 12px 14px;
+      max-width: 340px; font-size: 12px; line-height: 1.45; border-radius: 10px; padding: 12px 14px;
       background: var(--surface); color: var(--text); border: 1px solid var(--border);
     }
     .toggletip-btn {
@@ -769,22 +778,64 @@
           <select id="mapBoroughFilter">
             <option value="">All geocoded LPAs</option>
           </select>
+          <label for="mapStatusFilter" style="margin:0;">Status:</label>
+          <select id="mapStatusFilter">
+            <option value="unspent" selected>Unspent only (Unallocated + Allocated)</option>
+            <option value="unallocated">Unallocated only (open to bid/allocate)</option>
+            <option value="allocated_unspent">Allocated (unspent) only</option>
+            <option value="actionable">Unspent + Secured pipeline</option>
+            <option value="spent_in_year">Already spent in 2025/26</option>
+            <option value="all">All verified statuses (incl. spent)</option>
+          </select>
           <label for="mapStreamFilter" style="margin:0;">Stream:</label>
           <select id="mapStreamFilter">
             <option value="">All Streams</option>
             <option value="S106">S106</option>
             <option value="Borough_CIL">Borough CIL</option>
             <option value="Neighbourhood_CIL">Neighbourhood CIL</option>
+            <option value="S278">S278</option>
           </select>
-          <span class="borough-totals" id="mapSummary">Loading map data&hellip;</span>
+          <span class="borough-totals" id="mapSummary" role="status" aria-live="polite">Loading map data&hellip;</span>
         </div>
         <div id="mapCanvas"></div>
         <div class="map-legend">
-          <span><span class="dot" style="background:#1d4ed8;"></span>S106</span>
-          <span><span class="dot" style="background:#059669;"></span>Borough CIL</span>
-          <span><span class="dot" style="background:#7c3aed;"></span>Neighbourhood CIL</span>
-          <span><span class="dot" style="background:#dc2626; width:13px; height:13px; border-radius:3px;"></span>LCC Top 10 Danger Hotspots (2021–2025)</span>
-          <span style="margin-left:auto; color:var(--subtle);">Circle size = funding amount &bull; Click any marker for source citation</span>
+          <span><span class="dot" style="background:#059669;" aria-hidden="true"></span><strong>Unallocated</strong> (unspent)</span>
+          <span><span class="dot" style="background:#d97706;" aria-hidden="true"></span><strong>Allocated, unspent</strong></span>
+          <span><span class="dot" style="background:#4f46e5;" aria-hidden="true"></span><strong>Secured</strong> (not yet received)</span>
+          <span><span class="dot-hollow" aria-hidden="true"></span>Already spent (hollow ring)</span>
+          <span><span class="dot-hotspot" aria-hidden="true"></span>LCC Top 10 Danger Hotspots (2021–2025)</span>
+          <span style="margin-left:auto; color:var(--subtle);">Circle size = funding amount &bull; Click any pin for source citation</span>
+        </div>
+
+        <div class="map-unmapped-panel">
+          <div class="map-unmapped-header">
+            <div>
+              <h2 id="mapUnmappedHeading">Borough-Wide &amp; Unmapped Pots</h2>
+              <p id="mapUnmappedNote" style="margin:3px 0 0; font-size:12.5px; color:var(--muted);">
+                Borough-wide pools and multi-street schemes lack a single map pin — listed here so no unspent funding is hidden.
+              </p>
+            </div>
+            <label class="map-toggle-label" for="mapIncludeMappedToggle">
+              <input type="checkbox" id="mapIncludeMappedToggle" />
+              Also include mapped pins in table
+            </label>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="mapUnmappedCaption" class="table-wrap" id="mapUnmappedWrap">
+            <table>
+              <caption id="mapUnmappedCaption" class="visually-hidden">Developer funding pots matching active map filters</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Scheme / Location</th>
+                  <th scope="col">Borough</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Stream</th>
+                  <th scope="col" class="num">Amount</th>
+                  <th scope="col">Citation &amp; Map</th>
+                </tr>
+              </thead>
+              <tbody id="mapUnmappedBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -1350,14 +1401,6 @@
       }
 
       const meta = `<div class="results-meta" style="flex-wrap:wrap;gap:6px;"><span><strong>${hits.length}</strong> cited pot${hits.length === 1 ? "" : "s"}${deadlineNote ? ` &bull; ${esc(deadlineNote)}` : ""}</span><span>${esc(data.latency_ms ?? "—")} ms</span></div>`;
-      const potStatusPill = (st) => {
-        if (st === "unallocated") return '<span class="pill green">Unallocated</span>';
-        if (st === "allocated_unspent") return '<span class="pill amber">Allocated but unspent</span>';
-        if (st === "secured_not_received") return '<span class="pill indigo">Secured, not received</span>';
-        if (st === "spent_in_year") return '<span class="pill">Spent in year</span>';
-        if (st === "unverified") return '<span class="pill red">Unverified figure</span>';
-        return `<span class="pill">${esc((st || "unknown").replace(/_/g, " "))}</span>`;
-      };
       const deadlinePill = (hit) => {
         if (hit.clawback_state === "upcoming" && hit.clawback_expiry_date) {
           return `<span class="pill amber">Deadline: ${esc(hit.clawback_expiry_date)} (${esc(hit.clawback_months_left)}m left)</span>`;
@@ -1509,19 +1552,70 @@
       if (prev) sel.value = prev;
     }
 
+    const potStatusPill = (st) => {
+      if (st === "unallocated") return '<span class="pill green">Unallocated</span>';
+      if (st === "allocated_unspent") return '<span class="pill amber">Allocated but unspent</span>';
+      if (st === "secured_not_received") return '<span class="pill indigo">Secured, not received</span>';
+      if (st === "spent_in_year") return '<span class="pill">Spent in year</span>';
+      if (st === "unverified") return '<span class="pill red">Unverified figure</span>';
+      return `<span class="pill">${esc((st || "unknown").replace(/_/g, " "))}</span>`;
+    };
+
+    function matchesMapStatus(potStatus, filterVal) {
+      const f = filterVal || "unspent";
+      if (f === "all") return true;
+      if (f === "unspent") return potStatus === "unallocated" || potStatus === "allocated_unspent";
+      if (f === "actionable") return potStatus === "unallocated" || potStatus === "allocated_unspent" || potStatus === "secured_not_received";
+      return potStatus === f;
+    }
+
+    function osmLinkForPot(p) {
+      if (p.lat != null && p.lon != null && p.lat !== "" && p.lon !== "" && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))) {
+        const lat = Number(p.lat).toFixed(6);
+        const lon = Number(p.lon).toFixed(6);
+        return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
+      }
+      const rawLoc = String(p.site_address || "").trim();
+      if (!rawLoc || /^borough-wide/i.test(rawLoc) || /table\s+\d+\s+summary/i.test(rawLoc)) return "";
+      return `https://www.openstreetmap.org/search?query=${encodeURIComponent(`${rawLoc}, ${p.lpa_name || ""}, London, UK`)}`;
+    }
+
     async function fetchMapData() {
       const r = await fetch("/api/map");
       if (!r.ok) return;
       state.mapData = await r.json();
-      const c = state.mapData.counts || {};
-      document.getElementById("mapSummary").textContent =
-        `${c.geocoded_pots || 0} geocoded pots • ${c.hotspots || 0} LCC Danger Hotspots`;
+      updateMapView(false);
     }
 
-    function streamColor(stream) {
-      if (stream === "Borough_CIL") return "#059669";
-      if (stream === "Neighbourhood_CIL") return "#7c3aed";
-      return "#1d4ed8";
+    function buildPotPopupHtml(p) {
+      const hs = p.nearest_hotspot_name && Number(p.nearest_hotspot_dist_m) <= 500
+        ? `<div style="margin-top:6px;padding:4px 7px;background:var(--red-bg);border:1px solid var(--red-border);border-radius:6px;color:var(--red-text);"><strong>Nearby danger hotspot:</strong> ${esc(p.nearest_hotspot_name)} (${Math.round(Number(p.nearest_hotspot_dist_m))}m)</div>`
+        : "";
+      const claw = p.clawback_expiry_date
+        ? `<div style="margin-top:4px;font-size:11px;color:var(--amber-text);font-weight:600;">Deadline: ${esc(p.clawback_expiry_date)}${p.clawback_months_left !== "" && p.clawback_months_left != null ? ` (${esc(p.clawback_months_left)}m left)` : ""}</div>`
+        : "";
+      const osmUrl = osmLinkForPot(p);
+      const srcUrl = safeHttpUrl(p.source_url);
+      return `
+        <div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:4px;">
+            <span class="pill">${esc(p.lpa_name)}</span>
+            ${potStatusPill(p.status)}
+            <span class="pill indigo">${esc(String(p.funding_stream || "").replace(/_/g, " "))}</span>
+          </div>
+          <div style="font-size:17px;font-weight:800;color:var(--brand);margin:3px 0;">${gbp(p.amount_gbp)}</div>
+          <div style="font-weight:600;margin-bottom:3px;">${esc(p.title)}</div>
+          <div style="color:var(--muted);margin-bottom:6px;">${esc(p.description)}</div>
+          ${claw}
+          ${hs}
+          <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--subtle);">
+            <strong>Citation:</strong> p.${esc(p.page_number)} — &ldquo;${esc(p.verbatim_row_label)}&rdquo;
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px;">
+              ${srcUrl ? `<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--brand);font-weight:600;">Official Council Source &rarr;</a>` : ""}
+              ${osmUrl ? `<a href="${esc(osmUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--emerald-text);font-weight:600;">OpenStreetMap &#8599;</a>` : ""}
+            </div>
+          </div>
+        </div>`;
     }
 
     function ensureMapInitialized() {
@@ -1531,7 +1625,7 @@
       }
       const canvas = document.getElementById("mapCanvas");
       if (!window.maplibregl) {
-        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the Borough Search and Coverage Scorecard tabs instead.</div>';
+        canvas.innerHTML = '<div class="empty">Interactive map library (MapLibre GL JS) could not be loaded offline. Use the table below or the Find funding tab instead.</div>';
         return;
       }
       state.mapInitialized = true;
@@ -1550,8 +1644,8 @@
           },
           layers: [{ id: "osm-layer", type: "raster", source: "osm" }]
         },
-        center: [-0.10, 51.505],
-        zoom: 10.3
+        center: [-0.15, 51.495],
+        zoom: 10.4
       });
       map.addControl(new maplibregl.NavigationControl(), "top-right");
       state.map = map;
@@ -1563,35 +1657,62 @@
           type: "circle",
           source: "pots",
           paint: {
-            "circle-color": ["match", ["get", "funding_stream"],
-              "Borough_CIL", "#059669",
-              "Neighbourhood_CIL", "#7c3aed",
-              "#1d4ed8"
+            "circle-color": ["match", ["get", "status"],
+              "unallocated", "#059669",
+              "allocated_unspent", "#d97706",
+              "secured_not_received", "#4f46e5",
+              "spent_in_year", "#94a3b8",
+              "#64748b"
             ],
-            "circle-opacity": 0.85,
-            "circle-stroke-width": 1.5,
-            "circle-stroke-color": "#ffffff",
+            "circle-opacity": ["match", ["get", "status"],
+              "unallocated", 0.92,
+              "allocated_unspent", 0.88,
+              "secured_not_received", 0.82,
+              "spent_in_year", 0.18,
+              0.75
+            ],
+            "circle-stroke-width": ["match", ["get", "status"],
+              "unallocated", 2.5,
+              "spent_in_year", 2,
+              2
+            ],
+            "circle-stroke-color": ["match", ["get", "status"],
+              "spent_in_year", "#475569",
+              "#ffffff"
+            ],
             "circle-radius": [
               "interpolate", ["linear"], ["get", "amount_gbp"],
-              10000, 5,
-              100000, 8,
-              500000, 11,
-              2000000, 15,
-              10000000, 20
+              10000, 6,
+              100000, 9,
+              500000, 12,
+              2000000, 16,
+              10000000, 21
             ]
           }
         });
 
         map.addSource("hotspots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         map.addLayer({
-          id: "hotspots-markers",
+          id: "hotspots-halo",
           type: "circle",
           source: "hotspots",
           paint: {
             "circle-color": "#dc2626",
-            "circle-radius": 9,
-            "circle-opacity": 0.92,
-            "circle-stroke-width": 2.5,
+            "circle-radius": 13,
+            "circle-opacity": 0.16,
+            "circle-stroke-width": 1.5,
+            "circle-stroke-color": "#dc2626"
+          }
+        });
+        map.addLayer({
+          id: "hotspots-markers",
+          type: "circle",
+          source: "hotspots",
+          paint: {
+            "circle-color": "#b91c1c",
+            "circle-radius": 7,
+            "circle-opacity": 0.95,
+            "circle-stroke-width": 2,
             "circle-stroke-color": "#ffffff"
           }
         });
@@ -1599,35 +1720,25 @@
         map.on("click", "pots-circles", (e) => {
           const f = e.features && e.features[0];
           if (!f) return;
-          const p = f.properties;
-          const hs = p.nearest_hotspot_name && Number(p.nearest_hotspot_dist_m) <= 500
-            ? `<div style="margin-top:6px;padding:4px 7px;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;color:#991b1b;"><strong>Hotspot:</strong> ${esc(p.nearest_hotspot_name)} (${Math.round(Number(p.nearest_hotspot_dist_m))}m)</div>`
-            : "";
-          const html = `
-            <div>
-              <div style="font-size:11px;font-weight:700;color:#475569;">${esc(p.lpa_name)} &bull; ${esc(String(p.funding_stream).replace(/_/g, " "))} &bull; ${esc(String(p.status).replace(/_/g, " "))}</div>
-              <div style="font-size:16px;font-weight:800;color:#1e40af;margin:3px 0;">${gbp(p.amount_gbp)}</div>
-              <div style="font-weight:600;margin-bottom:3px;">${esc(p.title)}</div>
-              <div style="color:#475569;margin-bottom:6px;">${esc(p.description)}</div>
-              ${hs}
-              <div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
-                <strong>Citation:</strong> p.${esc(p.page_number)} — &ldquo;${esc(p.verbatim_row_label)}&rdquo;
-                ${p.source_url ? `<br/><a href="${esc(p.source_url)}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;font-weight:600;">Open Official Council Source &rarr;</a>` : ""}
-              </div>
-            </div>`;
-          new maplibregl.Popup().setLngLat(e.lngLat).setHTML(html).addTo(map);
+          new maplibregl.Popup().setLngLat(e.lngLat).setHTML(buildPotPopupHtml(f.properties)).addTo(map);
         });
 
         map.on("click", "hotspots-markers", (e) => {
           const f = e.features && e.features[0];
           if (!f) return;
           const h = f.properties;
+          const hsLat = Number(e.lngLat.lat).toFixed(6);
+          const hsLon = Number(e.lngLat.lng).toFixed(6);
+          const osmHs = `https://www.openstreetmap.org/?mlat=${hsLat}&mlon=${hsLon}#map=17/${hsLat}/${hsLon}`;
           const html = `
             <div>
-              <div style="font-size:11px;font-weight:700;color:#991b1b;">LCC DANGER HOTSPOT #${esc(h.rank)} (${esc(h.period)})</div>
+              <div style="font-size:11px;font-weight:700;color:var(--red-text);">LCC DANGER HOTSPOT #${esc(h.rank)} (${esc(h.period)})</div>
               <div style="font-weight:700;margin:3px 0;">${esc(h.name)}</div>
-              <div style="color:#475569;">${esc(h.borough)}</div>
+              <div style="color:var(--muted);">${esc(h.borough)}</div>
               <div style="margin-top:6px;font-size:11px;">Fatal: <strong>${esc(h.fatal)}</strong> &bull; Serious: <strong>${esc(h.serious)}</strong> &bull; Slight: <strong>${esc(h.slight)}</strong></div>
+              <div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--border);font-size:11px;">
+                <a href="${esc(osmHs)}" target="_blank" rel="noopener noreferrer" style="color:var(--emerald-text);font-weight:600;">Inspect junction on OpenStreetMap &#8599;</a>
+              </div>
             </div>`;
           new maplibregl.Popup().setLngLat(e.lngLat).setHTML(html).addTo(map);
         });
@@ -1637,22 +1748,101 @@
         map.on("mouseenter", "hotspots-markers", () => { map.getCanvas().style.cursor = "pointer"; });
         map.on("mouseleave", "hotspots-markers", () => { map.getCanvas().style.cursor = ""; });
 
-        renderMapLayers(true);
+        updateMapView(true);
       });
     }
 
-    function renderMapLayers(fitBounds = false) {
-      if (!state.map || !state.mapData || !state.map.getSource("pots")) return;
+    function renderMapUnmappedTable(filteredPots, unmappedRecords) {
+      const tbody = document.getElementById("mapUnmappedBody");
+      const heading = document.getElementById("mapUnmappedHeading");
+      const toggle = document.getElementById("mapIncludeMappedToggle");
+      if (!tbody) return;
+      const includeMapped = Boolean(toggle && toggle.checked);
+      const rows = includeMapped ? [...filteredPots, ...unmappedRecords] : unmappedRecords;
+      rows.sort((a, b) => Number(b.amount_gbp || 0) - Number(a.amount_gbp || 0));
+      const unmappedTotal = unmappedRecords.reduce((acc, r) => acc + (parseMoney(r.amount_gbp) || 0), 0);
+      if (heading) {
+        heading.textContent = includeMapped
+          ? `All Matching Pots (${rows.length} records — incl. ${unmappedRecords.length} unmapped / borough-wide totalling ${gbp(unmappedTotal)})`
+          : `Borough-Wide & Unmapped Pots (${unmappedRecords.length} record${unmappedRecords.length === 1 ? "" : "s"} totalling ${gbp(unmappedTotal)})`;
+      }
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty" style="padding:20px;">No ${includeMapped ? "matching" : "unmapped"} pots for the active filters.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((rec) => {
+        const cit = rec.citation || {};
+        const title = rec.site_address || rec.ward || cit.verbatim_row_label || rec.pot_id;
+        const isMapped = rec.lat != null && rec.lon != null;
+        const srcUrl = safeHttpUrl(cit.source_url);
+        const osmUrl = osmLinkForPot(rec);
+        const locBadge = isMapped
+          ? `<button type="button" class="btn btn-sm btn-outline act-zoom-pin" data-pot="${esc(rec.pot_id)}" style="padding:3px 8px;font-size:11px;">Zoom to pin</button>`
+          : `<span class="pill" title="Borough-wide pool or multi-street corridor without a single coordinate">Unmapped / wide</span>`;
+        return `
+          <tr>
+            <th scope="row">
+              <div>${esc(title)}</div>
+              <div style="font-size:11.5px;font-weight:400;color:var(--muted);margin-top:2px;">${esc(rec.description)}</div>
+            </th>
+            <td data-label="Borough">${esc(rec.lpa_name)}</td>
+            <td data-label="Status">${potStatusPill(rec.status)}</td>
+            <td data-label="Stream"><span class="pill indigo">${esc(String(rec.funding_stream || "").replace(/_/g, " "))}</span></td>
+            <td class="num" data-label="Amount"><strong>${gbp(rec.amount_gbp)}</strong></td>
+            <td data-label="Citation & Map" style="white-space:nowrap;">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                ${locBadge}
+                ${srcUrl ? `<a href="${esc(srcUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;font-weight:600;color:var(--brand);text-decoration:none;" title="${esc(cit.verbatim_row_label || "")}">p.${esc(cit.page_number)} &#8599;</a>` : `<span style="font-size:11.5px;color:var(--subtle);">p.${esc(cit.page_number)}</span>`}
+                ${osmUrl ? `<a href="${esc(osmUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;font-weight:600;color:var(--emerald-text);text-decoration:none;">OSM &#8599;</a>` : ""}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll(".act-zoom-pin").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = filteredPots.find((p) => p.pot_id === btn.dataset.pot);
+          if (!target || !state.map || !window.maplibregl) return;
+          document.getElementById("mapCanvas").scrollIntoView({ behavior: "smooth", block: "nearest" });
+          state.map.flyTo({ center: [target.lon, target.lat], zoom: 14.5 });
+          const props = {
+            ...target,
+            title: target.site_address || target.ward || (target.citation && target.citation.verbatim_row_label) || target.pot_id,
+            page_number: target.citation && target.citation.page_number,
+            verbatim_row_label: target.citation && target.citation.verbatim_row_label,
+            source_url: target.citation && target.citation.source_url,
+          };
+          new maplibregl.Popup().setLngLat([target.lon, target.lat]).setHTML(buildPotPopupHtml(props)).addTo(state.map);
+        });
+      });
+    }
+
+    function updateMapView(fitBounds = false) {
+      if (!state.mapData) return;
       const bFilter = document.getElementById("mapBoroughFilter").value;
       const sFilter = document.getElementById("mapStreamFilter").value;
+      const stEl = document.getElementById("mapStatusFilter");
+      const stFilter = (stEl && stEl.value) ? stEl.value : "unspent";
 
-      const filteredPots = (state.mapData.pots || []).filter((p) => {
+      const allRecords = (state.mapData.records || state.mapData.pots || []).filter((p) => {
         if (bFilter && p.lpa_code !== bFilter) return false;
         if (sFilter && p.funding_stream !== sFilter) return false;
+        if (!matchesMapStatus(p.status, stFilter)) return false;
         return true;
       });
+      const filteredPots = allRecords.filter((p) => p.lat != null && p.lon != null);
+      const unmappedRecords = allRecords.filter((p) => p.lat == null || p.lon == null);
       const filteredHs = (state.mapData.hotspots || []).filter((h) => !bFilter || h.lpa_code === bFilter);
 
+      const mappedSum = filteredPots.reduce((acc, p) => acc + (parseMoney(p.amount_gbp) || 0), 0);
+      const unmappedSum = unmappedRecords.reduce((acc, p) => acc + (parseMoney(p.amount_gbp) || 0), 0);
+      document.getElementById("mapSummary").textContent =
+        `${filteredPots.length} mapped pin${filteredPots.length === 1 ? "" : "s"} (${gbp(mappedSum)}) • ${unmappedRecords.length} unmapped / wide (${gbp(unmappedSum)}) • ${filteredHs.length} Hotspots`;
+
+      renderMapUnmappedTable(filteredPots, unmappedRecords);
+
+      if (!state.map || !state.map.getSource("pots")) return;
       state.map.getSource("pots").setData({
         type: "FeatureCollection",
         features: filteredPots.map((p) => ({
@@ -1664,6 +1854,11 @@
             funding_stream: p.funding_stream,
             status: p.status,
             amount_gbp: p.amount_gbp,
+            lat: p.lat,
+            lon: p.lon,
+            site_address: p.site_address || "",
+            clawback_expiry_date: p.clawback_expiry_date || "",
+            clawback_months_left: p.clawback_months_left ?? "",
             title: p.site_address || p.ward || p.citation.verbatim_row_label || p.pot_id,
             description: p.description,
             nearest_hotspot_name: p.nearest_hotspot_name || "",
@@ -1684,15 +1879,6 @@
         }))
       });
 
-      const allRecords = (state.mapData.records || state.mapData.pots || []).filter((p) => {
-        if (bFilter && p.lpa_code !== bFilter) return false;
-        if (sFilter && p.funding_stream !== sFilter) return false;
-        return true;
-      });
-      const unmappedCount = Math.max(0, allRecords.length - filteredPots.length);
-      document.getElementById("mapSummary").textContent =
-        `${filteredPots.length} of ${allRecords.length} records mapped (${unmappedCount} unmapped) • ${filteredHs.length} LCC Danger Hotspots`;
-
       if (fitBounds && (filteredPots.length || filteredHs.length)) {
         const bounds = new maplibregl.LngLatBounds();
         filteredPots.forEach((p) => bounds.extend([p.lon, p.lat]));
@@ -1701,6 +1887,10 @@
           state.map.fitBounds(bounds, { padding: 70, maxZoom: 14 });
         }
       }
+    }
+
+    function renderMapLayers(fitBounds = false) {
+      updateMapView(fitBounds);
     }
 
     function switchTab(name) {
@@ -1741,7 +1931,9 @@
       }));
     document.getElementById("scoreFilter").addEventListener("change", renderScorecard);
     document.getElementById("mapBoroughFilter").addEventListener("change", () => renderMapLayers(true));
+    document.getElementById("mapStatusFilter").addEventListener("change", () => renderMapLayers(false));
     document.getElementById("mapStreamFilter").addEventListener("change", () => renderMapLayers(false));
+    document.getElementById("mapIncludeMappedToggle").addEventListener("change", () => renderMapLayers(false));
     document.querySelectorAll("#quickChips .chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         invalidateSearch(undefined, {clearFoi:true});
