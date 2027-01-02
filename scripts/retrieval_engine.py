@@ -1432,7 +1432,6 @@ def main() -> int:
 
     p_build = sub.add_parser("build", help="Build SQLite hybrid FTS5 + semantic index")
     p_build.add_argument("--parsed-dir", required=True, type=Path)
-    p_build.add_argument("--raw-dir", default=None, type=Path)
     p_build.add_argument("--lpas", required=True, type=Path)
     p_build.add_argument("--hotspots", required=True, type=Path)
     p_build.add_argument("--db", required=True, type=Path)
@@ -1446,7 +1445,7 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "build":
-        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db, args.raw_dir)
+        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db)
         print(json.dumps(summary, indent=2))
         return 0
     if args.cmd == "query":
