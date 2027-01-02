@@ -601,7 +601,7 @@ def _windows_replace_in_pinned_directory(
     invalid_handle = wintypes.HANDLE(-1).value
     share_all = 0x1 | 0x2 | 0x4
     open_existing, file_flag_backup_semantics = 3, 0x02000000
-    file_list_directory, file_add_file, file_delete_child, file_read_attributes = 0x1, 0x2, 0x40, 0x80
+    file_list_directory, file_add_file, file_read_attributes = 0x1, 0x2, 0x80
     source = invalid_handle
     destination = invalid_handle
     try:
@@ -648,7 +648,7 @@ def _windows_replace_in_pinned_directory(
             close_handle(verified_source)
 
         destination = create_file(str(target_path.parent),
-                                  file_list_directory | file_add_file | file_delete_child | file_read_attributes,
+                                  file_list_directory | file_add_file | file_read_attributes,
                                   share_all, None, open_existing, file_flag_backup_semantics, None)
         if destination == invalid_handle:
             raise win_error(get_last_error())

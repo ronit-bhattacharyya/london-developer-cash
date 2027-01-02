@@ -90,17 +90,33 @@ def _normalized_database_name(name: str) -> str:
     return normalized.rstrip(" .") if os.name == "nt" else normalized
 
 
-def _staging_database_name() -> str:
-    """Choose a fresh stage filename distinct from configured production DBs."""
+def _staging_database_name(staging_out_dir: Path | None = None) -> str:
+    """Choose an unused stage filename distinct from configured production DBs."""
     live_names = {_normalized_database_name("lcc_search.db")}
     if configured_db := os.environ.get("LCC_DB_PATH"):
         configured_path = Path(configured_db)
         live_names.add(_normalized_database_name(configured_path.name))
         live_names.add(_normalized_database_name(configured_path.resolve().name))
 
+    def available(candidate: str) -> bool:
+        if _normalized_database_name(candidate) in live_names:
+            return False
+        if staging_out_dir is None:
+            return True
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                (staging_out_dir / f"{candidate}{suffix}").lstat()
+            except FileNotFoundError:
+                continue
+            return False
+        return True
+
+    candidate = "lcc_search.staging.db"
+    if available(candidate):
+        return candidate
     while True:
         candidate = f"lcc_search.staging.{uuid.uuid4().hex}.db"
-        if _normalized_database_name(candidate) not in live_names:
+        if available(candidate):
             return candidate
 
 
@@ -703,7 +719,7 @@ def main() -> int:
         reject_redirected_input(staging_out_dir)
     else:
         staging_out_dir = data_dir
-    staging_db_name = _staging_database_name()
+    staging_db_name = _staging_database_name(staging_out_dir)
     staging_artifact = staging_out_dir / staging_db_name
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"

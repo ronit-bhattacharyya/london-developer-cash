@@ -53,6 +53,19 @@ def test_staging_database_name_avoids_resolved_configured_live_database_basename
     assert daily_sync._staging_database_name() != actual_live_db.name
 
 
+@pytest.mark.parametrize(
+    "existing_name",
+    ["lcc_search.staging.db", "lcc_search.staging.db-wal", "lcc_search.staging.db-shm", "lcc_search.staging.db-journal"],
+)
+def test_staging_database_name_avoids_existing_database_entries(
+    existing_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LCC_DB_PATH", raising=False)
+    (tmp_path / existing_name).write_bytes(b"prior stage entry")
+
+    assert daily_sync._staging_database_name(tmp_path) != "lcc_search.staging.db"
+
+
 def test_h5_1_check_remote_headers_preserves_sha256_and_local_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
