@@ -1,6 +1,6 @@
 {
   "version": "2.0-live-2025-26",
-  "description": "Blocking CI golden evaluation suite over verified live 2025/26 London LPA Infrastructure Funding Statements. L03-L07 cover quarantine abstentions; L25-L29 preserve positive retrieval checks over eligible LPAs. (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
+  "description": "Blocking CI golden evaluation suite over verified live 2025/26 London LPA Infrastructure Funding Statements. (Offline fixture suite preserved in eval/golden_queries_fixtures.json.)",
   "cases": [
     {
       "id": "L01_southwark_mandela_way_cycle",
@@ -186,59 +186,44 @@
       "expected_lpa_code": "__UNRESOLVED__"
     },
     {
-      "id": "L25_richmond_20mph_phase_2_spent",
-      "query": "20mph scheme Phase 2 Strategic CIL expenditure",
-      "borough": "Richmond upon Thames",
-      "funding_stream": "Borough_CIL",
-      "status": "spent_in_year",
-      "expected_lpa_code": "E09000027",
-      "expected_pot_ids": [
-        "E09000027-POT-003"
-      ]
+      "id": "L25_hounslow_pavement_pledge_inferred",
+      "query": "Hounslow Pavement Pledge Strategic CIL allocated unspent",
+      "borough": null,
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000018",
+      "expected_pot_ids": ["E09000018-POT-002"]
     },
     {
-      "id": "L26_waltham_forest_bike_hangar_allocated",
-      "query": "Residential Bike Hangar Programme borough-wide allocated unspent",
+      "id": "L26_richmond_school_streets_allocated",
+      "query": "School Streets part RCES allocated unspent",
+      "borough": "Richmond upon Thames",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000027",
+      "expected_pot_ids": ["E09000027-POT-001"],
+      "excluded_pot_ids": ["E09000027-POT-002"]
+    },
+    {
+      "id": "L27_havering_hornchurch_cycle_parking",
+      "query": "Cycle Parking Improvements at Hornchurch Station unspent S106",
+      "borough": "Havering",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000016",
+      "expected_pot_ids": ["E09000016-POT-005"]
+    },
+    {
+      "id": "L28_waltham_forest_forest_road_cycle_route",
+      "query": "Forest Road Cycle Route protected cycling walking infrastructure allocated unspent",
       "borough": "Waltham Forest",
-      "funding_stream": "Borough_CIL",
       "status": "allocated_unspent",
       "expected_lpa_code": "E09000031",
-      "expected_pot_ids": [
-        "E09000031-POT-002"
-      ]
-    },
-    {
-      "id": "L27_hounslow_priority_cycle_route_spent",
-      "query": "Priority Cycle Route 7 Strategic CIL expenditure",
-      "borough": "Hounslow",
-      "funding_stream": "Borough_CIL",
-      "status": "spent_in_year",
-      "expected_lpa_code": "E09000018",
-      "expected_pot_ids": [
-        "E09000018-POT-008"
-      ]
-    },
-    {
-      "id": "L28_bromley_kelsey_park_footbridge_spent",
-      "query": "Kelsey Park replacement footbridge repair Neighbourhood CIL expenditure",
-      "borough": "Bromley",
-      "funding_stream": "Neighbourhood_CIL",
-      "status": "spent_in_year",
-      "expected_lpa_code": "E09000006",
-      "expected_pot_ids": [
-        "E09000006-POT-011"
-      ]
+      "expected_pot_ids": ["E09000031-POT-005"]
     },
     {
       "id": "L29_rbkc_oxford_gardens_hotspot_proximity",
       "query": "SH17 Speed Humps Oxford Gardens near Westway Wood Lane hotspot",
       "borough": "Kensington and Chelsea",
-      "funding_stream": "Neighbourhood_CIL",
-      "status": "allocated_unspent",
       "expected_lpa_code": "E09000020",
-      "expected_pot_ids": [
-        "E09000020-POT-006"
-      ],
+      "expected_pot_ids": ["E09000020-POT-006"],
       "max_hotspot_dist_m": 900
     }
   ]

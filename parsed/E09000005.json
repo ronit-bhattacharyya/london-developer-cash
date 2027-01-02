@@ -367,7 +367,7 @@
       "S106_COMPARISON_DIFFERENCE_0_30: Para 3.1.5 (PDF p.32) prints £19,221,315.35 vs Table 13 sum £19,221,315.05. The cause is not established.",
       "BRENT_PIPELINE_500000_UNVERIFIED: Table 7 (PDF p.19) reports £500,000 for “Infrastructure Improvements supporting active travel” as a SCIL Pipeline entry; it remains unverified and is not a confirmed allocation or spendable balance.",
       "TOTAL_UNSPENT_BOROUGH_CIL_WITHHELD: Table 7 (PDF p.18) reports separate SCIL and NCIL totals but no combined total; leave total_unspent_borough_cil_gbp null pending a directly citable combined figure.",
-      "CIL_1F_PIPELINE_SUM_NOT_REPORTED: Table 7 (PDF pp.18-19) lists SCIL allocations, uncommissioned SCIL pipeline, and NCIL allocations separately; it does not provide a standalone para 1(f) total. The structured aggregate remains null/not_reported.",
+      "CIL_1F_TOTAL_WITHHELD: Table 7 (PDF pp.18-19) reports SCIL and NCIL separately and does not state a standalone statutory para 1(f) allocated-not-spent total; para_1f_allocated_not_spent remains null/not_reported.",
       "GRAND_UNION_CANAL_BRIDGE_ALLOCATION_UNVERIFIED: Table 7 (PDF p.19) lists a commissioned allocation of £6,417,476.46 and Table 6 (PDF p.17) separately lists £396,599.26 spent in 2025/26; the source does not state whether the allocation is net of the spend, so the allocation remains unverified.",
       "NCIL_BIDDING_WINDOW_NOT_REPORTED: An unallocated amount is not evidence of an application window.",
       "S106_RETAINED_SUM_NOT_CHECKED: The previously stored £0.30 variance is not an independently established retained-sum reconciliation."

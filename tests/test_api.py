@@ -197,17 +197,15 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
 
     resp = client.post(
         "/api/search",
-        json={
-            "query": "School Streets part RCES allocated unspent",
-            "borough": "Richmond upon Thames",
-            "status": "allocated_unspent",
-        },
+        json={"query": "School Streets part RCES allocated unspent",
+              "borough": "Richmond upon Thames", "status": "allocated_unspent"},
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["abstained"] is False
     assert data["lpa_code"] == "E09000027"
     assert data["results"]
+    assert data["results"][0]["pot_id"] == "E09000027-POT-001"
     assert all(result["status"] == "allocated_unspent" for result in data["results"])
     assert data["results"][0]["citation"]["verbatim_row_label"] == "School Streets (part RCES)"
     cit = data["results"][0]["citation"]
@@ -485,11 +483,8 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     """#82 / #140: Spent/secured pots must not ask Cabinet to allocate; distances round consistently."""
     spent = client.post(
         "/api/search",
-        json={
-            "query": "20mph scheme Phase 2 Strategic CIL",
-            "borough": "Richmond upon Thames",
-            "status": "spent_in_year",
-        },
+        json={"query": "20mph scheme Phase 2 Strategic CIL",
+              "borough": "Richmond upon Thames", "status": "spent_in_year"},
     ).json()
     assert len(spent["results"]) >= 1
     assert spent["lpa_code"] == "E09000027"
@@ -501,11 +496,8 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
 
     secured = client.post(
         "/api/search",
-        json={
-            "query": "Burlington Lane Active Travel contribution",
-            "borough": "Hounslow",
-            "status": "secured_not_received",
-        },
+        json={"query": "Burlington Lane Active Travel contribution",
+              "borough": "Hounslow", "status": "secured_not_received"},
     ).json()
     assert len(secured["results"]) >= 1
     assert secured["lpa_code"] == "E09000018"

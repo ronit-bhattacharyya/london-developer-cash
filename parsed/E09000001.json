@@ -341,7 +341,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Pooled unspent S106 allocations for Local Community Environment and Transport Improvements (total allocated £94,402,716.79; unspent £21,695,693.33; Table 5 title says “as at 31 March 2026” while the allocation column headings say “at 31/05/2026”; source date conflict unresolved).",
+      "description": "Pooled unspent S106 allocations for Local Community Environment and Transport Improvements (total allocated £94,402,716.79; unspent £21,695,693.33; Table 5 prints date typo '31/05/2026').",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 25,
@@ -723,10 +723,7 @@
       "MAYORAL_CIL_NOT_REPORTED_AS_GBP: City 2025/26 IFS omits MCIL receipts figure (Policy CS4 p.4 mentions Crossrail generically)",
       "CIL_HEADLINE_WITHHELD: The four Table 1 1(l) component figures on PDF p.12 sum to £38,075,026.97; the statement does not print that sum as a standalone total, so the uncited scalar is withheld. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
       "CIL_1L_REPORTED_YEAR_COMPONENT_MISMATCH_444340_35: PDF p.12 prints £10,928,557.66 for 1(l)(i), while 1(l)(ii) £8,844,933.66 plus 1(l)(iv) £1,639,283.65 sum to £10,484,217.31. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-      "QUARANTINED_MATERIAL_DISCREPANCIES: Table 3 internal row-sum error=£289,653.15 (> £1,000).",
-      "TOTAL_UNSPENT_BOROUGH_CIL_WITHHELD: Table 1 (PDF p.12) reports separate Schedule 2 para 1(l)(ii)-(v) retained rows but no combined total; leave total_unspent_borough_cil_gbp null while the cited component rows remain available.",
-      "S106_RETAINED_SUM_DIFFERENCE_WITHHELD: Schedule 2 paragraphs 3(c), 3(e), and 3(i) have separate cited amounts; no derived difference is stored because the schema has no field-level citation member for the reconciliation scalar.",
-      "S106_3I_RETENTION_DATE_CONFLICT: Table 4 and Table 5 label retained balances at 31/05/2026 while the reporting year ends 31/03/2026; the annual retained amount is withheld pending reconciliation of the date conflict.",
+      "S106_3I_DATE_AND_BALANCE_UNRESOLVED: PDF p.25 labels £54,507,483.19 as retained at 31/05/2026, while the reported year ends 31/03/2026. Table 5 uses conflicting March and May balance dates. The year-end total is withheld pending clarification. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
       "S106_3E_BASIS_WITHHELD: source_url=https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf | page_number=23, 25 | table_ref=Tables 4 and 5 | verbatim_row_label='3(e)', 'Total'. Table 4 reports £54,507,483.19 against the statutory wording; Table 5 repeats that figure under an unspent allocation column dated 31/05/2026 despite its 31 March caption. The allocation period is unresolved, so the structured amount and basis are withheld."
     ]
   }
