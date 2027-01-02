@@ -214,11 +214,11 @@ def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("cache-control") == "no-store"
     data = resp.json()
-    assert data["model"] == "gpt-6.2-sol"
+    assert data["model"] == "gpt-6.1-terra"
     assert data["reasoning_effort"] == "medium"
     assert data["tiered_review_enabled"] is True
     assert data["fast_model"] == "gpt-6-luna"
-    assert data["escalation_model"] == "gpt-6.2-sol"
+    assert data["escalation_model"] == "gpt-6.1-terra"
     assert data["verdict_policy"] == "block_on_findings_or_incomplete_evidence"
     assert data["never_commits_fixes"] is True
     assert data["required_checks"] == list(review_app.REQUIRED_CHECKS)
@@ -294,7 +294,7 @@ def test_review_calls_openai_with_strict_schema_on_valid_request(monkeypatch: py
     data = resp.json()
     assert len(calls) == 1
     assert calls[0]["url"] == review_app.OPENAI_RESPONSES_URL
-    assert calls[0]["json"]["model"] == "gpt-6.2-sol"
+    assert calls[0]["json"]["model"] == "gpt-6.1-terra"
     assert calls[0]["json"]["store"] is False
     assert calls[0]["json"]["reasoning"] == {"effort": "medium"}
     assert calls[0]["timeout"] is not None and 1.0 <= calls[0]["timeout"] <= 100.0
@@ -683,12 +683,12 @@ def test_tiered_routing_luna_sol(monkeypatch: pytest.MonkeyPatch) -> None:
     # 2. Escalate unconfirmed
     seq_calls = _mock_openai_seq(monkeypatch, [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]})), _responses_envelope(CLEAN_ANALYSIS)])
     esc_data = _post_review(docs_payload).json()
-    assert esc_data["model"] == "gpt-6.2-sol" and esc_data["review_tier"] == "escalated_on_blocker" and esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert esc_data["model"] == "gpt-6.1-terra" and esc_data["review_tier"] == "escalated_on_blocker" and esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.1-terra"]
     assert esc_data["blocking"] is True and "unconfirmed" in esc_data["routing_reason"]
     assert any("human adjudication" in n for n in esc_data["guardrail_notes"])
     assert "First-Pass Review Findings To Adjudicate" in seq_calls[1]["json"]["input"][1]["content"]
     assert "[Unconfirmed fast-pass (gpt-6-luna)]" in esc_data["markdown"]
-    assert [c["json"]["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert [c["json"]["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.1-terra"]
     assert [c["json"]["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
 
     # 2b. Same-file partial unconfirmed
@@ -704,16 +704,16 @@ def test_tiered_routing_luna_sol(monkeypatch: pytest.MonkeyPatch) -> None:
     for hs_path in ("parsed/E09000028.json", "data/foi_drafts/E09000007_foi_draft.txt", "SECURITY.md", "docs/privacy-policy.md", "api/main.py"):
         calls3 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
         dir_data = _post_review({**SAMPLE_PAYLOAD, "changed_files": [hs_path], "diff": _git_modified(hs_path)}).json()
-        assert dir_data["review_tier"] == "escalated_direct" and dir_data["models_invoked"] == ["gpt-6.2-sol"]
-        assert [c["json"]["model"] for c in calls3] == ["gpt-6.2-sol"] and [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
+        assert dir_data["review_tier"] == "escalated_direct" and dir_data["models_invoked"] == ["gpt-6.1-terra"]
+        assert [c["json"]["model"] for c in calls3] == ["gpt-6.1-terra"] and [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
 
     # 4. Tiered disabled
     monkeypatch.setenv("TIERED_REVIEW_ENABLED", "false")
-    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.2-sol")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.1-terra")
     monkeypatch.setenv("OPENAI_REASONING_EFFORT", "high")
     calls4 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
     assert _post_review(docs_payload).json()["review_tier"] == "single"
-    assert calls4[0]["json"]["model"] == "gpt-6.2-sol" and calls4[0]["json"]["reasoning"] == {"effort": "high"}
+    assert calls4[0]["json"]["model"] == "gpt-6.1-terra" and calls4[0]["json"]["reasoning"] == {"effort": "high"}
 
 
 def test_routing_normalization_and_utc_iso_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -725,7 +725,7 @@ def test_routing_normalization_and_utc_iso_timestamp(monkeypatch: pytest.MonkeyP
         "services/Dockerfile", "api/auth_utils.py", "api/crypto_helpers.py",
     ):
         model, effort, tier, _ = review_app._select_initial_model([path])
-        assert (model, effort, tier) == ("gpt-6.2-sol", "medium", "escalated_direct"), path
+        assert (model, effort, tier) == ("gpt-6.1-terra", "medium", "escalated_direct"), path
     prompt, _ = review_app._build_user_prompt(
         review_app.ReviewRequest(**{**SAMPLE_PAYLOAD, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}),
         100_000, raw_extracts="",
@@ -801,7 +801,7 @@ def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.Monk
     payload = {**SAMPLE_PAYLOAD, "changed_files": ["docs/a.md", "docs/b.md"], "diff": full_diff, "diff_truncated": False}
     data = _post_review(payload).json()
     assert data["chunks_total"] == 2 and data["chunks_reviewed"] == 2 and data["blocking"] is True
-    assert data["model_efforts"] == [{"model": "gpt-6-luna", "reasoning_effort": "high"}, {"model": "gpt-6.2-sol", "reasoning_effort": "medium"}]
+    assert data["model_efforts"] == [{"model": "gpt-6-luna", "reasoning_effort": "high"}, {"model": "gpt-6.1-terra", "reasoning_effort": "medium"}]
     assert "Misleading claim in chunk 2" in data["markdown"]
 
     # Failed escalation (HTTP 500 from Sol) preserves Luna P1 blockers in blocking structured review
@@ -809,7 +809,7 @@ def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.Monk
     monkeypatch.setattr(httpx.AsyncClient, "post", _seq_with_status_body([(200, _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/a.md", "title": "Luna blocker kept", "evidence": "alpha_new", "reason": "bad"}]}))), (500, {"error": "boom"})]))
     esc_fail = _post_review(docs_1)
     assert esc_fail.status_code == 200 and esc_fail.json()["blocking"] is True
-    assert "Luna blocker kept" in esc_fail.json()["markdown"] and any("Escalation to gpt-6.2-sol failed" in n for n in esc_fail.json()["guardrail_notes"])
+    assert "Luna blocker kept" in esc_fail.json()["markdown"] and any("Escalation to gpt-6.1-terra failed" in n for n in esc_fail.json()["guardrail_notes"])
 
     # If chunk 2 primary review fails (HTTP 500), entire review fails closed (HTTP 502)
     monkeypatch.setattr(httpx.AsyncClient, "post", _seq_with_status(200, 500))

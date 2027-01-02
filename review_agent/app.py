@@ -125,7 +125,7 @@ def _hmac_secret() -> str:
 
 
 def _model() -> str:
-    return os.environ.get("OPENAI_MODEL", "gpt-6.2-sol").strip() or "gpt-6.2-sol"
+    return os.environ.get("OPENAI_MODEL", "gpt-6.1-terra").strip() or "gpt-6.1-terra"
 
 
 def _reasoning_effort() -> str:
@@ -145,7 +145,7 @@ def _fast_reasoning_effort() -> str:
 
 
 def _escalation_model() -> str:
-    return os.environ.get("OPENAI_ESCALATION_MODEL", "gpt-6.2-sol").strip() or "gpt-6.2-sol"
+    return os.environ.get("OPENAI_ESCALATION_MODEL", "gpt-6.1-terra").strip() or "gpt-6.1-terra"
 
 
 def _escalation_reasoning_effort() -> str:

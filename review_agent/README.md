@@ -41,7 +41,7 @@ gcloud run deploy pr-review-agent \
   --service-account=<REVIEWER_SA_EMAIL> \
   --add-volume=name=raw-ifs,type=cloud-storage,bucket=london-developer-cash-ifs-raw,readonly=true \
   --add-volume-mount=volume=raw-ifs,mount-path=/raw \
-  --update-env-vars=RAW_DIR=/raw,RAW_REQUIRE_MOUNT=true,TIERED_REVIEW_ENABLED=true,OPENAI_FAST_MODEL=gpt-6-luna,OPENAI_FAST_REASONING_EFFORT=high,OPENAI_ESCALATION_MODEL=gpt-6.2-sol,OPENAI_ESCALATION_REASONING_EFFORT=medium,REVIEW_CHUNK_MAX_CHARS=100000,MAX_DIFF_CHUNKS=20 \
+  --update-env-vars=RAW_DIR=/raw,RAW_REQUIRE_MOUNT=true,TIERED_REVIEW_ENABLED=true,OPENAI_MODEL=gpt-6.1-terra,OPENAI_FAST_MODEL=gpt-6-luna,OPENAI_FAST_REASONING_EFFORT=high,OPENAI_ESCALATION_MODEL=gpt-6.1-terra,OPENAI_ESCALATION_REASONING_EFFORT=medium,REVIEW_CHUNK_MAX_CHARS=100000,MAX_DIFF_CHUNKS=20 \
   --quiet
 ```
 
@@ -52,15 +52,15 @@ gcloud run deploy pr-review-agent \
 | `TIERED_REVIEW_ENABLED` | `true` | Enables Luna → Sol routing and escalation |
 | `OPENAI_FAST_MODEL` | `gpt-6-luna` | Pass-1 model for ordinary PRs |
 | `OPENAI_FAST_REASONING_EFFORT` | `high` | Reasoning effort for ordinary PRs |
-| `OPENAI_ESCALATION_MODEL` | `gpt-6.2-sol` | Direct model for data, security/control, and legal/sensitive PRs; escalation adjudicator on P0/P1 findings |
+| `OPENAI_ESCALATION_MODEL` | `gpt-6.1-terra` | Direct model for data, security/control, and legal/sensitive PRs; escalation adjudicator on P0/P1 findings |
 | `OPENAI_ESCALATION_REASONING_EFFORT` | `medium` | Reasoning effort for Sol |
 | `REVIEW_CHUNK_MAX_CHARS` | `100000` | Maximum characters per lossless diff chunk |
 | `MAX_DIFF_CHUNKS` | `20` | Hard cap on chunk count (fails closed if exceeded) |
 | `REVIEW_TIMEOUT_SECONDS` | `240` | Wall-clock deadline across extraction, tool calls, and model calls |
 
 ### Routing Rules
-- Ordinary PRs run `gpt-6-luna` (`high`). If Luna reports any `P0` or `P1`, `gpt-6.2-sol` (`medium`) runs on the same complete review input. Both models' findings are preserved; Sol cannot silently downgrade or drop a Luna blocker.
-- PRs touching **data** (`parsed/`, `data/`, `raw/`, `sample_data/`, `config/`), **security/control** (`.github/`, `review_agent/`, `eval/`, `api/main.py`, `SECURITY.md`, `Dockerfile`, auth/crypto paths), or **legal/sensitive** (`AGENTS.md`, `.agents/rules/`, FOI/privacy/terms/legal paths) route directly to `gpt-6.2-sol` (`medium`) without calling Luna first.
+- Ordinary PRs run `gpt-6-luna` (`high`). If Luna reports any `P0` or `P1`, `gpt-6.1-terra` (`medium`) runs on the same complete review input. Both models' findings are preserved; Terra cannot silently downgrade or drop a Luna blocker.
+- PRs touching **data** (`parsed/`, `data/`, `raw/`, `sample_data/`, `config/`), **security/control** (`.github/`, `review_agent/`, `eval/`, `api/main.py`, `SECURITY.md`, `Dockerfile`, auth/crypto paths), or **legal/sensitive** (`AGENTS.md`, `.agents/rules/`, FOI/privacy/terms/legal paths) route directly to `gpt-6.1-terra` (`medium`) without calling Luna first.
 - Larger PR diffs are validated **in full** up front and split losslessly across complete `diff --git` / hunk / line boundaries (repeating file headers). Every chunk must succeed and pass strict structured-output validation; any failure fails closed (HTTP `502`).
 
 ## 4. Verification Checklist (Offline / Local)
