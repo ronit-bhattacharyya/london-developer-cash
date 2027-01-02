@@ -56,7 +56,10 @@ def test_missing_snapshot_citation_or_scope_never_claims_a_change():
     before = snap({"ordinal-1": pot()})
     unavailable = {"pots": {}, "lpas": {}, "compliance": {}, "available": False}
     bad = [snap({"ordinal-1": pot(page_number="9-1")}), snap({"ordinal-1": pot()}, needs_human_review=1),
-           snap({"ordinal-1": pot()}, reporting_year="unknown", compliance_status=None)]
+           snap({"ordinal-1": pot()}, reporting_year="unknown", compliance_status=None),
+           snap({"ordinal-1": pot(reporting_basis="cumulative")}),
+           snap({"ordinal-1": pot(), "ordinal-2": pot(reporting_basis="cumulative")}),
+           snap({"ordinal-1": pot(source_url="https://example.test/revised.pdf")})]
     assert sync.compute_diff(before, unavailable)["events"] == []
     assert sync.compute_diff(before, unavailable)["new_pots_count"] is None
     for current in bad:
@@ -68,7 +71,10 @@ def test_missing_snapshot_citation_or_scope_never_claims_a_change():
 def test_mayoral_cil_and_unknown_amounts_are_incomplete():
     before = snap({"ordinal-1": pot()})
     bad = [pot(funding_stream="Mayoral_CIL"),
-           pot(funding_stream="Borough_CIL", verbatim_row_label="Mayoral CIL receipts"), pot(amount_gbp=None)]
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Mayoral_CIL receipts"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Crossrail pass-through"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Elizabeth Line pass-through"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="TfL pass-through"), pot(amount_gbp=None)]
     for row in bad:
         diff = sync.compute_diff(before, snap({"ordinal-1": row}))
         assert diff["events"] == [] and CODE in diff["identity_comparison_incomplete_lpas"]

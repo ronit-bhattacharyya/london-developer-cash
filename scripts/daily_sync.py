@@ -206,7 +206,8 @@ def _valid_feed_year(value: Any) -> bool:
 
 def _mayoral_cil_row(row: dict[str, Any]) -> bool:
     text = " ".join(str(row.get(field) or "") for field in ("funding_stream", "category", "description", "verbatim_row_label"))
-    return bool(re.search(r"\b(?:mayoral|mcil(?:\s*[12])?)\b", text, re.IGNORECASE))
+    text = text.replace("_", " ")
+    return bool(re.search(r"\b(?:mayoral|mcil(?:\s*[12])?|crossrail|elizabeth\s+line|tfl)\b", text, re.IGNORECASE))
 
 
 def _safe_feed_url(value: Any) -> bool:
@@ -326,7 +327,9 @@ def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str
 
         previous = [row for row in old_pots.values() if row.get("lpa_code") == code]
         current = [row for row in new_pots.values() if row.get("lpa_code") == code]
-        rows_valid = bool(previous and current) and all(
+        same_sources = len({row.get("source_url") for row in previous + current}) == 1
+        one_reporting_basis = len({row.get("reporting_basis") for row in previous + current}) == 1
+        rows_valid = bool(previous and current) and same_sources and one_reporting_basis and all(
             _complete_feed_record(row, owner) for rows, owner in ((previous, before), (current, after)) for row in rows
         )
         if not scope_valid or not rows_valid:
