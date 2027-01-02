@@ -109,26 +109,20 @@ def reclaim_abandoned_stages(data_dir: Path) -> None:
         except (OSError, RuntimeError) as exc:
             logger.warning("Could not reclaim abandoned staging workspace %s: %s", stage.name, exc)
             continue
-
-
-@contextlib.contextmanager
-def _legacy_promotion_lock(data_dir: Path) -> Iterator[None]:
-    """Keep coordinating with refresh processes that still use the directory lock."""
-    lock = data_dir / ".lcc-promotion.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError as exc:
-        raise RuntimeError(f"Promotion lock exists: {lock}; confirm no run is active before removing it") from exc
-    try:
-        yield
-    finally:
-        lock.rmdir()
+    for stage in data_dir.glob(".lcc-stage-*"):
+        if not re.fullmatch(r"\.lcc-stage-[0-9a-f]{32}", stage.name) or stage.is_symlink():
+            continue
+        if stage.is_dir() and not (data_dir / f"{stage.name}.lock").exists():
+            try:
+                shutil.rmtree(stage)
+            except OSError as exc:
+                logger.warning("Could not reclaim pre-lease staging workspace %s: %s", stage.name, exc)
 
 
 @contextlib.contextmanager
 def refresh_workspace(data_dir: Path) -> Iterator[Path]:
     data_dir.mkdir(parents=True, exist_ok=True)
-    with _legacy_promotion_lock(data_dir), _file_lock(data_dir / ".daily_sync.lock"):
+    with _file_lock(data_dir / ".daily_sync.lock"):
         reclaim_abandoned_stages(data_dir)
         build_id = uuid.uuid4().hex
         lease = data_dir / f".lcc-stage-{build_id}.lock"

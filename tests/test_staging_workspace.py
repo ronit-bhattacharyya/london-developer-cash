@@ -43,6 +43,13 @@ def test_reclaim_removes_lease_when_stage_was_already_removed(tmp_path):
     assert not lease.exists()
 
 
+def test_reclaim_removes_pre_lease_stage_without_a_matching_lock(tmp_path):
+    stage = tmp_path / f".lcc-stage-{'c' * 32}"
+    stage.mkdir()
+    reclaim_abandoned_stages(tmp_path)
+    assert not stage.exists()
+
+
 def test_cleanup_failure_is_logged_and_keeps_retryable_lease(tmp_path, monkeypatch, caplog):
     def fail_remove(*_args, **_kwargs):
         raise OSError("access denied")
@@ -53,19 +60,6 @@ def test_cleanup_failure_is_logged_and_keeps_retryable_lease(tmp_path, monkeypat
             lease = next(tmp_path.glob(".lcc-stage-*.lock"))
     assert stage.exists() and lease.exists()
     assert "Could not remove staging workspace" in caplog.text
-
-
-def test_refresh_holds_legacy_promotion_lock_until_cleanup(tmp_path):
-    with refresh_workspace(tmp_path):
-        assert (tmp_path / ".lcc-promotion.lock").is_dir()
-    assert not (tmp_path / ".lcc-promotion.lock").exists()
-
-
-def test_existing_legacy_promotion_lock_blocks_refresh(tmp_path):
-    (tmp_path / ".lcc-promotion.lock").mkdir()
-    with pytest.raises(RuntimeError, match="Promotion lock exists"):
-        with refresh_workspace(tmp_path):
-            pass
 
 
 def test_unreadable_orphan_lease_is_logged_and_left_for_retry(tmp_path, monkeypatch, caplog):
