@@ -5,17 +5,42 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
+import urllib.error
 from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .extraction.fetch_provenance import MAX_FETCH_BYTES, fetch_with_fallback
+    from .extraction.fetch_provenance import MAX_FETCH_BYTES, FetchProvenance, fetch_with_fallback
     from .publication_provenance import RAW_PATH_RE, is_verified_main_ifs_source, load_manifest, load_primary_domains
 else:
-    from extraction.fetch_provenance import MAX_FETCH_BYTES, fetch_with_fallback
+    from extraction.fetch_provenance import MAX_FETCH_BYTES, FetchProvenance, fetch_with_fallback
     from publication_provenance import RAW_PATH_RE, is_verified_main_ifs_source, load_manifest, load_primary_domains
 
 PUBLISHED_STATUSES = {"published_on_time", "published_late", "published_date_unknown"}
+CITY_IFS_URL = "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf"
+SOURCE_FETCH_MIRRORS = {
+    CITY_IFS_URL: "https://live-cityoflondon.cloud.contensis.com/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+}
+
+
+def _fetch_pinned_source(url: str, target: Path, digest: str, expected_bytes: int) -> FetchProvenance:
+    """Fetch pinned bytes, using the City origin only when its public edge returns 403."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".lcc_published_source_", dir=target.parent) as staging_dir:
+        staged_target = Path(staging_dir) / "source"
+        try:
+            provenance = fetch_with_fallback(url, staged_target, max_bytes=MAX_FETCH_BYTES)
+        except urllib.error.HTTPError as error:
+            mirror_url = SOURCE_FETCH_MIRRORS.get(url)
+            if error.code != 403 or mirror_url is None:
+                raise
+            provenance = fetch_with_fallback(mirror_url, staged_target, max_bytes=MAX_FETCH_BYTES)
+
+        if provenance.sha256.lower() != digest.lower() or provenance.bytes_written != expected_bytes:
+            raise ValueError("fetched main IFS does not match the manifest checksum and byte count")
+        staged_target.replace(target)
+        return provenance
 
 
 def fetch_publication_sources(parsed_dir: Path, raw_dir: Path) -> int:
@@ -58,9 +83,10 @@ def fetch_publication_sources(parsed_dir: Path, raw_dir: Path) -> int:
         target = raw_dir.joinpath(*relative_parts[1:])
         if target.exists():
             raise ValueError(f"{code}: local source exists but does not match the manifest checksum")
-        provenance = fetch_with_fallback(url, target, max_bytes=MAX_FETCH_BYTES)
-        if provenance.sha256.lower() != digest.lower() or provenance.bytes_written != entry["bytes_written"]:
-            raise ValueError(f"{code}: fetched main IFS does not match the manifest checksum and byte count")
+        try:
+            _fetch_pinned_source(url, target, digest, entry["bytes_written"])
+        except ValueError as error:
+            raise ValueError(f"{code}: {error}") from error
         if not is_verified_main_ifs_source(doc, code, domains.get(code, ""), record.get("reporting_year"), entry, raw_dir):
             raise ValueError(f"{code}: fetched main IFS failed source provenance verification")
         verified += 1
