@@ -105,6 +105,23 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     references = [case for case in report["cases"] if case["type"] == "quarantine_reference"]
     assert references and all(case["passed"] for case in references)
     assert all(case["production_unverified_blocked"] for case in references)
+    assert all(case["lpa_isolated"] and case["excluded_ids_absent"] for case in references)
+    assert all(case["hotspot_within_bound"] for case in references)
+
+    tampered_db = tmp_path / "tampered.db"
+    shutil.copy2(db, tampered_db)
+    with closing(sqlite3.connect(tampered_db)) as connection:
+        connection.execute(
+            "UPDATE lpas SET source_url = ? WHERE lpa_code = ?",
+            ("https://fixture.invalid/changed", "E09000018"),
+        )
+        connection.commit()
+    try:
+        evaluate(tampered_db, REPO_ROOT / "eval/golden_queries.json", require_quarantine_references=True)
+    except ValueError as exc:
+        assert "candidate index does not match parsed snapshot in table lpas" in str(exc)
+    else:
+        raise AssertionError("candidate index/parsed snapshot mismatch was not rejected")
 
     empty_golden = tmp_path / "empty-golden.json"
     empty_golden.write_text(json.dumps({"cases": []}), encoding="utf-8")

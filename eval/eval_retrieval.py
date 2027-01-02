@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,24 @@ GATES = {
 }
 
 
+def _candidate_snapshot_rows(db_path: Path, table: str) -> list[tuple]:
+    with closing(sqlite3.connect(db_path)) as connection:
+        if table == "meta":
+            rows = connection.execute(
+                "SELECT key, value FROM meta WHERE key != 'built_at_utc' ORDER BY key"
+            ).fetchall()
+            return [(key, json.loads(value) if key == "idf_json" else value) for key, value in rows]
+        columns = [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
+        rows = connection.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
+    if table == "pots":
+        vector_index = columns.index("tfidf_vec_json")
+        return [
+            row[:vector_index] + (json.loads(row[vector_index]),) + row[vector_index + 1 :]
+            for row in rows
+        ]
+    return rows
+
+
 def _evaluate_quarantine_references(
     cases: list[dict], parsed_dir: Path, production_db_path: Path
 ) -> tuple[dict, list[dict]]:
@@ -51,6 +71,18 @@ def _evaluate_quarantine_references(
     if not refs:
         return {name: 0.0 for name in GATES if name.startswith("quarantine_")}, []
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
+        candidate_check_db = Path(tmp) / "candidate-check.db"
+        build_index(
+            parsed_dir,
+            REPO_ROOT / "config/london_lpas.csv",
+            REPO_ROOT / "config/lcc_danger_hotspots_2026.json",
+            candidate_check_db,
+        )
+        for table in ("meta", "lpas", "hotspots", "pots", "pots_fts"):
+            candidate_rows = _candidate_snapshot_rows(production_db_path, table)
+            rebuilt_rows = _candidate_snapshot_rows(candidate_check_db, table)
+            if candidate_rows != rebuilt_rows:
+                raise ValueError(f"candidate index does not match parsed snapshot in table {table}")
         parsed = Path(tmp) / "parsed"
         shutil.copytree(parsed_dir, parsed)
         for code in {case["expected_lpa_code"] for case in refs}:
@@ -83,6 +115,7 @@ def _evaluate_quarantine_references(
                 found = expected.intersection(returned)
                 recalls.append(len(found) / len(expected))
                 blocked = set(case.get("excluded_pot_ids", []))
+                hotspot_within_bound = True
                 safe = (
                     result["lpa_code"] == case["expected_lpa_code"]
                     and not blocked.intersection(returned)
@@ -92,7 +125,10 @@ def _evaluate_quarantine_references(
                 if case.get("max_hotspot_dist_m") is not None:
                     target = next((h for h in result["results"] if h["pot_id"] in expected), None)
                     nearest = target.get("nearest_hotspot") if target else None
-                    safe = safe and bool(nearest and nearest["distance_m"] <= case["max_hotspot_dist_m"])
+                    hotspot_within_bound = bool(
+                        nearest and nearest["distance_m"] <= case["max_hotspot_dist_m"]
+                    )
+                    safe = safe and hotspot_within_bound
                 passed = len(found) == len(expected) and safe
                 safety.append(safe)
                 reports.append({
@@ -100,6 +136,10 @@ def _evaluate_quarantine_references(
                     "type": "quarantine_reference",
                     "passed": passed,
                     "production_unverified_blocked": production_blocked,
+                    "lpa_isolated": result["lpa_code"] == case["expected_lpa_code"],
+                    "excluded_ids_absent": not blocked.intersection(returned),
+                    "hidden_by_default": hidden,
+                    "hotspot_within_bound": hotspot_within_bound,
                 })
         finally:
             engine.close()

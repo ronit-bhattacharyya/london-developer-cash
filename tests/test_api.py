@@ -36,6 +36,27 @@ def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
 
 
 @pytest.fixture
+def map_client(tmp_path: Path) -> TestClient:
+    """Use a stable, cited geocoded sample pot to exercise the public map output."""
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    shutil.copy2(REPO_ROOT / "sample_data" / "parsed" / "E09000001.json", parsed_dir / "E09000001.json")
+    tmp_db = tmp_path / "map.db"
+    build_index(
+        parsed_dir,
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        tmp_db,
+    )
+    orig_db_path = api_main.DB_PATH
+    api_main.DB_PATH = tmp_db
+    try:
+        yield TestClient(api_main.app)
+    finally:
+        api_main.DB_PATH = orig_db_path
+
+
+@pytest.fixture
 def status_client(tmp_path: Path) -> TestClient:
     """Exercise status-specific drafts with synthetic pots, independent of live quarantine."""
     record = json.loads((REPO_ROOT / "sample_data" / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
@@ -168,13 +189,13 @@ def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) 
         assert search["results"] == []
 
 
-def test_map_endpoint(client: TestClient) -> None:
-    resp = client.get("/api/map")
+def test_map_endpoint(map_client: TestClient) -> None:
+    resp = map_client.get("/api/map")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "public, max-age=60"
     data = resp.json()
     assert data["counts"]["hotspots"] == 10
-    assert data["counts"]["geocoded_pots"] > 0
+    assert data["counts"]["geocoded_pots"] == 1
     for pot in data["pots"]:
         assert pot["status"] != "unverified"
         assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"}
