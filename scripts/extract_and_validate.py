@@ -19,6 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from bisect import bisect_left
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -122,29 +123,51 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
     if _COORD_BCIL_MCIL_RE.search(norm):
         return True
+    boundaries = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(norm)]
+    clause_contexts: dict[int, tuple[bool, list[int]]] = {}
+    boundary_index = 0
+    clause_start = 0
     for m in _MCIL_TERM_RE.finditer(norm):
-        if _is_nonfinancial_project_reference(norm, m.start(), m.end()):
+        while boundary_index < len(boundaries) and boundaries[boundary_index][1] <= m.start():
+            clause_start = boundaries[boundary_index][1]
+            boundary_index += 1
+        clause_end = boundaries[boundary_index][0] if boundary_index < len(boundaries) else len(norm)
+        if _is_nonfinancial_project_reference(
+            norm, m.start(), m.end(), clause_start, clause_end, boundary_index, clause_contexts
+        ):
             continue
         if not _is_unambiguously_excluded(norm, m.start(), m.end()):
             return True
     return False
 
 
-def _is_nonfinancial_project_reference(text: str, start: int, end: int) -> bool:
+def _is_nonfinancial_project_reference(
+    text: str,
+    start: int,
+    end: int,
+    clause_start: int,
+    clause_end: int,
+    clause_index: int,
+    clause_contexts: dict[int, tuple[bool, list[int]]],
+) -> bool:
     if text[start:end].casefold() not in {"crossrail", "elizabeth line"}:
         return False
     project_descriptor = _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80])
     if not project_descriptor:
         return False
 
-    earlier_boundaries = list(_MCIL_CLAUSE_BOUNDARY_RE.finditer(text, 0, start))
-    clause_start = earlier_boundaries[-1].end() if earlier_boundaries else 0
-    next_boundary = _MCIL_CLAUSE_BOUNDARY_RE.search(text, end)
-    clause_end = next_boundary.start() if next_boundary else len(text)
-    if _MCIL_DIRECT_FINANCIAL_CONTEXT_RE.search(text[clause_start:clause_end]):
+    if clause_index not in clause_contexts:
+        clause_text = text[clause_start:clause_end]
+        has_direct_financial_context = bool(_MCIL_DIRECT_FINANCIAL_CONTEXT_RE.search(clause_text))
+        project_financial_positions = [
+            clause_start + match.start() for match in _MCIL_PROJECT_FINANCIAL_CONTEXT_RE.finditer(clause_text)
+        ]
+        clause_contexts[clause_index] = (has_direct_financial_context, project_financial_positions)
+    has_direct_financial_context, project_financial_positions = clause_contexts[clause_index]
+    if has_direct_financial_context:
         return False
     project_tail_start = end + project_descriptor.end()
-    return not _MCIL_PROJECT_FINANCIAL_CONTEXT_RE.search(text[project_tail_start:clause_end])
+    return bisect_left(project_financial_positions, project_tail_start) == len(project_financial_positions)
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
 EDITORIAL_LABEL_RE = re.compile(
