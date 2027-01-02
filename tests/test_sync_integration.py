@@ -94,53 +94,11 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
 
 
 def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path) -> None:
-    from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+    from eval.eval_retrieval import evaluate
+    from scripts.retrieval_engine import build_index
 
-    golden = json.loads((REPO_ROOT / "eval/golden_queries.json").read_text(encoding="utf-8"))
-    cases = {case["id"]: case for case in golden["cases"]}
-    expected = {
-        "L03_wandsworth_bridge_cycleways": "E09000032-POT-001",
-        "L04_wandsworth_tooting_hotspot_area": "E09000032-POT-005",
-        "L05_wandsworth_inferred_bike_hangars": "E09000032-POT-003",
-        "L06_city_new_bridge_hotspot_proximity": "E09000001-POT-020",
-        "L07_brent_grand_union_canal_bridge": "E09000005-POT-001",
-    }
-
-    def check(parsed: Path, db: Path, quarantined: bool) -> None:
-        build_index(parsed, REPO_ROOT / "config/london_lpas.csv",
-                    REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
-        engine = LCCRetrievalEngine(db)
-        try:
-            for case_id, pot_id in expected.items():
-                case = cases[case_id]
-                status = case.get("status")
-                if not quarantined and case_id == "L07_brent_grand_union_canal_bridge":
-                    status = "unverified"
-                result = engine.search(
-                    query=case["query"], borough=case.get("borough"),
-                    funding_stream=case.get("funding_stream"), status=status,
-                    max_hotspot_dist_m=case.get("max_hotspot_dist_m"), top_k=5,
-                )
-                assert result["lpa_code"] == case["expected_lpa_code"], case_id
-                if quarantined:
-                    assert result["abstained"] and not result["results"], case_id
-                    continue
-                hits = {hit["pot_id"]: hit for hit in result["results"]}
-                assert not result["abstained"] and pot_id in hits, case_id
-                assert not set(case.get("excluded_pot_ids", [])) & hits.keys(), case_id
-                distance = case.get("max_hotspot_dist_m")
-                if distance is not None:
-                    nearest = hits[pot_id]["nearest_hotspot"]
-                    assert nearest and nearest["distance_m"] <= distance, case_id
-        finally:
-            engine.close()
-
-    check(REPO_ROOT / "parsed", tmp_path / "production.db", quarantined=True)
-    parsed_copy = tmp_path / "parsed"
-    parsed_copy.mkdir()
-    for source in (REPO_ROOT / "parsed").glob("*.json"):
-        record = json.loads(source.read_text(encoding="utf-8"))
-        if record["lpa_code"] in {"E09000001", "E09000005", "E09000032"}:
-            record["reconciliation_checks"]["needs_human_review"] = False
-        (parsed_copy / source.name).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-    check(parsed_copy, tmp_path / "unquarantined.db", quarantined=False)
+    db = tmp_path / "production.db"
+    build_index(REPO_ROOT / "parsed", REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    report = evaluate(db, REPO_ROOT / "eval/golden_queries.json")
+    assert report["metrics"]["quarantine_reference_recall_at_5"] == 1.0
+    assert report["metrics"]["quarantine_reference_safety"] == 1.0

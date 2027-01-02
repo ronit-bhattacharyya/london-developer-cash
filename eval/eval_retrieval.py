@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 # Allow running from repo root or eval/
@@ -25,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from city_s106_exception import city_s106_indexed_exception_key  # noqa: E402
-from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine  # noqa: E402
+from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine, build_index  # noqa: E402
 
 GATES = {
     "borough_isolation_precision": ("==", 1.0),
@@ -36,7 +38,51 @@ GATES = {
     "recall_at_5": (">=", 0.90),
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
+    "quarantine_reference_recall_at_5": ("==", 1.0),
+    "quarantine_reference_safety": ("==", 1.0),
 }
+
+
+def _evaluate_quarantine_references(cases: list[dict]) -> tuple[dict, list[dict]]:
+    refs = [case for case in cases if case.get("shadow_expected_pot_ids")]
+    if not refs:
+        return {name: 0.0 for name in GATES if name.startswith("quarantine_")}, []
+    with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
+        parsed = Path(tmp) / "parsed"
+        shutil.copytree(REPO_ROOT / "parsed", parsed)
+        for code in {case["expected_lpa_code"] for case in refs}:
+            path = parsed / f"{code}.json"
+            rec = json.loads(path.read_text(encoding="utf-8"))
+            rec["reconciliation_checks"]["needs_human_review"] = False
+            path.write_text(json.dumps(rec), encoding="utf-8")
+        db = Path(tmp) / "reference.db"
+        build_index(parsed, REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+        engine = LCCRetrievalEngine(db)
+        recalls, safety, reports = [], [], []
+        try:
+            for case in refs:
+                expected = set(case["shadow_expected_pot_ids"])
+                opts = {key: case.get(key) for key in ("borough", "funding_stream", "category", "max_clawback_months", "max_hotspot_dist_m")}
+                opts.update(query=case["query"], top_k=5)
+                hidden = True
+                if case.get("shadow_status"):
+                    default = engine.search(**opts, status=case.get("status"))
+                    hidden = not expected.intersection(h["pot_id"] for h in default["results"])
+                result = engine.search(**opts, status=case.get("shadow_status", case.get("status")))
+                returned = [hit["pot_id"] for hit in result["results"]]
+                found = expected.intersection(returned)
+                recalls.append(len(found) / len(expected))
+                blocked = set(case.get("excluded_pot_ids", []))
+                passed = len(found) == len(expected) and result["lpa_code"] == case["expected_lpa_code"]
+                passed = passed and not blocked.intersection(returned) and hidden
+                safety.append(not blocked.intersection(returned) and hidden)
+                reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed})
+        finally:
+            engine.close()
+    return {
+        "quarantine_reference_recall_at_5": round(sum(recalls) / len(recalls), 4),
+        "quarantine_reference_safety": float(all(safety)),
+    }, reports
 
 
 def evaluate(db_path: Path, golden_path: Path) -> dict:
@@ -153,6 +199,9 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     finally:
         engine.close()
 
+    reference_metrics, reference_reports = _evaluate_quarantine_references(golden["cases"])
+    case_reports.extend(reference_reports)
+
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0
     metrics = {
@@ -164,6 +213,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
         "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,
+        **reference_metrics,
     }
 
     gate_results = {}
