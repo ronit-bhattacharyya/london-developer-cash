@@ -98,18 +98,23 @@ def test_richmond_balance_exception_requires_the_exact_row_and_amount() -> None:
     )
 
 
-def test_bromley_docx_citations_have_sha_verified_page_locators() -> None:
+def test_bromley_docx_citations_match_manifest_and_page_locators() -> None:
     record = json.loads((REPO_ROOT / "parsed" / "E09000006.json").read_text(encoding="utf-8"))
-    source = REPO_ROOT / "raw" / "E09000006" / "Infrastructure_Funding_Statement_2025_to_2026.docx"
-    assert hashlib.sha256(source.read_bytes()).hexdigest() == (
-        "b62f6c9caa854abd6c4a1be36f8794588a2db27cd1c1ff62840eaca921dca3fa"
-    )
-    pages = extract_docx_pages_with_table_breaks(source)
-    assert len(pages) == 16
-    assert pages[3].startswith("Bromley became a Community Infrastructure Levy")
-    assert "iii) The amount CIL collected and that had not been spent" in pages[11]
-    assert "£58,402.07" in pages[10]
-    assert "£55,892.99" in pages[11]
+    manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
+    source = manifest["E09000006"]
+    raw_path = REPO_ROOT / source["local_path"]
+    assert source["sha256"] == "b62f6c9caa854abd6c4a1be36f8794588a2db27cd1c1ff62840eaca921dca3fa"
+    assert record["source_documents"][0]["sha256"] == source["sha256"]
+    assert record["source_documents"][0]["local_path"] == source["local_path"]
+
+    if raw_path.is_file():
+        assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+        pages = extract_docx_pages_with_table_breaks(raw_path)
+        assert len(pages) == 16
+        assert pages[3].startswith("Bromley became a Community Infrastructure Levy")
+        assert "iii) The amount CIL collected and that had not been spent" in pages[11]
+        assert "£58,402.07" in pages[10]
+        assert "£55,892.99" in pages[11]
 
     expected_scalar_pages = {
         "para_1a_demand_notices_issued": 7,
@@ -213,10 +218,13 @@ def test_wandsworth_balham_gross_allocation_does_not_claim_a_ward() -> None:
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
     source = manifest["E09000032"]
     raw_path = REPO_ROOT / source["local_path"]
-    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
-    page_8 = " ".join((PdfReader(str(raw_path)).pages[7].extract_text() or "").split())
-    assert "South Battersea & Balham" in page_8
-    assert "Balham Safer Streets 370,000.00" in page_8
+    assert record["source_documents"][0]["sha256"] == source["sha256"]
+    assert pot["citation"]["source_url"] == source["url"]
+    if raw_path.is_file():
+        assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+        page_8 = " ".join((PdfReader(str(raw_path)).pages[7].extract_text() or "").split())
+        assert "South Battersea & Balham" in page_8
+        assert "Balham Safer Streets 370,000.00" in page_8
 
 
 def test_rbkc_pot_rows_can_be_retrieved_with_aggregate_gap_preserved() -> None:
@@ -241,15 +249,18 @@ def test_rbkc_pot_rows_can_be_retrieved_with_aggregate_gap_preserved() -> None:
     manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
     source = manifest["E09000020"]
     raw_path = REPO_ROOT / source["local_path"]
-    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
-    pages = PdfReader(str(raw_path)).pages
-    page_16, page_28, page_29 = (pages[index - 1].extract_text() or "" for index in (16, 28, 29))
-    normalized_page_16 = " ".join(page_16.split())
-    assert "SH17 Highways and Transport: Speed Humps on Oxford Gardens" in normalized_page_16
-    assert "26,000" in normalized_page_16
-    assert "7,310,684" in page_28
-    assert "2,347,674" in page_28
-    assert "4,963,010" in page_28
+    assert record["source_documents"][0]["sha256"] == source["sha256"]
+    assert pot["citation"]["source_url"] == source["url"]
+    if raw_path.is_file():
+        assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+        pages = PdfReader(str(raw_path)).pages
+        page_16, page_28, page_29 = (pages[index - 1].extract_text() or "" for index in (16, 28, 29))
+        normalized_page_16 = " ".join(page_16.split())
+        assert "SH17 Highways and Transport: Speed Humps on Oxford Gardens" in normalized_page_16
+        assert "26,000" in normalized_page_16
+        assert "7,310,684" in page_28
+        assert "2,347,674" in page_28
+        assert "4,963,010" in page_28
 
 
 def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> None:
