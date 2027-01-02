@@ -20,6 +20,7 @@ import os
 import re
 import sqlite3
 import sys
+import tempfile
 import threading
 import unicodedata
 from decimal import Decimal
@@ -117,6 +118,22 @@ def _fts_rows_match_pots(engine: LCCRetrievalEngine) -> bool:
     )
 
 
+def _fts_index_is_consistent(engine: LCCRetrievalEngine) -> bool:
+    """Run FTS5's write-only integrity command on a private copy of the opened snapshot."""
+    with tempfile.TemporaryDirectory(prefix="lcc-fts-check-") as temp_dir:
+        check_path = Path(temp_dir) / "index.sqlite"
+        check_conn = sqlite3.connect(check_path)
+        try:
+            engine.conn.backup(check_conn)
+            check_conn.execute("INSERT INTO pots_fts(pots_fts, rank) VALUES ('integrity-check', 1)")
+            check_conn.commit()
+            return True
+        except sqlite3.DatabaseError:
+            return False
+        finally:
+            check_conn.close()
+
+
 def _index_file_signature(path: Path) -> tuple[tuple[int, int, int, int] | None, ...]:
     signature: list[tuple[int, int, int, int] | None] = []
     for suffix in ("", "-wal"):
@@ -143,7 +160,7 @@ def _fts_rows_match_promoted_snapshot(
     with _FTS_VALIDATION_LOCK:
         if key in _FTS_VALIDATED_SNAPSHOTS:
             return True
-        if not _fts_rows_match_pots(engine):
+        if not _fts_rows_match_pots(engine) or not _fts_index_is_consistent(engine):
             return False
         # Match the opened snapshot to a stable main/WAL signature before reusing full validation.
         _FTS_VALIDATED_SNAPSHOTS.add(key)

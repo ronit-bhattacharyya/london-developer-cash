@@ -629,7 +629,7 @@ def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypat
     assert TestClient(api_main.app).get("/api/health").status_code == 503
 
 
-@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "unindexed_fts", "quoted_unindexed_fts", "contentless_fts", "external_content_fts", "empty_fts", "partial_fts", "stale_fts_content", "missing_idf", "null_idf", "empty_idf", "oversized_idf", "deep_idf"])
+@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "unindexed_fts", "quoted_unindexed_fts", "contentless_fts", "external_content_fts", "empty_fts", "partial_fts", "stale_fts_content", "corrupt_fts_postings", "missing_idf", "null_idf", "empty_idf", "oversized_idf", "deep_idf"])
 def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
     db = tmp_path / "invalid.db"
     build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
@@ -663,6 +663,9 @@ def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
             conn.execute("DELETE FROM pots_fts WHERE rowid != ?", (keep,))
         elif defect == "stale_fts_content":
             conn.execute("UPDATE pots_fts SET description='stale' WHERE rowid=(SELECT MIN(rowid) FROM pots_fts)")
+        elif defect == "corrupt_fts_postings":
+            conn.execute("UPDATE pots_fts_data SET block=zeroblob(length(block)) "
+                         "WHERE id=(SELECT MIN(id) FROM pots_fts_data WHERE id > 10)")
         elif defect == "missing_idf":
             conn.execute("DELETE FROM meta WHERE key='idf_json'")
         elif defect == "oversized_idf":
