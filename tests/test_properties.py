@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import math
 import urllib.parse
 from pathlib import Path
 from typing import Any
@@ -267,6 +266,10 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
 
 @settings(max_examples=40, deadline=None)
 @given(old_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40), new_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40))
-def test_prop_compute_diff_conservation(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
-    d = daily_sync.compute_diff({"pots": {k: {} for k in old_ids}, "compliance": {}}, {"pots": {k: {} for k in new_ids}, "compliance": {}})
-    assert d["new_pots_count"] == len(new_ids - old_ids) and d["removed_pots_count"] == len(old_ids - new_ids) and len(old_ids) + d["new_pots_count"] - d["removed_pots_count"] == len(new_ids) and math.isfinite(d["new_pots_count"])
+def test_prop_compute_diff_never_treats_ordinal_ids_as_source_identity(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
+    d = daily_sync.compute_diff(
+        {"pots": {key: {} for key in old_ids}, "compliance": {}, "lpas": {}, "available": True},
+        {"pots": {key: {} for key in new_ids}, "compliance": {}, "lpas": {}, "available": True},
+    )
+    assert d["new_pots_count"] is None and d["removed_pots_count"] is None and d["new_pot_ids"] == []
+    assert d["record_counts_complete"] is False and d["baseline_available"] is False

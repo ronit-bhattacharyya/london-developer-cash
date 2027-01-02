@@ -22,7 +22,9 @@ import datetime as dt
 import hashlib
 import importlib
 import json
+import math
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -30,8 +32,11 @@ import sys
 import tempfile
 import urllib.request
 import uuid
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 workspace_module = importlib.import_module(
     "staging_workspace" if __package__ in (None, "") else f"{__package__}.staging_workspace"
@@ -155,30 +160,171 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
 
 def snapshot_db_summary(db_path: Path) -> dict[str, Any]:
     if not db_path.exists():
-        return {"pots": {}, "compliance": {}}
+        return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
     conn = sqlite3.connect(str(db_path))
-    pots = {
-        r[0]: {"lpa_code": r[1], "amount_gbp": r[2], "status": r[3]}
-        for r in conn.execute("SELECT pot_id, lpa_code, amount_gbp, status FROM pots")
-    }
-    comp = {r[0]: r[1] for r in conn.execute("SELECT lpa_code, compliance_status FROM lpas")}
-    conn.close()
-    return {"pots": pots, "compliance": comp}
+    try:
+        conn.execute("BEGIN")
+        return snapshot_connection_summary(conn)
+    finally:
+        conn.close()
+
+
+def snapshot_connection_summary(conn: sqlite3.Connection) -> dict[str, Any]:
+    conn.row_factory = sqlite3.Row
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"pots", "lpas"}.issubset(tables):
+        return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(pots)")}
+    fields = (
+        "pot_id", "lpa_code", "reporting_year", "funding_stream", "category", "status", "amount_gbp",
+        "planning_ref", "site_address", "description", "source_url", "page_number", "table_ref",
+        "verbatim_row_label", "reporting_basis",
+    )
+    selected = [field for field in fields if field in columns]
+    pots = {row["pot_id"]: dict(row) for row in conn.execute(f"SELECT {', '.join(selected)} FROM pots")}
+    lpas = {row["lpa_code"]: dict(row) for row in conn.execute("SELECT * FROM lpas")}
+    compliance = {code: row.get("compliance_status") for code, row in lpas.items()}
+    return {"pots": pots, "compliance": compliance, "lpas": lpas, "available": bool(lpas)}
+
+
+_KNOWN_FUNDING_STREAMS = {"S106", "Borough_CIL", "Neighbourhood_CIL", "S278"}
+_KNOWN_POT_STATUSES = {"unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"}
+
+
+def _safe_feed_url(value: Any) -> bool:
+    if not isinstance(value, str) or value != value.strip():
+        return False
+    try:
+        parsed = urlsplit(value)
+        _ = parsed.port
+        return parsed.scheme in {"http", "https"} and bool(parsed.hostname) and not parsed.username and not parsed.password
+    except ValueError:
+        return False
+
+
+def _complete_feed_citation(row: dict[str, Any]) -> bool:
+    page = row.get("page_number")
+    page_text = str(page).strip() if page is not None and not isinstance(page, bool) else ""
+    match = re.fullmatch(r"([1-9]\d{0,5})(?:\s*[-–—]\s*([1-9]\d{0,5}))?", page_text) if len(page_text) <= 32 else None
+    valid_page = bool(match and (not match.group(2) or int(match.group(2)) - int(match.group(1)) <= 10))
+    label = row.get("verbatim_row_label")
+    return _safe_feed_url(row.get("source_url")) and valid_page and isinstance(label, str) and bool(label.strip())
+
+
+def _clear_feed_review_scope(lpa: dict[str, Any]) -> bool:
+    if lpa.get("needs_human_review") not in (0, False):
+        return False
+    raw = lpa.get("quarantined_funding_streams_json")
+    if not isinstance(raw, str):
+        return False
+    try:
+        quarantined = json.loads(raw)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(quarantined, list) and not quarantined
+
+
+def _complete_feed_record(row: dict[str, Any], lpa: dict[str, Any]) -> bool:
+    amount = row.get("amount_gbp")
+    return bool(
+        row.get("lpa_code") == lpa.get("lpa_code")
+        and row.get("reporting_year")
+        and row.get("reporting_year") == lpa.get("reporting_year")
+        and row.get("funding_stream") in _KNOWN_FUNDING_STREAMS
+        and row.get("status") in _KNOWN_POT_STATUSES
+        and row.get("reporting_basis") in {"in_year", "cumulative"}
+        and isinstance(amount, (int, float))
+        and not isinstance(amount, bool)
+        and math.isfinite(amount)
+        and _complete_feed_citation(row)
+    )
+
+
+def _feed_record_fingerprint(row: dict[str, Any]) -> tuple[Any, ...]:
+    return tuple(
+        row.get(field)
+        for field in (
+            "lpa_code", "reporting_year", "funding_stream", "category", "status", "amount_gbp",
+            "planning_ref", "site_address", "description", "source_url", "page_number", "table_ref",
+            "verbatim_row_label", "reporting_basis",
+        )
+    )
 
 
 def compute_diff(old_snap: dict[str, Any], new_snap: dict[str, Any]) -> dict[str, Any]:
-    new_pots = sorted(set(new_snap["pots"]) - set(old_snap["pots"]))
-    removed_pots = sorted(set(old_snap["pots"]) - set(new_snap["pots"]))
-    status_changes = [
-        {"lpa_code": code, "from": old_snap["compliance"].get(code), "to": status}
-        for code, status in new_snap["compliance"].items()
-        if old_snap["compliance"].get(code) and old_snap["compliance"].get(code) != status
-    ]
+    old_lpas = old_snap.get("lpas") or {}
+    new_lpas = new_snap.get("lpas") or {}
+    baseline_available = bool(old_snap.get("available") and old_lpas)
+    events: list[dict[str, Any]] = []
+    incomplete: set[str] = set()
+    if not baseline_available:
+        return {
+            "new_pots_count": None, "new_pot_ids": [], "removed_pots_count": None,
+            "compliance_transitions": [], "events": [],
+            "identity_comparison_incomplete_lpas": sorted(new_lpas),
+            "baseline_available": False, "record_counts_complete": False,
+        }
+
+    old_pots = old_snap.get("pots") or {}
+    new_pots = new_snap.get("pots") or {}
+    for pots, lpas in ((old_pots, old_lpas), (new_pots, new_lpas)):
+        for row in pots.values():
+            code = str(row.get("lpa_code") or "unknown authority")
+            if row.get("lpa_code") not in lpas:
+                incomplete.add(code)
+
+    status_changes = []
+    for code in sorted(set(old_lpas) | set(new_lpas)):
+        before, after = old_lpas.get(code), new_lpas.get(code)
+        if not before or not after:
+            events.append({"lpa_code": code, "kind": "coverage_changed"})
+            incomplete.add(code)
+            continue
+
+        before_scope = (before.get("source_url"), before.get("reporting_year"), before.get("compliance_status"),
+                        before.get("quarantined_funding_streams_json"))
+        after_scope = (after.get("source_url"), after.get("reporting_year"), after.get("compliance_status"),
+                       after.get("quarantined_funding_streams_json"))
+        scope_valid = (
+            _safe_feed_url(before.get("source_url")) and _safe_feed_url(after.get("source_url"))
+            and bool(before.get("reporting_year")) and before.get("reporting_year") == after.get("reporting_year")
+            and _clear_feed_review_scope(before) and _clear_feed_review_scope(after)
+        )
+        if before_scope != after_scope:
+            events.append({"lpa_code": code, "kind": "coverage_changed"})
+            incomplete.add(code)
+            scope_valid = False
+        if scope_valid and all(isinstance(value, str) and value for value in (
+            before.get("compliance_status"), after.get("compliance_status")
+        )) and before.get("compliance_status") != after.get("compliance_status"):
+            status_changes.append({
+                "lpa_code": code,
+                "from": before.get("compliance_status"),
+                "to": after.get("compliance_status"),
+            })
+
+        previous = [row for row in old_pots.values() if row.get("lpa_code") == code]
+        current = [row for row in new_pots.values() if row.get("lpa_code") == code]
+        rows_valid = bool(previous and current) and all(
+            _complete_feed_record(row, owner) for rows, owner in ((previous, before), (current, after)) for row in rows
+        )
+        if not scope_valid or not rows_valid:
+            incomplete.add(code)
+            continue
+        if Counter(map(_feed_record_fingerprint, previous)) != Counter(map(_feed_record_fingerprint, current)):
+            events.append({"lpa_code": code, "kind": "index_details_changed"})
+            incomplete.add(code)
+
     return {
-        "new_pots_count": len(new_pots),
-        "new_pot_ids": new_pots[:25],
-        "removed_pots_count": len(removed_pots),
+        # The index has no stable source identity, so ordinal IDs never become event counts.
+        "new_pots_count": None,
+        "new_pot_ids": [],
+        "removed_pots_count": None,
         "compliance_transitions": status_changes,
+        "events": events,
+        "identity_comparison_incomplete_lpas": sorted(incomplete),
+        "baseline_available": True,
+        "record_counts_complete": False,
     }
 
 
