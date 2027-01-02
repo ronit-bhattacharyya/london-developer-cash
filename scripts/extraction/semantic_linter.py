@@ -35,7 +35,7 @@ _IN_YEAR_HDR_RE = re.compile(
     re.IGNORECASE,
 )
 _CUMULATIVE_HDR_RE = re.compile(
-    r"\b(?:cumulative|any\s+year|all\s+years|prior\s+years?|whenever\s+collected|brought\s+forward|closing\s+balance|retained\s+at\s+end|total\s+receipts\s+to\s+date|receipts\s+since\s+(?:inception|(?:19|20)\d{2})|receipts\s+from\s+.{1,80}\bto\s+.{1,40}(?:19|20)\d{2})\b",
+    r"\b(?:cumulative|any\s+year|all\s+years|prior\s+years?|whenever\s+collected|brought\s+forward|closing\s+balance|retained\s+at\s+end|total\s+(?:receipts|expenditure|spend)\s+to\s+date|receipts\s+since\s+(?:inception|(?:19|20)\d{2})|receipts\s+from\s+.{1,80}\bto\s+.{1,40}(?:19|20)\d{2})\b",
     re.IGNORECASE,
 )
 _RECEIPTS_RE = re.compile(r"\b(?:receipts?|received|collected|income)\b", re.IGNORECASE)
@@ -63,7 +63,7 @@ def _has_unexcluded_mcil(text: str) -> bool:
         prior = _MCIL_RE.search(prefix[:list_end.start()]) if list_end else None
         exception_end = re.search(r"\bexcept(?:\s+for)?\s*$", prefix, re.IGNORECASE)
         exception_prior = _MCIL_RE.search(prefix[:exception_end.start()]) if exception_end else None
-        if _EXCL_BEFORE_RE.search(prefix) or (prior and _EXCL_BEFORE_RE.search(prefix[:prior.start()])) or (exception_end and not exception_prior) or _EXCL_AFTER_RE.search(tail):
+        if _EXCL_BEFORE_RE.search(prefix) or (prior and _EXCL_BEFORE_RE.search(prefix[:prior.start()])) or (exception_end and not exception_prior and not re.search(r"\b(?:exclud\w*|without|not\s+including)\b", prefix[:exception_end.start()], re.IGNORECASE)) or _EXCL_AFTER_RE.search(tail):
             continue
         return True
     return False
@@ -88,11 +88,11 @@ def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | No
 
 def classify_row_semantics(row_label: str, col_header: str = "", table_ref: str = "") -> dict[str, Any]:
     is_borough_col = bool(re.search(r"\bborough\s+cil\b", f"{col_header} {row_label}", re.IGNORECASE))
-    is_mcil = _has_unexcluded_mcil(col_header) or _has_unexcluded_mcil(row_label) or (_has_unexcluded_mcil(table_ref) and (not is_borough_col or bool(re.search(r"\b(?:includes?|including|inclusive\s+of)\b", table_ref, re.IGNORECASE))))
+    is_mcil = _has_unexcluded_mcil(col_header) or _has_unexcluded_mcil(row_label) or (_has_unexcluded_mcil(table_ref) and (not is_borough_col or bool(re.search(r"\b(?:includes?|including|inclusive\s+of|plus)\b", table_ref, re.IGNORECASE))))
     is_admin = bool(_ADMIN_RE.search(f"{col_header} {table_ref} {row_label}"))
     # Column and row evidence is more specific than a table title.
-    basis = _detect_basis(col_header) or _detect_basis(row_label) or _detect_basis(table_ref) or "unknown"
-    src_type = _detect_src_type(col_header, basis) or _detect_src_type(table_ref, basis) or _detect_src_type(row_label, basis, is_row=True)
+    basis = _detect_basis(row_label) or _detect_basis(col_header) or _detect_basis(table_ref) or "unknown"
+    src_type = _detect_src_type(col_header, basis) or _detect_src_type(row_label, basis, is_row=True) or _detect_src_type(table_ref, basis)
     return {"source_table_type": src_type, "reporting_basis": basis, "is_mcil_or_tfl_passthrough": is_mcil, "is_reg61_admin": is_admin}
 
 def detect_malformed_years(text: str, *, min_year: int = 1990, max_year: int = 2100) -> list[int]:
