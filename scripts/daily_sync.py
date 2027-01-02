@@ -207,12 +207,9 @@ def _valid_feed_year(value: Any) -> bool:
 def _mayoral_cil_row(row: dict[str, Any]) -> bool:
     text = " ".join(str(row.get(field) or "") for field in ("funding_stream", "category", "description", "table_ref", "verbatim_row_label"))
     text = text.replace("_", " ")
-    if re.search(r"\b(?:mayor(?:al|['’]s|\s+of\s+london)?|mcil(?:\s*[12])?|crossrail|elizabeth\s+line)\b", text, re.IGNORECASE):
-        return True
-    stream = str(row.get("funding_stream") or "").replace("_", " ").casefold()
-    return stream in {"borough cil", "mayoral cil"} and bool(
-        re.search(r"\b(?:tfl|transport\s+for\s+london)\b.{0,32}\bpass[- ]?through\b", text, re.IGNORECASE)
-    )
+    explicit = re.search(r"\b(?:mayor(?:al|['’]s|\s+of\s+london)?|mcil(?:\s*[12])?|crossrail|elizabeth\s+line)\b", text, re.IGNORECASE)
+    cil_stream = str(row.get("funding_stream") or "").replace("_", " ").casefold() in {"borough cil", "mayoral cil"}
+    return bool(explicit or (cil_stream and re.search(r"\b(?:tfl|transport\s+for\s+london)\b.{0,32}\bpass[- ]?through\b", text, re.IGNORECASE)))
 
 
 def _safe_feed_url(value: Any) -> bool:
