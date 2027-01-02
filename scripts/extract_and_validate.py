@@ -277,7 +277,9 @@ def _source_url_key(url: str) -> str:
     try:
         parts = urlsplit(url)
         scheme = parts.scheme.casefold()
-        netloc = parts.netloc.rsplit("@", 1)[-1].casefold().removesuffix(":443" if scheme == "https" else "")
+        netloc = parts.netloc.rsplit("@", 1)[-1].casefold()
+        if scheme == "https" and parts.port == 443:
+            netloc = netloc.rsplit(":", 1)[0]
         return parts._replace(scheme=scheme, netloc=netloc, fragment="").geturl()
     except ValueError:
         return url

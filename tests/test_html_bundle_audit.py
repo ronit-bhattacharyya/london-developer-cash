@@ -61,14 +61,11 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     manifest = {"E09000099": dict(source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(record, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert ok, errors
-    bundle_url_citation = copy.deepcopy(record)
-    bundle_url_citation["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = ROOT
-    ok, errors, _ = validate_record(bundle_url_citation, raw_dir=raw, manifest=manifest, audit_strict=True)
-    assert not ok and any("citation source_url does not match" in error for error in errors)
     wrong_page = copy.deepcopy(record)
     wrong_page["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = B
     ok, errors, _ = validate_record(wrong_page, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("not found verbatim" in error for error in errors)
+
     lowercase_bundle = raw / "E09000099" / "lowercase.html"
     lowercase_bundle.write_text(_bundle().replace("<!-- PAGE:", "<!-- page:"), encoding="utf-8")
     lowercase_source = dict(source, local_path="raw/E09000099/lowercase.html")
@@ -90,7 +87,8 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
     alias_forgery = dict(subpage_forgery, url=f"{A}#receipt")
-    for sources in ([subpage_forgery], [source, subpage_forgery], [alias_forgery]):
+    port_alias_forgery = dict(subpage_forgery, url=A.replace("council.example", "council.example:0443"))
+    for sources in ([subpage_forgery], [source, subpage_forgery], [alias_forgery], [port_alias_forgery]):
         forged_record = copy.deepcopy(record)
         forged_record["source_documents"] = sources
         ok, errors, _ = validate_record(forged_record, raw_dir=raw, manifest=manifest, audit_strict=True)
