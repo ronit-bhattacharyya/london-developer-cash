@@ -77,6 +77,23 @@ def test_daily_sync_refreshes_cached_map_coordinates_into_index(
     ok_before, errs_before, _ = geocoder.check_cache_sync(parsed_dir, cache_path)
     assert ok_before is False and any("not applied" in e for e in errs_before)
 
+    # Confirm combined --verify-cache --check-sync rejects BOTH unapplied cache entries AND uncached provenance
+    monkeypatch.setattr(
+        "sys.argv",
+        ["geocode_pots.py", "--parsed-dir", str(parsed_dir), "--cache", str(cache_path), "--verify-cache", "--check-sync"],
+    )
+    assert geocoder.main() == 1
+    bad_dir = tmp_path / "bad_prov"
+    bad_dir.mkdir()
+    bad_rec = json.loads((parsed_dir / "E09000028.json").read_text(encoding="utf-8"))
+    bad_rec["transport_and_active_travel_pots"][0].update(lat=51.5, lon=-0.08)
+    (bad_dir / "E09000028.json").write_text(json.dumps(bad_rec), encoding="utf-8")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["geocode_pots.py", "--parsed-dir", str(bad_dir), "--cache", str(cache_path), "--verify-cache", "--check-sync"],
+    )
+    assert geocoder.main() == 1
+
     # Confirm Stage 2.2b enforces both --verify-cache and --check-sync
     steps = daily_sync.build_stage2_validation_commands(parsed_dir, verified_source_builder["raw_dir"], cache_path)
     assert "--verify-cache" in steps[1][0] and "--check-sync" in steps[1][0]
@@ -149,7 +166,15 @@ def test_verify_map_boundaries_sync_fails_on_missing_or_extra_lpa(tmp_path: Path
     with pytest.raises(RuntimeError, match="missing=\\['MDC-OPDC'\\]"):
         daily_sync.verify_map_boundaries_sync(bnd, lpas_csv)
 
-    # If the repo already bundles london_lpa_boundaries.geojson, enforce live repo sync too
+    # Malformed feature (empty lpa_code) must fail closed
+    bnd.write_text(
+        json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"lpa_code": ""}, "geometry": {"type": "Polygon", "coordinates": []}}]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="Missing or empty lpa_code"):
+        daily_sync.verify_map_boundaries_sync(bnd, lpas_csv)
+
+    # Repo must bundle london_lpa_boundaries.geojson matching all active LPAs
     repo_bnd = ROOT / "config" / "london_lpa_boundaries.geojson"
-    if repo_bnd.is_file():
-        daily_sync.verify_map_boundaries_sync(repo_bnd, ROOT / "config" / "london_lpas.csv")
+    assert repo_bnd.is_file()
+    daily_sync.verify_map_boundaries_sync(repo_bnd, ROOT / "config" / "london_lpas.csv")

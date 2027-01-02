@@ -322,7 +322,11 @@ def _promotion_repo(tmp_path: Path) -> None:
     (tmp_path / "parsed/E09000001.json").write_text('{"lpa_code":"E09000001"}', encoding="utf-8")
     (tmp_path / "raw/E09000001/ifs.pdf").write_bytes(b"source")
     (tmp_path / "raw/manifest.json").write_text("{}", encoding="utf-8")
-    (tmp_path / "config/london_lpas.csv").write_text("lpa_code\nE09000001\n", encoding="utf-8")
+    (tmp_path / "config/london_lpas.csv").write_text("lpa_code,status\nE09000001,active\n", encoding="utf-8")
+    (tmp_path / "config/london_lpa_boundaries.geojson").write_text(
+        '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"lpa_code":"E09000001"},"geometry":{"type":"Polygon","coordinates":[]}}]}',
+        encoding="utf-8",
+    )
     for path in ("config/ifs_schema.json", "config/lcc_danger_hotspots_2026.json",
                  "eval/golden_queries.json", "data/geocode_cache.json"):
         (tmp_path / path).write_text("{}", encoding="utf-8")

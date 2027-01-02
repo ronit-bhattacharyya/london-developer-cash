@@ -869,24 +869,23 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if args.check_sync:
-        ok, errors, checked = check_cache_sync(args.parsed_dir, args.cache)
-        if not ok:
-            print(f"[FAIL] Geocode sync check failed ({len(errors)} error(s) across {checked} geocoded pots):", file=sys.stderr)
-            for err in errors:
-                print(f"  ERROR: {err}", file=sys.stderr)
-            return 1
-        print(f"[PASS] Verified 100% geocode cache provenance and sync across {checked} geocoded pots.")
-        return 0
-
-    if args.verify_cache:
-        ok, errors, checked = verify_cache_provenance(args.parsed_dir, args.cache)
-        if not ok:
-            print(f"[FAIL] Geocode cache provenance failed ({len(errors)} error(s) across {checked} geocoded pots):", file=sys.stderr)
-            for err in errors:
-                print(f"  ERROR: {err}", file=sys.stderr)
-            return 1
-        print(f"[PASS] Verified 100% geocode cache provenance across {checked} geocoded pots.")
+    if args.verify_cache or args.check_sync:
+        if args.verify_cache:
+            ok, errors, checked = verify_cache_provenance(args.parsed_dir, args.cache)
+            if not ok:
+                print(f"[FAIL] Geocode cache provenance failed ({len(errors)} error(s) across {checked} geocoded pots):", file=sys.stderr)
+                for err in errors:
+                    print(f"  ERROR: {err}", file=sys.stderr)
+                return 1
+            print(f"[PASS] Verified 100% geocode cache provenance across {checked} geocoded pots.")
+        if args.check_sync:
+            ok, errors, checked = check_cache_sync(args.parsed_dir, args.cache)
+            if not ok:
+                print(f"[FAIL] Geocode sync check failed ({len(errors)} error(s) across {checked} geocoded pots):", file=sys.stderr)
+                for err in errors:
+                    print(f"  ERROR: {err}", file=sys.stderr)
+                return 1
+            print(f"[PASS] Geocode cache and parsed records are 100% in sync ({checked} geocoded pots).")
         return 0
 
     cache: dict[str, Any] = {}
