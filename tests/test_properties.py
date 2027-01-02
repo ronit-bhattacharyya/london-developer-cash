@@ -267,9 +267,11 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
 @settings(max_examples=40, deadline=None)
 @given(old_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40), new_ids=st.frozensets(st.text("ABCDE0123456789-", min_size=3, max_size=8), max_size=40))
 def test_prop_compute_diff_never_treats_ordinal_ids_as_source_identity(old_ids: frozenset[str], new_ids: frozenset[str]) -> None:
-    d = daily_sync.compute_diff(
-        {"pots": {key: {} for key in old_ids}, "compliance": {}, "lpas": {}, "available": True},
-        {"pots": {key: {} for key in new_ids}, "compliance": {}, "lpas": {}, "available": True},
-    )
+    lpa = {"lpa_code": "E09000028", "reporting_year": "2025/26", "source_url": "https://example.test/source", "compliance_status": "published_on_time", "needs_human_review": 0, "quarantined_funding_streams_json": "[]"}
+    row = {"lpa_code": "E09000028", "reporting_year": "2025/26", "funding_stream": "S106", "status": "unallocated", "reporting_basis": "in_year", "amount_gbp": 1, "source_url": lpa["source_url"], "page_number": "4", "verbatim_row_label": "Valid cited row"}
+    def snapshot(ids):
+        return {"pots": {key: {**row, "pot_id": key} for key in ids}, "compliance": {}, "lpas": {lpa["lpa_code"]: lpa}, "available": True}
+    d = daily_sync.compute_diff(snapshot(old_ids), snapshot(new_ids))
     assert d["new_pots_count"] is None and d["removed_pots_count"] is None and d["new_pot_ids"] == []
-    assert d["record_counts_complete"] is False and d["baseline_available"] is False
+    assert d["record_counts_complete"] is False and d["baseline_available"] is True
+    assert all(event["kind"] == "index_details_changed" for event in d["events"])
