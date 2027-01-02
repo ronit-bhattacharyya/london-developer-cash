@@ -1417,6 +1417,16 @@ class LCCRetrievalEngine:
                 pass
         return []
 
+    VALID_SORT_MODES = frozenset({"relevance", "amount_desc", "amount_asc", "deadline_asc"})
+    MAX_OFFSET = 500
+
+    @staticmethod
+    def _safe_amount(row: dict[str, Any]) -> float | None:
+        val = row.get("amount_gbp")
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
+            return float(val)
+        return None
+
     def search(
         self,
         query: str,
@@ -1427,9 +1437,37 @@ class LCCRetrievalEngine:
         max_clawback_months: float | None = None,
         max_hotspot_dist_m: float | None = None,
         top_k: int = 5,
+        offset: int = 0,
+        sort_by: str | None = None,
     ) -> dict[str, Any]:
+        """Search or browse verified public transport funding pots.
+
+        ``query`` is a required argument; passing an explicit empty string
+        (``""``) enters browse mode, which skips FTS5/TF-IDF scoring, enforces
+        the same SQL authority/quarantine/status filters, and defaults to
+        ``sort_by="amount_desc"``. ``deadline_asc`` orders upcoming expiry
+        dates soonest first, then past expiry dates, then undated records
+        (tie-breaking by ``amount_gbp`` descending, with null amounts last).
+
+        ``deadline_coverage`` is computed over the ranked scope before the
+        ``max_clawback_months`` filter. ``total_matches`` is the post-filter
+        count after applying ``max_clawback_months`` and before applying
+        ``offset``/``top_k`` pagination. Every return envelope includes
+        ``sort_by``, ``offset``, and ``total_matches``.
+        """
         t0 = time.perf_counter()
         today = dt.date.today()
+        if sort_by is not None and sort_by not in self.VALID_SORT_MODES:
+            raise ValueError(f"Unsupported sort_by value: {sort_by!r}")
+        if not (0 <= offset <= self.MAX_OFFSET):
+            raise ValueError(f"offset must be between 0 and {self.MAX_OFFSET}")
+        query_clean = (query or "").strip()
+        is_browse = not bool(query_clean)
+        effective_sort = (
+            "amount_desc"
+            if (is_browse and (sort_by is None or sort_by == "relevance"))
+            else (sort_by or "relevance")
+        )
 
         has_explicit_borough = bool(borough and borough.strip())
         if has_explicit_borough:
@@ -1446,12 +1484,15 @@ class LCCRetrievalEngine:
                     "foi_recommended": False,
                     "borough_unresolved": True,
                     "message": f"Unknown borough/LPA filter: '{b_clean}'. Fail-closed: zero cross-borough results returned.",
+                    "sort_by": effective_sort,
+                    "offset": offset,
+                    "total_matches": 0,
                     "results": [],
                     "deadline_coverage": _deadline_coverage([], today),
                     "latency_ms": elapsed_ms,
                 }
         else:
-            lpa = self.infer_borough_from_query(query)
+            lpa = self.infer_borough_from_query(query_clean) if query_clean else None
 
         lpa_code = lpa["lpa_code"] if lpa else None
 
@@ -1469,6 +1510,9 @@ class LCCRetrievalEngine:
                     f"{lpa['lpa_name']} has not published a 2025/26 Infrastructure Funding Statement "
                     f"(statutory deadline: 31 Dec 2026). No figures fabricated; generate a Reg 121A FOI request."
                 ),
+                "sort_by": effective_sort,
+                "offset": offset,
+                "total_matches": 0,
                 "results": [],
                 "deadline_coverage": _deadline_coverage([], today),
                 "latency_ms": elapsed_ms,
@@ -1505,6 +1549,9 @@ class LCCRetrievalEngine:
                 "foi_recommended": True,
                 "reconciliation_flags": flags,
                 "message": message,
+                "sort_by": effective_sort,
+                "offset": offset,
+                "total_matches": 0,
                 "results": [],
                 "deadline_coverage": _deadline_coverage([], today),
                 "latency_ms": elapsed_ms,
@@ -1526,8 +1573,8 @@ class LCCRetrievalEngine:
         if category:
             clauses.append("category = ?")
             params.append(category)
-        status_query = query.replace("’", "'").replace("‘", "'")
-        if UNSPENT_QUERY_RE.search(status_query):
+        status_query = query_clean.replace("’", "'").replace("‘", "'")
+        if status_query and UNSPENT_QUERY_RE.search(status_query):
             negated_unallocated = list(NEGATED_UNALLOCATED_QUERY_RE.finditer(status_query))
             negated_unspent = list(NEGATED_UNSPENT_QUERY_RE.finditer(status_query))
             negated_spent = list(SPENT_NEGATION_QUERY_RE.finditer(status_query))
@@ -1574,6 +1621,9 @@ class LCCRetrievalEngine:
                 "compliance_status": lpa["compliance_status"] if lpa else "multi_borough",
                 "abstained": False,
                 "foi_recommended": False,
+                "sort_by": effective_sort,
+                "offset": offset,
+                "total_matches": 0,
                 "results": [],
                 "deadline_coverage": _deadline_coverage([], today),
                 "latency_ms": elapsed_ms,
@@ -1582,7 +1632,7 @@ class LCCRetrievalEngine:
         cand_by_id = {c["pot_id"]: c for c in candidates}
 
         # 1. Lexical BM25 rank via SQLite FTS5
-        exp_tokens = expand_query_tokens(query)
+        exp_tokens = expand_query_tokens(query_clean) if query_clean else []
         bm25_ranks: dict[str, int] = {}
         if exp_tokens:
             fts_query = " OR ".join(f'"{t}"' for t in dict.fromkeys(exp_tokens))
@@ -1603,27 +1653,33 @@ class LCCRetrievalEngine:
                 pass
 
         # 2. Semantic TF-IDF cosine similarity rank
-        q_tf = Counter(exp_tokens)
-        q_vec = {t: (cnt / max(len(exp_tokens), 1)) * self.idf.get(t, 1.0) for t, cnt in q_tf.items()}
-        q_norm = math.sqrt(sum(v * v for v in q_vec.values())) or 1.0
-        q_vec = {t: v / q_norm for t, v in q_vec.items()}
+        sem_ranks: dict[str, int] = {}
+        if exp_tokens:
+            q_tf = Counter(exp_tokens)
+            q_vec = {t: (cnt / max(len(exp_tokens), 1)) * self.idf.get(t, 1.0) for t, cnt in q_tf.items()}
+            q_norm = math.sqrt(sum(v * v for v in q_vec.values())) or 1.0
+            q_vec = {t: v / q_norm for t, v in q_vec.items()}
 
-        sem_scores: list[tuple[str, float]] = []
-        for pid, c in cand_by_id.items():
-            d_vec = json.loads(c["tfidf_vec_json"])
-            dot = sum(q_vec[t] * d_vec.get(t, 0.0) for t in q_vec)
-            sem_scores.append((pid, dot))
-        sem_scores.sort(key=lambda x: x[1], reverse=True)
-        sem_ranks = {pid: idx + 1 for idx, (pid, sc) in enumerate(sem_scores) if sc > 0}
+            sem_scores: list[tuple[str, float]] = []
+            for pid, c in cand_by_id.items():
+                d_vec = json.loads(c["tfidf_vec_json"])
+                dot = sum(q_vec[t] * d_vec.get(t, 0.0) for t in q_vec)
+                sem_scores.append((pid, dot))
+            sem_scores.sort(key=lambda x: x[1], reverse=True)
+            sem_ranks = {pid: idx + 1 for idx, (pid, sc) in enumerate(sem_scores) if sc > 0}
 
         # 3. Reciprocal Rank Fusion (RRF, k=60) + domain-aware urgency/hotspot boost
-        q_low = query.lower()
+        q_low = query_clean.lower()
         wants_urgent = any(w in q_low for w in ("clawback", "expir", "deadline", "urgent", "2027", "2028"))
         wants_hotspot = any(w in q_low for w in ("hotspot", "dangerous", "junction", "collision", "crash", "ksi"))
 
         fused: list[tuple[float, dict[str, Any]]] = []
         k = 60.0
         for pid, c in cand_by_id.items():
+            if is_browse:
+                fused.append((0.0, c))
+                continue
+
             rrf = 0.0
             if pid in bm25_ranks:
                 rrf += 1.0 / (k + bm25_ranks[pid])
@@ -1642,20 +1698,51 @@ class LCCRetrievalEngine:
             if rrf > 0 or not exp_tokens:
                 fused.append((rrf, c))
 
-        fused.sort(key=lambda x: (x[0], x[1]["amount_gbp"]), reverse=True)
+        if effective_sort == "amount_desc":
+            def _amount_desc_key(item: tuple[float, dict[str, Any]]) -> tuple[int, float, str]:
+                amt = self._safe_amount(item[1])
+                return (0, -amt, item[1]["pot_id"]) if amt is not None else (1, 0.0, item[1]["pot_id"])
+            fused.sort(key=_amount_desc_key)
+        elif effective_sort == "amount_asc":
+            def _amount_asc_key(item: tuple[float, dict[str, Any]]) -> tuple[int, float, str]:
+                amt = self._safe_amount(item[1])
+                return (0, amt, item[1]["pot_id"]) if amt is not None else (1, 0.0, item[1]["pot_id"])
+            fused.sort(key=_amount_asc_key)
+        elif effective_sort == "deadline_asc":
+            def _deadline_sort_key(item: tuple[float, dict[str, Any]]) -> tuple[int, dt.date, int, float, str]:
+                row = item[1]
+                expiry = _expiry_date(row["clawback_expiry_date"])
+                amt = self._safe_amount(row)
+                amt_missing = 0 if amt is not None else 1
+                neg_amt = -(amt if amt is not None else 0.0)
+                if expiry is not None and expiry >= today:
+                    return (0, expiry, amt_missing, neg_amt, row["pot_id"])
+                if expiry is not None:
+                    return (1, expiry, amt_missing, neg_amt, row["pot_id"])
+                return (2, dt.date.max, amt_missing, neg_amt, row["pot_id"])
+            fused.sort(key=_deadline_sort_key)
+        else:
+            def _relevance_key(item: tuple[float, dict[str, Any]]) -> tuple[float, int, float]:
+                amt = self._safe_amount(item[1])
+                return (item[0], 1 if amt is not None else 0, amt if amt is not None else 0.0)
+            fused.sort(key=_relevance_key, reverse=True)
 
         # Measure coverage over the full ranked scope BEFORE applying the deadline
-        # window or top_k limit. Unknown and expired dates never count as upcoming,
-        # and stored index-age month offsets are not used.
+        # window or offset/top_k pagination. Unknown and expired dates never count
+        # as upcoming, and stored index-age month offsets are not used.
         deadline_coverage = _deadline_coverage([row for _, row in fused], today)
         if max_clawback_months is not None:
             end = _window_end(today, max_clawback_months)
-            fused = [
+            filtered_fused = [
                 (score, row)
                 for score, row in fused
                 if (expiry := _expiry_date(row["clawback_expiry_date"])) is not None
                 and today <= expiry <= end
             ]
+        else:
+            filtered_fused = fused
+
+        total_matches = len(filtered_fused)
 
         headline_q_lpas: dict[str, int] = (
             {
@@ -1676,7 +1763,7 @@ class LCCRetrievalEngine:
             "Borough-wide Schedule 2 headline totals withheld pending council clarification."
         )
         results = []
-        for score, c in fused[:top_k]:
+        for score, c in filtered_fused[offset : offset + top_k]:
             item: dict[str, Any] = {
                 "pot_id": c["pot_id"],
                 "score": round(score, 5),
@@ -1727,6 +1814,9 @@ class LCCRetrievalEngine:
             "compliance_status": lpa["compliance_status"] if lpa else "multi_borough",
             "abstained": False,
             "foi_recommended": False,
+            "sort_by": effective_sort,
+            "offset": offset,
+            "total_matches": total_matches,
             "results": results,
             "deadline_coverage": deadline_coverage,
             "latency_ms": elapsed_ms,
