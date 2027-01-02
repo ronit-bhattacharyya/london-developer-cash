@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import shutil
+import sqlite3
 from pathlib import Path
 
 import api.main as api_main
 import pytest
+from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+from scripts.retrieval_engine import build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -131,41 +134,68 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
 
 
 def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
-    """Preserve L01/L02 positive retrieval checks and verify renumbered surviving pot IDs in an unquarantined fixture."""
+    """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
     parsed_copy = tmp_path / "parsed"
-    parsed_copy.mkdir()
-    sw = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
+    sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
     sw["reconciliation_checks"]["needs_human_review"] = False
     (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
 
-    db_path = tmp_path / "southwark_unquarantined.db"
+    db_path = tmp_path / "full_corpus_southwark_unquarantined.db"
     build_index(
         parsed_dir=parsed_copy,
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=db_path,
     )
-    eng = LCCRetrievalEngine(db_path=db_path)
 
-    # L01: Mandela Way cycle infrastructure S106 remains POT-001
-    r1 = eng.search("Mandela Way cycle infrastructure Old Kent Road S106", borough="Southwark", top_k=5)
-    assert r1["abstained"] is False
-    assert r1["results"][0]["pot_id"] == "E09000028-POT-001"
-    assert r1["results"][0]["amount_gbp"] == 249900.0
+    # Directly verify all indexed Southwark rows without ranking or filters
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT pot_id, amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = 'E09000028' ORDER BY pot_id"
+        ).fetchall()
+    assert len(rows) == 8
+    by_id = {pot_id: (amt, lbl) for pot_id, amt, lbl in rows}
+    assert by_id["E09000028-POT-001"][0] == 249900.0
+    assert by_id["E09000028-POT-008"][0] == 3485116.4
+    assert all("CIL Highways 2024-25" not in lbl for _, _, lbl in rows)
+    assert all("TfL Transport S106" not in lbl for _, _, lbl in rows)
 
-    # L02: Fourth Tranche NCIL renumbers cleanly from POT-009 -> POT-008 after removing CIL Highways 2024-25
-    r2 = eng.search(
-        "Fourth Tranche Neighbourhood CIL allocations unspent",
-        borough="Southwark",
-        funding_stream="Neighbourhood_CIL",
-        status="allocated_unspent",
-        top_k=5,
+    # Run the full gated evaluator on L01 + L02 (preserving positive retrieval, citation & isolation gates)
+    golden_path = tmp_path / "southwark_positive_golden.json"
+    golden_path.write_text(
+        json.dumps(
+            {
+                "version": "southwark-unquarantined-fixture",
+                "cases": [
+                    {
+                        "id": "L01_southwark_mandela_way_cycle",
+                        "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+                        "borough": "Southwark",
+                        "expected_lpa_code": "E09000028",
+                        "expected_pot_ids": ["E09000028-POT-001"],
+                    },
+                    {
+                        "id": "L02_southwark_ncil_tranche4",
+                        "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+                        "borough": "Southwark",
+                        "funding_stream": "Neighbourhood_CIL",
+                        "status": "allocated_unspent",
+                        "expected_lpa_code": "E09000028",
+                        "expected_pot_ids": ["E09000028-POT-008"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
     )
-    assert r2["abstained"] is False
-    assert r2["results"][0]["pot_id"] == "E09000028-POT-008"
-    assert r2["results"][0]["amount_gbp"] == 3485116.4
-    assert all("CIL Highways 2024-25" not in r["citation"]["verbatim_row_label"] for r in r2["results"])
-    assert all("TfL Transport S106" not in r["citation"]["verbatim_row_label"] for r in r2["results"])
+    report = evaluate_retrieval(db_path=db_path, golden_path=golden_path)
+    assert report["all_gates_passed"] is True
+    assert report["metrics"]["borough_isolation_precision"] == 1.0
+    assert report["metrics"]["citation_completeness"] == 1.0
+    assert report["metrics"]["mayoral_cil_contamination"] == 0.0
+    assert report["metrics"]["recall_at_5"] == 1.0
+    assert report["metrics"]["mrr"] == 1.0
 
 
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
