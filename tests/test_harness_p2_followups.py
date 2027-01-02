@@ -107,6 +107,19 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("Borough cycling allocation (excluding TfL pass-through)", "Total CIL receipts including interest; Mayoral CIL is not part of this total"),
         ("Borough cycling allocation (excluding all TfL pass-through)", "Total CIL receipts (TfL pass-through excluded)"),
         ("Borough cycling allocation (TfL pass-through excluded)", "Total CIL receipts excluding Mayoral CIL"),
+        ("TfL cycleway", "Borough CIL for Crossrail station capital projects"),
+        ("TfL cycleway", "Crossrail stations accessibility improvements"),
+        ("TfL cycleway", "Borough CIL funded Crossrail station access works costing £500,000"),
+        ("TfL cycleway", "Borough CIL contributions spent on Crossrail station access"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL; interest included in the total"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest included in the total"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest which is included in the total"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL; interest earned £5,000. It is included in this total"),
+        ("TfL cycleway", "Borough CIL for Crossrail station access works with funding of £1,000,000"),
+        ("TfL cycleway", "Crossrail station funding from Borough CIL"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL; however, it is not included in this total"),
+        ("TfL pass-through excluded; interest is included in this pot", "Total Borough CIL excluding MCIL"),
+        ("TfL pass-through excluded, with interest which is included in the total", "Total Borough CIL excluding MCIL"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
@@ -114,8 +127,40 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     for bad_lbl in (
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2", "Total receipts including Mayoral Community Infrastructure Levy",
         "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
-        "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts",
-        "Total CIL receipts including Elizabeth Line contributions",
+        "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts", "Total CIL receipts including Crossrail",
+        "Total Borough CIL including Crossrail station levy receipts",
+        "Total Borough CIL including Crossrail station: levy receipts £1,000",
+        "Borough CIL total includes levy receipts remitted to TfL for Crossrail station",
+        "Borough CIL including Crossrail station contributions and payments",
+        "Borough CIL including Crossrail station £1.5m in levy receipts",
+        "Borough CIL including Crossrail station grant to TfL",
+        "Total Borough CIL including Crossrail station transfer",
+        "Total Borough CIL including Crossrail station funding",
+        "Borough CIL and Mayoral contributions from Crossrail station",
+        "Total Borough CIL including Crossrail station amounts collected on behalf of the Mayor",
+        "Total Borough CIL includes Crossrail station monies payable to the Mayor",
+        "Total Borough CIL including Crossrail station amounts collected on behalf of TfL",
+        "Total Borough CIL including Crossrail station surcharge",
+        "Total Borough CIL excluding MCIL, which remains included in Borough CIL",
+        "Contributions from Crossrail station are included in Borough CIL total",
+        "Total Borough CIL excluding MCIL, but also included in this total",
+        "Total excluding MCIL; it is included in this total",
+        "Total Borough CIL excluding MCIL; its receipts are included in this total",
+        "Total Borough CIL including Crossrail station £1,000 collected for the Mayor",
+        "Total Borough CIL including £500,000 in surcharges collected on behalf of the Greater London Authority for Crossrail station",
+        "Total Borough CIL excluding MCIL; however, it remains included in this total",
+        "Total Borough CIL excluding MCIL. It remains included in this total",
+        "Total CIL receipts excluding MCIL\nIt remains included in this total",
+        "Total Borough CIL, MCIL excluded; it is included in this total",
+        "Total Borough CIL, MCIL excluded\nIt is included in this total",
+        "Total Borough CIL excluding MCIL; note: it is still included",
+        "Total Borough CIL including Crossrail station £1,000,000 collected on behalf of Transport for London",
+        "Total Borough CIL including £500,000 in surcharges for Crossrail station",
+        "Total Borough CIL including Crossrail station allocations",
+        "Funds from Crossrail station included in Borough CIL",
+        "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
+        "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
+        "Total Borough CIL excluding MCIL2 " + ("supporting schedule detail " * 5) + "which is included in the reported total",
         "TfL pass-through not included in the administration subtotal but included in this pot",
         "Mayoral CIL excluded in part", "Total CIL receipts excluding Mayoral CIL only in part", "Total receipts not fully excluding Mayoral CIL", "Total receipts include not only Borough CIL but also Mayoral CIL",
         "Total unspent Borough CIL/MCIL2", "Total receipts including pass-through remittance from TfL", "Total CIL receipts including (Mayoral CIL)",
@@ -133,6 +178,32 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     bad_headline["cil_schedule_2_para_1"]["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = "Total unspent Borough CIL plus MCIL2"
     ok, errs, _ = validate_record(bad_headline, audit_strict=True)
     assert not ok and any("headline total citation contradicts" in e for e in errs)
+    bad_pot_split = _rec()
+    bad_pot_split["transport_and_active_travel_pots"][0]["description"] = "Cycling pot excluding"
+    bad_pot_split["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = "TfL pass-through receipts"
+    ok, errs, _ = validate_record(bad_pot_split, audit_strict=True)
+    assert not ok and any("tfl pass-through" in e for e in errs)
+    split_tfl_phrase = _rec()
+    split_tfl_phrase["transport_and_active_travel_pots"][0]["description"] = "TfL"
+    split_tfl_phrase["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = "pass-through receipts"
+    ok, errs, _ = validate_record(split_tfl_phrase, audit_strict=True)
+    assert not ok and any("tfl pass-through" in e for e in errs)
+    relative_tfl_inclusion = _rec()
+    relative_tfl_inclusion["transport_and_active_travel_pots"][0]["description"] = (
+        "TfL pass-through excluded, which is included in this pot"
+    )
+    ok, errs, _ = validate_record(relative_tfl_inclusion, audit_strict=True)
+    assert not ok and any("tfl pass-through" in e for e in errs)
+    for bad_tfl_desc in (
+        "TfL pass-through excluded; it is included in this pot",
+        "TfL pass-through excluded; it remains in this pot",
+        "TfL pass-through excluded\nIt is included in this pot",
+        "TfL pass-through excluded; however, its receipts remain included",
+    ):
+        bad_tfl = _rec()
+        bad_tfl["transport_and_active_travel_pots"][0]["description"] = bad_tfl_desc
+        ok, errs, _ = validate_record(bad_tfl, audit_strict=True)
+        assert not ok and any("tfl pass-through" in e for e in errs)
 
 
 @pytest.mark.parametrize(
@@ -143,6 +214,9 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False), (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
         (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False), (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
         (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.0, "Row £123 456 end", False), (310462.5, "Row £310,462.50 380 Next Project", True), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row \u2014£123.45 end", False), (123.45, "Row £123.45\u2013 end", False), (123.45, "Row £123.45 \u2212 end", False),
+        (123.45, "Row £123.45 - end", False), (123.45, "Row £123.45 -", False), (123.45, "Row £123.45 -† end", False),
+        (123.45, "Row £123.45 -* end", False), (123.45, "Row £123.45 -, end", False),
+        (123.45, "Receipts £123.45 - see note", False), (123.45, "Row £123.45 - expenditure", False), (123.45, "Row £123.45 - 0.00", False), (123.45, "Row £123.45 - £50.00", False),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False), (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
         (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True), (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
         (2_414_985.83, "the reported year £2,414,985.83 b Total amount of CIL receipts", True),

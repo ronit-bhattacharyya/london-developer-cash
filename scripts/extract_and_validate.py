@@ -19,6 +19,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from bisect import bisect_left, bisect_right
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -70,27 +71,101 @@ TFL_PASSTHROUGH_RE = re.compile(
 
 # Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
 _MCIL_TERM_RE = re.compile(
-    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)"
-    r"|elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?"
+    r"|crossrail|elizabeth\s+line"
+    r"|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
+_MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
+    r"^\s+(?:stations?|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b",
+    re.IGNORECASE,
+)
+_MCIL_AUTHORITY_RE = (
+    r"(?:the\s+)?(?:mayor(?:al\s+authority)?|tfl|transport\s+for\s+london|gla|greater\s+london\s+authority)"
+)
+_MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
+    rf"\b(?:mayoral|levy|surcharges?|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through"
+    rf"|(?:to|from)\s+(?:tfl|transport\s+for\s+london)|contributions?\s+from"
+    rf"|(?:collected|received|remitted|paid)\s+(?:for|to|from|on\s+behalf\s+of)\s+{_MCIL_AUTHORITY_RE}"
+    rf"|(?:money|monies|funds?|payments?|amounts?)\s+payable\s+to\s+{_MCIL_AUTHORITY_RE}"
+    rf"|on\s+behalf\s+of\s+{_MCIL_AUTHORITY_RE})\b",
+    re.IGNORECASE,
+)
+_MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
+    r"\b(?:allocations?|contributions?|fund(?:s|ing)?|payments?|grants?|amounts?|charges?|fees?|(?<!borough )cil)\b",
+    re.IGNORECASE,
+)
+_MCIL_CLAUSE_BOUNDARY_RE = re.compile(r";|\n|(?<!\bexcl)\.(?!\d)", re.IGNORECASE)
 _COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?)\b", re.IGNORECASE)
 _UNAMB_NEG_BEFORE_RE = re.compile(
     r"(?:^|[\s.;:,()])(?:does\s+not\s+(?:currently\s+)?include|not\s+including|without(?:\s+any)?|exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|excl\.?(?:\s+(?:all|any|the))?)\s*$",
     re.IGNORECASE,
 )
 _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
+_UNAMBIG_EXCLUSION_CONTRADICTION_RE = re.compile(
+    r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b"
+    r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
+    r"|\bbut\s+(?:is\s+|are\s+)?(?:also\s+)?included\b",
+    re.IGNORECASE,
+)
+_MCIL_RELATIVE_INCLUSION_RE = re.compile(
+    r"\b(?:(?:which|that)\s+(?:(?:is|are|remains?|still)\s+)?included|which\s+continues\s+to\s+be\s+included)",
+    re.IGNORECASE,
+)
+_MCIL_CROSS_CLAUSE_INCLUSION_RE = re.compile(
+    r"\s*(?:(?:however|though|although|yet|but|note|in\s+fact)[,:]?\s+){0,2}"
+    r"(?:it|that|this|they|these|those|(?:its|their)\s+(?:receipts?|funds?|monies|amounts?|contributions?|levy)|the\s+(?:above|latter|levy))"
+    r"\s+(?:(?:is|are|was|were|remains?|still|also|partially|continues?\s+to\s+be)\s+){1,4}"
+    r"(?:included|counted|retained|part\s+of\b|in\s+(?:this|the)\s+(?:pot|total|figure|amount|balance|receipts?|borough\s+cil)\b)",
+    re.IGNORECASE,
+)
+_MCIL_PARENTHETICAL_INCLUSION_RE = re.compile(
+    r"\(\s*(?:it|this|that|they|these|those)\s+(?:(?:is|are|was|were|remains?|still|also)\s+){1,3}included\b",
+    re.IGNORECASE,
+)
 
 
-def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
-    prefix, tail = text[max(0, start - 45) : start], text[end:]
-    if re.search(r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|\b(?:but\s+(?:is\s+)?included|included\s+in\s+this)\b", prefix + " " + tail[:60], re.IGNORECASE):
+def _exclusion_contradiction_positions(text: str, offset: int = 0) -> list[int]:
+    positions = [offset + match.start() for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(text)]
+    positions.extend(
+        offset + match.start()
+        for match in _MCIL_RELATIVE_INCLUSION_RE.finditer(text)
+        if not re.search(r"\binterest\s*$", text[max(0, match.start() - 24) : match.start()], re.IGNORECASE)
+    )
+    return sorted(positions)
+
+
+def _last_cross_clause_inclusion(text: str, boundaries: list[tuple[int, int]]) -> int:
+    for i in range(len(boundaries) - 1, -1, -1):
+        if _MCIL_CROSS_CLAUSE_INCLUSION_RE.match(text, boundaries[i][1]):
+            return i
+    return -1
+
+
+def _is_unambiguously_excluded(
+    text: str,
+    start: int,
+    end: int,
+    clause_end: int,
+    contradiction_positions: list[int],
+    has_later_inclusion: bool = False,
+) -> bool:
+    prefix, tail = text[max(0, start - 45) : start], text[end : min(clause_end, end + 80)]
+    if _UNAMBIG_EXCLUSION_CONTRADICTION_RE.search(prefix + " " + tail[:80]) or bisect_left(
+        contradiction_positions, end
+    ) < len(contradiction_positions):
         return False
     if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
         return False
     if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!this\s+(?:pot|total|amount|figure)\b)))\b", tail, re.IGNORECASE):
+        return False
+    if re.match(r"^\s*(?:(?:is|are|remains?|still)\s+)?included\s+in\s+(?:this|the)\b", tail, re.IGNORECASE):
+        return False
+    if _MCIL_PARENTHETICAL_INCLUSION_RE.search(tail[:80]):
+        return False
+    if has_later_inclusion:
         return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
         return True
@@ -101,10 +176,87 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
     norm = DASH_VARIANTS_RE.sub("-", label)
     if _COORD_BCIL_MCIL_RE.search(norm):
         return True
+    boundaries = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(norm)]
+    last_reversal = _last_cross_clause_inclusion(norm, boundaries)
+    clause_contexts: dict[int, tuple[bool, bool]] = {}
+    contradiction_contexts: dict[int, list[int]] = {}
+    boundary_index = 0
+    clause_start = 0
     for m in _MCIL_TERM_RE.finditer(norm):
-        if not _is_unambiguously_excluded(norm, m.start(), m.end()):
+        while boundary_index < len(boundaries) and boundaries[boundary_index][1] <= m.start():
+            clause_start = boundaries[boundary_index][1]
+            boundary_index += 1
+        clause_end = boundaries[boundary_index][0] if boundary_index < len(boundaries) else len(norm)
+        if _is_nonfinancial_project_reference(
+            norm, m.start(), m.end(), clause_start, clause_end, boundary_index, clause_contexts
+        ):
+            continue
+        if boundary_index not in contradiction_contexts:
+            clause_text = norm[clause_start:clause_end]
+            contradiction_contexts[boundary_index] = _exclusion_contradiction_positions(clause_text, clause_start)
+        if not _is_unambiguously_excluded(
+            norm, m.start(), m.end(), clause_end, contradiction_contexts[boundary_index],
+            boundary_index == last_reversal,
+        ):
             return True
     return False
+
+
+def _is_borough_cil_funding_match(
+    clause_text: str, rel_start: int, rel_end: int, has_borough_cil_for: bool | None = None
+) -> bool:
+    before = clause_text[max(0, rel_start - 40) : rel_start]
+    after = clause_text[rel_end : rel_end + 100]
+    if (
+        re.search(r"\bborough\s+cil\s+$", before, re.IGNORECASE)
+        and not re.match(r"^\s+from\b", after, re.IGNORECASE)
+    ):
+        return True
+    if clause_text[rel_start:rel_end].casefold() not in {"fund", "funds", "funding"}:
+        return False
+    if has_borough_cil_for is None:
+        has_borough_cil_for = bool(re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE))
+    return bool(
+        re.match(r"^\s+(?:from|via|through)\s+borough\s+cil\b", after, re.IGNORECASE)
+        or (
+            re.search(r"\bwith\s+$", before, re.IGNORECASE)
+            and re.match(r"^\s+of\b", after, re.IGNORECASE)
+            and has_borough_cil_for
+        )
+    )
+
+
+def _is_nonfinancial_project_reference(
+    text: str,
+    start: int,
+    end: int,
+    clause_start: int,
+    clause_end: int,
+    clause_index: int,
+    clause_contexts: dict[int, tuple[bool, bool]],
+) -> bool:
+    if text[start:end].casefold() not in {"crossrail", "elizabeth line"}:
+        return False
+    if not _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80]):
+        return False
+
+    if clause_index not in clause_contexts:
+        clause_text = text[clause_start:clause_end]
+        has_direct_financial_context = bool(_MCIL_DIRECT_FINANCIAL_CONTEXT_RE.search(clause_text))
+        has_borough_cil_for = bool(re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE))
+        project_financial_spans = [
+            (match.start(), match.end())
+            for match in _MCIL_PROJECT_FINANCIAL_CONTEXT_RE.finditer(clause_text)
+        ]
+        has_safe_project_funding = all(
+            _is_borough_cil_funding_match(clause_text, span_start, span_end, has_borough_cil_for)
+            for span_start, span_end in project_financial_spans
+        )
+        clause_contexts[clause_index] = (has_direct_financial_context, has_safe_project_funding)
+    has_direct_financial_context, has_safe_project_funding = clause_contexts[clause_index]
+    if has_direct_financial_context:
+        return False
+    return has_safe_project_funding
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
 EDITORIAL_LABEL_RE = re.compile(
@@ -427,7 +579,13 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or raw_left.endswith(("\u2013", "\u2014", "\u2015")) or after.startswith(("-", "\u2013", "\u2014", "\u2015")) or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
+                if (
+                    left.endswith("-")
+                    or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
+                    or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
+                    or re.match(r"^\s+-", after)
+                    or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
+                ):
                     continue
                 if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
@@ -755,7 +913,9 @@ def validate_record(
         if lbl and EDITORIAL_LABEL_RE.search(lbl):
             emit_audit(f"[H1.2] pot[{idx}]: verbatim_row_label contains editorial commentary ('{lbl}')")
 
-        text_blob = DASH_VARIANTS_RE.sub("-", f"{pot.get('description', '')} {lbl}".lower())
+        desc_norm = DASH_VARIANTS_RE.sub("-", str(pot.get("description") or "").lower())
+        lbl_norm = DASH_VARIANTS_RE.sub("-", lbl.lower())
+        text_blob = f"{desc_norm} {lbl_norm}"
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
                 if bad == "crossrail":
@@ -766,10 +926,43 @@ def validate_record(
                         seen_city_s106_keys.add(exc_key)
                         continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
+        tfl_contaminated = False
+        tfl_contexts: dict[str, tuple[list[tuple[int, int]], list[int], int, dict[int, list[int]]]] = {}
+        field_boundary = len(desc_norm) + 1
         for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
-            if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):
-                errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
+            if m_tfl.start() < field_boundary < m_tfl.end():
+                tfl_contaminated = True
                 break
+            in_description = m_tfl.end() <= len(desc_norm)
+            field_text = desc_norm if in_description else lbl_norm
+            field_offset = 0 if in_description else field_boundary
+            rel_start, rel_end = m_tfl.start() - field_offset, m_tfl.end() - field_offset
+            if field_text not in tfl_contexts:
+                field_bounds = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(field_text)]
+                tfl_contexts[field_text] = (
+                    field_bounds, [b[1] for b in field_bounds],
+                    _last_cross_clause_inclusion(field_text, field_bounds), {},
+                )
+            boundaries, bound_ends, last_reversal, contradiction_contexts = tfl_contexts[field_text]
+            boundary_index = bisect_right(bound_ends, rel_start)
+            clause_start = boundaries[boundary_index - 1][1] if boundary_index > 0 else 0
+            clause_end = boundaries[boundary_index][0] if boundary_index < len(boundaries) else len(field_text)
+            if boundary_index not in contradiction_contexts:
+                contradiction_contexts[boundary_index] = _exclusion_contradiction_positions(
+                    field_text[clause_start:clause_end], clause_start
+                )
+            if not _is_unambiguously_excluded(
+                field_text,
+                rel_start,
+                rel_end,
+                clause_end,
+                contradiction_contexts[boundary_index],
+                boundary_index == last_reversal,
+            ):
+                tfl_contaminated = True
+                break
+        if tfl_contaminated:
+            errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
         if any(k in text_blob for k in ("mayoral community infrastructure levy", "elizabeth line levy")):
             errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('mayoral levy')")
 
