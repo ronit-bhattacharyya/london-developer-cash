@@ -27,13 +27,32 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
+        id: stage2
         run: |
-          python scripts/daily_sync.py --parsed-dir parsed --no-promote
-          python scripts/coverage_snapshot.py --db data/lcc_search.staging.db --out data/coverage_snapshot.json
+          STAGING_OUT="$(mktemp -d "${RUNNER_TEMP}/lcc-staging.XXXXXX")"
+          echo "staging_out=${STAGING_OUT}" >> "$GITHUB_OUTPUT"
+          python scripts/daily_sync.py --parsed-dir parsed --no-promote --staging-out-dir "${STAGING_OUT}"
+          python scripts/coverage_snapshot.py --db "${STAGING_OUT}/lcc_search.staging.db" --out "${STAGING_OUT}/coverage_snapshot.json"
 
       - name: Verify Staging Artifact Pair Exists
+        env:
+          STAGING_OUT: ${{ steps.stage2.outputs.staging_out }}
         run: |
-          python -c "import hashlib,json,pathlib; m=json.loads(pathlib.Path('data/staging_generation.json').read_text()); pairs=[('db','data/lcc_search.staging.db'),('eval_report','data/staging_eval_report.json')]; [(_ for _ in ()).throw(AssertionError(p)) for k,p in pairs if not pathlib.Path(p).stat().st_size or hashlib.file_digest(open(p,'rb'),'sha256').hexdigest()!=m['artifacts'][k]['sha256']]; print('OK', m['generation_id'])"
+          python - <<'PY'
+          import hashlib, json, os, pathlib
+
+          out_dir = pathlib.Path(os.environ["STAGING_OUT"])
+          assert not (out_dir / ".lcc-staging.in-progress").exists(), "staging marker still present"
+          manifest = json.loads((out_dir / "staging_generation.json").read_text(encoding="utf-8"))
+          for key, name in (("db", "lcc_search.staging.db"), ("eval_report", "staging_eval_report.json")):
+              artifact = out_dir / name
+              assert artifact.stat().st_size > 0, f"empty {name}"
+              with artifact.open("rb") as handle:
+                  digest = hashlib.file_digest(handle, "sha256").hexdigest()
+              assert digest == manifest["artifacts"][key]["sha256"], f"digest mismatch: {name}"
+          assert (out_dir / "coverage_snapshot.json").stat().st_size > 0, "empty coverage_snapshot.json"
+          print("OK", manifest["generation_id"])
+          PY
 
       - name: Upload Evaluated Staging Artifacts
         if: success()
@@ -42,7 +61,7 @@ jobs:
           name: lcc-offline-staging-artifacts
           if-no-files-found: error
           path: |
-            data/lcc_search.staging.db
-            data/staging_eval_report.json
-            data/staging_generation.json
-            data/coverage_snapshot.json
+            ${{ steps.stage2.outputs.staging_out }}/lcc_search.staging.db
+            ${{ steps.stage2.outputs.staging_out }}/staging_eval_report.json
+            ${{ steps.stage2.outputs.staging_out }}/staging_generation.json
+            ${{ steps.stage2.outputs.staging_out }}/coverage_snapshot.json

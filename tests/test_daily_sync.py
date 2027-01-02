@@ -298,3 +298,24 @@ def test_staging_manifest_swap_failure_rolls_back_and_interrupt_keeps_marker(
     with pytest.raises(KeyboardInterrupt):
         daily_sync.main()
     assert (tmp_path / "data/.lcc-staging.in-progress").exists()
+
+
+def test_staging_out_dir_isolates_artifacts_and_guards_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _promotion_repo(tmp_path)
+    out_dir = tmp_path / "isolated_out"
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(daily_sync, "run_step", _staging_fake_step)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--staging-out-dir", str(out_dir)])
+    with pytest.raises(RuntimeError, match="only valid with --no-promote"):
+        daily_sync.main()
+
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--no-promote", "--staging-out-dir", str(out_dir)])
+    assert daily_sync.main() == 0
+    gen = json.loads((out_dir / "staging_generation.json").read_text(encoding="utf-8"))
+    assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(out_dir / "lcc_search.staging.db")
+    assert gen["artifacts"]["eval_report"]["sha256"] == daily_sync._sha256_file(out_dir / "staging_eval_report.json")
+    assert not (out_dir / ".lcc-staging.in-progress").exists()
+    assert not (tmp_path / "data/lcc_search.staging.db").exists()
+    assert not (tmp_path / "data/staging_generation.json").exists()
