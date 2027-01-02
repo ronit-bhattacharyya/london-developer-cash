@@ -115,6 +115,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Total CIL receipts (including Mayoral CIL)", "Total Borough CIL incl. MCIL2", "Total receipts including Mayoral Community Infrastructure Levy",
         "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
         "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts", "Total CIL receipts including Crossrail",
+        "Total Borough CIL including Crossrail station levy receipts",
         "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
         "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "TfL pass-through not included in the administration subtotal but included in this pot",
@@ -138,6 +139,11 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     bad_pot_split["transport_and_active_travel_pots"][0]["description"] = "Cycling pot excluding"
     bad_pot_split["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = "TfL pass-through receipts"
     ok, errs, _ = validate_record(bad_pot_split, audit_strict=True)
+    assert not ok and any("tfl pass-through" in e for e in errs)
+    split_tfl_phrase = _rec()
+    split_tfl_phrase["transport_and_active_travel_pots"][0]["description"] = "TfL"
+    split_tfl_phrase["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = "pass-through receipts"
+    ok, errs, _ = validate_record(split_tfl_phrase, audit_strict=True)
     assert not ok and any("tfl pass-through" in e for e in errs)
 
 

@@ -71,8 +71,10 @@ TFL_PASSTHROUGH_RE = re.compile(
 # Fail-closed MCIL contradiction detector: flags any MCIL/TfL pass-through mention unless unambiguously excluded
 _MCIL_TERM_RE = re.compile(
     r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?"
-    r"|crossrail(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b)"
-    r"|elizabeth\s+line(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b)"
+    r"|crossrail(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b"
+    r"(?![^.;:\n]{0,80}\b(?:levy|receipts?|revenue|contributions?|funds?|payments?|income|allocations?|amounts?|balance|grants?|expenditure|spend|costs?|charges?|budgets?|capital)\b|[^.;:\n]{0,80}£\s*\d))"
+    r"|elizabeth\s+line(?!\s+(?:station|cycle|cycling|bike|footbridge|bridge|access|plaza|public\s+realm|interchange|highway|junction)\b"
+    r"(?![^.;:\n]{0,80}\b(?:levy|receipts?|revenue|contributions?|funds?|payments?|income|allocations?|amounts?|balance|grants?|expenditure|spend|costs?|charges?|budgets?|capital)\b|[^.;:\n]{0,80}£\s*\d))"
     r"|tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through"
     r"|pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl"
     r"|cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
@@ -716,12 +718,18 @@ def validate_record(
                         continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
         tfl_contaminated = False
-        for field_text in (desc_norm, lbl_norm):
-            for m_tfl in TFL_PASSTHROUGH_RE.finditer(field_text):
-                if not _is_unambiguously_excluded(field_text, m_tfl.start(), m_tfl.end()):
-                    tfl_contaminated = True
-                    break
-            if tfl_contaminated:
+        field_boundary = len(desc_norm) + 1
+        for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
+            if m_tfl.start() < field_boundary < m_tfl.end():
+                tfl_contaminated = True
+                break
+            in_description = m_tfl.end() <= len(desc_norm)
+            field_text = desc_norm if in_description else lbl_norm
+            field_offset = 0 if in_description else field_boundary
+            if not _is_unambiguously_excluded(
+                field_text, m_tfl.start() - field_offset, m_tfl.end() - field_offset
+            ):
+                tfl_contaminated = True
                 break
         if tfl_contaminated:
             errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('tfl pass-through')")
