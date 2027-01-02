@@ -65,3 +65,10 @@ def test_negated_unallocated_intent_excludes_unallocated_records(engine) -> None
     assert {row["status"] for row in result["results"]} == {
         "allocated_unspent", "spent_in_year", "secured_not_received", "allocation_reported"
     }
+
+
+def test_negated_unspent_intent_excludes_unspent_records(engine) -> None:
+    result = engine.search("cycling funds that are not unspent", borough="Southwark", top_k=10)
+    assert {row["status"] for row in result["results"]} == {
+        "spent_in_year", "secured_not_received", "allocation_reported"
+    }
