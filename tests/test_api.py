@@ -694,12 +694,19 @@ def test_bundled_legacy_index_without_optional_flags_remains_usable(tmp_path, mo
     assert client.get("/api/map").status_code == 200
 
 
-def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypatch):
+@pytest.mark.parametrize("option", ["content='pots'", '"content"=\'pots\'', "[content]='pots'"])
+def test_fts_external_content_option_detection_includes_quoted_names(option):
+    assert api_main._fts_has_external_content(f"CREATE VIRTUAL TABLE pots_fts USING fts5(description, {option})")
+
+
+@pytest.mark.parametrize("promotion_id", [None, "first-promotion"])
+def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypatch, promotion_id):
     db = tmp_path / "promoted.db"
     build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
                 REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
-    with sqlite3.connect(db) as conn:
-        conn.execute("INSERT INTO meta (key, value) VALUES ('sync_promotion_id', 'first-promotion')")
+    if promotion_id is not None:
+        with sqlite3.connect(db) as conn:
+            conn.execute("INSERT INTO meta (key, value) VALUES ('sync_promotion_id', ?)", (promotion_id,))
     monkeypatch.setattr(api_main, "DB_PATH", db)
     calls = 0
     original = api_main._fts_rows_match_pots
@@ -713,9 +720,10 @@ def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypa
     with TestClient(api_main.app) as client:
         assert client.get("/api/health").status_code == 200
         assert client.get("/api/health").status_code == 200
-        assert calls == 1
+        calls_after_warmup = calls
+        assert client.get("/api/health").status_code == 200
+        assert calls == calls_after_warmup and calls_after_warmup <= 2
         with sqlite3.connect(db) as conn:
             conn.execute("UPDATE pots_fts SET description='stale content' WHERE rowid=(SELECT MIN(rowid) FROM pots_fts)")
-            conn.execute("UPDATE meta SET value='second-promotion' WHERE key='sync_promotion_id'")
         assert client.get("/api/health").status_code == 503
-    assert calls == 2
+    assert calls == calls_after_warmup + 1

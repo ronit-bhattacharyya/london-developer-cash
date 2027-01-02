@@ -45,7 +45,7 @@ CORS_ORIGINS = [
 ] or ["*"]
 CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map"}
 _FTS_VALIDATION_LOCK = threading.Lock()
-_FTS_VALIDATED_PROMOTIONS: set[tuple[str, str]] = set()
+_FTS_VALIDATED_SNAPSHOTS: set[tuple[str, str | None, tuple[tuple[int, int, int, int] | None, ...]]] = set()
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<rect width="64" height="64" rx="14" fill="#1d4ed8"/>'
@@ -117,22 +117,47 @@ def _fts_rows_match_pots(engine: LCCRetrievalEngine) -> bool:
     )
 
 
-def _fts_rows_match_promoted_snapshot(engine: LCCRetrievalEngine) -> bool:
+def _index_file_signature(path: Path) -> tuple[tuple[int, int, int, int] | None, ...]:
+    signature: list[tuple[int, int, int, int] | None] = []
+    for suffix in ("", "-wal"):
+        try:
+            info = Path(f"{path.resolve()}{suffix}").stat()
+        except FileNotFoundError:
+            signature.append(None)
+        else:
+            signature.append(None if suffix == "-wal" and info.st_size == 0 else
+                             (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
+    return tuple(signature)
+
+
+def _fts_rows_match_promoted_snapshot(
+    engine: LCCRetrievalEngine,
+    signature_before_open: tuple[tuple[int, int, int, int] | None, ...],
+) -> bool:
     promotion = engine.conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()
-    if promotion is None or not isinstance(promotion[0], str) or not promotion[0]:
+    promotion_id = promotion[0] if promotion is not None and isinstance(promotion[0], str) and promotion[0] else None
+    signature_after_validation = _index_file_signature(engine.db_path)
+    if signature_before_open != signature_after_validation:
         return _fts_rows_match_pots(engine)
-    key = (str(engine.db_path.resolve()), promotion[0])
+    key = (str(engine.db_path.resolve()), promotion_id, signature_after_validation)
     with _FTS_VALIDATION_LOCK:
-        if key in _FTS_VALIDATED_PROMOTIONS:
+        if key in _FTS_VALIDATED_SNAPSHOTS:
             return True
         if not _fts_rows_match_pots(engine):
             return False
-        # Production promotions get a fresh ID, so this cache applies to one immutable snapshot.
-        _FTS_VALIDATED_PROMOTIONS.add(key)
+        # Match the opened snapshot to a stable main/WAL signature before reusing full validation.
+        _FTS_VALIDATED_SNAPSHOTS.add(key)
         return True
 
 
-def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
+def _fts_has_external_content(sql: str) -> bool:
+    return bool(re.search(r"(?:^|[\s,(])(?:content|[\"'`]\s*content\s*[\"'`]|\[content\])\s*=", sql, re.IGNORECASE))
+
+
+def _validate_index_schema(
+    engine: LCCRetrievalEngine,
+    signature_before_open: tuple[tuple[int, int, int, int] | None, ...],
+) -> None:
     for table, required in REQUIRED_INDEX_COLUMNS.items():
         columns = {row[1] for row in engine.conn.execute(f"PRAGMA table_info({table})")}
         if not required.issubset(columns):
@@ -141,13 +166,13 @@ def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
     sql = definition[0] or "" if definition else ""
     if not re.match(r"^\s*CREATE\s+VIRTUAL\s+TABLE\s+pots_fts\s+USING\s+fts5\s*\(", sql, re.IGNORECASE):
         raise sqlite3.DatabaseError("Index search table is not FTS5")
-    if re.search(r"\bcontent\s*=", sql, re.IGNORECASE):
+    if _fts_has_external_content(sql):
         raise sqlite3.DatabaseError("Index search table must store its own rows")
     unindexed = {name for name in REQUIRED_INDEX_COLUMNS["pots_fts"]
                  if re.search(rf"(?:^|[\s,(])(?:{re.escape(name)}|[\"'`]{re.escape(name)}[\"'`]|\[{re.escape(name)}\])\s+UNINDEXED\b", sql, re.IGNORECASE)}
     if unindexed != {"pot_id", "lpa_code"}:
         raise sqlite3.DatabaseError("Index search columns are not fully indexed")
-    if not _fts_rows_match_promoted_snapshot(engine):
+    if not _fts_rows_match_promoted_snapshot(engine, signature_before_open):
         raise sqlite3.DatabaseError("Index search table is incomplete")
     populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
     metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
@@ -165,8 +190,9 @@ def _get_engine() -> LCCRetrievalEngine:
         )
     engine = None
     try:
+        signature_before_open = _index_file_signature(DB_PATH)
         engine = LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
-        _validate_index_schema(engine)
+        _validate_index_schema(engine, signature_before_open)
         return engine
     except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError, RecursionError) as exc:
         if engine is not None:
