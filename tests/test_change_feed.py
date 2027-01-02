@@ -1,5 +1,3 @@
-"""Conservative snapshot feed never invents source-level events."""
-
 from __future__ import annotations
 
 import scripts.daily_sync as sync
