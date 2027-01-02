@@ -124,7 +124,10 @@ def _promotion_repo(tmp_path: Path) -> None:
     for path in ("config/ifs_schema.json", "config/lcc_danger_hotspots_2026.json",
                  "eval/golden_queries.json", "data/geocode_cache.json"):
         (tmp_path / path).write_text("{}", encoding="utf-8")
-    (tmp_path / "data/lcc_search.db").write_bytes(b"original")
+    with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
+        conn.execute("CREATE TABLE marker (value TEXT)")
+        conn.execute("INSERT INTO marker VALUES ('original')")
+        conn.commit()
 
 
 @pytest.mark.parametrize("failed_stage", ["Schema", "Geocode", "Build", "Retrieval", "mutation", "input_mutation", "sidecar", "wal_after", "wal_before", None])
@@ -132,6 +135,8 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed_stage: str | None
 ) -> None:
     _promotion_repo(tmp_path)
+    production_db = tmp_path / "data/lcc_search.db"
+    production_before = production_db.read_bytes()
     monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
     monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
@@ -155,6 +160,7 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
         if "Build" in label:
             db = Path(cmd[cmd.index("--db") + 1])
             with closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
                 conn.execute("CREATE TABLE marker (value TEXT)")
                 conn.execute("INSERT INTO marker VALUES ('evaluated')")
                 conn.commit()
@@ -182,7 +188,9 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
     else:
         with pytest.raises(RuntimeError):
             daily_sync.main()
-        assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+        with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
+            assert conn.execute("SELECT value FROM marker").fetchone()[0] == "original"
+        assert production_db.read_bytes() == production_before
     assert not (tmp_path / "data/.lcc-promotion.lock").exists()
 
 
@@ -191,6 +199,8 @@ def test_production_rejects_missing_or_untrusted_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, condition: str
 ) -> None:
     _promotion_repo(tmp_path)
+    production_db = tmp_path / "data/lcc_search.db"
+    production_before = production_db.read_bytes()
     monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
     monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
@@ -213,7 +223,9 @@ def test_production_rejects_missing_or_untrusted_inputs(
     monkeypatch.setattr(sys, "argv", args)
     with pytest.raises(RuntimeError):
         daily_sync.main()
-    assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+    with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
+        assert conn.execute("SELECT value FROM marker").fetchone()[0] == "original"
+    assert production_db.read_bytes() == production_before
 
 
 def test_production_rejects_a_redirected_canonical_golden(
@@ -232,7 +244,8 @@ def test_production_rejects_a_redirected_canonical_golden(
     monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
     with pytest.raises(RuntimeError, match="symlink"):
         daily_sync.main()
-    assert (tmp_path / "data/lcc_search.db").read_bytes() == b"original"
+    with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
+        assert conn.execute("SELECT value FROM marker").fetchone()[0] == "original"
 
 
 def _staging_fake_step(cmd: list[str], label: str) -> None:
