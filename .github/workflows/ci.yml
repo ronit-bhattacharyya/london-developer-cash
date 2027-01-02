@@ -55,7 +55,7 @@ jobs:
             raw/ --quiet
 
       - name: Fetch and verify published-status source documents
-        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw
+        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw --report-out /tmp/source_coverage.json
 
       - name: Verify pinned property-test dependency
         run: python -c "import hypothesis; assert hypothesis.__version__ == '6.179.0'; print(f'Hypothesis {hypothesis.__version__} installed')"
@@ -79,51 +79,17 @@ jobs:
 
       - name: Run offline fixture retrieval regression gate
         run: |
-          python - <<'PY'
-          import csv, hashlib, json, pathlib, shutil, tempfile
-          from scripts.retrieval_engine import build_index
-
-          with tempfile.TemporaryDirectory() as tmp:
-              tmp_path = pathlib.Path(tmp)
-              parsed_dir = tmp_path / "parsed"
-              raw_dir = tmp_path / "raw"
-              shutil.copytree("sample_data/parsed", parsed_dir)
-              with pathlib.Path("config/london_lpas.csv").open(encoding="utf-8", newline="") as fh:
-                  domains = {row["lpa_code"]: row["primary_domain"] for row in csv.DictReader(fh)}
-              manifest = {}
-              for fpath in sorted(parsed_dir.glob("*.json")):
-                  rec = json.loads(fpath.read_text(encoding="utf-8"))
-                  status = rec.get("compliance_status")
-                  if status not in {"published_on_time", "published_late", "published_date_unknown"}:
-                      continue
-                  code = rec["lpa_code"]
-                  domain = domains[code]
-                  url = f"https://{domain}/synthetic-ifs-2025-26.pdf"
-                  local_path = f"raw/{code}/synthetic-ifs-2025-26.pdf"
-                  payload = f"Synthetic {code} 2025/26 Infrastructure Funding Statement".encode()
-                  digest = hashlib.sha256(payload).hexdigest()
-                  dest = raw_dir / code / "synthetic-ifs-2025-26.pdf"
-                  dest.parent.mkdir(parents=True, exist_ok=True)
-                  dest.write_bytes(payload)
-                  rec["source_documents"] = [{
-                      "url": url, "file_type": "pdf", "doc_role": "main_ifs",
-                      "reporting_year": "2025/26", "sha256": digest, "local_path": local_path,
-                  }]
-                  fpath.write_text(json.dumps(rec), encoding="utf-8")
-                  manifest[code] = {
-                      "status": "downloaded", "bytes_written": len(payload),
-                      "url": url, "final_url": url, "sha256": digest,
-                      "local_path": local_path, "file_type": "pdf",
-                  }
-              (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-              build_index(
-                  parsed_dir,
-                  pathlib.Path("config/london_lpas.csv"),
-                  pathlib.Path("config/lcc_danger_hotspots_2026.json"),
-                  pathlib.Path("/tmp/lcc_fixtures.db"),
-                  raw_dir=raw_dir,
-              )
-          PY
+          python scripts/build_fixture_sources.py --check
+          python scripts/extract_and_validate.py \
+            --parsed-dir sample_data/parsed \
+            --schema config/ifs_schema.json \
+            --raw-dir sample_data/raw
+          python scripts/retrieval_engine.py build \
+            --parsed-dir sample_data/parsed \
+            --lpas config/london_lpas.csv \
+            --hotspots config/lcc_danger_hotspots_2026.json \
+            --raw-dir sample_data/raw \
+            --db /tmp/lcc_fixtures.db
           python eval/eval_retrieval.py \
             --db /tmp/lcc_fixtures.db \
             --golden eval/golden_queries_fixtures.json \

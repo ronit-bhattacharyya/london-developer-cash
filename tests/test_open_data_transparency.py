@@ -10,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 from scripts.retrieval_engine import build_index
 
+from conftest import requires_live_raw
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -85,6 +87,7 @@ def test_quarantined_borough_exposes_verification_needed_and_validate_issue_url(
     assert search["validate_issue_url"].startswith("https://github.com/")
 
 
+@requires_live_raw
 def test_search_hits_include_report_issue_url_and_traversal_is_safe(
     transparency_client: TestClient,
 ) -> None:

@@ -1,0 +1,5 @@
+# Council source documents are opaque binaries. Without this, git diffs them as text,
+# which inflates PR sizes by thousands of meaningless "lines".
+*.pdf  binary
+*.docx binary
+*.xlsx binary

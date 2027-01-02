@@ -106,9 +106,10 @@ Local LCC coordinators must be able to search their borough in natural language 
 ## Quickstart Smoke Test (Run First)
 1. **Verify Stage 2 Pipeline on Seed Fixtures (Immediate, Offline):**
    ```bash
-   python scripts/extract_and_validate.py --parsed-dir sample_data/parsed --schema config/ifs_schema.json
-   python scripts/retrieval_engine.py build --parsed-dir sample_data/parsed --lpas config/london_lpas.csv --hotspots config/lcc_danger_hotspots_2026.json --db data/lcc_search.staging.db
+   python scripts/extract_and_validate.py --parsed-dir sample_data/parsed --schema config/ifs_schema.json --raw-dir sample_data/raw
+   python scripts/retrieval_engine.py build --parsed-dir sample_data/parsed --lpas config/london_lpas.csv --hotspots config/lcc_danger_hotspots_2026.json --raw-dir sample_data/raw --db data/lcc_search.staging.db
    python eval/eval_retrieval.py --db data/lcc_search.staging.db --golden eval/golden_queries_fixtures.json --enforce-gates
    ```
+   The seed corpus pins its own source bytes under `sample_data/raw/`; `raw/*/` (live council documents) is gitignored and must be re-fetched. If you change a seed record's citations, run `python scripts/build_fixture_sources.py` to regenerate its pinned source and re-pin the checksum (CI runs the same script with `--check`).
 2. **Verify Live 4-LPA Smoke Test (`E09000001`, `E09000006`, `E09000011`, `MDC-OPDC`):**
    Run Stage 1 + Stage 2 on the 4 pre-seeded live 2025/26 URLs in `config/london_lpas.csv`, pass `--enforce-gates`, then fan out to all 35 LPAs.
