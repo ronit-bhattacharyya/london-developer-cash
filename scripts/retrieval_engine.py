@@ -29,6 +29,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .city_s106_exception import is_verified_city_s106_spend
+else:
+    from city_s106_exception import is_verified_city_s106_spend
+
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
@@ -359,7 +364,9 @@ def build_index(
             if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):
                 continue
             check_blob = f"{pot.get('description', '')} {cit.get('verbatim_row_label', '')}"
-            if _is_mcil_contaminated(check_blob):
+            if _is_mcil_contaminated(check_blob) and not is_verified_city_s106_spend(
+                code, rec.get("source_documents") or [], pot
+            ):
                 skipped_mcil += 1
                 continue
 

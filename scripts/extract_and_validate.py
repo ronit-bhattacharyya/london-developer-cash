@@ -24,6 +24,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+if __package__:
+    from .city_s106_exception import is_verified_city_s106_spend
+else:
+    from city_s106_exception import is_verified_city_s106_spend
+
 try:
     import jsonschema
 except ImportError:
@@ -684,6 +689,10 @@ def validate_record(
         text_blob = DASH_VARIANTS_RE.sub("-", f"{pot.get('description', '')} {lbl}".lower())
         for bad in MCIL_FORBIDDEN_KEYWORDS:
             if bad in text_blob:
+                if bad == "crossrail" and is_verified_city_s106_spend(
+                    data.get("lpa_code", ""), data.get("source_documents") or [], pot
+                ):
+                    continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
         for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
             if not _is_unambiguously_excluded(text_blob, m_tfl.start(), m_tfl.end()):
