@@ -126,7 +126,7 @@
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 97646563.79,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": "Wandsworth Local Fund (NCIL retained: £12,537,898.63, Table 12 p.7; Table 2 p.2 unallocated £281,608.83 — unreconciled due to £76,000.01 Table 2 vs Table 9/12 diff)"
   },
   "s106_schedule_2_para_3": {
@@ -484,16 +484,17 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.03,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
+    "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
       "MAYORAL_CIL_NOT_REPORTED_IN_APPENDIX_1",
       "CIL_ROUNDING_0_03: sum(1(l)(i..iv)) £97,646,563.82 vs Table 1 balance £97,646,563.79",
       "PARA_1F_STRATEGIC_CIL_ONLY_SET_NULL: source_url=https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf | page_number=5 | verbatim_row_label='Table 7: Strategic CIL Allocations made in 2025/26 unspent in year — Total 51,506,835.61' — partial stream only (excludes prior-year SCIL allocations, Admin Fee, and NCIL); para_1f_allocated_not_spent set to null/not_reported.",
       "TABLE_13_NCIL_GROSS_ALLOCATIONS: source_url=https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf | page_number=8 | verbatim_row_label='Table 13: Neighbourhood CIL allocated to projects in 2025/26 — Total 15,192,683.67' exceeds Table 12 retained NCIL (page_number=7, verbatim_row_label='Total 11,502,899.34 1,034,999.29' = £12,537,898.63); Table 13 project rows remain status='unverified' / source_table_type='gross_allocation'. Table 11 (page_number=7) 2025/26 spend rows for Wandsworth Bridge Cycleways (£67,202.71) and Balham Safer Streets (£6,685.39) are recorded separately as spent_in_year.",
-      "SOURCE_TABLE_2_NCIL_2025_26_DIFF_76000_01: Source inputs from https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf: Table 2 (p.2) Allocated 'Neighbourhood CIL' column 'received in 2025/26' = £677,390.45 and Unallocated 'Neighbourhood CIL' column 'received in 2025/26' = £281,608.83 (computed sum = £958,999.28); Table 9 (p.6) 'Total' = £1,034,999.29; Table 12 (p.7) 'Total 11,502,899.34 1,034,999.29' = £12,537,898.63 (computed diff vs Table 2 NCIL = £76,000.01). Corroborating cross-check: Table 1 (p.2) 'CIL Income' column 'In 2025/26' = £7,052,621.38 minus Table 3 (p.2) 'Administrative Expenses' = £352,631.07 (computed net = £6,699,990.31) vs Table 2 (p.2) 'Total Allocated' 'received in 2025/26' £6,342,381.48 + 'Total Unallocated' 'received in 2025/26' £281,608.83 (computed sum = £6,623,990.31; computed shortfall inside Table 2 = £76,000.00; £0.01 rounding). Quarantined needs_human_review=true."
+      "SOURCE_TABLE_2_NCIL_2025_26_DIFF_76000_01: Source inputs from https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf: Table 2 (p.2) Allocated 'Neighbourhood CIL' column 'received in 2025/26' = £677,390.45 and Unallocated 'Neighbourhood CIL' column 'received in 2025/26' = £281,608.83 (computed sum = £958,999.28); Table 9 (p.6) 'Total' = £1,034,999.29; Table 12 (p.7) 'Total 11,502,899.34 1,034,999.29' = £12,537,898.63 (computed diff vs Table 2 NCIL = £76,000.01). Corroborating cross-check: Table 1 (p.2) 'CIL Income' column 'In 2025/26' = £7,052,621.38 minus Table 3 (p.2) 'Administrative Expenses' = £352,631.07 (computed net = £6,699,990.31) vs Table 2 (p.2) 'Total Allocated' 'received in 2025/26' £6,342,381.48 + 'Total Unallocated' 'received in 2025/26' £281,608.83 (computed sum = £6,623,990.31; computed shortfall inside Table 2 = £76,000.00; £0.01 rounding). Quarantined needs_human_review=true.",
+      "CIL_HEADLINE_WITHHELD: source_url=https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf | page_number=2 | table_ref=Table 1: Income vs Expenditure | verbatim_row_label='CIL Outstanding Balance'. The reported £97,646,563.79 is labelled All CIL, which includes the Administration Fee; it does not establish the unrestricted borough CIL balance. The structured headline is withheld."
     ]
   }
 }
