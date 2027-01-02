@@ -61,6 +61,7 @@ jobs:
         run: |
           python scripts/retrieval_engine.py build \
             --parsed-dir sample_data/parsed \
+            --raw-dir sample_data/raw \
             --lpas config/london_lpas.csv \
             --hotspots config/lcc_danger_hotspots_2026.json \
             --db /tmp/lcc_fixtures.db
