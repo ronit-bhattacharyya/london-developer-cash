@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -227,9 +228,22 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     amount = target.get("amount_gbp")
     amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
     funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
+    hotspot = target.get("nearest_hotspot") or {}
+    distance_m = hotspot.get("distance_m")
+    try:
+        distance_m = float(distance_m)
+    except (TypeError, ValueError):
+        distance_m = None
+    hotspot_note = (
+        f"The index places this record about {round(distance_m)}m from LCC Danger Hotspot "
+        f"'{hotspot.get('name') or 'nearest'}'. "
+        if distance_m is not None and math.isfinite(distance_m)
+        else ""
+    )
     return (
         f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
         f"{funding} for {project} {status_text[0]} {status_text[1]} "
+        f"{hotspot_note}"
         f"Source: {citation['source_url']}; page {citation['page_number']}; "
         f"row: {citation['verbatim_row_label']}."
     )
