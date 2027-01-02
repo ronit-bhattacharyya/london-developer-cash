@@ -419,6 +419,11 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
+    const safeHttpUrl = (v) => {
+      const s = String(v ?? "").trim();
+      return /^https?:\/\/[^\s<>'"]+$/i.test(s) ? s : "";
+    };
+
     const parseMoney = (v) => (typeof v === "number" && Number.isFinite(v)) ? v : (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
     const gbp = (v) => { const n = parseMoney(v); return n === null ? "Unknown" : "£" + Math.round(n).toLocaleString("en-GB"); };
 
@@ -725,13 +730,17 @@
         if (parseMoney(meta.retained_s106_gbp) === null) gaps.push("Retained S106");
         return gaps;
       };
-      const appendAskBanner = (target, stateName, heading, body, flagsHtml, missingLabel, code, emptyText) => {
+      const appendAskBanner = (target, stateName, heading, body, flagsHtml, missingLabel, code, emptyText, extraLinksHtml = "") => {
         target.innerHTML = `
           <div class="banner amber" data-state="${esc(stateName)}">
             <h2>${esc(heading)}</h2>
             <p>${esc(body)}</p>
             ${flagsHtml}
-            ${code ? `<button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">Ask the council for this information</button><div id="abstainFoiArea"></div>` : ""}
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px;">
+              ${code ? `<button type="button" class="btn btn-sm btn-amber" id="abstainFoiBtn">Ask the council for this information</button>` : ""}
+              ${extraLinksHtml}
+            </div>
+            ${code ? `<div id="abstainFoiArea"></div>` : ""}
           </div>
         `;
         const b = target.querySelector("#abstainFoiBtn");
@@ -742,9 +751,21 @@
       };
 
       if (data.abstained) {
-        const flagsList = Array.isArray(data.reconciliation_flags) && data.reconciliation_flags.length
-          ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:12px;">${data.reconciliation_flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`
+        const flagsToShow = Array.isArray(data.verification_needed) && data.verification_needed.length
+          ? data.verification_needed
+          : (Array.isArray(data.reconciliation_flags) ? data.reconciliation_flags : []);
+        const flagsList = flagsToShow.length
+          ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:12px;">${flagsToShow.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`
           : "";
+        const safeSrc = safeHttpUrl(data.source_url || (authorityMeta && authorityMeta.source_url));
+        const submitUrl = safeHttpUrl(data.submit_source_issue_url || (authorityMeta && authorityMeta.submit_source_issue_url));
+        const validateUrl = safeHttpUrl(data.validate_issue_url || (authorityMeta && authorityMeta.validate_issue_url));
+        const lastChecked = data.last_checked_date || (authorityMeta && authorityMeta.last_checked_date) || "";
+        const lastCheckedDetail = data.last_checked_detail || (authorityMeta && authorityMeta.last_checked_detail) || "";
+        const statusCaveat = data.status_caveat || (authorityMeta && authorityMeta.status_caveat) || "";
+        const checkedNote = statusCaveat
+          ? ` ${statusCaveat}`
+          : (lastChecked ? ` Last checked: ${lastChecked}${lastCheckedDetail ? ` (${lastCheckedDetail})` : ""}.` : "");
         if (data.compliance_status === "legacy_transition") {
           appendAskBanner(
             fb,
@@ -759,27 +780,36 @@
           return;
         }
         if (data.quarantined) {
+          const qLinks = [
+            safeSrc ? `<a href="${esc(safeSrc)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--brand);">Open official council source &rarr;</a>` : "",
+            validateUrl ? `<a href="${esc(validateUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--amber-text);">Help validate this report on GitHub &rarr;</a>` : "",
+          ].filter(Boolean).join("");
           appendAskBanner(
             fb,
             "under_review",
             `${REPORT_YEAR} figures under review for ${authorityName}`,
-            `Figures for ${authorityName} (${REPORT_YEAR}) are held back while audit checks are completed. Unverified totals are shown as ${UNKNOWN_FIGURE}. Check the official council source directly or ask the council for clarification.`,
+            `Figures for ${authorityName} (${REPORT_YEAR}) are held back while audit checks are completed. Unverified totals are shown as ${UNKNOWN_FIGURE}. Help validate the flagged items against the official council source or ask the council for clarification.`,
             flagsList,
             `${REPORT_YEAR} verified CIL and S106 breakdown`,
             data.lpa_code,
-            `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE} while figures are under review.`
+            `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE} while figures are under review.`,
+            qLinks
           );
           return;
         }
+        const missingLinks = submitUrl
+          ? `<a href="${esc(submitUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px; font-weight:600; color:var(--amber-text);">Spotted a published ${REPORT_YEAR} report? Submit source link on GitHub &rarr;</a>`
+          : "";
         appendAskBanner(
           fb,
           "not_verified",
           `${REPORT_YEAR} report not yet verified for ${authorityName}`,
-          `The tracker has not yet verified a ${REPORT_YEAR} Infrastructure Funding Statement for ${authorityName}. This does not confirm whether a statement has been published elsewhere. Unverified figures are shown as ${UNKNOWN_FIGURE}, never as £0.`,
+          `The tracker has not yet verified a ${REPORT_YEAR} Infrastructure Funding Statement for ${authorityName}.${checkedNote} This does not confirm whether a statement has been published elsewhere. Unverified figures are shown as ${UNKNOWN_FIGURE}, never as £0.`,
           flagsList,
           `${REPORT_YEAR} Infrastructure Funding Statement and S106/CIL schedules`,
           data.lpa_code,
-          `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE} until a source report is verified.`
+          `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE} until a source report is verified.`,
+          missingLinks
         );
         return;
       }
@@ -860,7 +890,8 @@
         const cit = hit.citation || {};
         const title = hit.site_address || hit.ward || cit.verbatim_row_label || hit.pot_id;
         const tablePart = cit.table_ref ? ` &bull; ${esc(cit.table_ref)}` : "";
-        const sourceUrl = cit.source_url || "";
+        const sourceUrl = safeHttpUrl(cit.source_url);
+        const reportIssueUrl = safeHttpUrl(hit.report_issue_url);
         const sharePath = hit.share_identity && hit.share_revision
           ? `/api/findings/${encodeURIComponent(hit.share_identity)}?revision=${encodeURIComponent(hit.share_revision)}&authority=${encodeURIComponent(hit.lpa_code || "")}&stream=${encodeURIComponent(hit.funding_stream || "")}`
           : "";
@@ -891,6 +922,7 @@
               <span><strong>Audit Citation:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
               <span style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
                 ${sharePath ? `<button type="button" class="btn btn-sm btn-outline act-share" data-share="${esc(sharePath)}">Copy finding link</button>` : ""}
+                ${reportIssueUrl ? `<a href="${esc(reportIssueUrl)}" target="_blank" rel="noopener noreferrer">Report data issue</a>` : ""}
                 ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Open Official Council Source &rarr;</a>` : ""}
               </span>
             </div>
@@ -925,10 +957,18 @@
         const flagNote = needsHumanReview(b) && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
           ? `<div style="font-size:11px;color:var(--red-text);margin-top:2px;">${esc(b.reconciliation_flags[0])}</div>`
           : "";
+        const checkedTitle = b.last_checked_detail || b.status_caveat || "";
+        const checkedNote = b.compliance_status === "missing_2025_26" && b.last_checked_date
+          ? `<div style="font-size:11px;color:var(--subtle);margin-top:2px;" title="${esc(checkedTitle)}">Last checked: ${esc(b.last_checked_date)}</div>`
+          : "";
+        const actionIssueUrl = safeHttpUrl(
+          isQuarantined(b) ? b.validate_issue_url : (b.compliance_status === "missing_2025_26" ? b.submit_source_issue_url : b.report_issue_url)
+        );
+        const actionIssueLabel = isQuarantined(b) ? "Validate" : (b.compliance_status === "missing_2025_26" ? "Submit URL" : "Report issue");
         return `
         <tr>
           <td class="mono">${esc(b.lpa_code)}</td>
-          <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
+          <td><strong>${esc(b.lpa_name)}</strong>${flagNote}${checkedNote}</td>
           <td>${statusBadge(b)}</td>
           <td class="num">${formatHeadline(b, b.unspent_borough_cil_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
           <td class="num">${formatHeadline(b, b.retained_s106_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.retained_s106_gbp != null ? qCaveat : ""}</td>
@@ -936,6 +976,7 @@
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
             <button type="button" class="btn btn-sm btn-outline act-foi" data-code="${esc(b.lpa_code)}" style="margin-left:4px;">FOI</button>
+            ${actionIssueUrl ? `<a class="btn btn-sm btn-outline" href="${esc(actionIssueUrl)}" target="_blank" rel="noopener noreferrer" style="margin-left:4px; text-decoration:none;">${esc(actionIssueLabel)}</a>` : ""}
           </td>
         </tr>
       `;

@@ -26,6 +26,7 @@ interface SearchHit {
   clawback_months_left?: number | null;
   nearest_hotspot?: HotspotRef | null;
   description: string;
+  report_issue_url?: string | null;
   citation: {
     source_url: string;
     page_number: string;
@@ -51,6 +52,11 @@ const isQuarantined = (borough: BoroughRow) =>
   borough.compliance_status !== "legacy_transition" &&
   Boolean(borough.needs_human_review || borough.quarantined);
 const needsHumanReview = (borough: BoroughRow) => Boolean(borough.needs_human_review);
+const safeHttpUrl = (value?: string | null): string | null => {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return /^https?:\/\/[^\s<>'"]+$/i.test(trimmed) ? trimmed : null;
+};
 
 const gbp = (v?: number | null) =>
   v == null ? "—" : `£${Math.round(v).toLocaleString("en-GB")}`;
@@ -281,20 +287,60 @@ export default function LCCBoroughSearchPage() {
               ? "2025/26 IFS Quarantined Pending Human Audit — Excluded From Search"
               : "Statutory 2025/26 IFS Missing — Zero Figures Fabricated"}
           </h2>
-          <p className="text-sm text-amber-800 mt-1">{response.message}</p>
-          {Array.isArray(response.reconciliation_flags) && response.reconciliation_flags.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-xs text-amber-900 space-y-0.5">
-              {response.reconciliation_flags.map((flag: string, i: number) => (
-                <li key={i}>{flag}</li>
-              ))}
-            </ul>
-          )}
-          <button
-            onClick={() => loadFoi(response.lpa_code)}
-            className="mt-3 bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
-          >
-            Generate FOIA 2000 / CIL Reg 121A Request
-          </button>
+          <p className="text-sm text-amber-800 mt-1">
+            {response.message}
+            {response.status_caveat
+              ? ` ${response.status_caveat}`
+              : response.last_checked_date
+              ? ` (Last checked: ${response.last_checked_date})`
+              : ""}
+          </p>
+          {Array.isArray(response.verification_needed || response.reconciliation_flags) &&
+            (response.verification_needed || response.reconciliation_flags).length > 0 && (
+              <ul className="mt-2 list-disc pl-5 text-xs text-amber-900 space-y-0.5">
+                {(response.verification_needed || response.reconciliation_flags).map((flag: string, i: number) => (
+                  <li key={i}>{flag}</li>
+                ))}
+              </ul>
+            )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => loadFoi(response.lpa_code)}
+              className="bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+            >
+              Generate FOIA 2000 / CIL Reg 121A Request
+            </button>
+            {response.quarantined && safeHttpUrl(response.source_url) && (
+              <a
+                href={safeHttpUrl(response.source_url)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-blue-700 underline"
+              >
+                Open official council source →
+              </a>
+            )}
+            {response.quarantined && safeHttpUrl(response.validate_issue_url) && (
+              <a
+                href={safeHttpUrl(response.validate_issue_url)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-amber-900 underline"
+              >
+                Help validate this report on GitHub →
+              </a>
+            )}
+            {!response.quarantined && safeHttpUrl(response.submit_source_issue_url) && (
+              <a
+                href={safeHttpUrl(response.submit_source_issue_url)!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-amber-900 underline"
+              >
+                Spotted a published 2025/26 report? Submit source link on GitHub →
+              </a>
+            )}
+          </div>
           {foiText && (
             <pre className="mt-3 bg-white border border-amber-200 p-3 rounded-lg text-xs whitespace-pre-wrap">
               {foiText}
@@ -363,14 +409,28 @@ export default function LCCBoroughSearchPage() {
               <span>
                 <strong>Audit Citation:</strong> p.{hit.citation.page_number} — &ldquo;{hit.citation.verbatim_row_label}&rdquo;
               </span>
-              <a
-                href={hit.citation.source_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue-700 font-semibold hover:underline"
-              >
-                Open Official Council PDF →
-              </a>
+              <span className="flex flex-wrap items-center gap-3">
+                {safeHttpUrl(hit.report_issue_url) && (
+                  <a
+                    href={safeHttpUrl(hit.report_issue_url)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 font-semibold hover:underline"
+                  >
+                    Report data issue
+                  </a>
+                )}
+                {safeHttpUrl(hit.citation.source_url) && (
+                  <a
+                    href={safeHttpUrl(hit.citation.source_url)!}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-blue-700 font-semibold hover:underline"
+                  >
+                    Open Official Council PDF →
+                  </a>
+                )}
+              </span>
             </div>
           </article>
         ))}
