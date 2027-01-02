@@ -845,13 +845,7 @@ def validate_record(
         subpage_urls = manifest_entry_for_lpa.get("subpage_urls") if isinstance(manifest_entry_for_lpa, dict) else None
         manifest_subpage_urls = {_source_url_key(url, include_query=False, protect_trailing_slash=True) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
 
-        def _register_source_url(
-            source_url: str,
-            source_entry: tuple[str, dict[int | str, str]],
-            *,
-            bundled_page: bool = False,
-            manifest_source: bool = False,
-        ) -> None:
+        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], *, bundled_page: bool = False, manifest_source: bool = False) -> None:
             if not source_url:
                 return
             source_key = _source_url_key(source_url)
