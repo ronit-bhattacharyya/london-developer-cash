@@ -27,8 +27,10 @@ from urllib.parse import urljoin, urlparse, urlsplit
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
+    from .extraction.pagination import extract_html_sections_with_meta
 else:
     from city_s106_exception import city_s106_exception_key
+    from extraction.pagination import extract_html_sections_with_meta
 
 try:
     import jsonschema
@@ -424,12 +426,8 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
 
     if ft == "html":
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
-        if BeautifulSoup is not None:
-            soup = BeautifulSoup(raw_html, "html.parser")
-            text = soup.get_text(" ", strip=True)
-        else:
-            text = re.sub(r"<[^>]+>", " ", raw_html)
-        return {"all": text, "html": raw_html}
+        sections, had_anchors = extract_html_sections_with_meta(raw_html)
+        return {**sections, "html": raw_html, **({"__had_anchors__": "1"} if had_anchors else {})}
 
     if ft == "csv":
         return {"all": file_path.read_text(encoding="utf-8", errors="replace")}
@@ -1040,6 +1038,7 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
+        bundle_labels_by_url: dict[str, set[str]] = {}
         pdf_paths_by_url: dict[str, Path] = {}
         pdf_audits_by_url: dict[str, dict[int, Any]] = {}
         pdf_ocr_cache: dict[tuple[str, int], Any] = {}
@@ -1170,9 +1169,15 @@ def validate_record(
                         _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
                     if any(_source_url_key(page_url) in pages_by_url for page_url in bundled_pages):
                         raise ValueError("HTML bundle page collides with another source URL")
+                    bundle_labels = {m.group(2): m.group(1) for m in re.finditer(r"<!--\s*PAGE:\s*([^\s()]+)\s*\((https?://[^)]+)\)\s*-->", extracted_pages.get("html", ""), re.IGNORECASE)}
+                    all_labels = set(bundle_labels.values())
                     for page_url, html in bundled_pages.items():
                         text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
-                        _register_source_url(page_url, ("html", {"all": text, "html": html}), bundled_page=True)
+                        b_map: dict[int | str, str] = {"all": text, "html": html}
+                        if (label := bundle_labels.get(page_url, "")) and label not in {"all", "html", "__had_anchors__"}:
+                            b_map[label] = text
+                        _register_source_url(page_url, ("html", b_map), bundled_page=True)
+                        bundle_labels_by_url[_source_url_key(page_url)] = all_labels
                 except ValueError as exc:
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
             else:
@@ -1226,7 +1231,25 @@ def validate_record(
                 return
 
             if "all" in page_map:
-                page_text = str(page_map["all"])
+                anchor = str(pnum).strip()
+                had_anchors = bool(page_map.get("__had_anchors__")) or any(
+                    k not in {"all", "html", "__had_anchors__"} for k in page_map
+                )
+                if anchor in {"all", "html", "__had_anchors__"}:
+                    emit_audit(f"[H1.2] {path}: synthetic page_number '{anchor}' is not a valid citation anchor")
+                    return
+                if anchor in page_map:
+                    page_text = str(page_map[anchor])
+                elif ft == "html":
+                    if not had_anchors and anchor == "1":
+                        page_text = str(page_map["all"])
+                    else:
+                        emit_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
+                        if anchor not in bundle_labels_by_url.get(_source_url_key(src_url), ()):
+                            return
+                        page_text = str(page_map["all"])
+                else:
+                    page_text = str(page_map["all"])
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
                 if not p_ints:
