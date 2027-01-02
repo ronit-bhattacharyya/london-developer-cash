@@ -63,8 +63,11 @@ jobs:
         env:
           PR_NUMBER: ${{ steps.meta.outputs.pr_number }}
         run: |
-          npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "pr-${PR_NUMBER}" \
-            --expires 7d --project london-developer-cash --non-interactive --json > /tmp/fb_preview.json
+          if ! npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "pr-${PR_NUMBER}" \
+            --expires 7d --project london-developer-cash --non-interactive --json > /tmp/fb_preview.json; then
+            cat /tmp/fb_preview.json >&2
+            exit 1
+          fi
           python3 - <<'PY'
           import json, os
           site = next(iter(json.load(open("/tmp/fb_preview.json", encoding="utf-8"))["result"].values()))
