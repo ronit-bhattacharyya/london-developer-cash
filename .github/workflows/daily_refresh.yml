@@ -82,25 +82,25 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check seeded council IFS URLs
-        run: python scripts/check_remote_publications.py --out "${RUNNER_TEMP}/remote_alert.md"
-
-      - name: Open or update remote publication alert issue
+      - name: Check seeded council IFS URLs and alert
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ALERT_FILE: ${{ runner.temp }}/remote_alert.md
         run: |
-          if [ ! -s "${ALERT_FILE}" ]; then
+          CHECK_RC=0
+          python scripts/check_remote_publications.py --out "${ALERT_FILE}" || CHECK_RC=$?
+          if [ -s "${ALERT_FILE}" ]; then
+            ISSUE_NUM="$(gh api --paginate "repos/${REPO}/issues?state=open&per_page=100" \
+              --jq '[.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and (.body | contains("<!-- ifs-remote-publication-alert -->")))][0].number // ""' | head -n 1)"
+            if [ -n "${ISSUE_NUM}" ]; then
+              gh issue comment "${ISSUE_NUM}" -R "${REPO}" --body-file "${ALERT_FILE}"
+            else
+              gh issue create -R "${REPO}" \
+                --title "New or updated London 2025/26 IFS publication detected" \
+                --body-file "${ALERT_FILE}"
+            fi
+          elif [ "${CHECK_RC}" -eq 0 ]; then
             echo "No new or updated council IFS publications detected."
-            exit 0
           fi
-          ISSUE_NUM="$(gh issue list -R "${REPO}" --state open --limit 50 --json number,body,author \
-            --jq '[.[] | select(.author.login == "app/github-actions" and (.body | contains("<!-- ifs-remote-publication-alert -->")))][0].number // ""')"
-          if [ -n "${ISSUE_NUM}" ]; then
-            gh issue edit "${ISSUE_NUM}" -R "${REPO}" --body-file "${ALERT_FILE}"
-          else
-            gh issue create -R "${REPO}" \
-              --title "New or updated London 2025/26 IFS publication detected" \
-              --body-file "${ALERT_FILE}"
-          fi
+          exit "${CHECK_RC}"
