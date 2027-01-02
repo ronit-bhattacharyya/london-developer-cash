@@ -73,10 +73,22 @@ def _evaluate_quarantine_references(
             candidate_check_db,
         )
         for table in ("meta", "parsed_snapshot_records", "lpas", "hotspots", "pots", "pots_fts"):
-            if _candidate_index_rows(production_db_path, table) != _candidate_index_rows(
-                candidate_check_db, table
-            ):
-                raise ValueError(f"production index content differs from parsed snapshot in table {table}")
+            production_rows = _candidate_index_rows(production_db_path, table)
+            parsed_rows = _candidate_index_rows(candidate_check_db, table)
+            if production_rows != parsed_rows:
+                detail = ""
+                if table == "meta":
+                    production_meta = dict(production_rows)
+                    parsed_meta = dict(parsed_rows)
+                    changed_keys = sorted(
+                        key
+                        for key in production_meta.keys() | parsed_meta.keys()
+                        if production_meta.get(key) != parsed_meta.get(key)
+                    )
+                    detail = f" (differing keys: {', '.join(changed_keys)})"
+                raise ValueError(
+                    f"production index content differs from parsed snapshot in table {table}{detail}"
+                )
         with closing(sqlite3.connect(production_db_path)) as connection:
             row = connection.execute(
                 "SELECT value FROM meta WHERE key = 'parsed_snapshot_sha256'"
