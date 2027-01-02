@@ -30,6 +30,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from scripts.staging_workspace import refresh_workspace
 
 REPO_ROOT = Path(__file__).resolve().parent.parent

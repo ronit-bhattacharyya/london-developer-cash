@@ -44,9 +44,9 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
         else:
             import fcntl
 
-            flags = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)
+            flags = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)  # type: ignore[attr-defined]
             try:
-                fcntl.flock(handle.fileno(), flags)
+                fcntl.flock(handle.fileno(), flags)  # type: ignore[attr-defined]
                 acquired = True
             except BlockingIOError:
                 yield False
@@ -59,7 +59,7 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
                     handle.seek(0)
                     msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
                 else:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
 
 
 def reclaim_abandoned_stages(data_dir: Path) -> None:
