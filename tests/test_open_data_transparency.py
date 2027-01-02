@@ -100,3 +100,68 @@ def test_search_hits_include_report_issue_url_and_traversal_is_safe(
     qs = parse_qs(parsed.query)
     assert hit["pot_id"] in qs["title"][0]
     assert hit["citation"]["source_url"] in qs["body"][0]
+
+
+def test_extract_foi_check_info_handles_abbreviations_multiline_and_all_drafts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import re
+
+    foi_dir = tmp_path / "foi_drafts"
+    foi_dir.mkdir()
+    (foi_dir / "E09000099_foi_draft.txt").write_text(
+        "Based on our check of the Council's public webpages on 2 January 2027, "
+        "relevant pages\n(e.g. St. Paul's planning page and CIL downloads) stop at the 2024/25 IFS. "
+        "Please provide the 2025/26 edition.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(api_main, "FOI_DRAFTS_DIR", foi_dir)
+    assert api_main._extract_foi_check_info("E09000099") == (
+        "2 January 2027",
+        "relevant pages (e.g. St. Paul's planning page and CIL downloads) stop at the 2024/25 IFS",
+    )
+
+    (foi_dir / "E09000098_foi_draft.txt").write_text(
+        "Based on our check of the Council's public webpages on 2 January 2027, "
+        "planning and CIL pages, etc.\nPlease provide the 2025/26 edition.\n",
+        encoding="utf-8",
+    )
+    assert api_main._extract_foi_check_info("E09000098") == (
+        "2 January 2027",
+        "planning and CIL pages, etc",
+    )
+
+    (foi_dir / "E09000097_foi_draft.txt").write_text(
+        "Based on our check of the Council's public webpages on 2 January 2027, "
+        "the website was checked. 2025/26 reports are unavailable. Please provide them.\n",
+        encoding="utf-8",
+    )
+    assert api_main._extract_foi_check_info("E09000097") == (
+        "2 January 2027",
+        "the website was checked",
+    )
+
+    (foi_dir / "E09000096_foi_draft.txt").write_text(
+        "Based on our check of the Council's public webpages on 2 January 2027, "
+        "pages (e.g.\nSt. Paul's page) were checked.\nNext sentence.\n",
+        encoding="utf-8",
+    )
+    assert api_main._extract_foi_check_info("E09000096") == (
+        "2 January 2027",
+        "pages (e.g. St. Paul's page) were checked",
+    )
+
+    real_dir = REPO_ROOT / "data" / "foi_drafts"
+    checked_drafts = [
+        p for p in sorted(real_dir.glob("*_foi_draft.txt"))
+        if "check of the Council's public webpages on" in p.read_text(encoding="utf-8")
+    ]
+    assert len(checked_drafts) > 0
+    monkeypatch.setattr(api_main, "FOI_DRAFTS_DIR", real_dir)
+    for draft in checked_drafts:
+        text = " ".join(draft.read_text(encoding="utf-8").split())
+        code = draft.name.removesuffix("_foi_draft.txt")
+        date, detail = api_main._extract_foi_check_info(code)
+        assert date is not None and re.fullmatch(r"\d{1,2} [A-Z][a-z]+ \d{4}", date), draft.name
+        assert detail and "\n" not in detail, draft.name
+        assert f"check of the Council's public webpages on {date}, {detail}." in text, draft.name
