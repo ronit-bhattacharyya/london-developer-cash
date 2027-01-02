@@ -840,6 +840,7 @@ def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=tmp_db,
+        raw_dir=REPO_ROOT / "raw",
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -1062,8 +1063,8 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert isinstance(b.get("reconciliation_flags"), list)
         assert isinstance(b.get("quarantined"), bool)
 
-    # #81 / #139: Croydon & OPDC must expose quarantine status, flags, and caveat
-    for q_code in ("E09000008", "MDC-OPDC"):
+    # Fully quarantined LPAs (pot-level caveats) remain completely excluded
+    for q_code in ("E09000011", "E09000013"):
         qb = by_code[q_code]
         assert qb["quarantined"] is True
         assert qb["needs_human_review"] == 1
@@ -1071,16 +1072,26 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert "Quarantined" in qb.get("quarantine_caveat", "")
         assert qb["indexed_unspent_transport_gbp"] == 0.0
 
+    # Headline-quarantined LPAs expose verified transport pots while withholding headlines
+    for hq_code in ("E09000008", "MDC-OPDC"):
+        hqb = by_code[hq_code]
+        assert hqb["quarantined"] is False
+        assert hqb["headline_quarantined"] is True
+        assert hqb["pots_verified_for_search"] is True
+        assert hqb["unspent_borough_cil_gbp"] is None
+        assert hqb["retained_s106_gbp"] is None
+        assert len(hqb["reconciliation_flags"]) >= 1
+
 
 def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) -> None:
     coverage = client.get("/api/boroughs").json()
     rows = {row["lpa_code"]: row for row in coverage["boroughs"]}
     assert len(rows) == 35
     quarantined_codes = {code for code, row in rows.items() if row["needs_human_review"]}
-    assert {"E09000008", "MDC-OPDC"}.issubset(quarantined_codes)
-    assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000008", "MDC-OPDC"))
+    assert {"E09000011", "E09000013", "E09000008", "MDC-OPDC"}.issubset(quarantined_codes)
+    assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000011", "E09000013"))
     assert sum(row["indexed_transport_pots"] for row in rows.values()) == client.get("/api/health").json()["pots_indexed"]
-    for code in ("E09000008", "MDC-OPDC"):
+    for code in ("E09000011", "E09000013"):
         search = client.post(
             "/api/search",
             json={"query": "cycling transport", "borough": rows[code]["lpa_name"]},
@@ -1112,7 +1123,9 @@ def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
     with sqlite3.connect(api_main.DB_PATH) as connection:
         quarantined = {
             row[0]
-            for row in connection.execute("SELECT lpa_code FROM lpas WHERE needs_human_review = 1")
+            for row in connection.execute(
+                "SELECT lpa_code FROM lpas WHERE needs_human_review = 1 AND COALESCE(pots_verified_for_search, 0) = 0"
+            )
         }
     for collection in (data["records"], data["pots"]):
         assert all(record["lpa_code"] not in quarantined for record in collection)
@@ -1120,15 +1133,16 @@ def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
-    quar = client.post(
+    sw = client.post(
         "/api/search",
         json={"query": "Mandela Way cycle infrastructure Old Kent Road S106", "borough": "Southwark"},
     )
-    assert quar.status_code == 200
-    qdata = quar.json()
-    assert qdata["abstained"] is True
-    assert qdata["quarantined"] is True
-    assert qdata["results"] == []
+    assert sw.status_code == 200
+    qdata = sw.json()
+    assert qdata["abstained"] is False
+    assert qdata["headline_quarantined"] is True
+    assert len(qdata["results"]) > 0
+    assert qdata["results"][0]["pot_id"] == "E09000028-POT-001"
 
     resp = client.post(
         "/api/search",
@@ -1164,6 +1178,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=db_path,
+        raw_dir=REPO_ROOT / "raw",
     )
 
     # Directly verify all indexed Southwark rows without ranking or filters
@@ -1206,7 +1221,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
         ),
         encoding="utf-8",
     )
-    report = evaluate_retrieval(db_path=db_path, golden_path=golden_path)
+    report = evaluate_retrieval(db_path=db_path, golden_path=golden_path, raw_dir=REPO_ROOT / "raw")
     assert report["all_gates_passed"] is True
     assert report["metrics"]["borough_isolation_precision"] == 1.0
     assert report["metrics"]["citation_completeness"] == 1.0
@@ -1231,9 +1246,10 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
     """#36 / #138: MDC acronyms and invalid borough filters must NEVER leak cross-borough pots."""
     opdc = client.post("/api/search", json={"query": "cycling S106", "borough": "OPDC"}).json()
     assert opdc["lpa_code"] == "MDC-OPDC"
-    assert opdc["abstained"] is True
-    assert opdc["quarantined"] is True
-    assert opdc["results"] == []
+    assert opdc["abstained"] is False
+    assert opdc["headline_quarantined"] is True
+    assert len(opdc["results"]) > 0
+    assert all(r["lpa_code"] == "MDC-OPDC" for r in opdc["results"])
 
     lldc = client.post("/api/search", json={"query": "cycling S106", "borough": "LLDC"}).json()
     assert lldc["lpa_code"] == "MDC-LLDC"
@@ -1258,9 +1274,9 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
 
 
 def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None:
-    """#81 / #139: Quarantined LPAs abstain explicitly with reconciliation flags."""
+    """Fully quarantined LPAs abstain; headline-quarantined LPAs serve verified pots with caveats."""
     for borough, expected_code in (
-        ("Croydon", "E09000008"), ("MDC-OPDC", "MDC-OPDC"), ("City of London", "E09000001")
+        ("Greenwich", "E09000011"), ("Hammersmith and Fulham", "E09000013")
     ):
         resp = client.post("/api/search", json={"query": "unspent S106 transport", "borough": borough})
         assert resp.status_code == 200
@@ -1271,6 +1287,20 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
         assert body["results"] == []
         assert len(body.get("reconciliation_flags") or []) >= 1
         assert "quarantined" in body["message"].lower()
+
+    for borough, expected_code, query in (
+        ("Croydon", "E09000008", "unspent S106 transport"),
+        ("MDC-OPDC", "MDC-OPDC", "cycling S106"),
+        ("City of London", "E09000001", "unspent S106 transport"),
+    ):
+        resp = client.post("/api/search", json={"query": query, "borough": borough})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["lpa_code"] == expected_code
+        assert body["abstained"] is False
+        assert not body.get("quarantined")
+        assert body["headline_quarantined"] is True
+        assert len(body.get("reconciliation_flags") or []) >= 1
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
@@ -1321,7 +1351,7 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
 
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
-    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"} for result in unscoped["results"])
+    assert not any(result["lpa_code"] in {"E09000011", "E09000013"} for result in unscoped["results"])
 
 
 def test_unverified_review_queue_on_synthetic_index(
@@ -1454,7 +1484,8 @@ def test_opdc_disputed_period_balances_remain_withheld(tmp_path: Path, monkeypat
     (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(source), encoding="utf-8")
     db_path = tmp_path / "opdc_unquarantined.db"
     build_index(parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
-                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path)
+                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
+                raw_dir=REPO_ROOT / "raw")
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     with TestClient(api_main.app) as client:
         boroughs = client.get("/api/boroughs").json()["boroughs"]
