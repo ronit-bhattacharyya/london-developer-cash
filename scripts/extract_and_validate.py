@@ -20,7 +20,6 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 from bisect import bisect_left, bisect_right
-from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -94,7 +93,7 @@ _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:contributions?|fund(?:s|ing)?|payments?|grants?|amounts?|charges?|fees?|(?<!borough )cil)\b",
+    r"\b(?:allocations?|contributions?|fund(?:s|ing)?|payments?|grants?|amounts?|charges?|fees?|(?<!borough )cil)\b",
     re.IGNORECASE,
 )
 _MCIL_CLAUSE_BOUNDARY_RE = re.compile(r";|\n|(?<!\bexcl)\.(?!\d)", re.IGNORECASE)
@@ -118,7 +117,7 @@ _MCIL_CROSS_CLAUSE_INCLUSION_RE = re.compile(
     r"\s*(?:(?:however|though|although|yet|but|note|in\s+fact)[,:]?\s+){0,2}"
     r"(?:it|that|this|they|these|those|(?:its|their)\s+(?:receipts?|funds?|monies|amounts?|contributions?|levy)|the\s+(?:above|latter|levy))"
     r"\s+(?:(?:is|are|was|were|remains?|still|also|partially|continues?\s+to\s+be)\s+){1,4}"
-    r"(?:included|counted|retained|part\s+of\b)",
+    r"(?:included|counted|retained|part\s+of\b|in\s+(?:this|the)\s+(?:pot|total|figure|amount|balance|receipts?|borough\s+cil)\b)",
     re.IGNORECASE,
 )
 
@@ -133,13 +132,11 @@ def _exclusion_contradiction_positions(text: str, offset: int = 0) -> list[int]:
     return sorted(positions)
 
 
-def _has_cross_clause_inclusion(
-    text: str, boundaries: Sequence[tuple[int, int]], boundary_index: int
-) -> bool:
-    return any(
-        _MCIL_CROSS_CLAUSE_INCLUSION_RE.match(text, b_end)
-        for _, b_end in boundaries[boundary_index:]
-    )
+def _last_cross_clause_inclusion(text: str, boundaries: list[tuple[int, int]]) -> int:
+    for i in range(len(boundaries) - 1, -1, -1):
+        if _MCIL_CROSS_CLAUSE_INCLUSION_RE.match(text, boundaries[i][1]):
+            return i
+    return -1
 
 
 def _is_unambiguously_excluded(
@@ -148,8 +145,7 @@ def _is_unambiguously_excluded(
     end: int,
     clause_end: int,
     contradiction_positions: list[int],
-    boundaries: Sequence[tuple[int, int]] = (),
-    boundary_index: int = 0,
+    has_later_inclusion: bool = False,
 ) -> bool:
     prefix, tail = text[max(0, start - 45) : start], text[end : min(clause_end, end + 80)]
     if _UNAMBIG_EXCLUSION_CONTRADICTION_RE.search(prefix + " " + tail[:80]) or bisect_left(
@@ -162,7 +158,7 @@ def _is_unambiguously_excluded(
         return False
     if re.match(r"^\s*(?:(?:is|are|remains?|still)\s+)?included\s+in\s+(?:this|the)\b", tail, re.IGNORECASE):
         return False
-    if boundaries and _has_cross_clause_inclusion(text, boundaries, boundary_index):
+    if has_later_inclusion:
         return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
         return True
@@ -174,6 +170,7 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
     if _COORD_BCIL_MCIL_RE.search(norm):
         return True
     boundaries = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(norm)]
+    last_reversal = _last_cross_clause_inclusion(norm, boundaries)
     clause_contexts: dict[int, tuple[bool, list[tuple[int, int]]]] = {}
     contradiction_contexts: dict[int, list[int]] = {}
     boundary_index = 0
@@ -192,22 +189,28 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
             contradiction_contexts[boundary_index] = _exclusion_contradiction_positions(clause_text, clause_start)
         if not _is_unambiguously_excluded(
             norm, m.start(), m.end(), clause_end, contradiction_contexts[boundary_index],
-            boundaries, boundary_index,
+            boundary_index <= last_reversal,
         ):
             return True
     return False
 
 
 def _is_borough_cil_funding_match(clause_text: str, rel_start: int, rel_end: int) -> bool:
+    before, after = clause_text[:rel_start], clause_text[rel_end:]
+    if (
+        re.search(r"\bborough\s+cil\s+$", before, re.IGNORECASE)
+        and not re.match(r"^\s+from\b", after, re.IGNORECASE)
+    ):
+        return True
     if clause_text[rel_start:rel_end].casefold() not in {"fund", "funds", "funding"}:
         return False
-    before, after = clause_text[:rel_start], clause_text[rel_end:]
-    if re.match(r"^\s+(?:from|via|through)\s+borough\s+cil\b", after, re.IGNORECASE):
-        return True
     return bool(
-        re.search(r"\bwith\s+$", before, re.IGNORECASE)
-        and re.match(r"^\s+of\b", after, re.IGNORECASE)
-        and re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE)
+        re.match(r"^\s+(?:from|via|through)\s+borough\s+cil\b", after, re.IGNORECASE)
+        or (
+            re.search(r"\bwith\s+$", before, re.IGNORECASE)
+            and re.match(r"^\s+of\b", after, re.IGNORECASE)
+            and re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE)
+        )
     )
 
 
@@ -222,8 +225,7 @@ def _is_nonfinancial_project_reference(
 ) -> bool:
     if text[start:end].casefold() not in {"crossrail", "elizabeth line"}:
         return False
-    project_descriptor = _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80])
-    if not project_descriptor:
+    if not _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80]):
         return False
 
     clause_text = text[clause_start:clause_end]
@@ -237,10 +239,8 @@ def _is_nonfinancial_project_reference(
     has_direct_financial_context, project_financial_spans = clause_contexts[clause_index]
     if has_direct_financial_context:
         return False
-    project_tail_start = end + project_descriptor.end()
     return not any(
-        span_start >= project_tail_start
-        and not _is_borough_cil_funding_match(clause_text, span_start - clause_start, span_end - clause_start)
+        not _is_borough_cil_funding_match(clause_text, span_start - clause_start, span_end - clause_start)
         for span_start, span_end in project_financial_spans
     )
 
@@ -501,7 +501,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                     left.endswith("-")
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
-                    or re.match(r"^\s+-(?:$|[†‡*¹²³⁴⁵⁶⁷⁸⁹⁰,.;:)])", after)
+                    or re.match(r"^\s+-(?:$|[†‡*¹²³⁴⁵⁶⁷⁸⁹⁰,.;:)]|\s+[\d£(])", after)
                     or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
                 ):
                     continue
@@ -845,7 +845,7 @@ def validate_record(
                         continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
         tfl_contaminated = False
-        tfl_contexts: dict[str, tuple[list[tuple[int, int]], list[int], dict[int, list[int]]]] = {}
+        tfl_contexts: dict[str, tuple[list[tuple[int, int]], list[int], int, dict[int, list[int]]]] = {}
         field_boundary = len(desc_norm) + 1
         for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
             if m_tfl.start() < field_boundary < m_tfl.end():
@@ -857,8 +857,11 @@ def validate_record(
             rel_start, rel_end = m_tfl.start() - field_offset, m_tfl.end() - field_offset
             if field_text not in tfl_contexts:
                 field_bounds = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(field_text)]
-                tfl_contexts[field_text] = (field_bounds, [b[1] for b in field_bounds], {})
-            boundaries, bound_ends, contradiction_contexts = tfl_contexts[field_text]
+                tfl_contexts[field_text] = (
+                    field_bounds, [b[1] for b in field_bounds],
+                    _last_cross_clause_inclusion(field_text, field_bounds), {},
+                )
+            boundaries, bound_ends, last_reversal, contradiction_contexts = tfl_contexts[field_text]
             boundary_index = bisect_right(bound_ends, rel_start)
             clause_start = boundaries[boundary_index - 1][1] if boundary_index > 0 else 0
             clause_end = boundaries[boundary_index][0] if boundary_index < len(boundaries) else len(field_text)
@@ -872,8 +875,7 @@ def validate_record(
                 rel_end,
                 clause_end,
                 contradiction_contexts[boundary_index],
-                boundaries,
-                boundary_index,
+                boundary_index <= last_reversal,
             ):
                 tfl_contaminated = True
                 break
