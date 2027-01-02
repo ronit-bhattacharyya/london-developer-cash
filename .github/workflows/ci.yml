@@ -11,6 +11,9 @@ permissions:
 jobs:
   lint-typecheck-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -22,6 +25,22 @@ jobs:
 
       - name: Install dependencies and QA tools
         run: pip install -r requirements.txt -r requirements-test.txt ruff mypy pytest httpx
+
+      - name: Authenticate to Google Cloud (read-only source account)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_RAW_READER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          project_id: london-developer-cash
+
+      - name: Fetch pinned publication sources from GCS
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: python scripts/fetch_publication_sources_from_gcs.py --raw-dir raw --bucket london-developer-cash-ifs-raw
 
       - name: Fetch and verify published-status source documents
         run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw
