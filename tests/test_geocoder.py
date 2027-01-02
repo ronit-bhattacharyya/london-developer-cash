@@ -360,3 +360,34 @@ def test_bridge_300m_reverse_fallback_and_overpass_junction(
     saved_city = json.loads((city_dir / "E09000001.json").read_text(encoding="utf-8"))["transport_and_active_travel_pots"][0]
     assert saved_city["lat"] is None and saved_city["lon"] is None and saved_city["ward"] is None
 
+
+def test_query_normalizations_dual_streets_and_offline_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Named stations/bridges/areas/dual-streets normalize cleanly and --check-sync detects unapplied cache hits."""
+    assert geocoder._build_nominatim_query({"site_address": "Leyton Underground Station"}) == "Leyton Station"
+    assert geocoder._build_nominatim_query({"site_address": "Fleet Street Area"}) == "Fleet Street"
+    assert geocoder._build_nominatim_query({"site_address": "Mandela Way (off Old Kent Road)"}) == "Mandela Way"
+    assert geocoder._build_nominatim_query({"citation": {"verbatim_row_label": "Golden Jubilee Footbridge Improvements"}}) == "Golden Jubilee Bridge"
+    assert geocoder._extract_junction_roads({"citation": {"verbatim_row_label": "Sackville Street and Vigo Street Public Realm"}}) == ["Sackville Street", "Vigo Street"]
+    assert geocoder._extract_junction_roads({"site_address": "Church End and Roundwood"}) is None
+
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    doc = {"lpa_code": "E09000028", "lpa_name": "Southwark", "transport_and_active_travel_pots": [{"site_address": "Mandela Way (off Old Kent Road)", "lat": None, "lon": None}]}
+    (parsed_dir / "E09000028.json").write_text(json.dumps(doc), encoding="utf-8")
+    cache_path = tmp_path / "geocode_cache.json"
+    cache_path.write_text(json.dumps({
+        "nom:E09000028:mandela way, southwark, london, uk": {
+            "lat": 51.492173, "lon": -0.079788, "admin_district": "Southwark",
+            "ward": "Old Kent Road", "class": "highway", "type": "tertiary", "validation_rules_version": 2,
+        }
+    }), encoding="utf-8")
+    ok_before, errs_before, _ = geocoder.check_cache_sync(parsed_dir, cache_path)
+    assert ok_before is False and any("not applied" in e for e in errs_before)
+
+    monkeypatch.setattr(geocoder, "_http_get_json", lambda *a, **kw: pytest.fail("offline-only must not call network"))
+    monkeypatch.setattr(sys, "argv", ["geocode_pots.py", "--parsed-dir", str(parsed_dir), "--cache", str(cache_path), "--offline-only"])
+    assert geocoder.main() == 0
+    ok_after, errs_after, checked = geocoder.check_cache_sync(parsed_dir, cache_path)
+    assert ok_after is True and not errs_after and checked == 1
+
+
