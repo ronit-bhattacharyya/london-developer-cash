@@ -8,7 +8,10 @@
     "postcode": "EC4V 6JJ",
     "source": "nominatim+postcodes.io",
     "type": "yes",
-    "ward": "Farringdon Within"
+    "validation_rules_version": 2,
+    "ward": "Farringdon Within",
+    "ward_source_page": 167,
+    "ward_source_url": "https://democracy.cityoflondon.gov.uk/documents/b86284/Information%20Pack%2010th-Feb-2026%2013.45%20Planning%20Applications%20Sub-Committee.pdf?T=9"
   },
   "nom:E09000001:60 chiswell street london ec1y 4ag, city of london, london, uk": null,
   "nom:E09000001:barbican and golden lane, city of london, london, uk": {
@@ -245,13 +248,11 @@
   "nom:MDC-OPDC:north acton square and victoria road, london, uk": null,
   "nom:MDC-OPDC:north acton station square, london, uk": null,
   "nom:MDC-OPDC:north acton, london, uk": {
-    "admin_district": "Ealing",
+    "class": "railway",
     "display_name": "North Acton, Victoria Road, Park Royal, London Borough of Ealing, Greater London, England, W3 6UP, United Kingdom",
-    "lat": 51.523577,
-    "lon": -0.259782,
-    "postcode": "W3 6UP",
-    "source": "nominatim+postcodes.io",
-    "ward": "North Acton"
+    "reason": "location_scope_mismatch: station is not a location for area-wide projects",
+    "rejected": true,
+    "type": "station"
   },
   "nom:MDC-OPDC:park royal industrial area, london, uk": null,
   "nom:MDC-OPDC:park royal road triangle north acton, london, uk": null,
