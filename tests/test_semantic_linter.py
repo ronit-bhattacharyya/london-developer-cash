@@ -38,7 +38,7 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert not classify_row_semantics("Total receipts including non-Mayoral CIL")["is_mcil_or_tfl_passthrough"]
 
 def test_detect_malformed_years_catches_westminster_and_avoids_fps() -> None:
-    sample = "Clawback deadline 2152; expiry 2278-03-31; target year 3541; end date 01/04/4046; 31 March 2199; year ending 2201"
+    sample = "Clawback deadline 2152; 2278-03-31; target year 3541; end date 01/04/4046; 31 March 2199; year ending 2201"
     assert detect_malformed_years(sample) == [2152, 2278, 3541, 4046, 2199, 2201]
     clean = "Allocated £2,152 for ref 21/2152/FUL in 2025/26, 31 March 2026, year ending 2025/26, may 2152, expiry 2028-03-31"
     assert detect_malformed_years(clean) == []
