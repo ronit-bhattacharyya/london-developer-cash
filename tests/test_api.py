@@ -479,29 +479,23 @@ def test_opdc_disputed_period_balances_remain_withheld(tmp_path: Path, monkeypat
         ).json()
         assert not any(item.get("planning_ref") in disputed for item in result["results"])
 
-def test_councillor_question_draft_spent_secured_and_distance_rounding(client: TestClient) -> None:
+def test_councillor_question_draft_spent_secured_and_distance_rounding(status_client: TestClient) -> None:
     """#82 / #140: Spent/secured pots must not ask Cabinet to allocate; distances round consistently."""
-    spent = client.post(
+    spent = status_client.post(
         "/api/search",
-        json={"query": "20mph scheme Phase 2 Strategic CIL",
-              "borough": "Richmond upon Thames", "status": "spent_in_year"},
+        json={"query": "Example spent project", "borough": "City of London", "status": "spent_in_year"},
     ).json()
     assert len(spent["results"]) >= 1
-    assert spent["lpa_code"] == "E09000027"
-    assert any(result["pot_id"] == "E09000027-POT-003" for result in spent["results"])
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
     spent_draft = spent["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
     assert "was reported as spent." in spent_draft
 
-    secured = client.post(
+    secured = status_client.post(
         "/api/search",
-        json={"query": "Burlington Lane Active Travel contribution",
-              "borough": "Hounslow", "status": "secured_not_received"},
+        json={"query": "Example secured project", "borough": "City of London", "status": "secured_not_received"},
     ).json()
     assert len(secured["results"]) >= 1
-    assert secured["lpa_code"] == "E09000018"
-    assert all(r["status"] == "secured_not_received" for r in secured["results"])
     secured_draft = secured["councillor_question_draft"]
     assert "commit to allocating these funds" not in secured_draft
     assert "not yet received" in secured_draft

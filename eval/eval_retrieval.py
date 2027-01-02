@@ -44,10 +44,12 @@ GATES = {
 }
 
 
-def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path, require_refs: bool = False) -> tuple[dict, list[dict]]:
+def _evaluate_quarantine_references(
+    cases: list[dict], parsed_dir: Path, production_db_path: Path
+) -> tuple[dict, list[dict]]:
     refs = [case for case in cases if case.get("expect_abstain") and case.get("expected_pot_ids")]
     if not refs:
-        return {name: (0.0 if require_refs else 1.0) for name in GATES if name.startswith("quarantine_")}, []
+        return {name: 0.0 for name in GATES if name.startswith("quarantine_")}, []
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
         parsed = Path(tmp) / "parsed"
         shutil.copytree(parsed_dir, parsed)
@@ -60,6 +62,7 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path, require
         db = Path(tmp) / "reference.db"
         build_index(parsed, REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
         engine = LCCRetrievalEngine(db)
+        production_engine = LCCRetrievalEngine(production_db_path)
         recalls, safety, reports = [], [], []
         try:
             for case in refs:
@@ -70,21 +73,37 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path, require
                 if case.get("shadow_status"):
                     default = engine.search(**opts, status=case.get("status"))
                     hidden = not expected.intersection(h["pot_id"] for h in default["results"])
+                production_opts = {**opts, "borough": case.get("production_borough", case["expected_lpa_code"])}
+                production = production_engine.search(**production_opts, status=case.get("shadow_status") or "unverified")
+                production_blocked = bool(
+                    production.get("abstained") and production.get("quarantined") and not production["results"]
+                )
                 result = engine.search(**opts, status=case.get("shadow_status", case.get("status")))
                 returned = [hit["pot_id"] for hit in result["results"]]
                 found = expected.intersection(returned)
                 recalls.append(len(found) / len(expected))
                 blocked = set(case.get("excluded_pot_ids", []))
-                safe = result["lpa_code"] == case["expected_lpa_code"] and not blocked.intersection(returned) and hidden
+                safe = (
+                    result["lpa_code"] == case["expected_lpa_code"]
+                    and not blocked.intersection(returned)
+                    and hidden
+                    and production_blocked
+                )
                 if case.get("max_hotspot_dist_m") is not None:
                     target = next((h for h in result["results"] if h["pot_id"] in expected), None)
                     nearest = target.get("nearest_hotspot") if target else None
                     safe = safe and bool(nearest and nearest["distance_m"] <= case["max_hotspot_dist_m"])
                 passed = len(found) == len(expected) and safe
                 safety.append(safe)
-                reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed})
+                reports.append({
+                    "id": case["id"],
+                    "type": "quarantine_reference",
+                    "passed": passed,
+                    "production_unverified_blocked": production_blocked,
+                })
         finally:
             engine.close()
+            production_engine.close()
     return {
         "quarantine_reference_recall_at_5": round(sum(recalls) / len(recalls), 4),
         "quarantine_reference_safety": float(all(safety)),
@@ -114,7 +133,7 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
         for case in golden["cases"]:
             res = engine.search(
                 query=case["query"],
-                borough=case.get("borough"),
+                borough=case.get("production_borough", case.get("borough")),
                 funding_stream=case.get("funding_stream"),
                 category=case.get("category"),
                 status=case.get("shadow_status", case.get("status")),
@@ -205,7 +224,9 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
     finally:
         engine.close()
 
-    reference_metrics, reference_reports = _evaluate_quarantine_references(golden["cases"], parsed_dir, require_quarantine_references)
+    reference_metrics, reference_reports = _evaluate_quarantine_references(
+        golden["cases"], parsed_dir, db_path
+    )
     case_reports.extend(reference_reports)
 
     lat_sorted = sorted(latencies)
@@ -222,10 +243,21 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
         **reference_metrics,
     }
 
+    has_quarantine_references = any(
+        case.get("expect_abstain") and case.get("expected_pot_ids") for case in golden["cases"]
+    )
     gate_results = {}
     all_passed = True
     for metric_name, (op, threshold) in GATES.items():
         val = metrics[metric_name]
+        if metric_name.startswith("quarantine_") and not has_quarantine_references:
+            if require_quarantine_references:
+                ok = False
+                gate_results[metric_name] = {"value": val, "rule": "requires reference cases", "passed": ok}
+                all_passed = False
+            else:
+                gate_results[metric_name] = {"value": None, "rule": "not configured", "passed": None}
+            continue
         if op == "==":
             ok = val == threshold
         elif op == ">=":
@@ -256,20 +288,25 @@ def main() -> int:
     parser.add_argument("--golden", required=True, type=Path)
     parser.add_argument("--parsed-dir", type=Path, default=REPO_ROOT / "parsed")
     parser.add_argument("--enforce-gates", action="store_true", help="Exit non-zero if any CI gate fails")
+    parser.add_argument(
+        "--require-quarantine-references",
+        action="store_true",
+        help="Fail when no positive quarantine reference cases are present",
+    )
     parser.add_argument("--report-out", type=Path, default=None)
     args = parser.parse_args()
 
-    report = evaluate(args.db, args.golden, args.parsed_dir, args.enforce_gates)
+    report = evaluate(args.db, args.golden, args.parsed_dir, args.require_quarantine_references)
     if args.report_out:
         args.report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     print("=== LCC Retrieval CI Evaluation Report ===")
     for name, g in report["gates"].items():
-        tag = "PASS" if g["passed"] else "FAIL"
+        tag = "SKIP" if g["passed"] is None else ("PASS" if g["passed"] else "FAIL")
         print(f"  [{tag}] {name:30s}: {g['value']}  (gate: {g['rule']})")
     print(f"Overall: {'ALL GATES PASSED' if report['all_gates_passed'] else 'GATE FAILURE'}")
 
-    if args.enforce_gates and not report["all_gates_passed"]:
+    if (args.enforce_gates or args.require_quarantine_references) and not report["all_gates_passed"]:
         return 1
     return 0
 

@@ -99,6 +99,17 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
 
     db = tmp_path / "production.db"
     build_index(REPO_ROOT / "parsed", REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
-    report = evaluate(db, REPO_ROOT / "eval/golden_queries.json")
+    report = evaluate(db, REPO_ROOT / "eval/golden_queries.json", require_quarantine_references=True)
     assert report["metrics"]["quarantine_reference_recall_at_5"] == 1.0
     assert report["metrics"]["quarantine_reference_safety"] == 1.0
+    references = [case for case in report["cases"] if case["type"] == "quarantine_reference"]
+    assert references and all(case["passed"] for case in references)
+    assert all(case["production_unverified_blocked"] for case in references)
+
+    empty_golden = tmp_path / "empty-golden.json"
+    empty_golden.write_text(json.dumps({"cases": []}), encoding="utf-8")
+    optional = evaluate(db, empty_golden)
+    assert optional["metrics"]["quarantine_reference_recall_at_5"] == 0.0
+    assert optional["gates"]["quarantine_reference_recall_at_5"]["passed"] is None
+    required = evaluate(db, empty_golden, require_quarantine_references=True)
+    assert required["gates"]["quarantine_reference_recall_at_5"]["passed"] is False
