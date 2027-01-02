@@ -152,7 +152,7 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert proc_strict.returncode == 1
 
 
-@pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "pots"])
+@pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "para_1b", "pots"])
 def test_allow_quarantined_audit_rejects_non_null_headline_fields(
     tmp_path: Path, non_null_field: str
 ) -> None:
@@ -161,15 +161,18 @@ def test_allow_quarantined_audit_rejects_non_null_headline_fields(
     parsed_dir.mkdir()
     rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
     orig_pots = copy.deepcopy(rec["transport_and_active_travel_pots"])
-    rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = {
-        "amount_gbp": 99999.0,
-        "reporting_basis": "in_year",
-        "excludes_mayoral_cil": True,
-        "citation": {"source_url": entry["url"], "page_number": 1, "table_ref": "T", "verbatim_row_label": "Row"},
-    }
     quarantine_record_for_verification(rec, ["[H1.2] discrepancy"])
+    # Ensure --audit-strict fires an error so --allow-quarantined-audit eligibility is strictly exercised.
+    rec["source_documents"][0]["sha256"] = "0" * 64
     if non_null_field == "pots":
         rec["transport_and_active_travel_pots"] = orig_pots
+    elif non_null_field == "para_1b":
+        rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"].update(
+            amount_gbp=100.0,
+            reporting_basis="in_year",
+            excludes_mayoral_cil=True,
+            citation={"source_url": entry["url"], "page_number": 1, "table_ref": "T", "verbatim_row_label": "Row"},
+        )
     elif non_null_field == "s106_3i":
         rec["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"].update(
             amount_gbp=100.0,
@@ -224,14 +227,19 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     with pytest.raises(RuntimeError, match="missing_2025_26"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
-    # Zero clean published LPAs must refuse wholesale auto-quarantine even if a valid missing_2025_26 record exists.
+    # Zero clean unquarantined published LPAs must refuse wholesale quarantine even with valid missing/quarantined records.
     (parsed_dir / "E09000009.json").unlink()
     valid_missing = json.loads((REPO_ROOT / "parsed" / "E09000009.json").read_text(encoding="utf-8"))
     (parsed_dir / "E09000009.json").write_text(json.dumps(valid_missing), encoding="utf-8")
+    prev_q, prev_q_m = _clean_html_lpa(raw_dir, "E09000033", "Westminster")
+    prev_q["reconciliation_checks"]["needs_human_review"] = True
+    (parsed_dir / "E09000033.json").write_text(json.dumps(prev_q), encoding="utf-8")
+    (raw_dir / "manifest.json").write_text(json.dumps({"E09000028": clean_m, "E09000033": prev_q_m}), encoding="utf-8")
     clean_rec["transport_and_active_travel_pots"][0]["amount_gbp"] = 99999.0
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
     with pytest.raises(RuntimeError, match="Zero LPAs passed strict audit"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+    (parsed_dir / "E09000033.json").unlink()
 
     # Original record base-validation failure in a headline must fail closed before quarantine clears it.
     (parsed_dir / "E09000009.json").unlink()
@@ -254,13 +262,14 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
     raw_dir = tmp_path / "raw"
     parsed_dir.mkdir()
     rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
-    rec["transport_and_active_travel_pots"][0]["amount_gbp"] = 99999.0
-    rec["reconciliation_checks"]["needs_human_review"] = True
+    # Clear ALL monetary fields & pots so ONLY the missing AUTO_QUARANTINED_FOR_VERIFICATION tag causes failure.
+    quarantine_record_for_verification(rec, [])
     rec["reconciliation_checks"]["flags"] = ["MANUAL_FLAG_ONLY"]
+    rec["source_documents"][0]["sha256"] = "0" * 64
     (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": entry}), encoding="utf-8")
     (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
 
-    # Missing AUTO_QUARANTINED_FOR_VERIFICATION tag must fail closed.
+    # Missing AUTO_QUARANTINED_FOR_VERIFICATION tag must fail closed even when all monetary fields are withheld.
     proc = subprocess.run(
         [
             sys.executable,
@@ -276,6 +285,25 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
         capture_output=True,
     )
     assert proc.returncode == 1
+
+    # With the tag present on the same fully withheld record, --allow-quarantined-audit succeeds.
+    rec["reconciliation_checks"]["flags"].append("AUTO_QUARANTINED_FOR_VERIFICATION: sha256 mismatch")
+    (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
+    proc_tagged = subprocess.run(
+        [
+            sys.executable,
+            "scripts/extract_and_validate.py",
+            "--parsed-dir", str(parsed_dir),
+            "--schema", str(SCHEMA_PATH),
+            "--raw-dir", str(raw_dir),
+            "--audit-strict",
+            "--allow-quarantined-audit",
+        ],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+    )
+    assert proc_tagged.returncode == 0, proc_tagged.stdout + proc_tagged.stderr
 
     cache = tmp_path / "cache.json"
     cache.write_text("{}", encoding="utf-8")

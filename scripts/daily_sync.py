@@ -573,7 +573,10 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
             manifest=manifest,
         )
         if strict_ok:
-            if status not in ("missing_2025_26", "legacy_transition"):
+            if (
+                status not in ("missing_2025_26", "legacy_transition")
+                and not (rec.get("reconciliation_checks") or {}).get("needs_human_review")
+            ):
                 clean_count += 1
             continue
         if status == "missing_2025_26":
