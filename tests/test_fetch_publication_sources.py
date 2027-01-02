@@ -74,5 +74,27 @@ def test_non_403_errors_do_not_use_city_origin_retry(monkeypatch: pytest.MonkeyP
         fetch_module._fetch_pinned_source(fetch_module.CITY_IFS_URL, target, "0" * 64, 25)
 
     assert error.value.code == 503
+    assert error.value.__notes__ == [f"pinned_source_url={fetch_module.CITY_IFS_URL}"]
     assert calls == [fetch_module.CITY_IFS_URL]
+    assert not target.exists()
+
+
+def test_city_origin_retry_failure_reports_both_urls(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def fake_fetch(url: str, target: Path, *, max_bytes: int) -> SimpleNamespace:
+        calls.append(url)
+        raise urllib.error.HTTPError(url, 403, "forbidden", {}, None)
+
+    monkeypatch.setattr(fetch_module, "fetch_with_fallback", fake_fetch)
+    target = tmp_path / "raw" / "E09000001" / "ifs.pdf"
+
+    with pytest.raises(urllib.error.HTTPError) as error:
+        fetch_module._fetch_pinned_source(fetch_module.CITY_IFS_URL, target, "0" * 64, 25)
+
+    assert error.value.__notes__ == [
+        f"primary_source_url={fetch_module.CITY_IFS_URL}",
+        f"retry_source_url={fetch_module.SOURCE_FETCH_MIRRORS[fetch_module.CITY_IFS_URL]}",
+    ]
+    assert calls == [fetch_module.CITY_IFS_URL, fetch_module.SOURCE_FETCH_MIRRORS[fetch_module.CITY_IFS_URL]]
     assert not target.exists()

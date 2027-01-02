@@ -34,8 +34,14 @@ def _fetch_pinned_source(url: str, target: Path, digest: str, expected_bytes: in
         except urllib.error.HTTPError as error:
             mirror_url = SOURCE_FETCH_MIRRORS.get(url)
             if error.code != 403 or mirror_url is None:
+                error.add_note(f"pinned_source_url={url}")
                 raise
-            provenance = fetch_with_fallback(mirror_url, staged_target, max_bytes=MAX_FETCH_BYTES)
+            try:
+                provenance = fetch_with_fallback(mirror_url, staged_target, max_bytes=MAX_FETCH_BYTES)
+            except urllib.error.HTTPError as retry_error:
+                retry_error.add_note(f"primary_source_url={url}")
+                retry_error.add_note(f"retry_source_url={mirror_url}")
+                raise
 
         if provenance.sha256.lower() != digest.lower() or provenance.bytes_written != expected_bytes:
             raise ValueError("fetched main IFS does not match the manifest checksum and byte count")
