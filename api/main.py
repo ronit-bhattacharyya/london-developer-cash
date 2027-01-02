@@ -92,45 +92,34 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
-_GENERATION_CACHE: dict[tuple[str, ...], tuple[tuple[tuple[int, int], ...], str]] = {}
-
-
 def _check_generation_consistency(db_path: Path, changelog_path: Path | None = None) -> tuple[str, tuple[tuple[int, int], ...]] | None:
-    """Fail closed while promotion is in progress or when generation digests mismatch."""
+    """Fail closed during promotion, when generation.json is missing, or on digest mismatch."""
     data_dir = db_path.parent
     if (data_dir / ".lcc-promotion.in-progress").exists():
         raise HTTPException(status_code=503, detail="Index promotion in progress; retry shortly.")
     manifest_path = data_dir / "generation.json"
     if not manifest_path.exists():
-        return None
+        if os.environ.get("LCC_ALLOW_UNVERIFIED_DB") == "1":
+            return None
+        raise HTTPException(status_code=503, detail="Generation manifest missing.")
     try:
-        mst = manifest_path.stat()
-        targets: list[tuple[str, Path]] = [("db", db_path)]
-        if changelog_path is not None and changelog_path.parent == data_dir:
-            targets.append(("changelog", changelog_path))
-        stats = [(mst.st_mtime_ns, mst.st_size)]
-        for _name, target in targets:
-            if not target.exists():
-                raise HTTPException(status_code=503, detail="Generation consistency check failed.")
-            st = target.stat()
-            stats.append((st.st_mtime_ns, st.st_size))
-        cache_key, sig = (str(manifest_path), *(str(t) for _, t in targets)), tuple(stats)
-        cached = _GENERATION_CACHE.get(cache_key)
-        if cached and cached[0] == sig:
-            return cached[1], sig
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         gen_id, artifacts = str(manifest.get("generation_id") or ""), manifest.get("artifacts")
         if not gen_id or not isinstance(artifacts, dict):
             raise HTTPException(status_code=503, detail="Generation consistency check failed.")
+        targets: list[tuple[str, Path]] = [("db", db_path)]
+        if changelog_path is not None and "changelog" in artifacts:
+            targets.append(("changelog", changelog_path))
+        if "eval_report" in artifacts:
+            targets.append(("eval_report", data_dir / "last_eval_report.json"))
         for name, target in targets:
             expected = (artifacts.get(name) or {}).get("sha256")
-            if not isinstance(expected, str) or not expected:
+            if not target.exists() or not isinstance(expected, str) or not expected:
                 raise HTTPException(status_code=503, detail="Generation consistency check failed.")
             with target.open("rb") as handle:
                 if hashlib.file_digest(handle, "sha256").hexdigest() != expected:
                     raise HTTPException(status_code=503, detail="Generation consistency check failed.")
-        _GENERATION_CACHE[cache_key] = (sig, gen_id)
-        return gen_id, sig
+        return gen_id, ()
     except HTTPException:
         raise
     except Exception as exc:

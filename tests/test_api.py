@@ -561,8 +561,11 @@ def test_api_fails_closed_during_promotion_or_manifest_mismatch(
     changelog.write_text('[{"ok":true}]', encoding="utf-8")
     monkeypatch.setattr(api_main, "DB_PATH", db)
     monkeypatch.setattr(api_main, "CHANGELOG_PATH", changelog)
-    api_main._GENERATION_CACHE.clear()
+    monkeypatch.delenv("LCC_ALLOW_UNVERIFIED_DB", raising=False)
     tc = TestClient(api_main.app)
+
+    resp = tc.get("/api/changes")
+    assert resp.status_code == 503 and "manifest missing" in resp.json()["detail"].lower()
 
     marker = tmp_path / ".lcc-promotion.in-progress"
     marker.write_text("2027-01-02T00:00:00+00:00", encoding="utf-8")
@@ -574,6 +577,7 @@ def test_api_fails_closed_during_promotion_or_manifest_mismatch(
         json.dumps({"generation_id": "t", "artifacts": {
             "db": {"filename": db.name, "sha256": "0" * 64},
             "changelog": {"filename": changelog.name, "sha256": "0" * 64},
+            "eval_report": {"filename": "last_eval_report.json", "sha256": "0" * 64},
         }}),
         encoding="utf-8",
     )
