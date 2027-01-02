@@ -60,9 +60,9 @@
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": 1413489.04,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
         "page_number": 23,
@@ -93,9 +93,9 @@
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": 832782.42,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
         "page_number": 23,
@@ -176,7 +176,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 5528068.59,
-      "reporting_basis": "in_year",
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -318,14 +318,15 @@
     "flags": [
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
       "MCIL_EXCLUSION_DERIVATION_NOT_STRUCTURED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | input row='Total amount of all CIL receipts collected including Mayoral CIL' = £1,771,608.71; input row='Total amount of CIL receipts collected excluding Mayoral CIL' = £1,040,978.03; the arithmetic difference is £730,630.68. The source does not report this difference as a separate amount, so mayoral_cil_excluded_gbp is null.",
-      "PARA_1G_III_SCOPE_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | source reports Regulation 61 administrative expenses of £81,274.14 (4.6%) but does not split Borough CIL and Mayoral CIL. Borough-only administrative expenses remain null/not_reported; no component split is inferred.",
+      "PARA_1G_III_SCOPE_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | source reports Regulation 61 administrative expenses of £81,274.14 (4.6%) but does not split Borough CIL and Mayoral CIL. Borough-only administrative expenses remain null/not_reported; no component split is inferred. Since para 1(e) excludes administrative expenses, no complete Borough CIL expenditure total is stored.",
       "NCIL_REG59F_RETAINED_OMITTED_P23_P33: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 reports Reg 59E parish recovery ('None') only and omits Reg 59F unparished NCIL retained balances; page_number=33 also reports £156,146.70 allocated in 2025/26, £0 passed to parish councils, and £253,315.75 passed to third parties (scope/timing not reconciled, so prior-year balance cannot be computed). The prior-year retained CIL scope is also unresolved; no combined subtotal is inferred.",
       "SCIL_PROJECT_TRANSPORT_SCOPE_UNVERIFIED: Table 5 p.25 reports remaining balances for Gascoigne Road and Old Dagenham Park BMX track but does not describe their works as transport or active travel; both are omitted from transport pots. Page 26 describes a mixed Strategic CIL and Pride in Place allocation to 12 projects without project-level splits, so the Park Bridges Backlog Repairs balance is also omitted because its Borough CIL share is not established.",
-      "SCIL_SPEND_TABLE_VS_1E_DRIFT_1992_11: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | pp.24-26 Strategic CIL allocation table 'Spend in 2025/26' sums to £1,411,496.93 vs p.23 1(e) £1,413,489.04 (computed diff -£1,992.11).",
+      "SCIL_SPEND_TABLE_VS_1E_DRIFT_1992_11: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | pp.24-26 Strategic CIL allocation table 'Spend in 2025/26' sums to £1,411,496.93 vs p.23 1(e) reported excluding-administration expenditure £1,413,489.04 (computed diff -£1,992.11). Para 1(e) remains null because Borough-only administrative expenditure is unresolved.",
       "S106_ITEM3_SPEND_VS_3F_DRIFT_92920_31: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.30 S106 Item 3 spend breakdown (7 rows) sums to £1,104,878.15 vs p.30 3(f) £1,197,798.46 (computed diff -£92,920.31).",
-      "S106_3C_3E_3I_COHORT_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.30 3(e) directly reports £5,528,068.59 allocated but not spent during 2025/26; p.29 3(c) reports £6,787.03 and p.30 3(i) reports £6,979,654.80. Keep the reported 3(e) in-year figure, but do not derive a numeric reconciliation difference because the source does not establish matching cohorts or commuted-sum treatment.",
+      "S106_3C_3E_3I_COHORT_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.30 3(e) directly reports £5,528,068.59 as allocated but not spent during 2025/26; p.29 3(c) reports £6,787.03 and p.30 3(i) reports £6,979,654.80. Keep the cited amount with reporting_basis not_reported because the source does not establish when the original allocations were made; no numeric reconciliation difference is derived because matching cohorts or commuted-sum treatment are not established.",
+      "CIL_CURRENT_YEAR_RETAINED_SCOPE_UNRESOLVED: Page 23 reports £832,782.42 as current-year CIL retained including allocated funds; page 24 describes the same amount as Strategic CIL available to allocate including previous-year retained CIL. The source does not establish a distinct current-year strategic retained amount, so para_1l_i is null/not_reported.",
       "NCIL_BIDDING_WINDOW_NOT_REPORTED: Section 4.4 p.21 says NCIL allocations generally occur every six months and p.34 describes activities funded in 2025; neither states a current open application or bidding period, so ncil_open_bidding_window is null.",
-      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Complete Borough CIL unspent balance is not reported because Reg 59F unparished NCIL retained is omitted and the scope of prior-year retained CIL is unresolved; retained components are not summed."
+      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Complete Borough CIL unspent balance is not reported because Reg 59F unparished NCIL retained is omitted, current-year retained CIL scope is unresolved, and the scope of prior-year retained CIL is unresolved; retained components are not summed."
     ]
   }
 }
