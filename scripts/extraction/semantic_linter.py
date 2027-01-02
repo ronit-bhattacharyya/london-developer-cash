@@ -31,7 +31,7 @@ _RETAINED_RE = re.compile(r"\b(?:retained|unspent|not\s+spent|closing\s+balance|
 _FLOW_WORDS = r"(?:receipts?|received|collected|income|spent|expenditure|applied|disbursed)"
 _IN_YEAR_HDR_RE = re.compile(
     rf"\b(?:in[- ]year|{_FY}\s+{_FLOW_WORDS}|{_FLOW_WORDS}\s+(?:in\s+|for\s+|during\s+)?{_FY}|"
-    rf"during\s+(?:the\s+)?(?:reported|reporting)\s+year)\b",
+    rf"during\s+(?:the\s+)?(?:reported|reporting)\s+year|year\s+end(?:ed|ing))\b",
     re.IGNORECASE,
 )
 _CUMULATIVE_HDR_RE = re.compile(
@@ -51,8 +51,6 @@ _YEAR_CONTEXT_RE = re.compile(
     rf"|(?<!\d)(?:0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?\s+{_MONTHS},?\s+(\d{{4}})(?!\d))",
     re.IGNORECASE,
 )
-
-
 def _has_unexcluded_mcil(text: str) -> bool:
     norm = _DASH_RE.sub("-", text)
     for match in _MCIL_RE.finditer(norm):
@@ -70,8 +68,6 @@ def _has_unexcluded_mcil(text: str) -> bool:
 
 def _detect_basis(text: str) -> str | None:
     return "cumulative" if _CUMULATIVE_HDR_RE.search(text) else ("in_year" if _IN_YEAR_HDR_RE.search(text) else None)
-
-
 def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | None:
     if _RETAINED_RE.search(text):
         return "remaining_balance"
@@ -119,6 +115,8 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
         sem = classify_row_semantics(row_label, col_hdr, table_ref)
         if sem["is_mcil_or_tfl_passthrough"] or any(_has_unexcluded_mcil(str(pot.get(k) or "")) for k in ("description", "funding_stream", "category", "site_address")):
             issues.append(f"pot[{idx}]: header/row classifies as MCIL/TfL pass-through")
+        if sem["is_reg61_admin"]:
+            issues.append(f"pot[{idx}]: header/row classifies as Reg 61 admin cost")
         inf_src, inf_basis, p_status, p_src = sem["source_table_type"], sem["reporting_basis"], pot.get("status"), pot.get("source_table_type")
         if (inf_src and ((p_src and p_src != inf_src) or (p_status in ("unallocated", "allocated_unspent") and inf_src in ("in_year_spend", "in_year_receipts", "gross_allocation")) or (p_status == "spent_in_year" and inf_src in ("remaining_balance", "in_year_receipts", "gross_allocation")))) or (p_status == "spent_in_year" and inf_basis == "cumulative"):
             issues.append(f"pot[{idx}]: status='{p_status}'/source_table_type='{p_src}' contradicts inferred '{inf_src or inf_basis}'")
@@ -131,7 +129,7 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             cit = _as_dict(obj.get("citation"))
             col_hdr, table_ref = str(cit.get("col_header") or ""), str(cit.get("table_ref") or "")
             sem = classify_row_semantics(str(cit.get("verbatim_row_label") or ""), col_hdr, table_ref)
-            if obj.get("amount_gbp") is not None and sem["is_mcil_or_tfl_passthrough"]:
+            if obj.get("amount_gbp") is not None and (sem["is_mcil_or_tfl_passthrough"] or (sec_name == "cil" and obj.get("excludes_mayoral_cil") is False)):
                 if not (sec_name == "cil" and key == "para_1a_demand_notices_issued" and obj.get("excludes_mayoral_cil") is False):
                     issues.append(f"{sec_name}.{key}: header/row classifies as MCIL/TfL pass-through")
             declared, inferred = obj.get("reporting_basis"), sem["reporting_basis"]
