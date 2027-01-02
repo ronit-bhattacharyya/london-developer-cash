@@ -107,6 +107,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("Borough cycling allocation (excluding TfL pass-through)", "Total CIL receipts including interest; Mayoral CIL is not part of this total"),
         ("Borough cycling allocation (excluding all TfL pass-through)", "Total CIL receipts (TfL pass-through excluded)"),
         ("Borough cycling allocation (TfL pass-through excluded)", "Total CIL receipts excluding Mayoral CIL"),
+        ("TfL cycleway", "Borough CIL for Crossrail station capital projects"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
@@ -116,6 +117,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Total receipts including Elizabeth Line levy", "Total CIL receipts (Mayoral CIL included)", "Mayoral CIL not excluded",
         "Total CIL receipts not exclusive of MCIL2", "Total CIL receipts including Crossrail receipts", "Total CIL receipts including Crossrail",
         "Total Borough CIL including Crossrail station levy receipts",
+        "Total Borough CIL including Crossrail station: levy receipts £1,000",
         "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
         "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "TfL pass-through not included in the administration subtotal but included in this pot",
@@ -155,7 +157,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False), (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
         (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False), (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
         (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.0, "Row £123 456 end", False), (310462.5, "Row £310,462.50 380 Next Project", True), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row \u2014£123.45 end", False), (123.45, "Row £123.45\u2013 end", False), (123.45, "Row £123.45 \u2212 end", False),
-        (123.45, "Row £123.45 - end", False), (123.45, "Row £123.45 -", False),
+        (123.45, "Row £123.45 - end", False), (123.45, "Row £123.45 -", False), (123.45, "Row £123.45 -† end", False),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False), (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
         (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True), (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
         (2_414_985.83, "the reported year £2,414,985.83 b Total amount of CIL receipts", True),
