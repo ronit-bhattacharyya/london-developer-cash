@@ -40,6 +40,17 @@ def _require_promotion_lock(data_dir: Path) -> None:
         raise RuntimeError("Live database writes require the active promotion_lock")
 
 
+def _validate_live_database_files(path: Path) -> None:
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        candidate = Path(str(path) + suffix)
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            continue
+        if candidate.is_symlink() or not candidate.is_file() or info.st_nlink != 1:
+            raise RuntimeError(f"Live SQLite file {candidate.name} is linked or not regular")
+
+
 @contextlib.contextmanager
 def open_read_snapshot(path: Path) -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=30)
@@ -55,14 +66,7 @@ def open_read_snapshot(path: Path) -> Iterator[sqlite3.Connection]:
 @contextlib.contextmanager
 def locked_live_target(path: Path, *, timeout: float = 30) -> Iterator[sqlite3.Connection]:
     _require_promotion_lock(path.parent)
-    for suffix in ("", "-wal", "-shm", "-journal"):
-        candidate = Path(str(path) + suffix)
-        try:
-            info = candidate.lstat()
-        except FileNotFoundError:
-            continue
-        if candidate.is_symlink() or not candidate.is_file() or info.st_nlink != 1:
-            raise RuntimeError(f"Live SQLite file {candidate.name} is linked or not regular")
+    _validate_live_database_files(path)
     conn = sqlite3.connect(str(path), timeout=timeout)
     try:
         conn.execute("PRAGMA synchronous=FULL")
@@ -182,6 +186,8 @@ def append_run(path: Path, entry: dict[str, Any]) -> None:
 def recover_pending_changelog(production: Path, changelog: Path, pending: Path, report_path: Path | None = None) -> bool:
     if not pending.exists():
         return False
+    _require_promotion_lock(production.parent)
+    _validate_live_database_files(production)
     journal = json.loads(pending.read_text(encoding="utf-8"))
     entry = journal.get("entry") if isinstance(journal, dict) else None
     if not isinstance(entry, dict) or not isinstance(journal.get("promotion_id"), str):

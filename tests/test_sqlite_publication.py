@@ -60,12 +60,50 @@ def test_pending_recovery_restores_report_and_changelog_only_after_promotion(tmp
     make_index(production, "run-1", "current")
     entry, report = {"sync_run_id": "run-1", "outcome": "completed", "diff": {"events": []}}, {"passed": True}
     atomic_write_json(pending, {"promotion_id": "run-1", "entry": entry, "report": report})
-    recover_pending_changelog(production, changelog, pending, report_path)
-    assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry and json.loads(report_path.read_text(encoding="utf-8")) == report and not pending.exists()
-    atomic_write_json(pending, {"promotion_id": "run-2", "entry": {"sync_run_id": "run-2", "outcome": "completed", "diff": {"events": []}}})
-    recover_pending_changelog(production, changelog, pending, report_path)
+    with promotion_lock(production.parent):
+        recover_pending_changelog(production, changelog, pending, report_path)
+        assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry and json.loads(report_path.read_text(encoding="utf-8")) == report and not pending.exists()
+        atomic_write_json(pending, {"promotion_id": "run-2", "entry": {"sync_run_id": "run-2", "outcome": "completed", "diff": {"events": []}}})
+        recover_pending_changelog(production, changelog, pending, report_path)
     history = json.loads(changelog.read_text(encoding="utf-8"))
     assert history[0]["outcome"] == "interrupted" and history[0]["diff"]["new_pots_count"] is None and history[1] == entry and not pending.exists()
+
+
+def test_pending_recovery_requires_active_promotion_lock(tmp_path):
+    production = tmp_path / "live.db"
+    pending = tmp_path / ".pending.json"
+    make_index(production, "current", "before")
+    atomic_write_json(pending, {"promotion_id": "current", "entry": {"sync_run_id": "current"}})
+
+    with pytest.raises(RuntimeError, match="active promotion_lock"):
+        recover_pending_changelog(production, tmp_path / "changelog.json", pending)
+
+    assert pending.exists()
+
+
+@pytest.mark.parametrize("link_type", ["hardlink", "symlink"])
+def test_pending_recovery_rejects_linked_production_database(tmp_path, monkeypatch, link_type):
+    actual, production = tmp_path / "actual.db", tmp_path / "live.db"
+    pending, changelog = tmp_path / ".pending.json", tmp_path / "changelog.json"
+    make_index(actual, "current", "before")
+    try:
+        if link_type == "hardlink":
+            os.link(actual, production)
+        else:
+            production.symlink_to(actual)
+    except OSError:
+        pytest.skip(f"Creating {link_type}s is unavailable")
+    atomic_write_json(pending, {"promotion_id": "current", "entry": {"sync_run_id": "current"}})
+
+    def should_not_read(_path):
+        raise AssertionError("Recovery opened a linked production database")
+
+    monkeypatch.setattr(publication, "_promotion_id", should_not_read)
+    with promotion_lock(tmp_path):
+        with pytest.raises(RuntimeError, match="linked or not regular"):
+            recover_pending_changelog(production, changelog, pending)
+
+    assert pending.exists() and not changelog.exists()
 
 
 def test_backup_timeout_before_promotion_remains_failure(tmp_path, monkeypatch):
