@@ -933,7 +933,31 @@ def daily_changes():
     elif REFRESH_STATUS_PATH.exists():
         try:
             parsed_status = json.loads(REFRESH_STATUS_PATH.read_text(encoding="utf-8"))
-            refresh_status = parsed_status if isinstance(parsed_status, dict) else {"status": "unknown"}
+            if not isinstance(parsed_status, dict) or parsed_status.get("status") not in {
+                "running", "completed", "failed", "interrupted",
+            }:
+                refresh_status = {"status": "unknown", "reason": "invalid_schema"}
+            else:
+                refresh_status = {"status": parsed_status["status"]}
+                for key in ("started_at_utc", "finished_at_utc"):
+                    value = parsed_status.get(key)
+                    if value is not None:
+                        if not isinstance(value, str) or len(value) > 64:
+                            refresh_status = {"status": "unknown", "reason": "invalid_schema"}
+                            break
+                        try:
+                            timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+                        except ValueError:
+                            refresh_status = {"status": "unknown", "reason": "invalid_schema"}
+                            break
+                        if timestamp.tzinfo is None:
+                            refresh_status = {"status": "unknown", "reason": "invalid_schema"}
+                            break
+                        refresh_status[key] = value
+                failure_type = parsed_status.get("failure_type")
+                if refresh_status.get("status") == "failed" and isinstance(failure_type, str):
+                    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", failure_type):
+                        refresh_status["failure_type"] = failure_type
         except (OSError, json.JSONDecodeError):
             refresh_status = {"status": "unknown", "reason": "unreadable"}
     return {"runs": runs, "refresh_status": refresh_status}

@@ -130,6 +130,20 @@ test('does not infer no material change from a scheduled refresh without its cha
   assert.doesNotMatch(ui.get('changelogSummary').innerHTML, /No material change was recorded/);
 });
 
+test('does not infer no material change from a completed local fallback status', () => {
+  const ui = setup();
+  ui.run(`state.changelog = ${JSON.stringify([{
+    run_at_utc: '2027-01-01T06:00:00+00:00', outcome: 'completed', gates_passed: true,
+    diff: { events: [], compliance_transitions: [], identity_comparison_incomplete_lpas: [] },
+  }])}; state.refreshStatus = {
+    status: 'completed', finished_at_utc: '2027-01-02T06:05:00+00:00'
+  }; renderChangelog();`);
+
+  assert.match(ui.get('changelogSummary').innerHTML, /latest refresh completed/);
+  assert.match(ui.get('changelogSummary').innerHTML, /no conclusion about its material changes can be made/);
+  assert.doesNotMatch(ui.get('changelogSummary').innerHTML, /No material change was recorded/);
+});
+
 test('shows that a compliance change has no verified transition when details are missing', () => {
   const ui = setup([{ lpa_code: 'E09000028', lpa_name: 'Southwark' }]);
   ui.run(`state.changelog = ${JSON.stringify([{
@@ -163,11 +177,34 @@ test('shows legacy aggregate counts without assigning them to a borough or sourc
 
   assert.match(ui.get('changelogBody').innerHTML, /12 indexed rows added/);
   assert.match(ui.get('changelogBody').innerHTML, /3 indexed rows removed/);
-  assert.match(ui.get('changelogBody').innerHTML, /does not identify stable source rows/);
+  assert.match(ui.get('changelogBody').innerHTML, /identify stable source rows/);
   assert.doesNotMatch(ui.get('changelogBody').innerHTML, /E09000028-POT-001|parsed/);
 
   ui.get('changelogBoroughFilter').value = 'E09000028';
   ui.run('renderChangelog();');
   assert.match(ui.get('changelogBody').innerHTML, /older aggregate-only entry is hidden/);
   assert.doesNotMatch(ui.get('changelogBody').innerHTML, /12 indexed rows/);
+});
+
+test('keeps zero-count legacy aggregates out of the no-change routine category', () => {
+  const ui = setup();
+  ui.run(`state.changelog = ${JSON.stringify([{
+    run_at_utc: '2026-12-30T18:24:02+00:00', gates_passed: true,
+    diff: { new_pots_count: 0, removed_pots_count: 0 },
+  }])}; renderChangelog();`);
+
+  assert.match(ui.get('changelogBody').innerHTML, /Earlier aggregate-only tracker entry/);
+  assert.match(ui.get('changelogBody').innerHTML, /does not establish row-level comparison coverage/);
+  assert.doesNotMatch(ui.get('routineChecksBody').innerHTML, /Completed; no material change recorded/);
+});
+
+test('does not infer no material change when an older run has no comparison details', () => {
+  const ui = setup();
+  ui.run(`state.changelog = ${JSON.stringify([{
+    run_at_utc: '2026-12-29T18:24:02+00:00', outcome: 'completed', gates_passed: true,
+    diff: {},
+  }])}; renderChangelog();`);
+
+  assert.match(ui.get('changelogSummary').innerHTML, /no usable change comparison details/);
+  assert.doesNotMatch(ui.get('changelogSummary').innerHTML, /No material change was recorded/);
 });

@@ -1940,6 +1940,54 @@ def test_changes_endpoint_marks_malformed_refresh_status_as_unreadable(
     }
 
 
+def test_changes_endpoint_rejects_invalid_runtime_refresh_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", tmp_path / "missing-status.json")
+    monkeypatch.setenv("LCC_REFRESH_STATUS", "finished")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "invalid_runtime_status"
+    }
+
+
+def test_changes_endpoint_validates_local_refresh_status_and_strips_untrusted_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    status_path = tmp_path / "last_refresh_status.json"
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    monkeypatch.delenv("LCC_REFRESH_STATUS", raising=False)
+    status_path.write_text(json.dumps({
+        "status": "completed",
+        "source": "scheduled_workflow",
+        "started_at_utc": "2027-01-02T06:00:00+00:00",
+        "finished_at_utc": "2027-01-02T06:04:00+00:00",
+        "unexpected": "discard me",
+    }), encoding="utf-8")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "completed",
+        "started_at_utc": "2027-01-02T06:00:00+00:00",
+        "finished_at_utc": "2027-01-02T06:04:00+00:00",
+    }
+
+
+def test_changes_endpoint_rejects_invalid_local_refresh_status_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    status_path = tmp_path / "last_refresh_status.json"
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    monkeypatch.delenv("LCC_REFRESH_STATUS", raising=False)
+    status_path.write_text(json.dumps({"status": "success"}), encoding="utf-8")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "invalid_schema"
+    }
+
+
 def test_changes_endpoint_returns_persisted_refresh_failure_without_a_changelog(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

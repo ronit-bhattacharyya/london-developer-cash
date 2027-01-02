@@ -1183,16 +1183,18 @@
 
       const added = typeof diff.new_pots_count === "number" && Number.isFinite(diff.new_pots_count) ? Math.max(0, Math.trunc(diff.new_pots_count)) : null;
       const removed = typeof diff.removed_pots_count === "number" && Number.isFinite(diff.removed_pots_count) ? Math.max(0, Math.trunc(diff.removed_pots_count)) : null;
-      const legacyAggregate = descriptions.length === 0 && ((added !== null && added > 0) || (removed !== null && removed > 0));
+      const legacyAggregate = descriptions.length === 0 && !Array.isArray(diff.events) &&
+        (added !== null || removed !== null);
       if (legacyAggregate) {
         descriptions.push({
           code: "",
           aggregate: true,
-          html: `<article class="change-event change-warning"><strong>Earlier aggregate-only tracker entry</strong><p>${added !== null && added > 0 ? `${esc(added)} indexed rows added` : "No added-row count recorded"}${removed !== null && removed > 0 ? `; ${esc(removed)} indexed rows removed` : ""}. This entry does not identify stable source rows or verify council activity.</p><div class="change-meta">Tracker run: ${esc(changeRunDate(run))} &bull; Reporting period: ${esc(REPORT_YEAR)}</div></article>`,
+          html: `<article class="change-event change-warning"><strong>Earlier aggregate-only tracker entry</strong><p>${added !== null ? `${esc(added)} indexed rows added` : "No added-row count recorded"}${removed !== null ? `; ${esc(removed)} indexed rows removed` : ""}. This entry does not establish row-level comparison coverage, identify stable source rows, or verify council activity.</p><div class="change-meta">Tracker run: ${esc(changeRunDate(run))} &bull; Reporting period: ${esc(REPORT_YEAR)}</div></article>`,
         });
       }
       const incomplete = Array.isArray(diff.identity_comparison_incomplete_lpas) ? diff.identity_comparison_incomplete_lpas : [];
-      const noMaterialChange = descriptions.length === 0 && !incomplete.length;
+      const noMaterialChange = descriptions.length === 0 && Array.isArray(diff.events) &&
+        events.length === 0 && !incomplete.length;
       const routine = changeRunCompleted(run) && noMaterialChange;
       return { descriptions, legacyAggregate, incomplete, noMaterialChange, routine };
     }
@@ -1254,14 +1256,17 @@
         summary.innerHTML = `<div class="change-event change-error"><strong>The latest refresh ${statusText}.</strong><p>No change from that refresh has been verified. Last completed refresh: ${esc(lastSuccess ? changeRunDate(lastSuccess) : "none recorded")}.</p>${persistedStatusTime ? `<div class="change-meta">Refresh time: ${esc(fmtDate(persistedStatusTime))}</div>` : ""}</div>`;
       } else if (persistedStatus === "unknown") {
         summary.innerHTML = `<div class="change-event change-warning"><strong>Refresh status is unavailable.</strong><p>The history below shows the latest recorded run, but a newer refresh outcome cannot be ruled out.</p></div>`;
-      } else if (persistedStatus === "completed" && refreshStatus.source === "scheduled_workflow") {
-        summary.innerHTML = `<div class="change-event"><strong>The latest scheduled refresh completed.</strong><p>This feed does not contain that run's per-borough result, so no conclusion about its material changes can be made. The recorded history below remains available.</p>${persistedStatusTime ? `<div class="change-meta">Completed: ${esc(fmtDate(persistedStatusTime))}</div>` : ""}</div>`;
+      } else if (persistedStatus === "completed") {
+        const sourceDescription = refreshStatus.source === "scheduled_workflow" ? " scheduled" : "";
+        summary.innerHTML = `<div class="change-event"><strong>The latest${sourceDescription} refresh completed.</strong><p>This feed does not contain that refresh's matching change details, so no conclusion about its material changes can be made. The recorded history below remains available.</p>${persistedStatusTime ? `<div class="change-meta">Completed: ${esc(fmtDate(persistedStatusTime))}</div>` : ""}</div>`;
       } else if (!latestSucceeded) {
         summary.innerHTML = `<div class="change-event change-error"><strong>The latest recorded refresh did not complete or pass its gates.</strong><p>Changes from that run have not been verified. Last completed refresh: ${esc(lastSuccess ? changeRunDate(lastSuccess) : "none recorded")}.</p></div>`;
       } else if (latestAnalysis.descriptions.length) {
         summary.innerHTML = `<div class="change-event"><strong>Latest completed refresh: ${latestAnalysis.descriptions.length} tracker change${latestAnalysis.descriptions.length === 1 ? "" : "s"} recorded.</strong><p>Review the authority source before interpreting a change as council activity or available funding.</p></div>`;
       } else if (latestAnalysis.incomplete.length) {
         summary.innerHTML = `<div class="change-event change-warning"><strong>No material change was verified in the latest completed refresh.</strong><p>The record comparison was incomplete for ${esc(latestAnalysis.incomplete.length)} authority ${latestAnalysis.incomplete.length === 1 ? "entry" : "entries"}; missing comparison data is not evidence that nothing changed.</p></div>`;
+      } else if (!latestAnalysis.noMaterialChange) {
+        summary.innerHTML = `<div class="change-event change-warning"><strong>The latest completed refresh has no usable change comparison details.</strong><p>No conclusion about material changes can be made from this record.</p></div>`;
       } else {
         summary.innerHTML = `<div class="change-event"><strong>No material change was recorded by the latest completed refresh.</strong><p>Last check: ${esc(changeRunDate(latest))} &bull; Reporting period: ${esc(REPORT_YEAR)}</p></div>`;
       }

@@ -115,7 +115,7 @@ jobs:
         )
       ) &&
       vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
-      vars.GCP_DEPLOY_SA != ''
+      (vars.GCP_DEPLOY_SA != '' || vars.GCP_REFRESH_STATUS_SA != '')
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-production
@@ -192,11 +192,22 @@ jobs:
           python eval/eval_retrieval.py --db data/lcc_search.staging.db --golden eval/golden_queries.json --enforce-gates
           mv data/lcc_search.staging.db data/lcc_search.db
       - name: Authenticate to Google Cloud (production deploy SA)
-        if: steps.verify_sha.outputs.should_deploy == 'true' || steps.verify_sha.outputs.record_refresh_status == 'true'
+        if: steps.verify_sha.outputs.should_deploy == 'true'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - name: Require a scoped service account for failure status updates
+        if: steps.verify_sha.outputs.record_refresh_status == 'true' && steps.verify_sha.outputs.should_deploy != 'true' && vars.GCP_REFRESH_STATUS_SA == ''
+        run: |
+          echo "::error::Set GCP_REFRESH_STATUS_SA to a service account scoped to update only this Cloud Run service."
+          exit 1
+      - name: Authenticate to Google Cloud (refresh status SA)
+        if: steps.verify_sha.outputs.record_refresh_status == 'true' && steps.verify_sha.outputs.should_deploy != 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_REFRESH_STATUS_SA }}
       - if: steps.verify_sha.outputs.should_deploy == 'true' || steps.verify_sha.outputs.record_refresh_status == 'true'
         uses: google-github-actions/setup-gcloud@v2
       - name: Deploy API to Cloud Run
@@ -209,16 +220,42 @@ jobs:
           RUN_STARTED_AT: ${{ github.event.workflow_run.created_at }}
           RUN_FINISHED_AT: ${{ github.event.workflow_run.updated_at }}
         run: |
-          case "${RUN_CONCLUSION}" in
-            success) STATUS="completed"; FAILURE_TYPE="" ;;
-            cancelled) STATUS="interrupted"; FAILURE_TYPE="ScheduledWorkflowCancelled" ;;
-            timed_out) STATUS="failed"; FAILURE_TYPE="ScheduledWorkflowTimedOut" ;;
-            *) STATUS="failed"; FAILURE_TYPE="ScheduledWorkflowFailure" ;;
-          esac
-          gcloud run services update london-developer-cash \
-            --region europe-west2 --project london-developer-cash \
-            --update-env-vars="LCC_REFRESH_STATUS=${STATUS},LCC_REFRESH_STATUS_SOURCE=scheduled_workflow,LCC_REFRESH_STARTED_AT_UTC=${RUN_STARTED_AT},LCC_REFRESH_FINISHED_AT_UTC=${RUN_FINISHED_AT},LCC_REFRESH_FAILURE_TYPE=${FAILURE_TYPE}" \
-            --quiet
+          python3 - <<'PY'
+          import datetime as dt
+          import os
+          import subprocess
+
+          outcomes = {
+              "success": ("completed", ""),
+              "cancelled": ("interrupted", "ScheduledWorkflowCancelled"),
+              "timed_out": ("failed", "ScheduledWorkflowTimedOut"),
+              "failure": ("failed", "ScheduledWorkflowFailure"),
+          }
+          try:
+              status, failure_type = outcomes[os.environ["RUN_CONCLUSION"]]
+          except KeyError as exc:
+              raise SystemExit("Unsupported scheduled workflow conclusion") from exc
+
+          def utc_timestamp(name: str) -> str:
+              raw = os.environ[name]
+              parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+              if parsed.tzinfo is None:
+                  raise SystemExit(f"{name} must include a timezone")
+              return parsed.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+
+          values = [
+              f"LCC_REFRESH_STATUS={status}",
+              "LCC_REFRESH_STATUS_SOURCE=scheduled_workflow",
+              f"LCC_REFRESH_STARTED_AT_UTC={utc_timestamp('RUN_STARTED_AT')}",
+              f"LCC_REFRESH_FINISHED_AT_UTC={utc_timestamp('RUN_FINISHED_AT')}",
+              f"LCC_REFRESH_FAILURE_TYPE={failure_type}",
+          ]
+          subprocess.run([
+              "gcloud", "run", "services", "update", "london-developer-cash",
+              "--region", "europe-west2", "--project", "london-developer-cash",
+              f"--update-env-vars={','.join(values)}", "--quiet",
+          ], check=True)
+          PY
       - name: Deploy Firebase Hosting
         if: steps.verify_sha.outputs.should_deploy == 'true'
         run: |

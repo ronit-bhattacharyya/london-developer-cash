@@ -110,6 +110,18 @@ def test_staging_refresh_does_not_change_production_refresh_status(
     assert not (tmp_path / "data" / "last_refresh_status.json").exists()
 
 
+def test_malformed_refresh_arguments_do_not_write_production_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--parsed-dir", "--no-promote"])
+
+    with pytest.raises(SystemExit):
+        daily_sync.main()
+
+    assert not (tmp_path / "data" / "last_refresh_status.json").exists()
+
+
 @pytest.mark.parametrize("alias", ["lcc_search.staging.db.", "lcc_search.staging.db ", "ｌｃｃ_search.staging.db"])
 def test_staging_database_name_normalizes_portable_filesystem_aliases(
     alias: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -671,7 +671,7 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
     return isolated_count
 
 
-def _run_daily_sync() -> int:
+def _daily_sync_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
     parser.add_argument("--parsed-dir", default="parsed", type=str)
     parser.add_argument(
@@ -695,7 +695,11 @@ def _run_daily_sync() -> int:
         type=str,
         help="Isolated output directory for --no-promote staging artifacts (defaults to data/)",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def _run_daily_sync(argv: list[str] | None = None) -> int:
+    args = _daily_sync_parser().parse_args(argv)
 
     if args.staging_out_dir and not args.no_promote:
         raise RuntimeError("--staging-out-dir is only valid with --no-promote")
@@ -931,10 +935,17 @@ def _run_daily_sync() -> int:
     return 0
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Record whether a production refresh completed; staging-only runs stay isolated."""
-    if any(argument in {"--no-promote", "--help", "-h"} for argument in sys.argv[1:]):
-        return _run_daily_sync()
+    # Parse the full option grammar before writing status. This keeps staging and
+    # malformed invocations from changing the production refresh-status record.
+    args = _daily_sync_parser().parse_args(argv)
+
+    def run_daily_sync() -> int:
+        return _run_daily_sync() if argv is None else _run_daily_sync(argv)
+
+    if args.no_promote:
+        return run_daily_sync()
 
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     refresh_id = uuid.uuid4().hex
@@ -944,10 +955,7 @@ def main() -> int:
         "status": "running",
         "started_at_utc": started_at,
     })
-    try:
-        result = _run_daily_sync()
-    except BaseException as exc:
-        status = "interrupted" if isinstance(exc, KeyboardInterrupt) else "failed"
+    def record_failure(exc: BaseException, status: str) -> None:
         try:
             atomic_write_json(status_path, {
                 "refresh_id": refresh_id,
@@ -961,6 +969,14 @@ def main() -> int:
                 f"WARNING: refresh failed and status could not be recorded ({type(status_error).__name__}).",
                 file=sys.stderr,
             )
+
+    try:
+        result = run_daily_sync()
+    except KeyboardInterrupt as exc:
+        record_failure(exc, "interrupted")
+        raise
+    except Exception as exc:
+        record_failure(exc, "failed")
         raise
     if result == 0:
         try:
@@ -976,4 +992,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
