@@ -31,6 +31,13 @@ jobs:
       - name: Test promotion locks and SQLite publication
         run: python -m pytest -q tests/test_sqlite_publication.py
 
+      - name: Test Windows pinned-handle publication races
+        run: >-
+          python -m pytest -q
+          tests/test_api.py::test_windows_sidecar_check_uses_pinned_destination_handle
+          tests/test_api.py::test_windows_publication_refuses_target_created_after_pinned_check
+          tests/test_api.py::test_windows_publication_opens_staged_entry_relative_to_pinned_directory
+
       - name: Test Windows index publication guards
         run: >-
           python -m pytest -q tests/test_api.py

@@ -720,6 +720,92 @@ def test_windows_publication_refuses_target_created_after_pinned_check(
     assert staged_path.read_bytes() == b"built database"
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows handle-relative stage open check")
+def test_windows_publication_opens_staged_entry_relative_to_pinned_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ctypes
+
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path / "repo")
+    staged_directory = tmp_path / "staged"
+    moved_staged_directory = tmp_path / "staged-original"
+    destination_directory = tmp_path / "destination"
+    staged_directory.mkdir()
+    destination_directory.mkdir()
+    staged_path = staged_directory / "candidate.db"
+    target_path = destination_directory / "candidate.db"
+    attacker_file = tmp_path / "attacker.db"
+    staged_path.write_bytes(b"original staged database")
+    attacker_file.write_bytes(b"attacker database")
+    expected_stage_directory = retrieval_engine._windows_native_path_identity(
+        staged_directory, directory=True
+    )
+    expected_staged_file = retrieval_engine._windows_native_path_identity(staged_path)
+    expected_destination_directory = retrieval_engine._windows_native_path_identity(
+        destination_directory, directory=True
+    )
+    real_win_dll = ctypes.WinDLL
+    swapped = False
+
+    class _FunctionProxy:
+        def __init__(self, function: object) -> None:
+            self._function = function
+
+        @property
+        def argtypes(self) -> object:
+            return self._function.argtypes  # type: ignore[attr-defined]
+
+        @argtypes.setter
+        def argtypes(self, value: object) -> None:
+            self._function.argtypes = value  # type: ignore[attr-defined]
+
+        @property
+        def restype(self) -> object:
+            return self._function.restype  # type: ignore[attr-defined]
+
+        @restype.setter
+        def restype(self, value: object) -> None:
+            self._function.restype = value  # type: ignore[attr-defined]
+
+        def __call__(self, *args: object) -> int:
+            nonlocal swapped
+            if not swapped:
+                swapped = True
+                staged_directory.rename(moved_staged_directory)
+                staged_directory.mkdir()
+                staged_path.write_bytes(attacker_file.read_bytes())
+            return self._function(*args)  # type: ignore[operator]
+
+    class _NtdllProxy:
+        def __init__(self, dll: object) -> None:
+            self._dll = dll
+            self.NtCreateFile = _FunctionProxy(dll.NtCreateFile)  # type: ignore[attr-defined]
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._dll, name)
+
+    def proxy_ntdll(name: str, *args: object, **kwargs: object) -> object:
+        dll = real_win_dll(name, *args, **kwargs)
+        return _NtdllProxy(dll) if name == "ntdll" else dll
+
+    monkeypatch.setattr(ctypes, "WinDLL", proxy_ntdll)
+    try:
+        retrieval_engine._replace_staged_index(
+            staged_path,
+            target_path,
+            staged_directory_identity=expected_stage_directory,
+            staged_file_identity=expected_staged_file,
+            destination_directory_identity=expected_destination_directory,
+        )
+
+        assert swapped
+        assert target_path.read_bytes() == b"original staged database"
+        assert staged_path.read_bytes() == b"attacker database"
+    finally:
+        shutil.rmtree(staged_directory, ignore_errors=True)
+        shutil.rmtree(moved_staged_directory, ignore_errors=True)
+
+
 @pytest.fixture(scope="module")
 def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
