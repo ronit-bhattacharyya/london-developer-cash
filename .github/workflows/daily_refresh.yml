@@ -12,29 +12,27 @@ permissions:
   contents: read
 
 jobs:
-  stage2-validate-index-and-eval:
+  hydrate-private-raw:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    outputs:
+      raw_available: ${{ steps.hydrate.outputs.raw_available }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v7
+      # This job reads only the trusted base tree and GCS. It never checks out
+      # or executes pull request code while the read-only cloud identity exists.
+      - name: Checkout trusted base revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          python-version: "3.12"
-
-      - name: Install Python dependencies
-        run: pip install -r requirements.txt
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
 
       - name: Authenticate to Google Cloud (read-only raw bucket SA)
         if: >-
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
           vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
           vars.GCP_RAW_READER_SA != ''
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_RAW_READER_SA }}
@@ -44,9 +42,12 @@ jobs:
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
           vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
           vars.GCP_RAW_READER_SA != ''
-        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+        with:
+          project_id: london-developer-cash
 
-      - name: Hydrate raw IFS documents from private GCS mirror (preserving checked-in manifest)
+      - name: Hydrate raw IFS documents from private GCS mirror
+        id: hydrate
         if: >-
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
           vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
@@ -56,9 +57,49 @@ jobs:
             "gs://london-developer-cash-ifs-raw/E09*" \
             "gs://london-developer-cash-ifs-raw/MDC-*" \
             raw/ --quiet
+          echo "raw_available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload private raw source artifact
+        if: steps.hydrate.outputs.raw_available == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: private-raw-sources
+          path: raw/
+          if-no-files-found: error
+          retention-days: 1
+
+  stage2-validate-index-and-eval:
+    # Fork pull requests still run the offline fixture gates in ci.yml; this
+    # live Stage 2 job needs the trusted same-repository GCS raw artifact.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: hydrate-private-raw
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download private raw source artifact
+        if: needs.hydrate-private-raw.outputs.raw_available == 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: private-raw-sources
+          path: raw/
+
+      - name: Require trusted raw artifact for live source gates
+        run: test "${{ needs.hydrate-private-raw.outputs.raw_available }}" = true
 
       - name: Fetch and verify published-status source documents
-        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw --report-out /tmp/source_coverage.json
+        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw --require-local --report-out /tmp/source_coverage.json
 
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         id: stage2
@@ -90,7 +131,7 @@ jobs:
 
       - name: Upload Evaluated Staging Artifacts
         if: success()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lcc-offline-staging-artifacts
           if-no-files-found: error

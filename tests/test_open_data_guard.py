@@ -27,7 +27,11 @@ with (REPO_ROOT / "config" / "london_lpas.csv").open(encoding="utf-8", newline="
 def _clean_html_lpa(raw_dir: Path, lpa_code: str, lpa_name: str, amount: float = 50000.0) -> dict:
     url = f"https://{PRIMARY_DOMAINS[lpa_code]}/{lpa_code}/ifs.html"
     label = f"{lpa_name} Cycle Lane Contribution"
-    content = f"<html><body><p>{label} £{amount:,.2f}</p></body></html>".encode("utf-8")
+    raw_amount = f"£{amount:,.2f}"
+    content = (
+        "<html><body><section id='1'><table id='pot-table'><tr><th>Project</th><th>Amount (£)</th></tr>"
+        f"<tr><td>{label}</td><td>{raw_amount}</td></tr></table></section></body></html>"
+    ).encode("utf-8")
     doc_path = raw_dir / lpa_code / "ifs.html"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     doc_path.write_bytes(content)
@@ -74,6 +78,9 @@ def _clean_html_lpa(raw_dir: Path, lpa_code: str, lpa_name: str, amount: float =
             "page_number": 1,
             "table_ref": "Unspent Balance Table",
             "verbatim_row_label": label,
+            "table_id": "pot-table",
+            "col_header": "Amount (£)",
+            "raw_cell_text": raw_amount,
         },
     )
     rec["transport_and_active_travel_pots"] = [pot]
@@ -172,6 +179,26 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
         capture_output=True,
     )
     assert proc_strict.returncode == 1
+
+
+@pytest.mark.parametrize("strict_flags", [["--strict"], ["--audit-strict"], ["--strict", "--audit-strict"]])
+def test_strict_cli_requires_raw_dir(tmp_path: Path, strict_flags: list[str]) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "scripts/extract_and_validate.py",
+            "--parsed-dir", str(parsed_dir),
+            "--schema", str(SCHEMA_PATH),
+            *strict_flags,
+        ],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+    )
+    assert proc.returncode == 2
+    assert "require --raw-dir" in proc.stderr
 
 
 @pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "para_1b", "cil_diff", "s106_diff", "pots"])

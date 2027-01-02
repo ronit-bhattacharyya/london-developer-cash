@@ -326,17 +326,35 @@ def parsed_snapshot_sha256(parsed_dir: Path) -> str:
     return digest.hexdigest()
 
 
+def _sample_data_fixture_is_pinned(parsed_dir: Path) -> bool:
+    # Keep the trust anchor at the point of use. A mutable module attribute
+    # would let another caller accidentally replace the expected digest.
+    expected = "c61b777828885b99782f6bfbe3f37b75681bb8b6d3186da01e6556443e00c01f"
+    return parsed_snapshot_sha256(parsed_dir) == expected
+
+
 def build_index(
     parsed_dir: Path,
     lpas_csv: Path,
     hotspots_json: Path,
     db_path: Path,
     raw_dir: Path | None = None,
+    *,
+    allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
+    fixture_parsed_dir = Path(__file__).resolve().parent.parent / "sample_data" / "parsed"
+    if allow_synthetic_sources:
+        if parsed_dir.resolve() != fixture_parsed_dir.resolve():
+            raise ValueError("synthetic source mode is restricted to the checked-in sample_data/parsed fixtures")
+        if not _sample_data_fixture_is_pinned(parsed_dir):
+            raise ValueError("synthetic source mode requires the pinned sample_data/parsed fixture content hash")
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(target_path)
     _reject_production_database_filename(target_path)
-    return _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, target_path, raw_dir)
+    return _build_index_at_path(
+        parsed_dir, lpas_csv, hotspots_json, target_path, raw_dir,
+        allow_synthetic_sources=allow_synthetic_sources,
+    )
 
 
 def _normalized_db_path(path: Path) -> str:
@@ -912,6 +930,8 @@ def _build_index_at_path(
     hotspots_json: Path,
     db_path: Path,
     raw_dir: Path | None = None,
+    *,
+    allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
     """Build privately, then publish through the guarded atomic replacement."""
     target_path = db_path.parent.resolve() / db_path.name
@@ -957,9 +977,21 @@ def _build_index_at_path(
             )
             init_db(conn)
             if raw_dir is None:
-                summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
+                if allow_synthetic_sources:
+                    summary = _populate_index(
+                        conn, parsed_dir, lpas_csv, hotspots_json,
+                        allow_synthetic_sources=True,
+                    )
+                else:
+                    summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
             else:
-                summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json, raw_dir)
+                if allow_synthetic_sources:
+                    summary = _populate_index(
+                        conn, parsed_dir, lpas_csv, hotspots_json, raw_dir,
+                        allow_synthetic_sources=True,
+                    )
+                else:
+                    summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json, raw_dir)
             conn.commit()
         finally:
             conn.close()
@@ -977,6 +1009,8 @@ def _populate_index(
     lpas_csv: Path,
     hotspots_json: Path,
     raw_dir: Path | None = None,
+    *,
+    allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
     _guard_builder_connection(conn)
 
@@ -1033,7 +1067,7 @@ def _populate_index(
     raw_root = raw_dir or Path(__file__).resolve().parent.parent / "raw"
     raw_manifest = load_manifest(raw_root)
     fixture_parsed_dir = Path(__file__).resolve().parent.parent / "sample_data" / "parsed"
-    is_sample_fixture_set = parsed_dir.resolve() == fixture_parsed_dir.resolve()
+    is_sample_fixture_set = allow_synthetic_sources and parsed_dir.resolve() == fixture_parsed_dir.resolve()
 
     for fpath in sorted(parsed_dir.glob("*.json")):
         parsed_bytes = fpath.read_bytes()
@@ -1127,6 +1161,7 @@ def _populate_index(
         headline_review = 1 if (recon.get("headline_needs_review") is True or needs_review == 1) else 0
         is_published = rec["compliance_status"] in ("published_on_time", "published_late", "published_date_unknown")
         pots_verified = 0
+        verified_pot_indices: set[int] | None = None
         pots_downgrade_reason: str | None = None
         if recon.get("pots_verified_for_search") is True:
             if not is_published or has_auto_q or (needs_review == 1 and recon.get("headline_needs_review") is not True):
@@ -1134,17 +1169,63 @@ def _populate_index(
             elif raw_dir is None or not raw_dir.is_dir() or schema_obj is None or manifest_obj is None:
                 pots_downgrade_reason = "missing raw_dir/schema/manifest for raw verification"
             else:
+                pot_audit_results: dict[int, list[str]] = {}
                 audit_ok, audit_errors, _ = validate_record(
                     rec,
                     schema_obj,
                     audit_strict=True,
                     raw_dir=raw_dir,
+                    pot_audit_results=pot_audit_results,
                     manifest=manifest_obj,
                 )
                 if audit_ok:
                     pots_verified = 1
+                    verified_pot_indices = set(range(len(rec.get("transport_and_active_travel_pots") or [])))
                 else:
-                    pots_downgrade_reason = audit_errors[0] if audit_errors else "strict raw audit failed"
+                    pot_error_indices = {
+                        index for index, errors in pot_audit_results.items() if errors
+                    }
+                    pot_error_messages = {
+                        error for errors in pot_audit_results.values() for error in errors
+                    }
+                    headline_errors = [
+                        error for error in audit_errors
+                        if error not in pot_error_messages
+                        and re.match(r"^\[H1\.2\] (?:cil|s106)\.", error) is not None
+                    ]
+                    blocking_errors = [
+                        error for error in audit_errors
+                        if error not in pot_error_messages and error not in headline_errors
+                    ]
+                    pot_count = len(rec.get("transport_and_active_travel_pots") or [])
+                    if headline_errors:
+                        needs_review = 1
+                        headline_review = 1
+                        flags_list.append(f"HEADLINE_VERIFICATION_FAILED: {headline_errors[0]}")
+                    if not blocking_errors:
+                        verified_pot_indices = set(range(pot_count)) - pot_error_indices
+                        if verified_pot_indices:
+                            pots_verified = 1
+                            if pot_error_indices:
+                                needs_review = 1
+                                flags_list.append(
+                                    "POTS_PARTIAL_VERIFICATION: excluded pot indices "
+                                    + ", ".join(str(index) for index in sorted(pot_error_indices))
+                                )
+                        else:
+                            first_pot_error = next(
+                                (
+                                    error
+                                    for index in sorted(pot_audit_results)
+                                    for error in pot_audit_results[index]
+                                ),
+                                None,
+                            )
+                            pots_downgrade_reason = first_pot_error or (
+                                audit_errors[0] if audit_errors else "strict raw audit failed"
+                            )
+                    else:
+                        pots_downgrade_reason = blocking_errors[0]
         # Fail closed if a record claims pots_verified_for_search=true but fails verification.
         if recon.get("pots_verified_for_search") is True and pots_verified == 0:
             needs_review = 1
@@ -1178,6 +1259,8 @@ def _populate_index(
 
         seen_city_s106_keys: set[tuple[str, float]] = set()
         for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
+            if verified_pot_indices is not None and idx not in verified_pot_indices:
+                continue
             cit = pot.get("citation") or {}
             # Enforce hard citation and MCIL guardrails at index time
             if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):
@@ -1845,6 +1928,10 @@ def main() -> int:
         type=Path,
         help="raw/ directory holding manifest.json and source bytes (defaults to the repo raw/)",
     )
+    p_build.add_argument(
+        "--sample-data-fixture", action="store_true",
+        help="Build the offline synthetic regression fixture without claiming real raw-source provenance",
+    )
 
     p_query = sub.add_parser("query", help="Run an intelligent borough search query")
     p_query.add_argument("--db", required=True, type=Path)
@@ -1855,7 +1942,11 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "build":
-        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db, raw_dir=args.raw_dir)
+        summary = build_index(
+            args.parsed_dir, args.lpas, args.hotspots, args.db,
+            raw_dir=args.raw_dir,
+            allow_synthetic_sources=args.sample_data_fixture,
+        )
         print(json.dumps(summary, indent=2))
         return 0
     if args.cmd == "query":

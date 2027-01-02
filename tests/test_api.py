@@ -20,7 +20,7 @@ from scripts import retrieval_engine
 from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 from scripts.sqlite_publication import promotion_lock
 
-from conftest import _verified_source_builder
+from conftest import LIVE_RAW_AVAILABLE, _verified_source_builder, requires_live_raw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -1121,15 +1121,19 @@ def test_windows_publication_opens_staged_entry_relative_to_pinned_directory(
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory: pytest.TempPathFactory, verified_corpus) -> TestClient:
+def client(tmp_path_factory: pytest.TempPathFactory, verified_corpus: dict[str, Path]) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
     tmp_db = tmp_path_factory.mktemp("lcc_api_test") / "lcc_search.test.db"
+    if LIVE_RAW_AVAILABLE:
+        parsed_dir, raw_dir = REPO_ROOT / "parsed", REPO_ROOT / "raw"
+    else:
+        parsed_dir, raw_dir = verified_corpus["parsed_dir"], verified_corpus["raw_dir"]
     build_index(
-        parsed_dir=verified_corpus["parsed_dir"],
+        parsed_dir=parsed_dir,
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=tmp_db,
-        raw_dir=verified_corpus["raw_dir"],
+        raw_dir=raw_dir,
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -1388,7 +1392,7 @@ def test_health(client: TestClient) -> None:
 
 
 def test_unknown_publication_date_counts_as_published_and_can_be_quarantined(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder
 ) -> None:
     parsed = tmp_path / "parsed"
     parsed.mkdir()
@@ -1400,9 +1404,14 @@ def test_unknown_publication_date_counts_as_published_and_can_be_quarantined(
     record["source_documents"] = [main_ifs]
     record["reconciliation_checks"]["needs_human_review"] = True
     record["reconciliation_checks"]["flags"] = ["Source requires reconciliation"]
+    verified_source_builder["attach"](record)
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
     db = tmp_path / "test.db"
-    build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db)
+    build_index(
+        parsed, REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
     monkeypatch.setattr(api_main, "DB_PATH", db)
     test_client = TestClient(api_main.app)
 
@@ -1503,7 +1512,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert "Quarantined" in qb.get("quarantine_caveat", "")
         assert qb["indexed_unspent_transport_gbp"] == 0.0
 
-    # Headline-quarantined LPAs expose verified transport pots while withholding headlines
+    # Headline totals remain withheld while source-verified pots stay searchable.
     for hq_code in ("E09000008", "MDC-OPDC"):
         hqb = by_code[hq_code]
         assert hqb["quarantined"] is False
@@ -1512,6 +1521,7 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert hqb["unspent_borough_cil_gbp"] is None
         assert hqb["retained_s106_gbp"] is None
         assert len(hqb["reconciliation_flags"]) >= 1
+        assert any("POTS_PARTIAL_VERIFICATION" in flag for flag in hqb["reconciliation_flags"])
 
 
 def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) -> None:
@@ -1563,7 +1573,8 @@ def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
         assert all(record["status"] not in ("unverified", "allocation_reported") for record in collection)
 
 
-def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
+@requires_live_raw
+def test_search_southwark_keeps_verified_pots_and_richmond_remains_searchable(client: TestClient) -> None:
     sw = client.post(
         "/api/search",
         json={"query": "Mandela Way cycle infrastructure Old Kent Road S106", "borough": "Southwark"},
@@ -1574,6 +1585,8 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert qdata["headline_quarantined"] is True
     assert len(qdata["results"]) > 0
     assert qdata["results"][0]["pot_id"] == "E09000028-POT-001"
+    assert qdata["results"][0]["amount_gbp"] == 249900.0
+    assert qdata["results"][0]["citation"]["verbatim_row_label"] == "Mandela Way cycle infrastructure £250,000"
 
     resp = client.post(
         "/api/search",
@@ -1595,12 +1608,11 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert "When is delivery planned" in draft
 
 
-def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(
-    tmp_path: Path, verified_corpus
-) -> None:
+@requires_live_raw
+def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
     """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
     parsed_copy = tmp_path / "parsed"
-    shutil.copytree(verified_corpus["parsed_dir"], parsed_copy)
+    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
     sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
     sw["reconciliation_checks"]["needs_human_review"] = False
     (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
@@ -1611,7 +1623,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=db_path,
-        raw_dir=verified_corpus["raw_dir"],
+        raw_dir=REPO_ROOT / "raw",
     )
 
     # Directly verify all indexed Southwark rows without ranking or filters
@@ -1663,6 +1675,140 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(
     assert report["metrics"]["mrr"] == 1.0
 
 
+@requires_live_raw
+def test_bad_southwark_cell_excludes_only_its_pot_and_keeps_headline_quarantined(tmp_path: Path) -> None:
+    """An invalid exact cell excludes one pot while independently verified pots remain searchable."""
+    parsed_copy = tmp_path / "parsed"
+    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
+    sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
+    sw["reconciliation_checks"].update(
+        needs_human_review=False,
+        headline_needs_review=False,
+        pots_verified_for_search=True,
+        flags=[],
+    )
+    # The report's amount remains unchanged, but this exact-cell claim now
+    # contradicts the hash-pinned published PDF by one penny.
+    sw["transport_and_active_travel_pots"][0]["citation"]["raw_cell_text"] = "£249,900.01"
+    (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
+
+    db_path = tmp_path / "full_corpus_southwark_unquarantined.db"
+    build_index(
+        parsed_dir=parsed_copy,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+        raw_dir=REPO_ROOT / "raw",
+    )
+
+    # The source values and precision remain in parsed data; only the tampered pot is withheld.
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT pot_id, amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = 'E09000028' ORDER BY pot_id"
+        ).fetchall()
+    assert len(rows) == 7
+    assert all(row[0] != "E09000028-POT-001" for row in rows)
+    assert rows[-1][:2] == ("E09000028-POT-008", 3485116.4)
+    with sqlite3.connect(db_path) as conn:
+        status = conn.execute(
+            "SELECT needs_human_review, headline_needs_review, pots_verified_for_search, reconciliation_flags_json "
+            "FROM lpas WHERE lpa_code = 'E09000028'"
+        ).fetchone()
+    assert status is not None
+    assert status[:3] == (1, 1, 1)
+    assert "POTS_PARTIAL_VERIFICATION" in status[3]
+    assert "HEADLINE_VERIFICATION_FAILED" in status[3]
+    preserved = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
+    assert len(preserved["transport_and_active_travel_pots"]) == 8
+    assert preserved["transport_and_active_travel_pots"][0]["amount_gbp"] == 249900.0
+    assert preserved["transport_and_active_travel_pots"][7]["amount_gbp"] == 3485116.4
+
+
+@requires_live_raw
+def test_real_southwark_positive_retrieval_uses_primary_source_cells(tmp_path: Path) -> None:
+    """Keep the real Southwark pots searchable only through exact PDF table cells."""
+    parsed_dir = REPO_ROOT / "parsed"
+    raw_dir = REPO_ROOT / "raw"
+    record = json.loads((parsed_dir / "E09000028.json").read_text(encoding="utf-8"))
+    source = next(doc for doc in record["source_documents"] if doc.get("doc_role") == "main_ifs")
+    source_path = REPO_ROOT / source["local_path"]
+    assert hashlib.sha256(source_path.read_bytes()).hexdigest() == source["sha256"]
+    assert record["reconciliation_checks"]["headline_needs_review"] is True
+    assert record["reconciliation_checks"]["pots_verified_for_search"] is True
+    assert len(record["transport_and_active_travel_pots"]) == 8
+    assert all(
+        pot["citation"].get("table_id")
+        and pot["citation"].get("col_header")
+        and pot["citation"].get("raw_cell_text")
+        for pot in record["transport_and_active_travel_pots"]
+    )
+
+    db_path = tmp_path / "southwark_real_source.db"
+    summary = build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+        raw_dir=raw_dir,
+    )
+    assert summary["lpas_total"] == 35
+    with sqlite3.connect(db_path) as conn:
+        southwark_rows = conn.execute(
+            "SELECT pot_id, amount_gbp FROM pots WHERE lpa_code = 'E09000028' ORDER BY pot_id"
+        ).fetchall()
+        status = conn.execute(
+            "SELECT needs_human_review, headline_needs_review, pots_verified_for_search "
+            "FROM lpas WHERE lpa_code = 'E09000028'"
+        ).fetchone()
+    assert len(southwark_rows) == 8
+    assert southwark_rows[0] == ("E09000028-POT-001", 249900.0)
+    assert southwark_rows[7] == ("E09000028-POT-008", 3485116.4)
+    assert status == (1, 1, 1)
+
+    # Other LPAs retain independently cell verified pots even when the rest of
+    # their inventory or headline figures need review.
+    with sqlite3.connect(db_path) as conn:
+        partial_counts = dict(conn.execute(
+            "SELECT lpa_code, count(*) FROM pots WHERE lpa_code IN ('E09000008', 'MDC-OPDC', 'E09000001') GROUP BY lpa_code"
+        ).fetchall())
+    assert partial_counts["E09000008"] == 6
+    assert partial_counts["MDC-OPDC"] == 7
+    assert partial_counts["E09000001"] == 25
+
+    golden_path = tmp_path / "southwark_real_source_golden.json"
+    golden_path.write_text(
+        json.dumps({
+            "version": "southwark-published-ifs-cell-regression",
+            "cases": [
+                {
+                    "id": "L01_southwark_mandela_way_cycle",
+                    "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+                    "borough": "Southwark",
+                    "expected_lpa_code": "E09000028",
+                    "expected_pot_ids": ["E09000028-POT-001"],
+                },
+                {
+                    "id": "L02_southwark_ncil_tranche4",
+                    "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+                    "borough": "Southwark",
+                    "funding_stream": "Neighbourhood_CIL",
+                    "status": "allocated_unspent",
+                    "expected_lpa_code": "E09000028",
+                    "expected_pot_ids": ["E09000028-POT-008"],
+                },
+            ],
+        }),
+        encoding="utf-8",
+    )
+    report = evaluate_retrieval(db_path=db_path, golden_path=golden_path, raw_dir=raw_dir)
+    assert report["all_gates_passed"] is True
+    assert report["metrics"]["borough_isolation_precision"] == 1.0
+    assert report["metrics"]["citation_completeness"] == 1.0
+    assert report["metrics"]["mayoral_cil_contamination"] == 0.0
+    assert report["metrics"]["recall_at_5"] == 1.0
+    assert report["metrics"]["mrr"] == 1.0
+
+
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
     for borough in ("Ealing", "Camden"):
         resp = client.post(
@@ -1675,6 +1821,7 @@ def test_search_abstention_missing_lpas(client: TestClient) -> None:
         assert data["results"] == []
 
 
+@requires_live_raw
 def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient) -> None:
     """#36 / #138: MDC acronyms and invalid borough filters must NEVER leak cross-borough pots."""
     opdc = client.post("/api/search", json={"query": "cycling S106", "borough": "OPDC"}).json()
@@ -1694,6 +1841,7 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
 
     city = client.post("/api/search", json={"query": "New Bridge Street cycling", "borough": "city"}).json()
     assert city["lpa_code"] == "E09000001"
+    assert any(result["pot_id"] == "E09000001-POT-020" for result in city["results"])
     assert all(r["lpa_code"] == "E09000001" for r in city["results"])
 
     rbg = client.post("/api/search", json={"query": "Greenwich Neighbourhood Growth Fund", "borough": "RBG"}).json()
@@ -1706,15 +1854,38 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
     assert unknown["results"] == []
 
 
+def test_city_gyratory_spend_is_a_component_of_reported_cil_expenditure() -> None:
+    city = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    pot = next(
+        item for item in city["transport_and_active_travel_pots"]
+        if item["citation"].get("verbatim_row_label") == "L5-St Paul's Gyratory Transformation"
+    )
+    reported_total = city["cil_schedule_2_para_1"]["para_1e_expenditure_in_year"]["amount_gbp"]
+    assert pot["amount_gbp"] == 2_528_893.97
+    assert reported_total == 10_077_715.47
+    assert pot["amount_gbp"] < reported_total
+    assert "Detail component" in pot["description"]
+    assert "£10,077,715.47" in pot["description"]
+
+
+def test_city_s106_balance_preserves_conflicting_table_dates_as_a_caveat() -> None:
+    city = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    pot = next(
+        item for item in city["transport_and_active_travel_pots"]
+        if item["amount_gbp"] == 21_695_693.33
+        and item["citation"].get("table_ref", "").startswith("Table 5")
+    )
+    assert "as at 31 March 2026" in pot["citation"]["table_ref"]
+    assert pot["citation"]["col_header"] == "Unspent S106 allocations at 31/05/2026"
+    assert "date typo '31/05/2026'" in pot["description"]
+
+
+@requires_live_raw
 def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None:
     """Fully quarantined LPAs abstain; headline-quarantined LPAs serve verified pots with caveats."""
     for borough, expected_code in (
         ("Greenwich", "E09000011"),
         ("Hammersmith and Fulham", "E09000013"),
-        # The City's Crossrail spend is only publishable through the exact-source exception,
-        # which is pinned to the real council PDF's sha256. A synthetic stand-in cannot
-        # satisfy it, so the authority correctly quarantines instead of serving the rows.
-        ("City of London", "E09000001"),
     ):
         resp = client.post("/api/search", json={"query": "unspent S106 transport", "borough": borough})
         assert resp.status_code == 200
@@ -1729,6 +1900,7 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
     for borough, expected_code, query in (
         ("Croydon", "E09000008", "unspent S106 transport"),
         ("MDC-OPDC", "MDC-OPDC", "cycling S106"),
+        ("City of London", "E09000001", "unspent S106 transport"),
     ):
         resp = client.post("/api/search", json={"query": query, "borough": borough})
         assert resp.status_code == 200
@@ -1738,6 +1910,10 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
         assert not body.get("quarantined")
         assert body["headline_quarantined"] is True
         assert len(body.get("reconciliation_flags") or []) >= 1
+        assert body["results"]
+        assert all(result["lpa_code"] == expected_code for result in body["results"])
+        assert all(result["citation"].get("source_url") for result in body["results"])
+
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
@@ -1804,9 +1980,11 @@ def test_unverified_review_queue_on_synthetic_index(
     parsed.mkdir()
     (parsed / "E09000011.json").write_text(json.dumps(record), encoding="utf-8")
     db_path = tmp_path / "synthetic.db"
-    build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv",
-                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
-                raw_dir=verified_source_builder["raw_dir"])
+    build_index(
+        parsed, REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     default = TestClient(api_main.app).post(
         "/api/search",
@@ -1901,8 +2079,9 @@ def test_opdc_boundary_locations_do_not_claim_confirmed_overlap() -> None:
     assert all("exclude from E" not in pot["description"] for pot in boundary)
     assert any(flag.startswith("OPDC_BOUNDARY_ATTRIBUTION_UNVERIFIED:") for flag in source["reconciliation_checks"]["flags"])
 
+@requires_live_raw
 def test_opdc_disputed_period_balances_remain_withheld(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     assert source["reconciliation_checks"]["needs_human_review"] is True
@@ -1920,14 +2099,15 @@ def test_opdc_disputed_period_balances_remain_withheld(
     assert spent["citation"]["verbatim_row_label"] == "SSP 2514 North Acton Gyratory Stage 2"
 
     source["reconciliation_checks"]["needs_human_review"] = False
-    verified_source_builder["attach"](source)
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(source), encoding="utf-8")
     db_path = tmp_path / "opdc_unquarantined.db"
-    build_index(parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
-                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
-                raw_dir=verified_source_builder["raw_dir"])
+    build_index(
+        parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
+        raw_dir=REPO_ROOT / "raw",
+    )
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     with TestClient(api_main.app) as client:
         boroughs = client.get("/api/boroughs").json()["boroughs"]

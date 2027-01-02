@@ -71,8 +71,6 @@ try:
 except ImportError:
     BeautifulSoup = None
 
-import importlib
-
 try:
     _ocr = importlib.import_module("scripts.extraction.ocr_pages")
     _sl = importlib.import_module("scripts.extraction.semantic_linter")
@@ -80,6 +78,13 @@ except ImportError:
     _ocr = importlib.import_module("extraction.ocr_pages")
     _sl = importlib.import_module("extraction.semantic_linter")
 lint_record_anomalies = _sl.lint_record_anomalies
+
+try:
+    _tc = importlib.import_module("scripts.extraction.table_cells")
+except ImportError:
+    _tc = importlib.import_module("extraction.table_cells")
+load_cells_for_document = _tc.load_cells_for_document
+verify_cell_citation = _tc.verify_cell_citation
 
 MCIL_FORBIDDEN_KEYWORDS = (
     "mayoral cil",
@@ -702,7 +707,7 @@ def _city_amount_in_cited_row(
     amount: float, label: str, page_text: str, planning_ref: str | None = None
 ) -> bool:
     """Match City amounts only to the cited application and the same physical row."""
-    if amount <= 0 or not label:
+    if amount < 0 or not label:
         return False
     lines = page_text.splitlines()
     app_ref_match = re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", label)
@@ -714,7 +719,14 @@ def _city_amount_in_cited_row(
 
     for index, line in enumerate(lines):
         candidate = re.sub(r"\s+-\s*$", "", line.rstrip())
-        if not _amount_appears_on_page(amount, candidate):
+        amount_found = _amount_appears_on_page(amount, candidate)
+        if amount == 0:
+            amount_found = bool(re.search(
+                r"(?<![\d,.])(?:£\s*)?0(?:\.00)?(?![\d,.])(?=\s|$|[;,)])",
+                candidate,
+                re.IGNORECASE,
+            ))
+        if not amount_found:
             continue
         if app_ref:
             preceding_refs = [
@@ -825,6 +837,47 @@ def _derived_formula(note: str) -> tuple[list[float], float] | None:
     return values, stated_result
 
 
+def _expected_funding_stream_for_raw(obj: dict[str, Any], path: str) -> str | None:
+    # Schema paths define the stream for statutory totals. A record-supplied
+    # stream is only authoritative for transport pots, whose path is dynamic.
+    # In particular, a Borough CIL total cannot opt into Mayoral CIL by setting
+    # `funding_stream` on its parent object.
+    if path == "cil.mayoral_cil_excluded_gbp":
+        return "Mayoral_CIL"
+    if path in {"cil.para_1l_iii_retained_in_year_ncil", "cil.para_1l_iv_retained_prior_ncil"}:
+        return "Neighbourhood_CIL"
+    if path.startswith("cil."):
+        return "Borough_CIL"
+    if path.startswith("s106."):
+        return "S106"
+    explicit = obj.get("funding_stream")
+    if isinstance(explicit, str) and explicit:
+        return explicit
+    return None
+
+
+def _expected_measure_for_raw(path: str) -> str | None:
+    return {
+        "cil.para_1a_demand_notices_issued": "demand_notices",
+        "cil.para_1b_receipts_in_year": "receipts",
+        "cil.para_1c_prior_receipts_unallocated": "prior_unallocated",
+        "cil.para_1e_expenditure_in_year": "expenditure",
+        "cil.para_1f_allocated_not_spent": "allocated_unspent",
+        "cil.para_1g_iii_admin_expenses": "administration",
+        "cil.para_1l_i_retained_in_year_strategic": "retained",
+        "cil.para_1l_ii_retained_prior_strategic": "retained",
+        "cil.para_1l_iii_retained_in_year_ncil": "retained",
+        "cil.para_1l_iv_retained_prior_ncil": "retained",
+        "cil.total_unspent_borough_cil_gbp": "unspent_balance",
+        "s106.para_3a_secured_in_year": "secured",
+        "s106.para_3b_received_in_year": "receipts",
+        "s106.para_3c_prior_received_unallocated": "prior_unallocated",
+        "s106.para_3e_allocated_not_spent": "allocated_unspent",
+        "s106.para_3f_spent_in_year": "expenditure",
+        "s106.para_3i_total_retained_end_of_year": "retained",
+    }.get(path)
+
+
 def validate_record(
     data: dict[str, Any],
     schema: dict[str, Any] | None = None,
@@ -832,14 +885,46 @@ def validate_record(
     audit_strict: bool = False,
     raw_dir: Path | None = None,
     provenance_raw_dir: Path | None = None,
+    require_raw_dir: bool = True,
+    pot_cells_only: bool = False,
+    pot_audit_results: dict[int, list[str]] | None = None,
     manifest: dict[str, Any] | None = None,
     ocr_backend: Any = None,
 ) -> tuple[bool, list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
+    if pot_audit_results is not None:
+        pot_audit_results.clear()
+    if audit_strict and require_raw_dir and raw_dir is None:
+        errors.append("audit_strict requires raw_dir for source and exact table-cell verification")
 
     def emit_audit(msg: str) -> None:
         if audit_strict:
+            errors.append(msg)
+        else:
+            warnings.append(msg)
+
+    def emit_raw_audit(msg: str) -> None:
+        # Staging keeps raw-audit findings visible; promotion opts into hard failures.
+        if audit_strict:
+            errors.append(msg)
+        else:
+            warnings.append(msg)
+
+    def emit_cell_audit(msg: str, *, contradiction: bool = False) -> None:
+        # Structured cell citations make exact source claims. Missing or
+        # conflicting cells fail closed even when the legacy page audit is
+        # running in warning mode.
+        if contradiction:
+            errors.append(msg)
+        else:
+            emit_raw_audit(msg)
+
+    def emit_derived_cell_audit(msg: str) -> None:
+        # Keep already quarantined legacy records visible for review while
+        # preventing an unquarantined derived amount from passing without
+        # page-bound operand cells. Promotion always requires strict mode.
+        if audit_strict or not (data.get("reconciliation_checks") or {}).get("needs_human_review"):
             errors.append(msg)
         else:
             warnings.append(msg)
@@ -944,7 +1029,7 @@ def validate_record(
         required = {"cil_schedule_2_para_1": {"para_1a_demand_notices_issued", "para_1b_receipts_in_year", "para_1c_prior_receipts_unallocated", "para_1e_expenditure_in_year", "para_1f_allocated_not_spent", "para_1l_i_retained_in_year_strategic", "para_1l_ii_retained_prior_strategic", "para_1l_iii_retained_in_year_ncil", "para_1l_iv_retained_prior_ncil"}, "s106_schedule_2_para_3": {"para_3a_secured_in_year", "para_3b_received_in_year", "para_3c_prior_received_unallocated", "para_3e_allocated_not_spent", "para_3f_spent_in_year", "para_3i_total_retained_end_of_year"}}
         opt_cil, scalar_cil = {"para_1d_prior_receipts_allocated_in_year", "para_1g_iii_admin_expenses"}, {"mayoral_cil_excluded_gbp", "total_unspent_borough_cil_gbp", "ncil_open_bidding_window"}
         headline_cit_cil = {"mayoral_cil_excluded_gbp_citation", "total_unspent_borough_cil_gbp_citation"}
-        row_keys, cit_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "citation"}, {"source_url", "page_number", "table_ref", "verbatim_row_label"}
+        row_keys, cit_keys = {"amount_gbp", "reporting_basis", "excludes_mayoral_cil", "is_derived", "derivation_note", "derivation_components", "citation"}, {"source_url", "page_number", "table_ref", "verbatim_row_label"}
         def _empty_cit(c: Any) -> bool:
             return isinstance(c, dict) and set(c) <= cit_keys and c.get("source_url") == "" and c.get("page_number") is None and c.get("verbatim_row_label") is None and c.get("table_ref") in (None, "", "Schedule 2 Summary")
         for sec_name, req_keys in required.items():
@@ -961,7 +1046,7 @@ def validate_record(
                 elif k not in req_keys and not (sec_name == "cil_schedule_2_para_1" and k in opt_cil):
                     is_bad = True
                 else:
-                    is_bad = not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or not _empty_cit(v.get("citation"))
+                    is_bad = not isinstance(v, dict) or not (set(v) <= row_keys) or "amount_gbp" not in v or v["amount_gbp"] is not None or v.get("reporting_basis") != "not_reported" or v.get("excludes_mayoral_cil") is not None or v.get("is_derived", False) is not False or v.get("derivation_note") not in (None, "") or v.get("derivation_components") not in (None, []) or not _empty_cit(v.get("citation"))
                 if is_bad:
                     errors.append(f"missing_2025_26 LPA must not contain fabricated {sec_name}.{k}")
         return len(errors) == 0, errors, warnings
@@ -1272,7 +1357,7 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
-        bundle_labels_by_url: dict[str, set[str]] = {}
+        bundle_labels_by_url: dict[str, str] = {}
         pdf_paths_by_url: dict[str, Path] = {}
         pdf_audits_by_url: dict[str, dict[int, Any]] = {}
         pdf_ocr_cache: dict[tuple[str, int], Any] = {}
@@ -1282,8 +1367,11 @@ def validate_record(
         manifest_root_urls = {_source_url_key(bundle_root_url, include_query=False, protect_trailing_slash=True)} if bundle_root_url else set()
         subpage_urls = manifest_entry_for_lpa.get("subpage_urls") if isinstance(manifest_entry_for_lpa, dict) else None
         manifest_subpage_urls = {_source_url_key(url, include_query=False, protect_trailing_slash=True) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
+        raw_paths_by_url: dict[str, Path] = {}
+        cells_cache: dict[tuple[Path, str, str], list[Any]] = {}
+        cells_diagnostics_cache: dict[tuple[Path, str, str], list[str]] = {}
 
-        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], *, bundled_page: bool = False, manifest_source: bool = False) -> None:
+        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], raw_path: Path, *, bundled_page: bool = False, manifest_source: bool = False) -> None:
             if not source_url:
                 return
             source_key = _source_url_key(source_url)
@@ -1301,6 +1389,7 @@ def validate_record(
                 emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
                 return
             pages_by_url[source_key] = source_entry
+            raw_paths_by_url[source_key] = raw_path
 
         if not docs:
             emit_audit("[H1.2] --raw-dir was supplied but source_documents is empty")
@@ -1400,22 +1489,22 @@ def validate_record(
                             pages_by_url.pop(bundle_root_key, None)
                             raise ValueError("HTML bundle root URL collides with another source")
                     else:
-                        _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
+                        _register_source_url(doc_url, entry, manifest_source=manifest_matches_document, raw_path=resolved)
                     if any(_source_url_key(page_url) in pages_by_url for page_url in bundled_pages):
                         raise ValueError("HTML bundle page collides with another source URL")
                     bundle_labels = {m.group(2): m.group(1) for m in re.finditer(r"<!--\s*PAGE:\s*([^\s()]+)\s*\((https?://[^)]+)\)\s*-->", extracted_pages.get("html", ""), re.IGNORECASE)}
-                    all_labels = set(bundle_labels.values())
                     for page_url, html in bundled_pages.items():
                         text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+                        # Each value is one canonical page fragment, not the full bundle.
                         b_map: dict[int | str, str] = {"all": text, "html": html}
                         if (label := bundle_labels.get(page_url, "")) and label not in {"all", "html", "__had_anchors__"}:
                             b_map[label] = text
-                        _register_source_url(page_url, ("html", b_map), bundled_page=True)
-                        bundle_labels_by_url[_source_url_key(page_url)] = all_labels
+                        _register_source_url(page_url, ("html", b_map), raw_path=resolved, bundled_page=True)
+                        bundle_labels_by_url[_source_url_key(page_url)] = bundle_labels.get(page_url, "")
                 except ValueError as exc:
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
             else:
-                _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
+                _register_source_url(doc_url, entry, manifest_source=manifest_matches_document, raw_path=resolved)
                 doc_key = _source_url_key(doc_url)
                 if doc_url and file_type.lower() == "pdf" and doc_key not in pdf_paths_by_url:
                     pdf_paths_by_url[doc_key] = resolved
@@ -1456,17 +1545,40 @@ def validate_record(
             src_url = str(cit.get("source_url") or "")
             pnum = cit.get("page_number")
             lbl = str(cit.get("verbatim_row_label") or "")
+            col_hdr, table_id, raw_cell_text = (cit.get(k) for k in ("col_header", "table_id", "raw_cell_text"))
+            cell_fields = (col_hdr, table_id, raw_cell_text)
+            has_any_cell_evidence = any(value not in (None, "") for value in cell_fields)
+            has_complete_cell_evidence = all(value not in (None, "") for value in cell_fields)
+            if not is_derived and has_any_cell_evidence and not has_complete_cell_evidence:
+                emit_cell_audit(
+                    f"[H1.2] {path}: table_id, col_header, and raw_cell_text must be supplied together"
+                )
+
+            expected_stream = _expected_funding_stream_for_raw(obj, path)
+            expected_measure = _expected_measure_for_raw(path)
 
             if not src_url or pnum in (None, "") or not lbl:
-                emit_audit(f"[H1.2] {path}: raw verification requires source_url, page_number, and verbatim_row_label")
+                msg = f"[H1.2] {path}: raw verification requires source_url, page_number, and verbatim_row_label"
+                if not is_derived and has_complete_cell_evidence:
+                    emit_cell_audit(msg, contradiction=True)
+                else:
+                    emit_raw_audit(msg)
                 return
             doc_entry = pages_by_url.get(_source_url_key(src_url))
             if doc_entry is None:
-                emit_audit(f"[H1.2] {path}: citation source_url does not match a verified source document")
+                msg = f"[H1.2] {path}: citation source_url does not match a verified source document"
+                if not is_derived and has_complete_cell_evidence:
+                    emit_cell_audit(msg, contradiction=True)
+                else:
+                    emit_raw_audit(msg)
                 return
             ft, page_map = doc_entry
             if not page_map:
-                emit_audit(f"[H1.2] {path}: no extracted text available for cited source document")
+                msg = f"[H1.2] {path}: no extracted text available for cited source document"
+                if not is_derived and has_complete_cell_evidence:
+                    emit_cell_audit(msg, contradiction=True)
+                else:
+                    emit_raw_audit(msg)
                 return
 
             p_ints: list[int] = []
@@ -1476,7 +1588,7 @@ def validate_record(
                     k not in {"all", "html", "__had_anchors__"} for k in page_map
                 )
                 if anchor in {"all", "html", "__had_anchors__"}:
-                    emit_audit(f"[H1.2] {path}: synthetic page_number '{anchor}' is not a valid citation anchor")
+                    emit_raw_audit(f"[H1.2] {path}: synthetic page_number '{anchor}' is not a valid citation anchor")
                     return
                 if anchor in page_map:
                     page_text = str(page_map[anchor])
@@ -1484,8 +1596,8 @@ def validate_record(
                     if not had_anchors and anchor == "1":
                         page_text = str(page_map["all"])
                     else:
-                        emit_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
-                        if anchor not in bundle_labels_by_url.get(_source_url_key(src_url), ()):
+                        emit_raw_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
+                        if anchor != bundle_labels_by_url.get(_source_url_key(src_url)):
                             return
                         page_text = str(page_map["all"])
                 else:
@@ -1493,12 +1605,12 @@ def validate_record(
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
                 if not p_ints:
-                    emit_audit(f"[H1.2] {path}: unparseable page_number '{pnum}' for {ft} source")
+                    emit_raw_audit(f"[H1.2] {path}: unparseable page_number '{pnum}' for {ft} source")
                     return
                 missing_pages = [p for p in p_ints if p not in page_map]
                 if missing_pages:
                     max_p = max(k for k in page_map if isinstance(k, int)) if page_map else 0
-                    emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
+                    emit_raw_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
                 page_text = " ".join(str(page_map[p]) for p in p_ints)
                 if ft == "pdf":
@@ -1507,16 +1619,24 @@ def validate_record(
                             continue
                         audit = _resolve_pdf_page_ocr(src_url, p)
                         if audit is None:
-                            emit_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
+                            emit_raw_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
                         elif audit.ocr_applied and audit.ocr_confidence is not None:
                             if audit.ocr_confidence < _ocr.MIN_OCR_CONFIDENCE:
-                                emit_audit(f"[H1.2] {path}: cited page {p} OCR low confidence ({audit.ocr_confidence:.2f}; ocr_required) - human review required")
+                                emit_raw_audit(f"[H1.2] {path}: cited page {p} OCR low confidence ({audit.ocr_confidence:.2f}; ocr_required) - human review required")
                             else:
                                 hint = " ".join(audit.extracted_text.split())[:80]
-                                emit_audit(f"[H1.2] {path}: cited page {p} is ocr_required; OCR candidate (conf={audit.ocr_confidence:.2f}, hint={hint!r}) requires human review")
+                                emit_raw_audit(f"[H1.2] {path}: cited page {p} is ocr_required; OCR candidate (conf={audit.ocr_confidence:.2f}, hint={hint!r}) requires human review")
                         elif audit.ocr_required:
-                            emit_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
+                            emit_raw_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
 
+            amount_found_on_page = _amount_appears_on_page(float(amt), page_text)
+            prose_only_strategic_remainder = (
+                not is_derived
+                and not has_any_cell_evidence
+                and path == "cil.para_1l_i_retained_in_year_strategic"
+                and not amount_found_on_page
+                and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
+            )
             city_amount_context = page_text
             if lpa_code == "E09000001" and p_ints:
                 city_amount_context = "\n".join(str(page_map[p]) for p in p_ints)
@@ -1525,52 +1645,245 @@ def validate_record(
                     previous_text = page_map.get(min(p_ints) - 1)
                     if previous_text and city_app_ref.group(0) in str(previous_text):
                         city_amount_context = f"{previous_text}\n{city_amount_context}"
-
+            city_row_verified = (
+                lpa_code == "E09000001"
+                and _city_amount_in_cited_row(float(amt), lbl, city_amount_context, city_planning_ref)
+            )
+            city_prose_only_verified = False
+            if city_row_verified and not has_complete_cell_evidence:
+                doc_path = raw_paths_by_url.get(_source_url_key(src_url))
+                if doc_path is not None:
+                    city_cell_key = (doc_path, str(pnum), _source_url_key(src_url))
+                    bundle_label = bundle_labels_by_url.get(_source_url_key(src_url), "")
+                    is_bundled_page = ft == "html" and str(pnum).strip() == bundle_label and bool(bundle_label)
+                    if city_cell_key not in cells_cache:
+                        if ft == "html":
+                            cells_cache[city_cell_key] = _tc.extract_html_table_cells(
+                                page_map["html"], "all" if is_bundled_page else pnum
+                            )
+                        else:
+                            cells_cache[city_cell_key] = load_cells_for_document(
+                                doc_path, ft, pages=_parse_cited_page_numbers(pnum)
+                            )
+                    target_amount = Decimal(str(amt)).quantize(Decimal("0.01"))
+                    city_has_matching_table_cell = any(
+                        _label_token_overlap(lbl, cell.row_label) >= 0.8
+                        and cell.unit_scale is not None
+                        and (parsed_cell := _tc.parse_cell_amount(
+                            cell.raw_cell_text,
+                            allow_any_decimal=cell.unit_scale == 1000,
+                            allow_unit_suffix=cell.unit_scale == 1_000_000,
+                        )) is not None
+                        and (parsed_cell * Decimal(str(cell.unit_scale))).quantize(Decimal("0.01")) == target_amount
+                        for cell in cells_cache[city_cell_key]
+                    )
+                    # City prose rows have their own exact same-row verifier. A matching
+                    # structured table cell still requires table_id/column/raw text evidence.
+                    city_prose_only_verified = not city_has_matching_table_cell
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
                 if formula is None:
-                    emit_audit(f"[H1.2] {path}: derived amount requires an explicit, valid arithmetic formula in derivation_note")
+                    emit_raw_audit(f"[H1.2] {path}: derived amount requires an explicit, valid arithmetic formula in derivation_note")
                     return
                 operands, stated_result = formula
                 if abs(stated_result - float(amt)) > 1.0:
-                    emit_audit(f"[H1.2] {path}: derivation_note result (£{stated_result:,.2f}) does not match amount_gbp (£{float(amt):,.2f})")
-                for operand in operands:
-                    if not _amount_appears_on_page(operand, page_text):
-                        emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
-            elif not _amount_appears_on_page(float(amt), page_text) and not _amount_in_pound_million_cell(
-                float(amt), lbl, page_text, data.get("reporting_year")
-            ) and not (
-                path == "cil.para_1l_i_retained_in_year_strategic"
-                and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
-            ) and not (
-                lpa_code == "E09000011"
-                and path.startswith("pot[")
-                and _greenwich_transport_amount_in_prose(float(amt), lbl, page_text)
-            ) and not (
-                lpa_code == "E09000027"
-                and path == "cil.total_unspent_borough_cil_gbp"
-                and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
-            ) and not (
-                lpa_code == "E09000001"
-                and _city_amount_in_cited_row(float(amt), lbl, city_amount_context, city_planning_ref)
+                    emit_raw_audit(f"[H1.2] {path}: derivation_note result (£{stated_result:,.2f}) does not match amount_gbp (£{float(amt):,.2f})")
+                doc_path = raw_paths_by_url.get(_source_url_key(src_url))
+                if doc_path is None:
+                    emit_derived_cell_audit(f"[H1.2] {path}: derived components require verified local source bytes")
+                else:
+                    note = str(obj.get("derivation_note") or "")
+                    allowed_component_streams = {expected_stream} if expected_stream else set()
+                    if re.search(r"\b(?:ncil|neighbourhood\s+cil)\b", note, re.I):
+                        allowed_component_streams.add("Neighbourhood_CIL")
+                    components = obj.get("derivation_components")
+                    if not isinstance(components, list) or len(components) != len(operands):
+                        emit_derived_cell_audit(
+                            f"[H1.2] {path}: each derived operand requires one explicit derivation_components citation"
+                        )
+                    else:
+                        parent_table_id = str(cit.get("table_id") or "")
+                        if not parent_table_id:
+                            emit_derived_cell_audit(
+                                f"[H1.2] {path}: derived amount citation requires table_id to bind its component cells"
+                            )
+                        normalized_note = " ".join(note.casefold().split())
+                        for operand, component in zip(operands, components, strict=True):
+                            if not isinstance(component, dict):
+                                emit_derived_cell_audit(f"[H1.2] {path}: derived component must be an object")
+                                continue
+                            component_amount = component.get("amount_gbp")
+                            component_stream = component.get("funding_stream")
+                            component_cit = component.get("citation")
+                            if not isinstance(component_amount, (int, float)) or isinstance(component_amount, bool):
+                                emit_derived_cell_audit(f"[H1.2] {path}: derived component amount_gbp must be numeric")
+                                continue
+                            if abs(float(component_amount) - operand) > 0.01:
+                                emit_derived_cell_audit(
+                                    f"[H1.2] {path}: derivation component amount (£{float(component_amount):,.2f}) does not match formula operand (£{operand:,.2f})"
+                                )
+                                continue
+                            if component_stream not in allowed_component_streams:
+                                emit_derived_cell_audit(
+                                    f"[H1.2] {path}: derived component (£{operand:,.2f}) funding_stream {component_stream!r} is not allowed for this total"
+                                )
+                                continue
+                            if not isinstance(component_cit, dict):
+                                emit_derived_cell_audit(f"[H1.2] {path}: derived component requires a citation object")
+                                continue
+                            component_source = str(component_cit.get("source_url") or "")
+                            component_page = component_cit.get("page_number")
+                            component_label = str(component_cit.get("verbatim_row_label") or "")
+                            component_table_id = str(component_cit.get("table_id") or "")
+                            component_header = str(component_cit.get("col_header") or "")
+                            component_raw_text = str(component_cit.get("raw_cell_text") or "")
+                            component_table_ref = str(component_cit.get("table_ref") or "")
+                            normalized_label = " ".join(component_label.casefold().split())
+                            if (
+                                not component_source
+                                or _source_url_key(component_source) != _source_url_key(src_url)
+                                or component_page != pnum
+                                or not component_label
+                                or not component_table_id
+                                or component_table_id != parent_table_id
+                                or not component_header
+                                or not component_raw_text
+                                or (cit.get("table_ref") and component_table_ref != str(cit.get("table_ref")))
+                                or not normalized_label
+                                or normalized_label not in normalized_note
+                            ):
+                                emit_derived_cell_audit(
+                                    f"[H1.2] {path}: derived component (£{operand:,.2f}) citation must bind the stated row, column, source page, and parent table"
+                                )
+                                continue
+                            if ft == "html":
+                                bundle_label = bundle_labels_by_url.get(_source_url_key(component_source), "")
+                                bundled_component = str(component_page).strip() == bundle_label and bool(bundle_label)
+                                html_page = "all" if bundled_component else component_page
+                                component_pages: set[int | str] = {"all"} if bundled_component else {component_page}
+                                component_cache_key = (doc_path, str(html_page), _source_url_key(component_source))
+                                if component_cache_key not in cells_cache:
+                                    # A bundled URL maps to one verified canonical page fragment in page_map,
+                                    # so parsing the fragment as a whole remains page-scoped.
+                                    cells_cache[component_cache_key] = _tc.extract_html_table_cells(
+                                        str(page_map["html"]), html_page
+                                    )
+                            else:
+                                component_page_numbers = _parse_cited_page_numbers(component_page)
+                                component_pages = set(component_page_numbers)
+                                component_cache_key = (doc_path, str(component_page), _source_url_key(component_source))
+                                if component_cache_key not in cells_cache:
+                                    cells_cache[component_cache_key] = load_cells_for_document(
+                                        doc_path, ft, pages=component_page_numbers
+                                    )
+                            component_cells = cells_cache[component_cache_key]
+                            ok_component, _, component_message = _tc.verify_cell_citation(
+                                float(component_amount),
+                                component_label,
+                                component_cells,
+                                col_header=component_header,
+                                table_id=component_table_id,
+                                raw_cell_text=component_raw_text,
+                                page_numbers=component_pages,
+                                expected_funding_stream=str(component_stream),
+                                expected_reporting_year=str(data.get("reporting_year") or "") or None,
+                                citation_table_ref=component_table_ref,
+                            )
+                            if not ok_component:
+                                emit_derived_cell_audit(
+                                    f"[H1.2] {path}: derived component (£{operand:,.2f}) source cell verification failed: {component_message}"
+                                )
+            elif (
+                not has_complete_cell_evidence
+                and not amount_found_on_page
+                and not _amount_in_pound_million_cell(
+                    float(amt), lbl, page_text, data.get("reporting_year")
+                )
+                and not prose_only_strategic_remainder
+                and not (
+                    lpa_code == "E09000011"
+                    and path.startswith("pot[")
+                    and _greenwich_transport_amount_in_prose(float(amt), lbl, page_text)
+                )
+                and not (
+                    lpa_code == "E09000027"
+                    and path == "cil.total_unspent_borough_cil_gbp"
+                    and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
+                )
+                and not (
+                    city_row_verified
+                )
             ):
-                emit_audit(
+                emit_raw_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
                 )
 
-            if lbl:
+            if lbl and not has_complete_cell_evidence:
                 overlap = _label_token_overlap(lbl, page_text)
                 if overlap < 0.8:
-                    emit_audit(
+                    emit_raw_audit(
                         f"[H1.2] {path}: verbatim_row_label ('{lbl}') has low token overlap ({overlap:.0%}) on cited page {pnum}"
                     )
 
-        for sec_prefix, sec_obj in (("cil", cil), ("s106", s106)):
-            for k, v in sec_obj.items():
-                if isinstance(v, dict) and "amount_gbp" in v:
-                    _verify_against_raw(v, f"{sec_prefix}.{k}", is_derived=bool(v.get("is_derived")))
+            if (
+                not is_derived
+                and not prose_only_strategic_remainder
+                and not city_prose_only_verified
+                and not has_any_cell_evidence
+            ):
+                emit_raw_audit(f"[H1.2] {path}: non-derived amount requires table_id, col_header, and raw_cell_text")
+            elif not is_derived and not prose_only_strategic_remainder and has_complete_cell_evidence:
+                doc_path = raw_paths_by_url.get(_source_url_key(src_url))
+                if doc_path is None:
+                    msg = f"[H1.2] {path}: structured cell evidence requires verified local source bytes"
+                    if raw_dir is not None:
+                        emit_cell_audit(msg, contradiction=True)
+                    else:
+                        emit_raw_audit(msg)
+                    return
+                ckey = (doc_path, str(pnum), _source_url_key(src_url))
+                bundle_label = bundle_labels_by_url.get(_source_url_key(src_url), "")
+                is_bundled_page = ft == "html" and str(pnum).strip() == bundle_label and bool(bundle_label)
+                if is_bundled_page:
+                    cited_page_numbers: set[int | str] = {"all"}
+                elif ft == "html":
+                    cited_page_numbers = {pnum}
+                else:
+                    cited_page_numbers = set(_parse_cited_page_numbers(pnum))
+                if ckey not in cells_cache:
+                    extraction_diagnostics: list[str] = []
+                    if ft == "html":
+                        cells_cache[ckey] = _tc.extract_html_table_cells(
+                            page_map["html"], "all" if is_bundled_page else pnum,
+                            diagnostics=extraction_diagnostics,
+                        )
+                    else:
+                        cells_cache[ckey] = load_cells_for_document(
+                            doc_path, ft, pages=_parse_cited_page_numbers(pnum),
+                            diagnostics=extraction_diagnostics,
+                        )
+                    cells_diagnostics_cache[ckey] = extraction_diagnostics
+                ok_cell, _, cell_msg = verify_cell_citation(
+                    amt, lbl, cells_cache[ckey], col_header=col_hdr, table_id=table_id, raw_cell_text=raw_cell_text,
+                    page_numbers=cited_page_numbers, status=obj.get("status"),
+                    source_table_type=obj.get("source_table_type"), reporting_basis=obj.get("reporting_basis"),
+                    expected_funding_stream=expected_stream, expected_reporting_year=data.get("reporting_year"),
+                    citation_table_ref=str(cit.get("table_ref") or ""),
+                    expected_measure=expected_measure,
+                )
+                if not ok_cell:
+                    if not cells_cache[ckey] and cells_diagnostics_cache.get(ckey):
+                        cell_msg += "; extraction diagnostics: " + " | ".join(cells_diagnostics_cache[ckey])
+                    emit_cell_audit(f"[H1.2] {path}: {cell_msg}", contradiction=True)
+
+        if not pot_cells_only:
+            for sec_prefix, sec_obj in (("cil", cil), ("s106", s106)):
+                for k, v in sec_obj.items():
+                    if isinstance(v, dict) and "amount_gbp" in v:
+                        _verify_against_raw(v, f"{sec_prefix}.{k}", is_derived=bool(v.get("is_derived")))
 
         for idx, pot in enumerate(pots):
+            errors_before_pot = len(errors)
             _verify_against_raw(
                 pot,
                 f"pot[{idx}]",
@@ -1581,16 +1894,19 @@ def validate_record(
                     else None
                 ),
             )
+            if pot_audit_results is not None:
+                pot_audit_results[idx] = errors[errors_before_pot:]
 
-        for amount_key, citation_key in scalar_money_fields:
-            amount = cil.get(amount_key)
-            citation = cil.get(citation_key)
-            if amount is not None and isinstance(citation, dict):
-                _verify_against_raw(
-                    {"amount_gbp": amount, "citation": citation},
-                    f"cil.{amount_key}",
-                    is_derived=False,
-                )
+        if not pot_cells_only:
+            for amount_key, citation_key in scalar_money_fields:
+                amount = cil.get(amount_key)
+                citation = cil.get(citation_key)
+                if amount is not None and isinstance(citation, dict):
+                    _verify_against_raw(
+                        {"amount_gbp": amount, "citation": citation},
+                        f"cil.{amount_key}",
+                        is_derived=False,
+                    )
 
     for anomaly in lint_record_anomalies(data):
         emit_audit(f"[H1.5] {anomaly}")
@@ -1667,10 +1983,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Validate parsed London IFS JSON files.")
     parser.add_argument("--parsed-dir", required=True, type=Path)
     parser.add_argument("--schema", required=True, type=Path)
-    parser.add_argument("--raw-dir", default=None, type=Path, help="Optional raw/ directory for SHA-256 & page-text verification")
+    parser.add_argument(
+        "--raw-dir", default=None, type=Path,
+        help="raw/ directory for source, page, and exact table-cell verification; without it, those source checks are skipped",
+    )
     parser.add_argument("--audit-strict", action="store_true", help="Promote all H1 statutory/raw/basis/lifecycle warnings to hard errors")
     parser.add_argument("--strict", action="store_true", help="Fail on any warning (including needs_human_review quarantine)")
     args = parser.parse_args()
+
+    if (args.audit_strict or args.strict) and args.raw_dir is None:
+        parser.error("--strict and --audit-strict require --raw-dir for source and exact table-cell verification")
+    if args.raw_dir is None:
+        print("NOTE: --raw-dir not supplied; exact source page and table-cell verification was skipped.")
 
     schema = json.loads(args.schema.read_text(encoding="utf-8"))
     files = sorted(args.parsed_dir.glob("*.json"))

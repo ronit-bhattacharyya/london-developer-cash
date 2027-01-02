@@ -206,7 +206,9 @@ def _fetch_pinned_source(
         return provenance
 
 
-def fetch_publication_sources(parsed_dir: Path, raw_dir: Path) -> dict[str, Any]:
+def fetch_publication_sources(
+    parsed_dir: Path, raw_dir: Path, *, require_local: bool = False
+) -> dict[str, Any]:
     """Verify or re-fetch every published authority's main IFS source.
 
     Returns a report of verified authorities plus the ones that could not be verified
@@ -214,7 +216,8 @@ def fetch_publication_sources(parsed_dir: Path, raw_dir: Path) -> dict[str, Any]
     sources are an environmental condition: they are quarantined and reported so the
     indexer withholds that authority, instead of aborting the whole refresh. Malformed
     or tampered record/manifest metadata still raises, because that is an integrity fault
-    that must never be silently downgraded.
+    that must never be silently downgraded. With ``require_local``, the pinned bytes
+    must already be present under ``raw_dir`` and the function never calls council URLs.
     """
     manifest = load_manifest(raw_dir)
     domains = load_primary_domains()
@@ -251,9 +254,11 @@ def fetch_publication_sources(parsed_dir: Path, raw_dir: Path) -> dict[str, Any]
         relative_parts = local_path.split("/")
         target = raw_dir.joinpath(*relative_parts[1:])
 
-        # A drifted local copy is a harvest condition: drop it and try the council again
-        # rather than treating it as a fatal mismatch.
+        # A drifted local copy may be refreshed only by explicit harvest jobs. Review and
+        # CI callers use require_local so all evidence comes from the hydrated raw mount.
         if target.exists():
+            if require_local:
+                raise ValueError(f"{code}: local source exists but does not match the manifest checksum")
             target.unlink()
         # A malformed manifest is an integrity fault: reject it before touching the network.
         subpage_urls = entry.get("subpage_urls")
@@ -262,6 +267,8 @@ def fetch_publication_sources(parsed_dir: Path, raw_dir: Path) -> dict[str, Any]
             or not all(isinstance(page_url, str) for page_url in subpage_urls)
         ):
             raise ValueError(f"{code}: manifest subpage_urls must be a list of strings")
+        if require_local:
+            raise ValueError(f"{code}: pinned source is missing from local raw/; remote fetching is disabled")
         try:
             _fetch_pinned_source(
                 url,
@@ -295,13 +302,17 @@ def main() -> int:
     parser.add_argument("--parsed-dir", type=Path, default=Path("parsed"))
     parser.add_argument("--raw-dir", type=Path, default=Path("raw"))
     parser.add_argument(
+        "--require-local", action="store_true",
+        help="verify only source bytes already present under raw/; do not fetch from council websites",
+    )
+    parser.add_argument(
         "--report-out",
         type=Path,
         default=None,
         help="Optional JSON path for the verified/unverified source coverage report",
     )
     args = parser.parse_args()
-    report = fetch_publication_sources(args.parsed_dir, args.raw_dir)
+    report = fetch_publication_sources(args.parsed_dir, args.raw_dir, require_local=args.require_local)
     verified, unverified = report["verified"], report["unverified"]
     print(f"Verified {len(verified)} main IFS source files for published-status records")
     if unverified:

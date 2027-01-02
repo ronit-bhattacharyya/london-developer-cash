@@ -621,6 +621,45 @@ def test_raw_reader_html_docx_security(tmp_path: Path, monkeypatch: pytest.Monke
     assert len(raw_reader._DIGEST_CACHE) == 2
 
 
+def test_upfront_extracts_reserve_cited_source_evidence_for_each_lpa(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from review_agent import raw_reader
+
+    codes = ["E09000001", "E09000028", "MDC-OPDC"]
+    manifest: dict[str, Any] = {}
+    diff = ""
+    for index, code in enumerate(codes):
+        url = f"https://example.org/{code}/ifs.html"
+        raw_root, entry = _mk_html_corpus(
+            tmp_path,
+            code,
+            f"<main><h1>{code}</h1><p>Source data for {code}</p></main>",
+            url,
+        )
+        manifest.update(entry)
+        diff += (
+            f"diff --git a/parsed/{code}.json b/parsed/{code}.json\n"
+            f"index 1111111..2222222 100644\n--- a/parsed/{code}.json\n"
+            f"+++ b/parsed/{code}.json\n@@ -1,1 +1,1 @@\n-{{}}\n"
+        )
+        for page in ([1, 2, 3] if index == 0 else [1]):
+            diff += f'+{{"source_url": "{url}", "page_number": {page}}}\n'
+    monkeypatch.setenv("RAW_DIR", str(raw_root))
+    monkeypatch.setattr(raw_reader, "MAX_UPFRONT_ATTEMPTS", len(codes))
+    monkeypatch.setattr(raw_reader, "MAX_UPFRONT_PAGES", len(codes))
+    raw_reader.clear_cache()
+
+    extracts, verified, evidence, reasons = raw_reader.build_upfront_extracts(
+        diff, [f"parsed/{code}.json" for code in codes], raw_manifest=manifest
+    )
+
+    assert not reasons
+    assert verified == set(codes)
+    assert evidence == set(codes)
+    assert all(code in extracts for code in codes)
+
+
 def test_raw_tool_loop_and_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from review_agent import raw_reader
 
@@ -790,10 +829,13 @@ def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.Monk
     joined = "\n".join(chunks)
     assert "alpha_new" in joined and "beta_new" in joined
 
-    # Chunk 1 clean (Luna), Chunk 2 P1 (Luna -> Sol runs across ALL chunks), findings preserved & model_efforts reported
+    # The out-of-chunk P1 is ignored; the valid P1 in chunk 2 escalates and is retained.
     monkeypatch.setenv("REVIEW_CHUNK_MAX_CHARS", "450")
     _mock_openai_seq(monkeypatch, [
-        _responses_envelope(CLEAN_ANALYSIS),
+        _responses_envelope(jsonlib.dumps({"findings": [{
+            "severity": "P1", "path": "docs/b.md", "title": "Out of chunk finding",
+            "evidence": "beta_new", "reason": "file not in chunk 1",
+        }]})),
         _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/b.md", "title": "Misleading claim in chunk 2", "evidence": "beta_new", "reason": "unverified"}]})),
         _responses_envelope(CLEAN_ANALYSIS),
         _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/b.md", "title": "[FP-1] Misleading claim in chunk 2", "evidence": "beta_new", "reason": "confirmed"}]})),
@@ -803,6 +845,7 @@ def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.Monk
     assert data["chunks_total"] == 2 and data["chunks_reviewed"] == 2 and data["blocking"] is True
     assert data["model_efforts"] == [{"model": "gpt-6-luna", "reasoning_effort": "high"}, {"model": "gpt-6.1-terra", "reasoning_effort": "medium"}]
     assert "Misleading claim in chunk 2" in data["markdown"]
+    assert "Out of chunk finding" not in data["markdown"]
 
     # Failed escalation (HTTP 500 from Sol) preserves Luna P1 blockers in blocking structured review
     docs_1 = {**SAMPLE_PAYLOAD, "changed_files": ["docs/a.md"], "diff": d1, "diff_truncated": False}

@@ -16,7 +16,7 @@ def _page(url: str, text: str) -> str:
 
 
 def _bundle() -> str:
-    return f"<!-- PAGE: income ({A}) -->" + _page(A, "income £111") + f"<!-- PAGE: retained ({B}) -->" + _page(B, "retained £222")
+    return f"<!-- PAGE: income ({A}) -->" + _page(A, "<table id='income-table'><tr><th>Row</th><th>Amount (£)</th></tr><tr><td>Demand notices issued</td><td>£111</td></tr></table>") + f"<!-- PAGE: retained ({B}) -->" + _page(B, "<table id='income-table'><tr><th>Row</th><th>Amount (£)</th></tr><tr><td>Demand notices issued</td><td>£222</td></tr></table>")
 
 
 @pytest.mark.parametrize("broken", [
@@ -45,7 +45,7 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "source_documents": [source], "reconciliation_checks": {}, "s106_schedule_2_para_3": {},
         "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": {
             "amount_gbp": 111, "reporting_basis": "in_year", "excludes_mayoral_cil": True,
-            "citation": {"source_url": A, "page_number": "income", "verbatim_row_label": "income"},
+            "citation": {"source_url": A, "page_number": "income", "verbatim_row_label": "Demand notices issued", "table_id": "income-table", "col_header": "Amount (£)", "raw_cell_text": "£111"},
         }}, "transport_and_active_travel_pots": [],
     }
     manifest = {"E09000033": dict(source, status="downloaded", bytes_written=len(content), final_url=ROOT, subpage_urls=[A, B])}
@@ -54,7 +54,12 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     wrong_page = copy.deepcopy(record)
     wrong_page["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = B
     ok, errors, _ = validate_record(wrong_page, raw_dir=raw, manifest=manifest, audit_strict=True)
-    assert not ok and any("not found verbatim" in error for error in errors)
+    assert not ok and any("cited HTML anchor 'income' not found" in error for error in errors)
+    sibling_cell = copy.deepcopy(record)
+    sibling_citation = sibling_cell["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]
+    sibling_citation.update(source_url=B, page_number="retained", raw_cell_text="£111")
+    ok, errors, _ = validate_record(sibling_cell, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert not ok and any("raw_cell_text mismatch" in error or "cell mismatch" in error for error in errors), errors
     lowercase_bundle = raw / "E09000033" / "lowercase.html"
     lowercase_bundle.write_text(_bundle().replace("<!-- PAGE:", "<!-- page:"), encoding="utf-8")
     lowercase_source = dict(source, local_path="raw/E09000033/lowercase.html")
@@ -98,3 +103,57 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     for bad_manifest, bad_record in ((None, record), (None, unmarked_record), ({"E09000033": dict(source, sha256="0" * 64)}, record), ({"E09000033": dict(source)}, record), (manifest, dict(record, source_documents=[dict(subpage_forgery, url="https://www.westminster.gov.uk/unlisted")]))):
         ok, errors, _ = validate_record(bad_record, raw_dir=raw, manifest=bad_manifest, audit_strict=True)
         assert not ok and any("[H1.2]" in error for error in errors)
+
+
+def test_strict_audit_extracts_cells_from_raw_unbundled_html(tmp_path: Path) -> None:
+    raw = tmp_path / "raw"
+    raw_dir = raw / "E09000033"
+    raw_dir.mkdir(parents=True)
+    content = (
+        '<html><body><section id="1"><table id="cil-table"><tr><th>Project</th><th>Amount (£)</th></tr>'
+        '<tr><td>Cycle route improvements</td><td>£123.45</td></tr></table></section></body></html>'
+    ).encode()
+    path = raw_dir / "ifs.html"
+    path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    source = {
+        "url": ROOT,
+        "sha256": digest,
+        "file_type": "html",
+        "local_path": "raw/E09000033/ifs.html",
+        "doc_role": "main_ifs",
+        "reporting_year": "2025/26",
+    }
+    record = {
+        "lpa_code": "E09000033",
+        "lpa_name": "Westminster",
+        "reporting_year": "2025/26",
+        "compliance_status": "published_on_time",
+        "publication_date": "2026-10-01",
+        "source_documents": [source],
+        "reconciliation_checks": {},
+        "cil_schedule_2_para_1": {},
+        "s106_schedule_2_para_3": {},
+        "transport_and_active_travel_pots": [{
+            "amount_gbp": 123.45,
+            "description": "Cycle route improvements",
+            "citation": {
+                "source_url": ROOT,
+                "page_number": "1",
+                "verbatim_row_label": "Cycle route improvements",
+                "table_id": "cil-table",
+                "col_header": "Amount (£)",
+                "raw_cell_text": "£123.45",
+            },
+        }],
+    }
+    manifest = {
+        "E09000033": {
+            **source,
+            "status": "downloaded",
+            "bytes_written": len(content),
+            "final_url": ROOT,
+        }
+    }
+    ok, errors, _ = validate_record(record, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert ok, errors

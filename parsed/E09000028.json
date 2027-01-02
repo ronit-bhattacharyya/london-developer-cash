@@ -227,8 +227,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 43,
         "table_ref": "Schedule 2 Section 3(g) (unspent allocations)",
-        "verbatim_row_label": "Mandela Way cycle infrastructure £250,000"
-      }
+        "verbatim_row_label": "Mandela Way cycle infrastructure £250,000",
+        "table_id": "pdf_p43_t1",
+        "col_header": "Unspent",
+        "raw_cell_text": "£249,900.00"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -247,8 +251,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 9,
         "table_ref": "Schedule 2 Section 1(h) (allocated unspent)",
-        "verbatim_row_label": "Bus Priority works"
-      }
+        "verbatim_row_label": "Bus Priority works",
+        "table_id": "pdf_p9_t1",
+        "col_header": "Amount Unspent",
+        "raw_cell_text": "£1,000,000.00"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -267,8 +275,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 42,
         "table_ref": "Schedule 2 Section 3(g) (unspent allocations)",
-        "verbatim_row_label": "Bakerloop bus £5,078,652.01"
-      }
+        "verbatim_row_label": "Bakerloop bus £5,078,652.01",
+        "table_id": "pdf_p42_t1",
+        "col_header": "Unspent",
+        "raw_cell_text": "£3,454,709.90"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -287,8 +299,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 42,
         "table_ref": "Schedule 2 Section 3(g) (unspent allocations)",
-        "verbatim_row_label": "Great Suffolk Street Area Scheme £139,927.45"
-      }
+        "verbatim_row_label": "Great Suffolk Street Area Scheme £139,927.45",
+        "table_id": "pdf_p42_t1",
+        "col_header": "Unspent",
+        "raw_cell_text": "£139,927.46"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -307,8 +323,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 42,
         "table_ref": "Schedule 2 Section 3(g) (unspent allocations)",
-        "verbatim_row_label": "Rockingham Street and Arch Street Improvements"
-      }
+        "verbatim_row_label": "Rockingham Street and Arch Street Improvements",
+        "table_id": "pdf_p42_t1",
+        "col_header": "Unspent",
+        "raw_cell_text": "£118,394.60"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -327,8 +347,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 4,
         "table_ref": "Schedule 2 Section 1(g)(i) (CIL expenditure)",
-        "verbatim_row_label": "E&C TfL WORKS - SCIL SPENT 2025/26"
-      }
+        "verbatim_row_label": "E&C TfL WORKS - SCIL SPENT 2025/26 Elephant & Castle Regeneration (part of the £10.816m approved to fund E&C Strategic Transport)",
+        "table_id": "pdf_p4_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£2,358,000.00"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "Neighbourhood_CIL",
@@ -347,8 +371,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 8,
         "table_ref": "Schedule 2 Section 1(g)(i) (CIL expenditure)",
-        "verbatim_row_label": "WELLS WAY"
-      }
+        "verbatim_row_label": "WELLS WAY Cycle Docking Station – Site Feasibility Study. This study will scope and outline the feasibility of a cycle docking station on Wells Way in the...",
+        "table_id": "pdf_p8_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£8,000.00"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "Neighbourhood_CIL",
@@ -367,8 +395,12 @@
         "source_url": "https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf",
         "page_number": 9,
         "table_ref": "Schedule 2 Section 1(h) (allocated unspent)",
-        "verbatim_row_label": "Fourth Tranche- Neighbourhood CIL – project allocations"
-      }
+        "verbatim_row_label": "Fourth Tranche- Neighbourhood CIL – project allocations",
+        "table_id": "pdf_p9_t1",
+        "col_header": "Amount Unspent",
+        "raw_cell_text": "£3,485,116.40"
+      },
+      "source_table_type": "remaining_balance"
     }
   ],
   "reconciliation_checks": {

@@ -227,8 +227,12 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 13,
         "table_ref": "Table 4: S106 allocated unspent",
-        "verbatim_row_label": "386 Strategic Transport - Active Travel Project"
-      }
+        "verbatim_row_label": "386 Strategic Transport - Active Travel Project",
+        "table_id": "pdf_p13_t1",
+        "col_header": "Amount Allocated but not Spent 2025/26",
+        "raw_cell_text": "£310,462.50"
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Neighbourhood_CIL",
@@ -327,8 +331,12 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 14,
         "table_ref": "Table 5: S106 expenditure",
-        "verbatim_row_label": "305 Lloyd Park / Coombe Road Walking and Cycling Improvements"
-      }
+        "verbatim_row_label": "305 Lloyd Park / Coombe Road Walking and Cycling Improvements",
+        "table_id": "pdf_p14_t1",
+        "col_header": "AMOUNT",
+        "raw_cell_text": "£793.78"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -367,8 +375,12 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 14,
         "table_ref": "Table 5: S106 expenditure",
-        "verbatim_row_label": "282 Waddon/Broad Green Tramstop Access"
-      }
+        "verbatim_row_label": "282 Waddon/Broad Green Tramstop Access",
+        "table_id": "pdf_p14_t1",
+        "col_header": "AMOUNT",
+        "raw_cell_text": "£1,033.10"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -387,8 +399,12 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 14,
         "table_ref": "Table 5: S106 expenditure",
-        "verbatim_row_label": "299 Kenley Highway Works"
-      }
+        "verbatim_row_label": "299 Kenley Highway Works",
+        "table_id": "pdf_p14_t1",
+        "col_header": "AMOUNT",
+        "raw_cell_text": "£1,823.76"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -407,8 +423,12 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 14,
         "table_ref": "Table 5: S106 expenditure",
-        "verbatim_row_label": "270R Connecting Kenley Godstone Road - Public Realm Improvements"
-      }
+        "verbatim_row_label": "270R Connecting Kenley Godstone Road - Public Realm Improvements",
+        "table_id": "pdf_p14_t1",
+        "col_header": "AMOUNT",
+        "raw_cell_text": "£6,116.41"
+      },
+      "source_table_type": "in_year_spend"
     },
     {
       "funding_stream": "S106",
@@ -427,8 +447,12 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 14,
         "table_ref": "Table 5: S106 expenditure",
-        "verbatim_row_label": "341 Addiscombe/Altyre Road Subway Security"
-      }
+        "verbatim_row_label": "341 Addiscombe/Altyre Road Subway Security",
+        "table_id": "pdf_p14_t1",
+        "col_header": "AMOUNT",
+        "raw_cell_text": "£56,385.86"
+      },
+      "source_table_type": "in_year_spend"
     }
   ],
   "reconciliation_checks": {
