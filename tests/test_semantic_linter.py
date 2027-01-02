@@ -1,0 +1,89 @@
+"""Tests for Layer 5 header-aware semantic classification and anomaly linting."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from scripts.extract_and_validate import validate_record
+from scripts.extraction.semantic_linter import (
+    classify_row_semantics,
+    detect_malformed_years,
+    lint_record_anomalies,
+)
+
+
+def test_classify_row_semantics_prefers_column_headers() -> None:
+    s1 = classify_row_semantics("Borough CIL", col_header="In-year receipts 2025/26", table_ref="Table 1")
+    assert s1["reporting_basis"] == "in_year"
+    assert s1["source_table_type"] == "in_year_receipts"
+    assert not s1["is_mcil_or_tfl_passthrough"]
+
+    s2 = classify_row_semantics("CIL funds", col_header="Closing Balance (all years retained)", table_ref="Table 2")
+    assert s2["reporting_basis"] == "cumulative"
+    assert s2["source_table_type"] == "remaining_balance"
+
+    s3 = classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")
+    assert s3["is_reg61_admin"] is True
+
+    s4 = classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")
+    assert s4["is_mcil_or_tfl_passthrough"] is True
+
+
+def test_detect_malformed_years_catches_westminster_and_avoids_fps() -> None:
+    sample = "Clawback deadline 2152; expiry 2278-03-31; target year 3541; end date 01/04/4046"
+    assert detect_malformed_years(sample) == [2152, 2278, 3541, 4046]
+
+    clean = "Allocated £2,152 for ref 21/2152/FUL in 2025/26 with expiry 2028-03-31 and year 2030"
+    assert detect_malformed_years(clean) == []
+
+
+def test_validate_record_emits_h15_anomalies() -> None:
+    schema = json.loads(Path("config/ifs_schema.json").read_text(encoding="utf-8"))
+    record = {
+        "lpa_code": "E09000033",
+        "lpa_name": "Westminster",
+        "reporting_year": "2025/26",
+        "compliance_status": "published_on_time",
+        "source_documents": [],
+        "cil_schedule_2_para_1": {
+            "mayoral_cil_excluded_gbp": 0.0,
+            "total_unspent_borough_cil_gbp": None,
+            "para_1b_receipts_in_year": {
+                "amount_gbp": 1000.0,
+                "reporting_basis": "in_year",
+                "excludes_mayoral_cil": True,
+                "citation": {
+                    "source_url": "https://example.gov.uk/wcc.pdf",
+                    "page_number": 5,
+                    "table_ref": "Table 2",
+                    "col_header": "Cumulative Closing Balance",
+                    "verbatim_row_label": "CIL receipts",
+                },
+            },
+        },
+        "s106_schedule_2_para_3": {},
+        "transport_and_active_travel_pots": [
+            {
+                "funding_stream": "S106",
+                "category": "cycling_active_travel",
+                "status": "allocated_unspent",
+                "amount_gbp": 5000.0,
+                "clawback_deadline": "2152-03-31",
+                "source_table_type": "retained_balance",
+                "citation": {
+                    "source_url": "https://example.gov.uk/wcc.pdf",
+                    "page_number": 37,
+                    "verbatim_row_label": "Westminster scheme expiry 2278",
+                },
+            }
+        ],
+        "reconciliation_checks": {"arithmetic_passed": True, "needs_human_review": False, "flags": ["1l_not_split"]},
+    }
+    anomalies = lint_record_anomalies(record)
+    assert any("2152" in a for a in anomalies)
+    assert any("2278" in a for a in anomalies)
+
+    ok, errs, _ = validate_record(record, schema, audit_strict=True)
+    assert not ok
+    assert any("[H1.5]" in e and "2152" in e for e in errs), errs
+    assert any("[H1.5]" in e and "2278" in e for e in errs), errs
