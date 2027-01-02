@@ -629,7 +629,7 @@ def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypat
     assert TestClient(api_main.app).get("/api/health").status_code == 503
 
 
-@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "unindexed_fts", "contentless_fts", "empty_fts", "missing_idf", "null_idf", "empty_idf", "oversized_idf", "deep_idf"])
+@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "unindexed_fts", "quoted_unindexed_fts", "contentless_fts", "external_content_fts", "empty_fts", "missing_idf", "null_idf", "empty_idf", "oversized_idf", "deep_idf"])
 def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
     db = tmp_path / "invalid.db"
     build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
@@ -644,10 +644,18 @@ def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
         elif defect == "unindexed_fts":
             conn.execute("DROP TABLE pots_fts")
             conn.execute("CREATE VIRTUAL TABLE pots_fts USING fts5(pot_id UNINDEXED, lpa_code UNINDEXED, lpa_name UNINDEXED, ward, site_address, postcode, category, funding_stream, nearest_hotspot_name, description, verbatim_row_label)")
+        elif defect == "quoted_unindexed_fts":
+            definition = conn.execute("SELECT sql FROM sqlite_master WHERE name='pots_fts'").fetchone()[0]
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute(definition.replace("lpa_name", '"lpa_name" UNINDEXED', 1))
         elif defect == "contentless_fts":
             definition = conn.execute("SELECT sql FROM sqlite_master WHERE name='pots_fts'").fetchone()[0]
             conn.execute("DROP TABLE pots_fts")
             conn.execute(definition[:-1] + ", content='')")
+        elif defect == "external_content_fts":
+            definition = conn.execute("SELECT sql FROM sqlite_master WHERE name='pots_fts'").fetchone()[0]
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute(definition[:-1] + ", content='pots')")
         elif defect == "empty_fts":
             conn.execute("DELETE FROM pots_fts")
         elif defect == "missing_idf":
