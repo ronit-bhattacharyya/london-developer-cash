@@ -57,7 +57,7 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
                 "spent_in_year": "in_year_spend", "secured_not_received": "secured_agreement",
                 "unverified": "gross_allocation",
             }[pot["status"]]
-            rows.append(f"{label} £{float(pot['amount_gbp']):,.2f}")
+            rows.append(f"{label} £{float(pot['amount_gbp']):,.2f} | synthetic row terminator")
         content = ("<html><body>" + "".join(f"<p>{html.escape(row)}</p>" for row in rows) + "</body></html>").encode()
         doc = raw_dir / code / "synthetic.html"
         doc.parent.mkdir()
