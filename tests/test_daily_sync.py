@@ -206,7 +206,7 @@ def test_production_rejects_missing_or_untrusted_inputs(
     elif condition == "parsed":
         args += ["--parsed-dir", "sample_data/parsed"]
     elif condition == "lock":
-        (tmp_path / "data/.lcc-promotion.lock").mkdir()
+            (tmp_path / "data/.daily_sync.lock").mkdir()
     else:
         (tmp_path / "config/london_lpas.csv").write_text("lpa_code\nE09000002\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", args)
