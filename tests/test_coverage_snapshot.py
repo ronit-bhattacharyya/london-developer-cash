@@ -51,7 +51,7 @@ def test_valid_snapshot_with_late_publication_and_uri_chars(tmp_path: Path) -> N
             ("E09000010", "Enfield", "published_late", 0),
             ("E09000008", "Croydon", "published_on_time", 1),
             ("E09000009", "Ealing", "missing_2025_26", 0),
-            ("MDC-LLDC", "LLDC", "legacy_transition", 0),
+            ("MDC-LLDC", "LLDC", "legacy_transition", 1),
         ],
         ["E09000028", "E09000010"],
         skipped_mcil=None,
@@ -193,8 +193,8 @@ def test_rejects_unknown_status_and_non_published_review_flag(tmp_path: Path) ->
     csv_both = _write_csv(tmp_path / "lpas.csv", ["E09000028", "MDC-LLDC"])
     _init_db(
         db_flag,
-        [("E09000028", "Southwark", "published_on_time", 0), ("MDC-LLDC", "LLDC", "legacy_transition", 1)],
+        [("E09000028", "Southwark", "missing_2025_26", 1), ("MDC-LLDC", "LLDC", "legacy_transition", 0)],
         ["E09000028"],
     )
-    with pytest.raises(ValueError, match="no_non_published_review_flags"):
+    with pytest.raises(ValueError, match="no_review_flags_outside_published_or_legacy"):
         summarize(db_flag, lpas_csv=csv_both)

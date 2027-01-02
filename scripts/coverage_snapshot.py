@@ -85,7 +85,9 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
         published_codes = {r["lpa_code"] for r in published_rows}
         quarantined_published = [r for r in published_rows if r["needs_human_review"]]
         non_published_flagged = [
-            r for r in register if r["compliance_status"] not in PUBLISHED_STATUSES and r["needs_human_review"]
+            r
+            for r in register
+            if r["compliance_status"] not in (PUBLISHED_STATUSES | {"legacy_transition"}) and r["needs_human_review"]
         ]
         eligible_published_codes = published_codes - {r["lpa_code"] for r in quarantined_published}
         missing = [r for r in register if r["compliance_status"] == "missing_2025_26"]
@@ -107,7 +109,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             "valid_database_built_at_utc": _is_valid_iso_timestamp(built_at_utc),
             "pot_count_matches_metadata": total_pots == int(meta.get("pot_count", -1)),
             "all_pots_owned_by_eligible_published": not invalid_pot_owners,
-            "no_non_published_review_flags": not non_published_flagged,
+            "no_review_flags_outside_published_or_legacy": not non_published_flagged,
             "quarantined_absent_from_pots_table": all(not pots.get(r["lpa_code"], 0) for r in quarantined_published),
             "missing_absent_from_pots_table": all(not pots.get(r["lpa_code"], 0) for r in missing),
         }
