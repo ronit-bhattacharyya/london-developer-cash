@@ -104,12 +104,15 @@ def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
     sql = definition[0] or "" if definition else ""
     if not re.match(r"^\s*CREATE\s+VIRTUAL\s+TABLE\s+pots_fts\s+USING\s+fts5\s*\(", sql, re.IGNORECASE):
         raise sqlite3.DatabaseError("Index search table is not FTS5")
+    if re.search(r"\bcontent\s*=\s*(['\"])\s*\1", sql, re.IGNORECASE):
+        raise sqlite3.DatabaseError("Index search table cannot be contentless")
     unindexed = {name for name in REQUIRED_INDEX_COLUMNS["pots_fts"]
                  if re.search(rf"\b{re.escape(name)}\s+UNINDEXED\b", sql, re.IGNORECASE)}
     if unindexed != {"pot_id", "lpa_code"}:
         raise sqlite3.DatabaseError("Index search columns are not fully indexed")
     metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
-    if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or any(
+    populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
+    if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or (populated and not engine.idf) or any(
         not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
         for value in engine.idf.values()
     ):
