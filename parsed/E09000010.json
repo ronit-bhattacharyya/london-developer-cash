@@ -73,7 +73,7 @@
     "para_1g_iii_admin_expenses": {
       "amount_gbp": 107607.0,
       "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
         "page_number": 3,
@@ -265,7 +265,7 @@
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "ADMIN_CAP_EXCEEDED_LIKELY_MCIL_FEE: para_1g_iii \u00a3107,607 exceeds 5% of para_1b \u00a31,091,402.52 (\u00a354,570.13); likely includes 4% MCIL admin fee.",
+      "ADMIN_CIL_SCOPE_UNRESOLVED: para_1g_iii \u00a3107,607 exceeds 5% of para_1b \u00a31,091,402.52 (\u00a354,570.13); the source does not separate Borough CIL and MCIL administration.",
       "S106_INTERNAL_CONTRADICTION: Appendix G (p.12) itself notes 'Figures subject to reconciliation and will be updated'; para_3e \u00a31,271,544.91 vs row g \u00a31,868,193.8.",
       "Publication date unknown: covers 2025/26; pages 1-2 are image-only cover pages."
     ]

@@ -165,8 +165,8 @@
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": 17205758.86,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
@@ -283,12 +283,12 @@
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "s106_retained_sum_diff_gbp": null,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
       "MCIL_STRIPPED_2039232_60: Table 5 (p.11) \u00a31,965,390.70 paid to TfL + \u00a373,841.90 4% admin retained.",
-      "S106_EXACT_RECONCILIATION: 3c \u00a317,205,758.86 + 3e \u00a38,913,198.51 = 3i \u00a326,118,957.37 (diff \u00a30.00).",
+      "S106_UNALLOCATED_RECEIPT_BASIS_UNRESOLVED: Section 3.7 reports \u00a317,205,758.86 available for new projects, but does not establish that it consists of receipts received before 2025/26.",
       "HILLINGDON_CABINET_APPROVED: Cabinet 17 Dec 2026 (Item 9); website pre.hillingdon.gov.uk still links 2024/25 as of 2 Jan 2027."
     ]
   }
