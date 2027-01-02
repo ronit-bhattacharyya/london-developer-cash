@@ -297,6 +297,7 @@ def build_index(
     lpas_csv: Path,
     hotspots_json: Path,
     db_path: Path,
+    raw_dir: Path | None = None,
 ) -> dict[str, Any]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
@@ -343,7 +344,7 @@ def build_index(
     raw_pots: list[dict[str, Any]] = []
     skipped_mcil = 0
     quarantined_lpas = 0
-    raw_root = Path(__file__).resolve().parent.parent / "raw"
+    raw_root = raw_dir or Path(__file__).resolve().parent.parent / "raw"
     raw_manifest = load_manifest(raw_root)
 
     for fpath in sorted(parsed_dir.glob("*.json")):
@@ -358,7 +359,8 @@ def build_index(
         )
         if timing_error:
             raise ValueError(f"{code}: {timing_error}")
-        if rec.get("compliance_status") == "published_date_unknown":
+        status = rec.get("compliance_status")
+        if status in {"published_on_time", "published_late", "published_date_unknown"}:
             domain = lpa_registry.get(code, {}).get("primary_domain") or ""
             main_ifs = next(
                 (
@@ -377,7 +379,7 @@ def build_index(
             )
             if not main_ifs:
                 raise ValueError(
-                    f"{code}: published_date_unknown requires a 2025/26 main IFS matching the council source manifest"
+                    f"{code}: {status} requires a 2025/26 main IFS matching the council source manifest and local source bytes"
                 )
             main_url = main_ifs["url"]
         else:

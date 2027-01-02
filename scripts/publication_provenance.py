@@ -19,7 +19,7 @@ ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def publication_timing_error(status: Any, publication_date: Any, reporting_year: Any) -> str | None:
-    """Require timed statuses to carry a date consistent with the Reg 121A deadline."""
+    """Require timed statuses to carry a date within the publication window."""
     if status == "published_date_unknown":
         return None if publication_date in (None, "") else "published_date_unknown must not specify publication_date"
     if status not in ("published_on_time", "published_late"):
@@ -40,7 +40,10 @@ def publication_timing_error(status: Any, publication_date: Any, reporting_year:
     end_year = short_or_full_end if short_or_full_end > 99 else (start_year // 100) * 100 + short_or_full_end
     if end_year < start_year:
         end_year += 100
+    first_publication_day = dt.date(end_year, 4, 1)
     deadline = dt.date(end_year, 12, 31)
+    if published < first_publication_day:
+        return f"publication_date {publication_date} is before the end of reporting year {reporting_year}"
     expected = "published_on_time" if published <= deadline else "published_late"
     if status != expected:
         return f"publication_date {publication_date} requires compliance_status {expected} (deadline {deadline.isoformat()})"
@@ -68,10 +71,14 @@ def is_verified_main_ifs_source(
     manifest_entry: Any,
     raw_dir: Path = DEFAULT_RAW_DIR,
 ) -> bool:
-    """Match a main IFS record to the versioned checksum manifest and verify local bytes when present."""
+    """Match a main IFS record to the versioned checksum manifest and verify its local bytes."""
     if not isinstance(doc, dict) or not isinstance(manifest_entry, dict):
         return False
-    if doc.get("doc_role") != "main_ifs" or doc.get("reporting_year") != "2025/26" or reporting_year != "2025/26":
+    if (
+        doc.get("doc_role") != "main_ifs"
+        or doc.get("reporting_year") != "2025/26"
+        or reporting_year != "2025/26"
+    ):
         return False
     if manifest_entry.get("status") not in ("downloaded", "downloaded_manual"):
         return False
@@ -137,11 +144,10 @@ def is_verified_main_ifs_source(
 
     relative_path = Path(*local_path.split("/")[1:])
     source_bytes = raw_dir / relative_path
-    if source_bytes.is_file():
-        hasher = hashlib.sha256()
-        with source_bytes.open("rb") as source_file:
-            for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
-                hasher.update(chunk)
-        if hasher.hexdigest().lower() != digest.lower():
-            return False
-    return True
+    if not source_bytes.is_file():
+        return False
+    hasher = hashlib.sha256()
+    with source_bytes.open("rb") as source_file:
+        for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest().lower() == digest.lower()

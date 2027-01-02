@@ -606,8 +606,11 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
+                blank_balance_cells = bool(
+                    re.search(r"\boutstanding balance\s+-\s+-\s*$", compact_text[max(0, m.start() - 80) : m.start()])
+                )
                 if (
-                    left.endswith("-")
+                    (left.endswith("-") and not blank_balance_cells)
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
                     or re.match(r"^\s+-", after)
@@ -698,7 +701,7 @@ def validate_record(
     timing_error = publication_timing_error(status, data.get("publication_date"), data.get("reporting_year"))
     if timing_error:
         errors.append(timing_error)
-    if status == "published_date_unknown":
+    if status in {"published_on_time", "published_late", "published_date_unknown"}:
         source_raw_dir = raw_dir or DEFAULT_RAW_DIR
         source_manifest = manifest if isinstance(manifest, dict) else load_manifest(source_raw_dir)
         try:
@@ -714,7 +717,7 @@ def validate_record(
             )
             for doc in docs
         ):
-            errors.append("published_date_unknown requires a 2025/26 main IFS source matching raw/manifest.json")
+            errors.append(f"{status} requires a 2025/26 main IFS matching raw/manifest.json and local source bytes")
 
     if status == "missing_2025_26":
         if not isinstance(data.get("transport_and_active_travel_pots"), list) or data["transport_and_active_travel_pots"]:

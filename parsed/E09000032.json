@@ -128,6 +128,12 @@
     },
     "mayoral_cil_excluded_gbp": null,
     "total_unspent_borough_cil_gbp": 97646563.79,
+    "total_unspent_borough_cil_gbp_citation": {
+      "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
+      "page_number": 2,
+      "table_ref": "Table 1: Income vs Expenditure",
+      "verbatim_row_label": "CIL Outstanding Balance - - 97,646,563.79"
+    },
     "ncil_open_bidding_window": "Wandsworth Local Fund (NCIL retained: £12,537,898.63; unallocated £281,608.83, Table 2 p.2)"
   },
   "s106_schedule_2_para_3": {

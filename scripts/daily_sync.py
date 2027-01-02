@@ -198,7 +198,9 @@ def snapshot_connection_summary(conn: sqlite3.Connection) -> dict[str, Any]:
 
 _KNOWN_FUNDING_STREAMS = {"S106", "Borough_CIL", "Neighbourhood_CIL", "S278"}
 _KNOWN_POT_STATUSES = {"unallocated", "allocated_unspent", "secured_not_received", "spent_in_year"}
-_KNOWN_COMPLIANCE_STATUSES = {"published_on_time", "published_late", "missing_2025_26", "legacy_transition"}
+_KNOWN_COMPLIANCE_STATUSES = {
+    "published_on_time", "published_late", "published_date_unknown", "missing_2025_26", "legacy_transition"
+}
 
 
 def _valid_feed_year(value: Any) -> bool:
