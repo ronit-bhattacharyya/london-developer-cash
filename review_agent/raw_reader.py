@@ -273,12 +273,47 @@ def _fresh_ver(code: str, resolved: Path, expected_sha: str, *, compute: bool = 
     return digest == exp_low, None
 
 
+def _find_unexpected_files(root: Path, manifest: dict[str, dict[str, Any]]) -> list[str]:
+    """Return relative paths under /raw not declared in the trusted manifest (ignoring root manifest.json)."""
+    declared: set[str] = set()
+    for _code, entry in manifest.items():
+        lp = entry.get("local_path")
+        if isinstance(lp, str) and lp.startswith("raw/"):
+            declared.add(lp[len("raw/") :].replace("\\", "/"))
+    unexpected: list[str] = []
+    root_resolved = root.resolve()
+    try:
+        for dirpath, dirnames, filenames in os.walk(root_resolved, followlinks=False):
+            dp = Path(dirpath)
+            for dname in sorted(dirnames):
+                dfull = dp / dname
+                if dfull.is_symlink():
+                    try:
+                        unexpected.append(dfull.relative_to(root_resolved).as_posix())
+                    except ValueError:
+                        unexpected.append(dname)
+            for fname in sorted(filenames):
+                full = dp / fname
+                try:
+                    rel = full.relative_to(root_resolved).as_posix()
+                except ValueError:
+                    continue
+                if rel == "manifest.json":
+                    continue
+                if rel not in declared:
+                    unexpected.append(rel)
+    except OSError as exc:
+        logger.warning("Failed to scan %s for unexpected files: %s", root, exc)
+        return ["<scan_error>"]
+    return sorted(unexpected)
+
+
 def get_corpus_status(
     raw_manifest: dict[str, Any] | None = None, *, allow_mounted_fallback: bool = True, verify_digests: bool = False
 ) -> dict[str, Any]:
     root = raw_dir()
     if root is None or not root.is_dir() or root.is_symlink():
-        return {"raw_corpus_available": False, "raw_lpas_declared": 0, "raw_lpas_available": 0, "raw_lpas_verified": 0, "raw_manifest_source": "unavailable"}
+        return {"raw_corpus_available": False, "raw_lpas_declared": 0, "raw_lpas_available": 0, "raw_lpas_verified": 0, "raw_unexpected_files": [], "raw_manifest_source": "unavailable"}
     manifest, source_label = _norm_man(raw_manifest, root, allow_mounted_fallback=allow_mounted_fallback)
     declared = sum(1 for e in manifest.values() if isinstance(e.get("sha256"), str) and len(e["sha256"]) == 64)
     present, verified = 0, 0
@@ -292,9 +327,11 @@ def get_corpus_status(
         present += 1
         if _fresh_ver(code, resolved, expected, compute=verify_digests)[0]:
             verified += 1
+    unexpected = _find_unexpected_files(root, manifest) if verify_digests else []
+    avail = ((verified > 0 and not unexpected) if verify_digests else (present > 0))
     return {
-        "raw_corpus_available": (verified > 0) if verify_digests else (present > 0),
-        "raw_lpas_declared": declared, "raw_lpas_available": present, "raw_lpas_verified": verified, "raw_manifest_source": source_label,
+        "raw_corpus_available": avail, "raw_lpas_declared": declared, "raw_lpas_available": present,
+        "raw_lpas_verified": verified, "raw_unexpected_files": unexpected[:20], "raw_manifest_source": source_label,
     }
 
 
@@ -337,7 +374,7 @@ def _pdf_pages(raw_bytes: bytes, *, deadline: float | None = None) -> tuple[list
     return pages, total > MAX_PDF_PAGES
 
 
-def _pdf_tables(raw_bytes: bytes, page_num: int, *, deadline: float | None = None) -> str:
+def _pdf_tables(raw_bytes: bytes, page_num: int, *, deadline: float | None = None) -> tuple[str, str | None]:
     _chk(deadline)
     lines: list[str] = []
     acc_chars = 0
@@ -346,7 +383,7 @@ def _pdf_tables(raw_bytes: bytes, page_num: int, *, deadline: float | None = Non
 
         with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
             if page_num < 1 or page_num > len(pdf.pages):
-                return ""
+                return "", None
             for t_idx, table in enumerate(pdf.pages[page_num - 1].extract_tables() or [], start=1):
                 _chk(deadline)
                 if not table:
@@ -362,12 +399,12 @@ def _pdf_tables(raw_bytes: bytes, page_num: int, *, deadline: float | None = Non
                         lines.append(row_txt)
                         acc_chars += len(row_txt) + 1
                         if acc_chars > MAX_TABLE_CHARS:
-                            return _truncate("\n".join(lines), MAX_TABLE_CHARS)
+                            return _truncate("\n".join(lines), MAX_TABLE_CHARS), None
     except TimeoutError:
         raise
     except Exception as exc:
-        return f"(table extraction warning: {exc})"
-    return _truncate("\n".join(lines), MAX_TABLE_CHARS)
+        return "", f"table extraction warning: {exc}"
+    return _truncate("\n".join(lines), MAX_TABLE_CHARS), None
 
 
 def _extract_docx_pages(raw_bytes: bytes, *, deadline: float | None = None) -> tuple[list[str], bool]:
@@ -717,7 +754,7 @@ def list_raw_manifest_tool(
             present = p is not None
             exp = e.get("sha256")
             if p is not None and isinstance(exp, str) and len(exp) == 64:
-                verified, page_count = _fresh_ver(code, p, exp, deadline=deadline)
+                verified, page_count = _fresh_ver(code, p, exp, compute=True, deadline=deadline)
         entries.append({**{k: e.get(k) for k in ("lpa_name", "status", "file_type", "sha256", "bytes_written", "last_modified", "fetched_at_utc")},
             "lpa_code": code, "final_url": e.get("final_url") or e.get("url"), "file_present": present, "sha256_verified": verified, "page_count": page_count})
     out: dict[str, Any] = {"ok": True, "manifest_source": source_label, "count": len(entries), "entries": entries}
@@ -744,13 +781,26 @@ def read_raw_page_tool(
     _chk(deadline)
     text_budget = MAX_PAGE_CHARS - MAX_TABLE_CHARS - 80 if doc.file_type == "pdf" else MAX_PAGE_CHARS
     text = _truncate(doc.pages_text[page - 1], text_budget)
-    tables_md = _pdf_tables(doc.pdf_bytes, page, deadline=deadline) if (doc.file_type == "pdf" and doc.pdf_bytes is not None) else ""
+    tables_md, table_warning = _pdf_tables(doc.pdf_bytes, page, deadline=deadline) if (doc.file_type == "pdf" and doc.pdf_bytes is not None) else ("", None)
     combined = f"{text}\n\n--- Extracted Tables (pdfplumber, same SHA-256 buffer) ---\n{tables_md}" if tables_md else text
-    return {
-        "ok": True, "lpa_code": doc.lpa_code, "file_type": doc.file_type, "sha256": doc.sha256,
-        "page": page, "total_pages": total, "pages_truncated": doc.pages_truncated,
+    rel_name = f"raw/{doc.lpa_code}/{doc.path.name}"
+    if doc.file_type == "html":
+        first_line = doc.pages_text[page - 1].splitlines()[0] if doc.pages_text[page - 1] else ""
+        sec_title = first_line.lstrip("#").strip() or f"Section {page}"
+        return {
+            "ok": True, "lpa_code": doc.lpa_code, "filename": rel_name, "file_type": "html", "sha256": doc.sha256,
+            "paginated": False, "locator_type": "html_section", "section": page, "total_sections": total,
+            "section_title": sec_title, "page": page, "total_pages": total, "pages_truncated": doc.pages_truncated,
+            "approx_pagination": False, "content": _truncate(combined, MAX_PAGE_CHARS),
+        }
+    out_pg: dict[str, Any] = {
+        "ok": True, "lpa_code": doc.lpa_code, "filename": rel_name, "file_type": doc.file_type, "sha256": doc.sha256,
+        "paginated": True, "locator_type": "page", "page": page, "total_pages": total, "pages_truncated": doc.pages_truncated,
         "approx_pagination": doc.approx_pagination, "content": _truncate(combined, MAX_PAGE_CHARS),
     }
+    if table_warning:
+        out_pg["table_warning"] = table_warning
+    return out_pg
 
 
 def search_raw_text_tool(
@@ -976,6 +1026,10 @@ def build_upfront_extracts(
         reasons.append("Trusted `raw/manifest.json` unavailable.")
         return "- No trusted `raw/manifest.json` available.", set(), set(), reasons
 
+    unexpected = _find_unexpected_files(root, manifest)
+    if unexpected:
+        reasons.append(f"Unexpected file(s) in `/raw` not declared in trusted manifest: {', '.join(unexpected[:5])}.")
+
     allowed = set(target_lpas)
     ctx: dict[str, Any] = {"raw_manifest": raw_manifest, "allowed_lpas": allowed, "allow_mounted_fallback": allow_mounted_fallback, "deadline": deadline}
     lines: list[str] = [
@@ -983,6 +1037,8 @@ def build_upfront_extracts(
     ]
     if source_label != "trusted_main":
         reasons.append("Manifest fell back to mounted `/raw/manifest.json`.")
+    if unexpected:
+        lines.append(f"- UNEXPECTED_FILES_IN_RAW: {', '.join(unexpected[:5])}")
 
     ver_lpas: set[str] = set()
     ev_lpas: set[str] = set()
@@ -1001,10 +1057,17 @@ def build_upfront_extracts(
             doc, err = _load_doc(code, **ctx)
             if err is None and doc is not None:
                 ver_lpas.add(code)
-                lines.append(
-                    f"- `{code}`: VERIFIED sha256=`{doc.sha256[:16]}...`, {doc.file_type}, pages={len(doc.pages_text)}, "
-                    f"approx={doc.approx_pagination}, url={e.get('final_url') or e.get('url')}"
-                )
+                fname = e.get("local_path") or f"raw/{code}/{doc.path.name}"
+                if doc.file_type == "html":
+                    lines.append(
+                        f"- `{code}`: VERIFIED filename=`{fname}`, sha256=`{doc.sha256[:16]}...`, html (unpaginated, sections={len(doc.pages_text)}), "
+                        f"url={e.get('final_url') or e.get('url')}"
+                    )
+                else:
+                    lines.append(
+                        f"- `{code}`: VERIFIED filename=`{fname}`, sha256=`{doc.sha256[:16]}...`, {doc.file_type}, pages={len(doc.pages_text)}, "
+                        f"approx={doc.approx_pagination}, url={e.get('final_url') or e.get('url')}"
+                    )
             else:
                 lines.append(f"- `{code}`: UNVERIFIED ({err})")
                 reasons.append(f"Primary source for `{code}` unverified ({err}).")
@@ -1052,11 +1115,18 @@ def build_upfront_extracts(
             return _emit(f"\n#### `{code}` p.{page_num} ({reason}){mismatch}\nSkipped: untrusted source_url.\n")
         res = read_raw_page_tool(code, page_num, **ctx)
         if not res.get("ok"):
+            reasons.append(f"Upfront page read failed for `{code}` p.{page_num}: {res.get('error')}")
             return _emit(f"\n#### `{code}` p.{page_num} ({reason}){mismatch}\nUnavailable: {res.get('error')}\n")
         body = str(res.get("content") or "")
         if not body.strip():
+            reasons.append(f"Upfront page read returned empty text for `{code}` p.{page_num}.")
             return
-        hdr = f"\n#### `{code}` ({res['file_type']}, `{str(res['sha256'])[:12]}...`) p.{res['page']}/{res['total_pages']} ({reason}){mismatch}\n```\n"
+        fname = str(res.get("filename") or f"raw/{code}")
+        if res.get("file_type") == "html":
+            loc = f"section {res['section']}/{res['total_sections']} ({res.get('section_title') or 'section'}, unpaginated)"
+        else:
+            loc = f"p.{res['page']}/{res['total_pages']}"
+        hdr = f"\n#### `{code}` (`{fname}`, {res['file_type']}, sha256=`{str(res['sha256'])[:12]}...`) {loc} ({reason}){mismatch}\n```\n"
         rem = MAX_UPFRONT_CHARS - used_c - len(hdr) - 5
         if rem < 120:
             return
@@ -1078,6 +1148,9 @@ def build_upfront_extracts(
             continue
         attempts += 1
         hit = search_raw_text_tool(code, label, max_matches=2, **ctx)
-        for m in (hit.get("matches") or []) if hit.get("ok") else []:
+        if not hit.get("ok"):
+            reasons.append(f"Upfront label search failed for `{code}` ({label!r}): {hit.get('error')}")
+            continue
+        for m in hit.get("matches") or []:
             append_page(code, int(m["page"]), f"label {label!r}", ref_url)
     return _truncate("\n".join(lines), MAX_UPFRONT_CHARS), ver_lpas, ev_lpas, reasons
