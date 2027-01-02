@@ -245,8 +245,8 @@ def test_prop_search_unknown_borough_always_fails_closed(tmp_path: Path, suffix:
 @settings(max_examples=40, deadline=None)
 @given(st_name=st.sampled_from(["spent_in_year", "secured_not_received", "unallocated", "allocated_unspent"]), dist_m=st.floats(0.0, 2500.0, allow_nan=False, allow_infinity=False), amount=GBP_POS)
 def test_prop_councillor_question_draft_status_aware_and_rounded(st_name: str, dist_m: float, amount: float) -> None:
-    draft = api_main.build_councillor_question_draft([{"lpa_name": "Southwark", "funding_stream": "S106", "status": st_name, "amount_gbp": amount, "site_address": "Mandela Way", "ward": "OKR", "clawback_expiry_date": "2028-03-31", "nearest_hotspot": {"id": "HS-01", "name": "OKR", "distance_m": dist_m}, "citation": {"page_number": "4", "verbatim_row_label": "Mandela Way"}}])
-    req, ban = {"spent_in_year": ("spent in 2025/26", "commit to allocating these funds"), "secured_not_received": ("not yet received", "commit to allocating these funds"), "unallocated": ("commit to allocating these funds", None), "allocated_unspent": ("allocated unspent", None)}[st_name]
+    draft = api_main.build_councillor_question_draft([{"lpa_name": "Southwark", "funding_stream": "S106", "status": st_name, "amount_gbp": amount, "site_address": "Mandela Way", "ward": "OKR", "clawback_expiry_date": "2028-03-31", "nearest_hotspot": {"id": "HS-01", "name": "OKR", "distance_m": dist_m}, "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Mandela Way"}}])
+    req, ban = {"spent_in_year": ("reported as spent", "commit to allocating these funds"), "secured_not_received": ("not yet received", "commit to allocating these funds"), "unallocated": ("reported as unallocated", None), "allocated_unspent": ("reported as allocated but unspent", None)}[st_name]
     assert draft is not None and f"{round(dist_m)}m" in draft and req in draft and (ban is None or ban not in draft)
 
 

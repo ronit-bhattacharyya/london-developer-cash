@@ -17,6 +17,7 @@ Architecture:
 from __future__ import annotations
 
 import argparse
+import calendar
 import csv
 import datetime as dt
 import json
@@ -28,6 +29,22 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+UNSPENT_QUERY_RE = re.compile(
+    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    re.IGNORECASE,
+)
+SPENT_NEGATION_QUERY_RE = re.compile(
+    r"\b(?:(?:have\s+|has\s+|are\s+|is\s+|was\s+|were\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    re.IGNORECASE,
+)
+NEGATED_UNALLOCATED_QUERY_RE = re.compile(
+    r"\b(?:(?:(?:is|are|was|were)\s+)?not\s+(?:(?:currently|yet)\s+)?unallocated|(?:isn't|aren't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?unallocated)\b",
+    re.IGNORECASE,
+)
+NEGATED_UNSPENT_QUERY_RE = re.compile(
+    r"\b(?:(?:(?:is|are|was|were)\s+)?not\s+(?:currently\s+|yet\s+)?unspent|(?:isn't|aren't|wasn't|weren't)\s+(?:currently\s+|yet\s+)?unspent)\b",
+    re.IGNORECASE,
+)
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
 BOROUGH_ALIASES: dict[str, str] = {
@@ -100,14 +117,56 @@ def expand_query_tokens(text: str) -> list[str]:
 
 
 def months_until(date_str: str | None, ref_date: dt.date | None = None) -> float | None:
-    if not date_str:
+    expiry = _expiry_date(date_str)
+    if expiry is None:
         return None
-    ref = ref_date or dt.date(2026, 12, 30)
+    ref = ref_date or dt.date.today()
+    return round((expiry - ref).days / 30.4375, 1)
+
+
+def _expiry_date(value: Any) -> dt.date | None:
+    """Only an actual ISO date (YYYY-MM-DD...) is evidence of a recorded deadline."""
+    if not isinstance(value, str) or len(value) < 10:
+        return None
     try:
-        target = dt.date.fromisoformat(date_str[:10])
+        return dt.date.fromisoformat(value[:10])
     except ValueError:
         return None
-    return round((target - ref).days / 30.4375, 1)
+
+
+def _deadline_state(value: Any, today: dt.date) -> str:
+    expiry = _expiry_date(value)
+    if expiry is None:
+        return "unknown"
+    return "expired" if expiry < today else "upcoming"
+
+
+def _window_end(today: dt.date, months: float) -> dt.date:
+    """End date for a deadline window measured from today in calendar months."""
+    if not math.isfinite(months):
+        return dt.date.max if months > 0 else dt.date.min
+    if months < 0:
+        return dt.date.min
+    if months >= (9999 - today.year) * 12:
+        return dt.date.max
+    whole = int(months)
+    month_index = today.year * 12 + today.month - 1 + whole
+    year, month = divmod(month_index, 12)
+    month += 1
+    end = dt.date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+    return end + dt.timedelta(days=(months - whole) * 30.4375)
+
+
+def _deadline_coverage(records: list[dict[str, Any]], today: dt.date) -> dict[str, Any]:
+    dates = [_expiry_date(row.get("clawback_expiry_date")) for row in records]
+    known = sum(date is not None for date in dates)
+    return {
+        "eligible_records": len(records),
+        "known_dates": known,
+        "unknown_dates": len(records) - known,
+        "expired_dates": sum(date is not None and date < today for date in dates),
+        "as_of": today.isoformat(),
+    }
 
 
 def _is_mcil_contaminated(text: str) -> bool:
@@ -527,6 +586,7 @@ class LCCRetrievalEngine:
         top_k: int = 5,
     ) -> dict[str, Any]:
         t0 = time.perf_counter()
+        today = dt.date.today()
 
         has_explicit_borough = bool(borough and borough.strip())
         if has_explicit_borough:
@@ -544,6 +604,7 @@ class LCCRetrievalEngine:
                     "borough_unresolved": True,
                     "message": f"Unknown borough/LPA filter: '{b_clean}'. Fail-closed: zero cross-borough results returned.",
                     "results": [],
+                    "deadline_coverage": _deadline_coverage([], today),
                     "latency_ms": elapsed_ms,
                 }
         else:
@@ -566,6 +627,7 @@ class LCCRetrievalEngine:
                     f"(statutory deadline: 31 Dec 2026). No figures fabricated; generate a Reg 121A FOI request."
                 ),
                 "results": [],
+                "deadline_coverage": _deadline_coverage([], today),
                 "latency_ms": elapsed_ms,
             }
 
@@ -596,6 +658,7 @@ class LCCRetrievalEngine:
                 "reconciliation_flags": flags,
                 "message": message,
                 "results": [],
+                "deadline_coverage": _deadline_coverage([], today),
                 "latency_ms": elapsed_ms,
             }
 
@@ -612,6 +675,28 @@ class LCCRetrievalEngine:
         if category:
             clauses.append("category = ?")
             params.append(category)
+        status_query = query.replace("’", "'").replace("‘", "'")
+        if UNSPENT_QUERY_RE.search(status_query):
+            negated_unallocated = list(NEGATED_UNALLOCATED_QUERY_RE.finditer(status_query))
+            negated_unspent = list(NEGATED_UNSPENT_QUERY_RE.finditer(status_query))
+            negated_spent = list(SPENT_NEGATION_QUERY_RE.finditer(status_query))
+
+            def has_positive_status_term(term: str, negations: list[re.Match[str]]) -> bool:
+                for word in re.finditer(rf"\b{term}\b", status_query, re.IGNORECASE):
+                    if not any(negation.start() <= word.start() < negation.end() for negation in negations):
+                        return True
+                return False
+
+            if negated_unallocated:
+                clauses.append("status != 'unallocated'")
+            if has_positive_status_term("unallocated", negated_unallocated):
+                clauses.append("status = 'unallocated'")
+            if negated_unspent:
+                clauses.append("status NOT IN ('unallocated', 'allocated_unspent')")
+            if has_positive_status_term("unspent", negated_unspent) or negated_spent:
+                clauses.append("status IN ('unallocated', 'allocated_unspent')")
+            if has_positive_status_term("spent", negated_spent):
+                clauses.append("status = 'spent_in_year'")
         if status:
             clauses.append("status = ?")
             params.append(status)
@@ -619,9 +704,6 @@ class LCCRetrievalEngine:
             # Unverified flows and gross allocations are searchable only when
             # the caller explicitly requests that review queue.
             clauses.append("status != 'unverified'")
-        if max_clawback_months is not None:
-            clauses.append("clawback_months_left IS NOT NULL AND clawback_months_left <= ?")
-            params.append(max_clawback_months)
         if max_hotspot_dist_m is not None:
             clauses.append("nearest_hotspot_dist_m IS NOT NULL AND nearest_hotspot_dist_m <= ?")
             params.append(max_hotspot_dist_m)
@@ -642,6 +724,7 @@ class LCCRetrievalEngine:
                 "abstained": False,
                 "foi_recommended": False,
                 "results": [],
+                "deadline_coverage": _deadline_coverage([], today),
                 "latency_ms": elapsed_ms,
             }
 
@@ -699,7 +782,8 @@ class LCCRetrievalEngine:
             # Small tie-breaking boosts for unspent cash, approaching clawback, and hotspot proximity
             if c["status"] in ("unallocated", "allocated_unspent"):
                 rrf += 0.0025
-            if wants_urgent and c["clawback_months_left"] is not None and c["clawback_months_left"] <= 24:
+            expiry = _expiry_date(c["clawback_expiry_date"])
+            if wants_urgent and expiry is not None and today <= expiry <= _window_end(today, 24):
                 rrf += 0.010
             if wants_hotspot and c["nearest_hotspot_dist_m"] is not None and c["nearest_hotspot_dist_m"] <= 1000:
                 rrf += 0.010
@@ -708,6 +792,19 @@ class LCCRetrievalEngine:
                 fused.append((rrf, c))
 
         fused.sort(key=lambda x: (x[0], x[1]["amount_gbp"]), reverse=True)
+
+        # Measure coverage over the full ranked scope BEFORE applying the deadline
+        # window or top_k limit. Unknown and expired dates never count as upcoming,
+        # and stored index-age month offsets are not used.
+        deadline_coverage = _deadline_coverage([row for _, row in fused], today)
+        if max_clawback_months is not None:
+            end = _window_end(today, max_clawback_months)
+            fused = [
+                (score, row)
+                for score, row in fused
+                if (expiry := _expiry_date(row["clawback_expiry_date"])) is not None
+                and today <= expiry <= end
+            ]
 
         results = []
         for score, c in fused[:top_k]:
@@ -726,7 +823,8 @@ class LCCRetrievalEngine:
                     "postcode": c["postcode"],
                     "ward": c["ward"],
                     "clawback_expiry_date": c["clawback_expiry_date"],
-                    "clawback_months_left": c["clawback_months_left"],
+                    "clawback_months_left": months_until(c["clawback_expiry_date"], today),
+                    "clawback_state": _deadline_state(c["clawback_expiry_date"], today),
                     "nearest_hotspot": (
                         {
                             "id": c["nearest_hotspot_id"],
@@ -755,6 +853,7 @@ class LCCRetrievalEngine:
             "abstained": False,
             "foi_recommended": False,
             "results": results,
+            "deadline_coverage": deadline_coverage,
             "latency_ms": elapsed_ms,
         }
 

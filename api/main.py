@@ -11,11 +11,17 @@ Endpoints:
 """
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
 import json
+import math
 import os
+import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,7 +30,7 @@ from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from retrieval_engine import LCCRetrievalEngine  # noqa: E402
+from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  # noqa: E402
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
@@ -177,58 +183,171 @@ def list_boroughs():
 
 
 def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None:
-    """
-    H4.3: Build a status-aware councillor question draft preferring unspent pots
-    and using round(distance_m) to match UI hotspot distance rounding.
-    """
+    """Build a question for a cited record without asserting a current balance."""
     if not results:
         return None
-    spendable = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), None)
-    target = spendable if spendable is not None else results[0]
+    questions = {
+        "allocated_unspent": (
+            "was reported as allocated but unspent.",
+            "When is delivery planned, and does the commitment remain in place?",
+        ),
+        "unallocated": (
+            "was reported as unallocated.",
+            "What uses, if any, are eligible for this funding, and how could it be used?",
+        ),
+        "spent_in_year": (
+            "was reported as spent.",
+            "What was delivered with this expenditure, and when?",
+        ),
+        "secured_not_received": (
+            "was reported as secured but not yet received.",
+            "When and under what conditions does the council expect to collect this contribution?",
+        ),
+        "allocation_reported": (
+            "was reported as allocated, but the source does not state whether it remained unspent at year end.",
+            "What was delivered or is planned, and what is the current status of the allocation?",
+        ),
+        "unverified": (
+            "was reported, but its status and remaining balance have not been verified.",
+            "Can the council clarify the status and reconcile any remaining balance?",
+        ),
+    }
+    eligible = []
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        citation = result.get("citation")
+        if not isinstance(citation, dict):
+            continue
+        source_url = citation.get("source_url")
+        page_number = citation.get("page_number")
+        row_label = citation.get("verbatim_row_label")
+        try:
+            parsed_source_url = urlsplit(source_url.strip()) if isinstance(source_url, str) else None
+            if parsed_source_url is not None:
+                _ = parsed_source_url.port
+        except ValueError:
+            parsed_source_url = None
+        page_text = str(page_number).strip() if isinstance(page_number, (str, int)) and not isinstance(page_number, bool) else ""
+        try:
+            valid_page = page_text.isdecimal() and int(page_text) > 0
+        except ValueError:
+            valid_page = False
+        valid_citation = (
+            parsed_source_url is not None
+            and parsed_source_url.scheme in ("http", "https")
+            and bool(parsed_source_url.hostname)
+            and valid_page
+            and isinstance(row_label, str)
+            and bool(row_label.strip())
+        )
+        amount = result.get("amount_gbp")
+        valid_amount = amount is None or (
+            type(amount) is int or (type(amount) is float and math.isfinite(amount))
+        )
+        status = result.get("status")
+        lpa_name = result.get("lpa_name")
+        if isinstance(lpa_name, str) and lpa_name.strip() and isinstance(status, str) and status in questions and valid_citation and valid_amount:
+            eligible.append(result)
+    if not eligible:
+        return None
+    target = next((r for r in eligible if r.get("status") in ("unallocated", "allocated_unspent")), eligible[0])
+    citation = target["citation"]
+    status_text = questions.get(str(target.get("status") or ""))
+    if not status_text:
+        return None
 
-    hs = target.get("nearest_hotspot")
-    hs_note = (
-        f" — located {round(float(hs['distance_m']))}m from LCC Danger Hotspot '{hs['name']}'"
-        if hs and hs.get("distance_m") is not None
+    year = target.get("reporting_year")
+    year_text = f" for {year}" if year else ""
+    source_url = citation["source_url"].strip()
+    page_number = citation["page_number"].strip() if isinstance(citation["page_number"], str) else citation["page_number"]
+    row_label = citation["verbatim_row_label"].strip()
+    stream = str(target.get("funding_stream") or "").replace("_", " ")
+    amount = target.get("amount_gbp")
+    amount_text = f"£{Decimal(str(amount)).normalize():,f} in " if amount is not None else ""
+    funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
+    expiry = target.get("clawback_expiry_date")
+    deadline_note = f"The record lists a clawback expiry date of {expiry}. " if expiry else ""
+    raw_hotspot = target.get("nearest_hotspot")
+    hotspot = raw_hotspot if isinstance(raw_hotspot, dict) else {}
+    raw_distance_m = hotspot.get("distance_m")
+    distance_m = (
+        raw_distance_m
+        if isinstance(raw_distance_m, (int, float)) and not isinstance(raw_distance_m, bool)
+        else None
+    )
+    hotspot_note = (
+        f"The index places this record about {round(distance_m)}m from LCC Danger Hotspot "
+        f"'{hotspot.get('name') or 'nearest'}'. "
+        if distance_m is not None and math.isfinite(distance_m)
         else ""
     )
-    claw_note = (
-        f" (clawback deadline: {target['clawback_expiry_date']})"
-        if target.get("clawback_expiry_date")
-        else ""
-    )
-    loc = target.get("site_address") or target.get("ward") or target["citation"]["verbatim_row_label"]
-    stream = str(target["funding_stream"]).replace("_", " ")
-    pot_status = str(target.get("status") or "")
-    header = (
-        f"According to {target['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
-        f"(p.{target['citation']['page_number']}, '{target['citation']['verbatim_row_label']}'), "
-        f"£{target['amount_gbp']:,.0f} in {stream} funding"
-    )
-
-    if pot_status == "spent_in_year":
-        return (
-            f"{header} was reported as spent in 2025/26 at {loc}{hs_note}. "
-            f"Can the Cabinet Member publish the itemised delivery audit and confirm what LTN 1/20-compliant "
-            f"cycling infrastructure was delivered on-street with this expenditure?"
-        )
-    if pot_status == "secured_not_received":
-        return (
-            f"{header} has been secured under planning obligations (not yet received) at {loc}{hs_note}{claw_note}. "
-            f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
-            f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
-        )
-    if pot_status == "unverified":
-        return (
-            f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
-            f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
-            f"available for new cycle safety improvements?"
-        )
     return (
-        f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
-        f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
-        f"to LTN 1/20-compliant cycle safety improvements?"
+        f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
+        f"{funding} recorded in row '{row_label}' {status_text[0]} {status_text[1]} "
+        f"{deadline_note}"
+        f"{hotspot_note}"
+        f"Source: {source_url}; page {page_number}; row: {row_label}."
     )
+
+
+def _finding_tokens(result: dict[str, Any]) -> tuple[str, str]:
+    """Identify a cited row independently of its index ordinal, and version its evidence."""
+    citation = result.get("citation") or {}
+    identity = [
+        result.get("lpa_code"), result.get("funding_stream"),
+        result.get("category"), result.get("planning_ref"), result.get("site_address"),
+        citation.get("source_url"), citation.get("page_number"), citation.get("table_ref"),
+        citation.get("verbatim_row_label"),
+    ]
+    evidence = identity + [
+        result.get("lpa_name"), result.get("status"), result.get("amount_gbp"), result.get("postcode"),
+        result.get("ward"), result.get("clawback_expiry_date"), result.get("description"),
+        result.get("nearest_hotspot"),
+    ]
+
+    def digest(value: list[Any]) -> str:
+        raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
+    return digest(identity), digest(evidence)
+
+
+def _decorate_finding(result: dict[str, Any]) -> None:
+    if result.get("status") == "unverified":
+        result["data_quality_caveat"] = (
+            "Unverified in-year or gross-allocation figure; not established as available at year end."
+        )
+    result["share_identity"], result["share_revision"] = _finding_tokens(result)
+
+
+def _finding_from_row(row: dict[str, Any]) -> dict[str, Any]:
+    today = dt.date.today()
+    result: dict[str, Any] = {
+        key: row.get(key)
+        for key in (
+            "pot_id", "lpa_code", "lpa_name", "funding_stream", "category", "status",
+            "amount_gbp", "planning_ref", "site_address", "postcode", "ward",
+            "clawback_expiry_date", "description",
+        )
+    }
+    result["clawback_months_left"] = months_until(row.get("clawback_expiry_date"), today)
+    result["clawback_state"] = _deadline_state(row.get("clawback_expiry_date"), today)
+    result["nearest_hotspot"] = (
+        {
+            "id": row["nearest_hotspot_id"],
+            "name": row["nearest_hotspot_name"],
+            "distance_m": row["nearest_hotspot_dist_m"],
+        }
+        if row.get("nearest_hotspot_id")
+        else None
+    )
+    result["citation"] = {
+        key: row.get(key)
+        for key in ("source_url", "page_number", "table_ref", "verbatim_row_label")
+    }
+    _decorate_finding(result)
+    return result
 
 
 @app.post("/api/search")
@@ -246,14 +365,58 @@ def search_pots(req: SearchRequest):
             top_k=req.top_k,
         )
         for result in out["results"]:
-            if result.get("status") == "unverified":
-                result["data_quality_caveat"] = (
-                    "Unverified in-year or gross-allocation figure; not established as available at year end."
-                )
+            _decorate_finding(result)
+            record_draft = build_councillor_question_draft([result])
+            if record_draft:
+                result["councillor_question_draft"] = record_draft
         draft = build_councillor_question_draft(out.get("results") or [])
         if draft:
             out["councillor_question_draft"] = draft
         return out
+    finally:
+        eng.close()
+
+
+@app.get("/api/findings/{identity}")
+def get_shared_finding(identity: str, revision: str, authority: str, stream: str):
+    """Resolve a stable public finding link independently of pot_id/rank order (#175)."""
+    if not re.fullmatch(r"[0-9a-f]{64}", identity) or not re.fullmatch(r"[0-9a-f]{64}", revision):
+        raise HTTPException(status_code=422, detail="This finding link is invalid.")
+    if len(authority) > 32 or len(stream) > 32:
+        raise HTTPException(status_code=422, detail="This finding link is invalid.")
+    eng = _get_engine()
+    try:
+        lpa = eng.resolve_borough(authority)
+        if not lpa or lpa["lpa_code"] != authority:
+            raise HTTPException(status_code=404, detail="The authority in this link is no longer available.")
+        if lpa["compliance_status"] in ("missing_2025_26", "legacy_transition"):
+            raise HTTPException(
+                status_code=410,
+                detail="The report for this authority is not verified by the tracker or is a legacy record; this finding is unavailable.",
+            )
+        if int(lpa.get("needs_human_review") or 0) == 1:
+            raise HTTPException(status_code=410, detail="This finding's figures are withheld while under review.")
+        rows = eng.conn.execute(
+            "SELECT * FROM pots WHERE lpa_code = ? AND funding_stream = ?",
+            (authority, stream),
+        ).fetchall()
+        matching = [
+            hit
+            for hit in (_finding_from_row(dict(row)) for row in rows)
+            if hit["share_identity"] == identity
+        ]
+        if not matching:
+            raise HTTPException(
+                status_code=404,
+                detail="This finding is no longer available, or its identifying evidence has changed. Run a new search and review the source.",
+            )
+        exact = [hit for hit in matching if hit["share_revision"] == revision]
+        if len(exact) != 1:
+            raise HTTPException(
+                status_code=409,
+                detail="This finding's evidence has changed or is ambiguous. Run a new search and review the source.",
+            )
+        return {"result": exact[0]}
     finally:
         eng.close()
 
@@ -304,7 +467,7 @@ Yours faithfully,
 
 
 @app.get("/api/map")
-def map_data():
+def map_data(include_unverified: bool = False):
     eng = _get_engine()
     try:
         pot_rows = eng.conn.execute(
@@ -312,17 +475,20 @@ def map_data():
             SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
-                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label
+                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
+                   l.compliance_status
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
-            WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
-              AND l.needs_human_review = 0
-              AND p.status != 'unverified'
+            WHERE l.needs_human_review = 0
+              AND l.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
             ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
-        pots = [
-            {
+        records = []
+        for r in pot_rows:
+            if r["status"] in ("unverified", "allocation_reported") and not include_unverified:
+                continue
+            record: dict[str, Any] = {
                 "pot_id": r["pot_id"],
                 "lpa_code": r["lpa_code"],
                 "lpa_name": r["lpa_name"],
@@ -346,8 +512,13 @@ def map_data():
                     "verbatim_row_label": r["verbatim_row_label"],
                 },
             }
-            for r in pot_rows
-        ]
+            if r["status"] in ("unverified", "allocation_reported"):
+                record["data_quality_caveat"] = (
+                    "This record's remaining balance or eligibility has not been established; "
+                    "verify against the official council source before citing."
+                )
+            records.append(record)
+        pots = [rec for rec in records if rec["lat"] is not None and rec["lon"] is not None]
         hs_rows = eng.conn.execute(
             """
             SELECT id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period
@@ -357,8 +528,14 @@ def map_data():
         ).fetchall()
         hotspots = [dict(r) for r in hs_rows]
         return {
-            "counts": {"geocoded_pots": len(pots), "hotspots": len(hotspots)},
+            "counts": {
+                "records": len(records),
+                "geocoded_pots": len(pots),
+                "unmapped_records": len(records) - len(pots),
+                "hotspots": len(hotspots),
+            },
             "pots": pots,
+            "records": records,
             "hotspots": hotspots,
         }
     finally:
