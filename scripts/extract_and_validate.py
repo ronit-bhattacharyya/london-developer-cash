@@ -1327,12 +1327,64 @@ def validate_record(
     return len(errors) == 0, errors, warnings
 
 
+def _headline_fields_withheld(data: dict[str, Any]) -> bool:
+    """Return True when all four lpas-indexed headline fields are withheld as None."""
+    cil = data.get("cil_schedule_2_para_1") or {}
+    s106 = data.get("s106_schedule_2_para_3") or {}
+    p3i = s106.get("para_3i_total_retained_end_of_year") or {}
+    return (
+        cil.get("total_unspent_borough_cil_gbp") is None
+        and cil.get("mayoral_cil_excluded_gbp") is None
+        and cil.get("ncil_open_bidding_window") is None
+        and p3i.get("amount_gbp") is None
+    )
+
+
+def quarantine_record_for_verification(data: dict[str, Any], strict_errors: list[str]) -> None:
+    """Quarantine an LPA record in a staging snapshot, withholding headline scalars and recording audit items."""
+    cil = data.setdefault("cil_schedule_2_para_1", {})
+    cil["total_unspent_borough_cil_gbp"] = None
+    cil.pop("total_unspent_borough_cil_gbp_citation", None)
+    cil["mayoral_cil_excluded_gbp"] = None
+    cil.pop("mayoral_cil_excluded_gbp_citation", None)
+    cil["ncil_open_bidding_window"] = None
+    s106_3i = (data.setdefault("s106_schedule_2_para_3", {})).get("para_3i_total_retained_end_of_year")
+    if isinstance(s106_3i, dict):
+        s106_3i.update(
+            amount_gbp=None,
+            reporting_basis="not_reported",
+            excludes_mayoral_cil=None,
+            citation={
+                "source_url": "",
+                "page_number": None,
+                "table_ref": "Schedule 2 Summary",
+                "verbatim_row_label": None,
+            },
+        )
+        s106_3i.pop("is_derived", None)
+        s106_3i.pop("derivation_note", None)
+    recon = data.setdefault("reconciliation_checks", {})
+    recon["needs_human_review"] = True
+    recon["arithmetic_passed"] = False
+    flags = list(recon.get("flags") or [])
+    for err in strict_errors:
+        tag = f"AUTO_QUARANTINED_FOR_VERIFICATION: {err}"
+        if tag not in flags:
+            flags.append(tag)
+    recon["flags"] = flags
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate parsed London IFS JSON files.")
     parser.add_argument("--parsed-dir", required=True, type=Path)
     parser.add_argument("--schema", required=True, type=Path)
     parser.add_argument("--raw-dir", default=None, type=Path, help="Optional raw/ directory for SHA-256 & page-text verification")
     parser.add_argument("--audit-strict", action="store_true", help="Promote all H1 statutory/raw/basis/lifecycle warnings to hard errors")
+    parser.add_argument(
+        "--allow-quarantined-audit",
+        action="store_true",
+        help="Downgrade strict audit discrepancies to warnings on explicitly auto-quarantined non-missing LPAs with withheld headlines",
+    )
     parser.add_argument("--strict", action="store_true", help="Fail on any warning (including needs_human_review quarantine)")
     args = parser.parse_args()
 
@@ -1358,6 +1410,24 @@ def main() -> int:
             raw_dir=args.raw_dir,
             manifest=manifest,
         )
+        if not ok and args.allow_quarantined_audit:
+            recon = data.get("reconciliation_checks") or {}
+            has_auto_tag = any(
+                str(f).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:")
+                for f in (recon.get("flags") or [])
+            )
+            base_ok, base_errors, _ = validate_record(data, schema, audit_strict=False)
+            if (
+                data.get("compliance_status") != "missing_2025_26"
+                and recon.get("needs_human_review") is True
+                and has_auto_tag
+                and _headline_fields_withheld(data)
+                and base_ok
+                and not base_errors
+            ):
+                warnings = [f"Quarantined audit discrepancy: {e}" for e in errors] + warnings
+                errors = []
+                ok = True
         lpa = f"{data.get('lpa_code')} ({data.get('lpa_name')})"
         if not ok or (args.strict and warnings):
             failed += 1
