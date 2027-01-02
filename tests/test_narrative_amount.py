@@ -18,6 +18,7 @@ LABEL = "The remainder (£49,202.78) will be retained as strategic CIL"
     ("amount", "label", "page", "expected"),
     [
         (49_202.78, LABEL, f"Prior text. {LABEL}. Next text.", True),
+        (49_202.78, LABEL, f"Prior text (please see section below.) {LABEL}. Next text.", True),
         (49_202.78, LABEL, "The remainder (£49,202.78) will not be retained as strategic CIL.", False),
         (49_202.78, LABEL, f"It is not true that {LABEL[0].lower() + LABEL[1:]}.", False),
         (49_202.78, LABEL, "The remainder (£49,202.78) will be retained as neighbourhood CIL.", False),
