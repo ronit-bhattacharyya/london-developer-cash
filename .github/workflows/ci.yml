@@ -24,7 +24,7 @@ jobs:
         run: pip install -r requirements.txt -r requirements-test.txt ruff mypy pytest httpx
 
       - name: Fetch and verify published-status source documents
-        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw
+        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw --report-out /tmp/source_coverage.json
 
       - name: Verify pinned property-test dependency
         run: python -c "import hypothesis; assert hypothesis.__version__ == '6.179.0'; print(f'Hypothesis {hypothesis.__version__} installed')"
@@ -40,10 +40,16 @@ jobs:
 
       - name: Run offline fixture retrieval regression gate
         run: |
+          python scripts/build_fixture_sources.py --check
+          python scripts/extract_and_validate.py \
+            --parsed-dir sample_data/parsed \
+            --schema config/ifs_schema.json \
+            --raw-dir sample_data/raw
           python scripts/retrieval_engine.py build \
             --parsed-dir sample_data/parsed \
             --lpas config/london_lpas.csv \
             --hotspots config/lcc_danger_hotspots_2026.json \
+            --raw-dir sample_data/raw \
             --db /tmp/lcc_fixtures.db
           python eval/eval_retrieval.py \
             --db /tmp/lcc_fixtures.db \
@@ -59,6 +65,7 @@ jobs:
             --parsed-dir parsed \
             --lpas config/london_lpas.csv \
             --hotspots config/lcc_danger_hotspots_2026.json \
+            --raw-dir raw \
             --db /tmp/lcc_live.db
           python eval/eval_retrieval.py \
             --db /tmp/lcc_live.db \

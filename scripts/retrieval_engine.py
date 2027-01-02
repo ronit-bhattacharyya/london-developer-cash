@@ -35,14 +35,18 @@ if TYPE_CHECKING:
 
     is_verified_main_ifs_source: Callable[[Any, str, str, Any, Any, Path], bool]
     load_manifest: Callable[..., dict[str, Any]]
+    main_ifs_source_error: Callable[[Any, str, str, Any, Any], str | None]
     publication_timing_error: Callable[[Any, Any, Any], str | None]
+    source_bytes_error: Callable[[str, str, Path], str | None]
 else:
     _provenance = importlib.import_module(
         f"{__package__}.publication_provenance" if __package__ else "publication_provenance"
     )
     is_verified_main_ifs_source = _provenance.is_verified_main_ifs_source
     load_manifest = _provenance.load_manifest
+    main_ifs_source_error = _provenance.main_ifs_source_error
     publication_timing_error = _provenance.publication_timing_error
+    source_bytes_error = _provenance.source_bytes_error
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
@@ -360,8 +364,10 @@ def build_index(
         if timing_error:
             raise ValueError(f"{code}: {timing_error}")
         status = rec.get("compliance_status")
+        source_flag: str | None = None
         if status in {"published_on_time", "published_late", "published_date_unknown"}:
             domain = lpa_registry.get(code, {}).get("primary_domain") or ""
+            manifest_entry = raw_manifest.get(code)
             main_ifs = next(
                 (
                     doc
@@ -371,21 +377,57 @@ def build_index(
                         code,
                         domain,
                         rec.get("reporting_year"),
-                        raw_manifest.get(code),
+                        manifest_entry,
                         raw_root,
                     )
                 ),
                 None,
             )
             if not main_ifs:
-                raise ValueError(
-                    f"{code}: {status} requires a 2025/26 main IFS matching the council source manifest and local source bytes"
-                )
-            main_url = main_ifs["url"]
+                # Distinguish an untrusted record from an unharvested one. A record whose
+                # metadata disagrees with the manifest is an integrity fault and must stop
+                # the build; missing or drifted bytes are an environmental condition, so the
+                # authority is quarantined and the rest of the register still publishes.
+                candidates = [doc for doc in docs if isinstance(doc, dict) and doc.get("doc_role") == "main_ifs"]
+                if not candidates:
+                    raise ValueError(
+                        f"{code}: {status} requires a 2025/26 main IFS matching the council source manifest and local source bytes"
+                    )
+                doc = candidates[0]
+                if not isinstance(manifest_entry, dict):
+                    # Never harvested: an availability gap, not an integrity fault.
+                    source_flag = (
+                        f"SOURCE_UNVERIFIED_QUARANTINED: no manifest entry for {code}"
+                    )
+                    main_url = doc.get("url")
+                else:
+                    trust_error = main_ifs_source_error(
+                        doc, code, domain, rec.get("reporting_year"), manifest_entry
+                    )
+                    if trust_error is not None:
+                        raise ValueError(f"{code}: untrusted main IFS metadata ({trust_error})")
+                    local_path, digest = str(doc.get("local_path")), str(doc.get("sha256"))
+                    bytes_error = source_bytes_error(local_path, digest, raw_root)
+                    if bytes_error is None:
+                        raise ValueError(
+                            f"{code}: {status} requires a 2025/26 main IFS matching the council source manifest and local source bytes"
+                        )
+                    source_flag = f"SOURCE_UNVERIFIED_QUARANTINED: {bytes_error}"
+                    main_url = doc.get("url")
+            else:
+                main_url = main_ifs["url"]
         else:
             main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
+        if source_flag is not None and not needs_review:
+            # Record why the authority is withheld so the API can surface it in
+            # reconciliation_flags instead of silently returning nothing.
+            flags = list(recon.get("flags") or [])
+            flags.append(source_flag)
+            recon["flags"] = flags
+            rec["reconciliation_checks"] = recon
+            needs_review = 1
         if needs_review:
             quarantined_lpas += 1
 
@@ -942,6 +984,12 @@ def main() -> int:
     p_build.add_argument("--lpas", required=True, type=Path)
     p_build.add_argument("--hotspots", required=True, type=Path)
     p_build.add_argument("--db", required=True, type=Path)
+    p_build.add_argument(
+        "--raw-dir",
+        default=None,
+        type=Path,
+        help="raw/ directory holding manifest.json and source bytes (defaults to the repo raw/)",
+    )
 
     p_query = sub.add_parser("query", help="Run an intelligent borough search query")
     p_query.add_argument("--db", required=True, type=Path)
@@ -952,7 +1000,7 @@ def main() -> int:
 
     args = parser.parse_args()
     if args.cmd == "build":
-        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db)
+        summary = build_index(args.parsed_dir, args.lpas, args.hotspots, args.db, raw_dir=args.raw_dir)
         print(json.dumps(summary, indent=2))
         return 0
     if args.cmd == "query":

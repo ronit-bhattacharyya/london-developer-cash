@@ -23,14 +23,15 @@ def _sample_parsed_dir(tmp_path: Path, verified_source_builder) -> Path:
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
+def client(tmp_path_factory: pytest.TempPathFactory, verified_corpus) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
     tmp_db = tmp_path_factory.mktemp("lcc_api_test") / "lcc_search.test.db"
     build_index(
-        parsed_dir=REPO_ROOT / "parsed",
+        parsed_dir=verified_corpus["parsed_dir"],
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=tmp_db,
+        raw_dir=verified_corpus["raw_dir"],
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -212,7 +213,8 @@ def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Pat
     doc[field] = value
     record["source_documents"] = [doc]
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
+    # A tampered URL/digest/path is an integrity fault: rejected outright, never quarantined.
+    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching|untrusted main IFS metadata"):
         build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
 
 
@@ -298,10 +300,12 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert "When is delivery planned" in draft
 
 
-def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
+def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(
+    tmp_path: Path, verified_corpus
+) -> None:
     """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
     parsed_copy = tmp_path / "parsed"
-    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
+    shutil.copytree(verified_corpus["parsed_dir"], parsed_copy)
     sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
     sw["reconciliation_checks"]["needs_human_review"] = False
     (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
@@ -312,6 +316,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=db_path,
+        raw_dir=verified_corpus["raw_dir"],
     )
 
     # Directly verify all indexed Southwark rows without ranking or filters

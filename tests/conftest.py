@@ -38,53 +38,83 @@ def use_synthetic_publication_sources(publication_raw_dir: Path, monkeypatch: py
     monkeypatch.setattr(validator_module, "DEFAULT_RAW_DIR", publication_raw_dir)
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PUBLISHED_STATUSES = {"published_on_time", "published_late", "published_date_unknown"}
+
+
+def attach_verified_source(record: dict[str, object], domains: dict[str, str], raw_dir: Path, manifest: dict) -> None:
+    """Point a published record at a synthetic source that satisfies checksum provenance.
+
+    Real council PDFs are gitignored, so tests cannot rely on them existing. This writes a
+    tiny deterministic stand-in plus matching manifest bytes so the indexer's provenance
+    gate can be exercised on a clean checkout.
+    """
+    code = str(record["lpa_code"])
+    if record.get("compliance_status") not in PUBLISHED_STATUSES:
+        return
+    url = f"https://{domains[code]}/synthetic-ifs-2025-26.pdf"
+    local_path = f"raw/{code}/synthetic-ifs-2025-26.pdf"
+    payload = f"Synthetic {code} 2025/26 Infrastructure Funding Statement".encode()
+    digest = hashlib.sha256(payload).hexdigest()
+    source_file = raw_dir / code / "synthetic-ifs-2025-26.pdf"
+    source_file.parent.mkdir(parents=True, exist_ok=True)
+    source_file.write_bytes(payload)
+
+    docs = record.setdefault("source_documents", [])
+    assert isinstance(docs, list)
+    main_ifs = next((doc for doc in docs if isinstance(doc, dict) and doc.get("doc_role") == "main_ifs"), None)
+    if main_ifs is None:
+        main_ifs = {"doc_role": "main_ifs"}
+        docs.append(main_ifs)
+    main_ifs.update(
+        url=url,
+        file_type="pdf",
+        sha256=digest,
+        local_path=local_path,
+        reporting_year="2025/26",
+    )
+    manifest[code] = {
+        "status": "downloaded",
+        "bytes_written": len(payload),
+        "url": url,
+        "final_url": url,
+        "sha256": digest,
+        "local_path": local_path,
+        "file_type": "pdf",
+    }
+    (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _load_primary_domains() -> dict[str, str]:
+    with (REPO_ROOT / "config" / "london_lpas.csv").open(encoding="utf-8", newline="") as fh:
+        return {row["lpa_code"]: row["primary_domain"] for row in csv.DictReader(fh)}
+
+
+@pytest.fixture(scope="session")
+def verified_corpus(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    """A checksum-verified copy of the canonical parsed corpus, built once per session."""
+    base = tmp_path_factory.mktemp("verified_corpus")
+    parsed_dir, raw_dir = base / "parsed", base / "raw"
+    parsed_dir.mkdir(parents=True, exist_ok=True)
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    domains, manifest = _load_primary_domains(), {}
+    (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    for source_file in sorted((REPO_ROOT / "parsed").glob("*.json")):
+        record = json.loads(source_file.read_text(encoding="utf-8"))
+        attach_verified_source(record, domains, raw_dir, manifest)
+        (parsed_dir / source_file.name).write_text(json.dumps(record), encoding="utf-8")
+    return {"parsed_dir": parsed_dir, "raw_dir": raw_dir}
+
+
 @pytest.fixture
 def verified_source_builder(tmp_path: Path):
-    config_dir = Path(__file__).resolve().parent.parent / "config"
-    with (config_dir / "london_lpas.csv").open(encoding="utf-8", newline="") as fh:
-        domains = {row["lpa_code"]: row["primary_domain"] for row in csv.DictReader(fh)}
+    domains = _load_primary_domains()
 
     raw_dir = tmp_path / "verified_raw"
     manifest: dict[str, dict[str, object]] = {}
 
     def attach(record: dict[str, object]) -> None:
-        code = str(record["lpa_code"])
-        status = record.get("compliance_status")
-        if status not in {"published_on_time", "published_late", "published_date_unknown"}:
-            return
-        domain = domains[code]
-        url = f"https://{domain}/synthetic-ifs-2025-26.pdf"
-        local_path = f"raw/{code}/synthetic-ifs-2025-26.pdf"
-        payload = f"Synthetic {code} 2025/26 Infrastructure Funding Statement".encode()
-        digest = hashlib.sha256(payload).hexdigest()
-        source_file = raw_dir / code / "synthetic-ifs-2025-26.pdf"
-        source_file.parent.mkdir(parents=True, exist_ok=True)
-        source_file.write_bytes(payload)
-
-        docs = record.setdefault("source_documents", [])
-        assert isinstance(docs, list)
-        main_ifs = next((doc for doc in docs if isinstance(doc, dict) and doc.get("doc_role") == "main_ifs"), None)
-        if main_ifs is None:
-            main_ifs = {"doc_role": "main_ifs"}
-            docs.append(main_ifs)
-        main_ifs.update(
-            url=url,
-            file_type="pdf",
-            sha256=digest,
-            local_path=local_path,
-            reporting_year="2025/26",
-        )
-        manifest[code] = {
-            "status": "downloaded",
-            "bytes_written": len(payload),
-            "url": url,
-            "final_url": url,
-            "sha256": digest,
-            "local_path": local_path,
-            "file_type": "pdf",
-        }
-        raw_dir.mkdir(parents=True, exist_ok=True)
-        (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        attach_verified_source(record, domains, raw_dir, manifest)
 
     def copy_parsed_dir(source: Path, target: Path) -> Path:
         target.mkdir(parents=True, exist_ok=True)

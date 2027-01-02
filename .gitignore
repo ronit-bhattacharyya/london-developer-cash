@@ -8,6 +8,7 @@ venv/
 # Node / Next.js / Firebase
 web/node_modules/
 web/.next/
+web/tsconfig.tsbuildinfo
 .firebase/
 public/index.html
 
@@ -22,6 +23,9 @@ raw/*/*.html
 data/*.staging.db
 data/staging_eval_report.json
 data/coverage_snapshot.json
+data/.lcc-promotion.lock
+data/.daily_sync.lock
+data/.lcc-stage-*/
 *.log
 
 # Environment & OS

@@ -404,7 +404,7 @@ def build_stage2_validation_commands(
         "--schema",
         str(schema_path),
     ]
-    if not is_fixture_run and has_downloaded_raw_files(raw_dir):
+    if has_downloaded_raw_files(raw_dir):
         val_cmd.extend(["--raw-dir", str(raw_dir)])
         if require_raw_audit:
             val_cmd.append("--audit-strict")
@@ -672,6 +672,9 @@ def main() -> int:
         golden_path = "eval/golden_queries.json"
 
     raw_dir = REPO_ROOT / args.raw_dir
+    if is_fixture_run:
+        # The seed corpus cites its own pinned sources, not the live council manifest.
+        raw_dir = REPO_ROOT / "sample_data" / "raw"
     cache_path = REPO_ROOT / args.cache
     data_dir = REPO_ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -768,14 +771,14 @@ def main() -> int:
         if snapshot_digest(inputs, snapshot) != captured_digest:
             raise RuntimeError("Captured inputs changed during validation")
 
-        run_step(
-            [
-                sys.executable, "scripts/retrieval_engine.py", "build",
-                "--parsed-dir", str(snapshot_parsed), "--lpas", str(lpas),
-                "--hotspots", str(hotspots), "--db", str(staging_db),
-            ],
-            "Stage 2.3 Build Staging Hybrid Index",
-        )
+        build_cmd = [
+            sys.executable, "scripts/retrieval_engine.py", "build",
+            "--parsed-dir", str(snapshot_parsed), "--lpas", str(lpas),
+            "--hotspots", str(hotspots), "--db", str(staging_db),
+        ]
+        if snapshot_raw.exists():
+            build_cmd.extend(["--raw-dir", str(snapshot_raw)])
+        run_step(build_cmd, "Stage 2.3 Build Staging Hybrid Index")
         if snapshot_digest(inputs, snapshot) != captured_digest:
             raise RuntimeError("Captured inputs changed during index construction")
         finalize_sqlite(staging_db)
