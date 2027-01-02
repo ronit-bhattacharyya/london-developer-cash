@@ -93,6 +93,13 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     collision_record["source_documents"] = [source, later_source]
     ok, errors, _ = validate_record(collision_record, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("source URL collision" in error for error in errors)
+    misdeclared_record = copy.deepcopy(record)
+    misdeclared_record["source_documents"] = [dict(source, file_type="csv")]
+    ok, errors, _ = validate_record(misdeclared_record, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert not ok and any("marked HTML bundle must be declared as html" in error for error in errors)
+    mismatched_manifest = {"E09000099": dict(source, file_type="csv", subpage_urls=[A, B])}
+    ok, errors, _ = validate_record(record, raw_dir=raw, manifest=mismatched_manifest, audit_strict=True)
+    assert not ok and any("file_type does not match raw/manifest.json" in error for error in errors)
     unmarked = raw / "E09000099" / "unmarked.html"
     unmarked.write_text(_page(ROOT, "income £111"), encoding="utf-8")
     unmarked_source = dict(source, local_path="raw/E09000099/unmarked.html")

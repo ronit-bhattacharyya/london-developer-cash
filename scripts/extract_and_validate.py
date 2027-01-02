@@ -831,21 +831,39 @@ def validate_record(
                 emit_audit(f"[H1.2] source_documents[{doc_idx}]: raw file exceeds 100 MiB limit")
                 continue
 
-            actual_sha = hashlib.sha256(resolved.read_bytes()).hexdigest()
+            raw_bytes = resolved.read_bytes()
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+            has_bundle_markers = re.search(rb"<!--\s*PAGE\b", raw_bytes, re.IGNORECASE) is not None
+            if has_bundle_markers and file_type.lower() != "html":
+                emit_audit(f"[H1.2] source_documents[{doc_idx}]: marked HTML bundle must be declared as html")
+                continue
             if expected_sha and actual_sha.lower() != expected_sha.lower():
                 emit_audit(
                     f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch: raw={actual_sha} vs parsed={expected_sha}"
                 )
 
-            if manifest is not None and lpa_code in manifest:
-                m_entry = manifest.get(lpa_code) or {}
-                m_sha = m_entry.get("sha256")
-                m_lp = m_entry.get("local_path")
-                if m_sha and (not m_lp or Path(m_lp).name == resolved.name):
-                    if actual_sha.lower() != str(m_sha).lower():
-                        emit_audit(
-                            f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch vs raw/manifest.json: raw={actual_sha} vs manifest={m_sha}"
-                        )
+            if isinstance(manifest, dict) and lpa_code in manifest:
+                m_entry = manifest.get(lpa_code)
+                if isinstance(m_entry, dict):
+                    m_sha = m_entry.get("sha256")
+                    m_lp = m_entry.get("local_path")
+                    m_url = str(m_entry.get("url") or "")
+                    if m_sha and (not m_lp or Path(str(m_lp)).name == resolved.name):
+                        if actual_sha.lower() != str(m_sha).lower():
+                            emit_audit(
+                                f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch vs raw/manifest.json: raw={actual_sha} vs manifest={m_sha}"
+                            )
+                    if m_url == doc_url and m_lp:
+                        try:
+                            m_resolved = _resolve_raw_path(str(m_lp), raw_dir)
+                        except ValueError as exc:
+                            emit_audit(f"[H1.2] raw/manifest.json: {exc}")
+                            continue
+                        if m_resolved == resolved:
+                            m_file_type = str(m_entry.get("file_type") or "").lower()
+                            if m_file_type != file_type.lower():
+                                emit_audit(f"[H1.2] source_documents[{doc_idx}]: file_type does not match raw/manifest.json")
+                                continue
 
             try:
                 extracted_pages = _extract_document_pages(resolved, file_type)
@@ -876,6 +894,7 @@ def validate_record(
                             or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha)
                             or actual_sha.lower() != expected_sha.lower()
                             or not isinstance(bundle_manifest, dict)
+                            or str(bundle_manifest.get("file_type") or "").lower() != "html"
                             or str(bundle_manifest.get("sha256") or "").lower() != actual_sha.lower()
                             or bundle_manifest.get("url") != doc_url
                             or _resolve_raw_path(str(bundle_manifest.get("local_path") or ""), raw_dir) != resolved
