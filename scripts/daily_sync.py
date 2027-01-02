@@ -64,10 +64,18 @@ except ImportError:
         stamp_promotion_id,
     )
 if __package__:
-    from .extract_and_validate import quarantine_record_for_verification, validate_record
+    from .extract_and_validate import (
+        _all_monetary_fields_withheld,
+        quarantine_record_for_verification,
+        validate_record,
+    )
     from .extraction.fetch_provenance import safe_urlopen
 else:
-    from extract_and_validate import quarantine_record_for_verification, validate_record
+    from extract_and_validate import (
+        _all_monetary_fields_withheld,
+        quarantine_record_for_verification,
+        validate_record,
+    )
     from extraction.fetch_provenance import safe_urlopen
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -379,7 +387,6 @@ def build_stage2_validation_commands(
     *,
     is_fixture_run: bool = False,
     require_raw_audit: bool = False,
-    allow_quarantined_audit: bool = False,
     schema_path: Path = Path("config/ifs_schema.json"),
 ) -> list[tuple[list[str], str]]:
     """Construct Stage 2.2 validation & provenance commands (H5.2)."""
@@ -399,8 +406,6 @@ def build_stage2_validation_commands(
         val_cmd.extend(["--raw-dir", str(raw_dir)])
         if require_raw_audit:
             val_cmd.append("--audit-strict")
-            if allow_quarantined_audit:
-                val_cmd.append("--allow-quarantined-audit")
 
     steps: list[tuple[list[str], str]] = [(val_cmd, "Stage 2.2a Schema & Reconciliation")]
     if not is_fixture_run and cache_path.exists():
@@ -589,10 +594,18 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
                 f"Original record {fpath.name} failed base schema/MCIL/citation validation: {orig_base_errors[0]}"
             )
         quarantine_record_for_verification(rec, strict_errors)
-        recheck_ok, recheck_errors, _ = validate_record(rec, schema_obj, audit_strict=False)
+        if not _all_monetary_fields_withheld(rec):
+            raise RuntimeError(f"Quarantined record {fpath.name} still retains monetary fields")
+        recheck_ok, recheck_errors, _ = validate_record(
+            rec,
+            schema_obj,
+            audit_strict=True,
+            raw_dir=raw_dir if raw_dir.exists() else None,
+            manifest=manifest,
+        )
         if not recheck_ok:
             raise RuntimeError(
-                f"Quarantined record {fpath.name} failed base schema/MCIL validation: {recheck_errors[0]}"
+                f"Quarantined record {fpath.name} still failed strict raw audit: {recheck_errors[0]}"
             )
         fpath.write_text(json.dumps(rec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         isolated_count += 1
@@ -734,7 +747,7 @@ def main() -> int:
         for cmd, label in build_stage2_validation_commands(
             snapshot_parsed, snapshot_raw, snapshot_cache,
             is_fixture_run=is_fixture_run, require_raw_audit=not args.no_promote,
-            allow_quarantined_audit=args.isolate_discrepant_lpas, schema_path=schema,
+            schema_path=schema,
         ):
             run_step(cmd, label)
         if snapshot_digest(inputs, snapshot) != captured_digest:

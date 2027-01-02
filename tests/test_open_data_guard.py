@@ -122,8 +122,8 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert "total_unspent_borough_cil_gbp_citation" not in out_bad["cil_schedule_2_para_1"]
     assert "mayoral_cil_excluded_gbp_citation" not in out_bad["cil_schedule_2_para_1"]
 
-    # CLI with --audit-strict --allow-quarantined-audit passes (0) while --strict still fails (1).
-    proc_allow = subprocess.run(
+    # CLI with plain --audit-strict passes (0) without any error-downgrade flag, while --strict still fails (1).
+    proc_audit = subprocess.run(
         [
             sys.executable,
             "scripts/extract_and_validate.py",
@@ -131,14 +131,13 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
             "--schema", str(SCHEMA_PATH),
             "--raw-dir", str(raw_dir),
             "--audit-strict",
-            "--allow-quarantined-audit",
         ],
         cwd=REPO_ROOT,
         text=True,
         capture_output=True,
     )
-    assert proc_allow.returncode == 0, proc_allow.stdout + proc_allow.stderr
-    assert "Flagged needs_human_review=true" in proc_allow.stdout
+    assert proc_audit.returncode == 0, proc_audit.stdout + proc_audit.stderr
+    assert "Flagged needs_human_review=true" in proc_audit.stdout
 
     proc_strict = subprocess.run(
         [
@@ -148,7 +147,6 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
             "--schema", str(SCHEMA_PATH),
             "--raw-dir", str(raw_dir),
             "--audit-strict",
-            "--allow-quarantined-audit",
             "--strict",
         ],
         cwd=REPO_ROOT,
@@ -159,15 +157,14 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
 
 
 @pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "para_1b", "cil_diff", "s106_diff", "pots"])
-def test_allow_quarantined_audit_rejects_non_null_headline_fields(
+def test_all_monetary_fields_withheld_detects_any_retained_value(
     tmp_path: Path, non_null_field: str
 ) -> None:
-    parsed_dir = tmp_path / "parsed"
     raw_dir = tmp_path / "raw"
-    parsed_dir.mkdir()
     rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
     orig_pots = copy.deepcopy(rec["transport_and_active_travel_pots"])
     quarantine_record_for_verification(rec, ["[H1.2] discrepancy"])
+    assert _all_monetary_fields_withheld(rec) is True
     if non_null_field == "pots":
         rec["transport_and_active_travel_pots"] = orig_pots
     elif non_null_field == "cil_diff":
@@ -191,26 +188,7 @@ def test_allow_quarantined_audit_rejects_non_null_headline_fields(
         rec["cil_schedule_2_para_1"][non_null_field] = "Open"
     else:
         rec["cil_schedule_2_para_1"][non_null_field] = 100.0
-    (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": entry}), encoding="utf-8")
-    (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
     assert _all_monetary_fields_withheld(rec) is False
-
-    if non_null_field in ("total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "s106_3i", "para_1b"):
-        proc = subprocess.run(
-            [
-                sys.executable,
-                "scripts/extract_and_validate.py",
-                "--parsed-dir", str(parsed_dir),
-                "--schema", str(SCHEMA_PATH),
-                "--raw-dir", str(raw_dir),
-                "--audit-strict",
-                "--allow-quarantined-audit",
-            ],
-            cwd=REPO_ROOT,
-            text=True,
-            capture_output=True,
-        )
-        assert proc.returncode == 1
 
 
 def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quarantine(tmp_path: Path) -> None:
@@ -267,17 +245,32 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
 
-def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tmp_path: Path) -> None:
+def test_isolate_discrepant_lpas_fails_closed_on_source_integrity_errors(tmp_path: Path) -> None:
     parsed_dir = tmp_path / "parsed"
     raw_dir = tmp_path / "raw"
     parsed_dir.mkdir()
-    rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
-    quarantine_record_for_verification(rec, ["[H1.2] discrepancy"])
-    # Even with AUTO_QUARANTINED_FOR_VERIFICATION and all money cleared, source-integrity errors MUST fail closed.
-    rec["source_documents"][0]["sha256"] = "0" * 64
-    (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": entry}), encoding="utf-8")
-    (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
+    clean_rec, clean_m = _clean_html_lpa(raw_dir, "E09000028", "Southwark")
+    bad_rec, bad_m = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
+    bad_rec["source_documents"][0]["sha256"] = "0" * 64
+    (raw_dir / "manifest.json").write_text(json.dumps({"E09000028": clean_m, "E09000032": bad_m}), encoding="utf-8")
+    (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
+    (parsed_dir / "E09000032.json").write_text(json.dumps(bad_rec), encoding="utf-8")
 
+    # Source-integrity failures still fail strict audit after withholding monetary fields, so isolation fails closed.
+    with pytest.raises(RuntimeError, match="still failed strict raw audit"):
+        daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+
+    # Empty source_documents also fails closed without any error-text denylist.
+    bad_rec["source_documents"] = []
+    (parsed_dir / "E09000032.json").write_text(json.dumps(bad_rec), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="still failed strict raw audit"):
+        daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+
+    # Even if pre-quarantined manually, CLI --audit-strict still rejects SHA-256 mismatch (exit 1).
+    bad_rec, bad_m = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
+    quarantine_record_for_verification(bad_rec, ["[H1.2] discrepancy"])
+    bad_rec["source_documents"][0]["sha256"] = "0" * 64
+    (parsed_dir / "E09000032.json").write_text(json.dumps(bad_rec), encoding="utf-8")
     proc_sha = subprocess.run(
         [
             sys.executable,
@@ -286,7 +279,6 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
             "--schema", str(SCHEMA_PATH),
             "--raw-dir", str(raw_dir),
             "--audit-strict",
-            "--allow-quarantined-audit",
         ],
         cwd=REPO_ROOT,
         text=True,
@@ -294,35 +286,12 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
     )
     assert proc_sha.returncode == 1
 
-    # Restore matching SHA-256 and confirm a quarantined record with valid source metadata passes --allow-quarantined-audit.
-    rec["source_documents"][0]["sha256"] = entry["sha256"]
-    (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
-    proc_clean = subprocess.run(
-        [
-            sys.executable,
-            "scripts/extract_and_validate.py",
-            "--parsed-dir", str(parsed_dir),
-            "--schema", str(SCHEMA_PATH),
-            "--raw-dir", str(raw_dir),
-            "--audit-strict",
-            "--allow-quarantined-audit",
-        ],
-        cwd=REPO_ROOT,
-        text=True,
-        capture_output=True,
-    )
-    assert proc_clean.returncode == 0, proc_clean.stdout + proc_clean.stderr
-
+    # Stage 2 validation commands keep plain --audit-strict with no downgrade flag.
     cache = tmp_path / "cache.json"
     cache.write_text("{}", encoding="utf-8")
-    strict_cmds = daily_sync.build_stage2_validation_commands(
-        parsed_dir, raw_dir, cache, require_raw_audit=True, allow_quarantined_audit=True
-    )
+    strict_cmds = daily_sync.build_stage2_validation_commands(parsed_dir, raw_dir, cache, require_raw_audit=True)
     assert "--audit-strict" in strict_cmds[0][0]
-    assert "--allow-quarantined-audit" in strict_cmds[0][0]
-    non_strict_cmds = daily_sync.build_stage2_validation_commands(
-        parsed_dir, raw_dir, cache, require_raw_audit=False, allow_quarantined_audit=True
-    )
-    assert "--allow-quarantined-audit" not in non_strict_cmds[0][0]
+    assert "--allow-quarantined-audit" not in strict_cmds[0][0]
     schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
-    assert validate_record(rec, schema, audit_strict=False)[0] is True
+    bad_rec["source_documents"][0]["sha256"] = bad_m["sha256"]
+    assert validate_record(bad_rec, schema, audit_strict=True, raw_dir=raw_dir, manifest={"E09000028": clean_m, "E09000032": bad_m})[0] is True

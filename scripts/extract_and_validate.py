@@ -1327,23 +1327,6 @@ def validate_record(
     return len(errors) == 0, errors, warnings
 
 
-_SOURCE_INTEGRITY_ERROR_MARKERS = (
-    "source_documents[",
-    "source_documents is empty",
-    "sha-256 mismatch",
-    "raw file missing",
-    "html bundle",
-    "html source requires",
-    "file_type does not match",
-    "raw/manifest.json",
-    "manifest source url requires",
-    "manifest subpage url must be registered",
-    "source url collision",
-    "symlink",
-    "escapes raw",
-)
-
-
 def _all_monetary_fields_withheld(data: dict[str, Any]) -> bool:
     """Return True when every headline, Schedule 2 row amount, reconciliation diff, and transport pot is withheld."""
     cil = data.get("cil_schedule_2_para_1") or {}
@@ -1410,11 +1393,6 @@ def main() -> int:
     parser.add_argument("--schema", required=True, type=Path)
     parser.add_argument("--raw-dir", default=None, type=Path, help="Optional raw/ directory for SHA-256 & page-text verification")
     parser.add_argument("--audit-strict", action="store_true", help="Promote all H1 statutory/raw/basis/lifecycle warnings to hard errors")
-    parser.add_argument(
-        "--allow-quarantined-audit",
-        action="store_true",
-        help="Downgrade strict audit discrepancies to warnings on explicitly auto-quarantined non-missing LPAs with withheld headlines",
-    )
     parser.add_argument("--strict", action="store_true", help="Fail on any warning (including needs_human_review quarantine)")
     args = parser.parse_args()
 
@@ -1440,29 +1418,6 @@ def main() -> int:
             raw_dir=args.raw_dir,
             manifest=manifest,
         )
-        if not ok and args.allow_quarantined_audit:
-            recon = data.get("reconciliation_checks") or {}
-            has_auto_tag = any(
-                str(f).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:")
-                for f in (recon.get("flags") or [])
-            )
-            base_ok, base_errors, _ = validate_record(data, schema, audit_strict=False)
-            has_source_integrity_error = any(
-                any(marker in err.lower() for marker in _SOURCE_INTEGRITY_ERROR_MARKERS)
-                for err in errors
-            )
-            if (
-                data.get("compliance_status") != "missing_2025_26"
-                and recon.get("needs_human_review") is True
-                and has_auto_tag
-                and not has_source_integrity_error
-                and _all_monetary_fields_withheld(data)
-                and base_ok
-                and not base_errors
-            ):
-                warnings = [f"Quarantined audit discrepancy: {e}" for e in errors] + warnings
-                errors = []
-                ok = True
         lpa = f"{data.get('lpa_code')} ({data.get('lpa_name')})"
         if not ok or (args.strict and warnings):
             failed += 1
