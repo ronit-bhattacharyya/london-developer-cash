@@ -23,18 +23,14 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     s_cum_flow = classify_row_semantics("CIL", col_header="Cumulative expenditure")
     assert s_cum_flow["source_table_type"] == "cumulative_spend"
     s_cum_rec = classify_row_semantics("CIL", col_header="Total receipts to date")
-    assert s_cum_rec["reporting_basis"] == "cumulative"
-    assert s_cum_rec["source_table_type"] == "cumulative_receipts"
+    assert s_cum_rec["reporting_basis"] == "cumulative" and s_cum_rec["source_table_type"] == "cumulative_receipts"
     assert classify_row_semantics("Borough CIL", col_header="Receipts since inception", table_ref="Cumulative expenditure")["source_table_type"] == "cumulative_receipts"
     assert not classify_row_semantics("CIL", col_header="Borough CIL", table_ref="Borough CIL and Mayoral CIL")["is_mcil_or_tfl_passthrough"]
-    assert classify_row_semantics("Receipts", col_header="Receipts")["source_table_type"] is None
-    assert classify_row_semantics("Spent", col_header="Expenditure")["source_table_type"] is None
+    assert classify_row_semantics("Receipts", col_header="Receipts")["source_table_type"] is None and classify_row_semantics("Spent", col_header="Expenditure")["source_table_type"] is None
     assert classify_row_semantics("S106", col_header="Allocated, but not Spent in 2025/26")["source_table_type"] == "remaining_balance"
     s2 = classify_row_semantics("CIL funds", col_header="Closing Balance (all years retained)", table_ref="Table 2")
-    assert s2["reporting_basis"] == "cumulative"
-    assert s2["source_table_type"] == "remaining_balance"
-    s3 = classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")
-    assert s3["is_reg61_admin"] is True
+    assert s2["reporting_basis"] == "cumulative" and s2["source_table_type"] == "remaining_balance"
+    assert classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")["is_reg61_admin"] is True
     assert classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")["is_mcil_or_tfl_passthrough"] is True
     assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding"))
     assert not classify_row_semantics("Total CIL receipts excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"]
