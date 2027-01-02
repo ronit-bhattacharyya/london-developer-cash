@@ -47,6 +47,11 @@ interface BoroughRow {
   ncil_open_bidding_window?: string | null;
 }
 
+const isQuarantined = (borough: BoroughRow) =>
+  borough.compliance_status !== "legacy_transition" &&
+  Boolean(borough.needs_human_review || borough.quarantined);
+const needsHumanReview = (borough: BoroughRow) => Boolean(borough.needs_human_review);
+
 const gbp = (v?: number | null) =>
   v == null ? "—" : `£${Math.round(v).toLocaleString("en-GB")}`;
 
@@ -106,23 +111,62 @@ export default function LCCBoroughSearchPage() {
       <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
           <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
-            Daily Updated Tracker • CIL Reg 121A (2025/26)
+            londonifs.org.uk • Scheduled Daily Sync • 2025/26
           </span>
-          <h1 className="text-3xl font-bold mt-2">LCC Borough Developer Cash Search</h1>
+          <h1 className="text-3xl font-bold mt-2">London IFS Tracker</h1>
           <p className="text-slate-600 mt-1">
-            Audit-grade S106, Borough CIL &amp; NCIL search joined to 2026 LCC Danger Hotspots.
+            Search indexed developer-funding records with source citations to council statements. Citations are shown for indexed rows; the tracker does not independently certify every classification.
           </p>
         </div>
         {health && (
           <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 shadow-sm">
-            <div><strong>Last CI-Gated Sync:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
+            <div><strong>Index built:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
             <div>
-              <strong>Indexed Transport Pots:</strong> {health.pots_indexed} (Mayoral CIL stripped: {health.skipped_mcil}
+              <strong>Indexed Transport Pots:</strong> {health.pots_indexed} (matching MCIL labels filtered: {health.skipped_mcil}
               {health.quarantined_lpas != null ? ` • Quarantined LPAs: ${health.quarantined_lpas}` : ""})
             </div>
           </div>
         )}
       </header>
+
+      {/* What this is / Key legal provisions */}
+      <section className="mt-6 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">What this is</h2>
+          <p className="text-sm text-slate-600 mt-1 max-w-4xl">
+            When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; check the borough list for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs text-slate-600">
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <strong className="block text-slate-900 mb-1">Infrastructure Funding Statements (IFS)</strong>
+            Under <em>CIL Regs 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Missing 2025/26 statements are flagged rather than estimated.
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <strong className="block text-slate-900 mb-1">Section 106 (S106)</strong>
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require works or financial contributions. For monetary obligations, any repayment (<strong>clawback</strong>) depends on that agreement&apos;s specific spending and repayment terms.
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <strong className="block text-slate-900 mb-1">CIL &amp; Neighbourhood CIL</strong>
+            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% subject to a statutory cap, or 25% where a neighbourhood plan was in place before the first planning permission for the development or permission was granted by a qualifying neighbourhood development order) passes to a local council where one exists, subject to the statutory exceptions; where there is no local council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <strong className="block text-slate-900 mb-1">Mayoral CIL handling (project policy)</strong>
+            Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
+          </div>
+        </div>
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-950">
+          <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the{" "}
+          <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer" className="text-blue-700 font-semibold underline">
+            Metropolitan Police website
+          </a>{" "}
+          (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
+        </div>
+      </section>
+
+      <p className="mt-4 text-sm text-slate-600">
+        The coverage selector marks published, missing, legacy, and quarantined entries. Quarantined authorities stay visible in the register and are excluded from search.
+      </p>
 
       {/* Search Form */}
       <form onSubmit={runSearch} className="mt-6 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
@@ -134,20 +178,24 @@ export default function LCCBoroughSearchPage() {
               onChange={(e) => setSelectedBorough(e.target.value)}
               className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
             >
-              <option value="">All 35 London LPAs</option>
+              <option value="">All coverage entries</option>
               {boroughs.map((b) => {
                 const suffix =
-                  b.compliance_status === "missing_2025_26"
-                    ? " (IFS Missing)"
-                    : b.needs_human_review || b.quarantined
-                    ? " (Quarantined)"
+                  isQuarantined(b)
+                    ? "(Quarantined; excluded from search)"
+                    : b.compliance_status === "missing_2025_26"
+                    ? "(IFS Missing)"
+                    : b.compliance_status === "published_late"
+                    ? "(Published late)"
                     : b.compliance_status === "legacy_transition"
-                    ? " (Legacy)"
+                    ? needsHumanReview(b)
+                      ? "(Legacy; review pending)"
+                      : "(Legacy)"
                     : "";
                 return (
                   <option key={b.lpa_code} value={b.lpa_name}>
                     {b.lpa_name}
-                    {suffix}
+                    {suffix ? ` ${suffix}` : ""}
                   </option>
                 );
               })}
@@ -197,14 +245,21 @@ export default function LCCBoroughSearchPage() {
             <div className="ml-auto text-slate-600">
               Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
               <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
-              {Boolean(activeBoroughMeta.needs_human_review || activeBoroughMeta.quarantined) && (
+              {isQuarantined(activeBoroughMeta) ? (
                 <span
                   title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
                   className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"
                 >
                   (Quarantined / unverified)
                 </span>
-              )}
+              ) : needsHumanReview(activeBoroughMeta) ? (
+                <span
+                  title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
+                  className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"
+                >
+                  (Review pending)
+                </span>
+              ) : null}
             </div>
           )}
         </div>
@@ -320,6 +375,19 @@ export default function LCCBoroughSearchPage() {
           </article>
         ))}
       </section>
+
+      <footer className="mt-10 pt-4 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap justify-between gap-2">
+        <span>
+          <strong>London IFS Tracker</strong> (<code>londonifs.org.uk</code>) — Independent pro bono civic-data tracker. Not affiliated with the GLA or any London council.
+        </span>
+        <span>
+          Road safety incident?{" "}
+          <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer" className="text-blue-700 font-medium hover:underline">
+            Metropolitan Police website
+          </a>{" "}
+          • Non-emergency: <strong>101</strong> • Emergency: <strong>999</strong>
+        </span>
+      </footer>
     </main>
   );
 }

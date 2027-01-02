@@ -70,7 +70,20 @@ def status_client(tmp_path: Path) -> TestClient:
 def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "LCC Borough Developer Cash Search" in resp.text
+    assert "London IFS Tracker" in resp.text
+    assert "<code>londonifs.org.uk</code>" in resp.text
+    assert "Reg 121A" in resp.text
+    assert 'href="https://www.met.police.uk/"' in resp.text
+    assert "Not an incident-reporting tool" in resp.text
+    next_page = (Path(__file__).resolve().parent.parent / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
+    for marker in (
+        "London IFS Tracker",
+        "londonifs.org.uk",
+        "Reg 121A",
+        'href="https://www.met.police.uk/"',
+        "Not an incident-reporting tool",
+    ):
+        assert marker in next_page
     assert "/favicon.ico" in resp.text
     assert "h.quarantined_lpas" in resp.text
     assert "run.run_at_utc" in resp.text
@@ -80,6 +93,20 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert resp.headers.get("x-frame-options") == "DENY"
     assert resp.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
     assert resp.headers.get("permissions-policy") is not None
+
+
+def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
+    root = Path(__file__).resolve().parent.parent
+    standalone = (root / "web" / "standalone.html").read_text(encoding="utf-8")
+    next_page = (root / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
+    assert 'b.compliance_status !== "legacy_transition" && Boolean(' in standalone
+    assert 'borough.compliance_status !== "legacy_transition" &&' in next_page
+    assert 'if (b.compliance_status === "legacy_transition") {' in standalone
+    assert 'const needsHumanReview = (b) => Boolean(b.needs_human_review);' in standalone
+    assert 'const flagNote = needsHumanReview(b) &&' in standalone
+    assert 'const caveat = isQuarantined(b)' in standalone
+    assert 'isQuarantined(activeBoroughMeta) ? (' in next_page
+    assert 'needsHumanReview(activeBoroughMeta)' in next_page
 
 
 def test_favicon(client: TestClient) -> None:
@@ -122,6 +149,23 @@ def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None
         assert len(qb["reconciliation_flags"]) >= 1
         assert "Quarantined" in qb.get("quarantine_caveat", "")
         assert qb["indexed_unspent_transport_gbp"] == 0.0
+
+
+def test_coverage_register_and_quarantined_search_exclusion(client: TestClient) -> None:
+    coverage = client.get("/api/boroughs").json()
+    rows = {row["lpa_code"]: row for row in coverage["boroughs"]}
+    assert len(rows) == 35
+    quarantined_codes = {code for code, row in rows.items() if row["needs_human_review"]}
+    assert {"E09000008", "MDC-OPDC"}.issubset(quarantined_codes)
+    assert all(rows[code]["indexed_transport_pots"] == 0 for code in ("E09000008", "MDC-OPDC"))
+    assert sum(row["indexed_transport_pots"] for row in rows.values()) == client.get("/api/health").json()["pots_indexed"]
+    for code in ("E09000008", "MDC-OPDC"):
+        search = client.post(
+            "/api/search",
+            json={"query": "cycling transport", "borough": rows[code]["lpa_name"]},
+        ).json()
+        assert search["lpa_code"] == code
+        assert search["results"] == []
 
 
 def test_map_endpoint(client: TestClient) -> None:
