@@ -120,12 +120,18 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
 
     resp = client.post(
         "/api/search",
-        json={"query": "Wandsworth Bridge Cycleways funding", "borough": "Wandsworth"},
+        json={
+            "query": "School Streets part RCES allocated unspent",
+            "borough": "Richmond upon Thames",
+            "status": "allocated_unspent",
+        },
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["abstained"] is False
-    assert data["results"][0]["pot_id"] == "E09000032-POT-001"
+    assert data["lpa_code"] == "E09000027"
+    assert data["results"]
+    assert all(result["status"] == "allocated_unspent" for result in data["results"])
     cit = data["results"][0]["citation"]
     assert cit["source_url"] and cit["page_number"] not in (None, "") and cit["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
@@ -380,9 +386,14 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     """#82 / #140: Spent/secured pots must not ask Cabinet to allocate; distances round consistently."""
     spent = client.post(
         "/api/search",
-        json={"query": "Aldgate Square highways CIL", "borough": "City of London", "status": "spent_in_year"},
+        json={
+            "query": "20mph scheme Phase 2 Strategic CIL",
+            "borough": "Richmond upon Thames",
+            "status": "spent_in_year",
+        },
     ).json()
     assert len(spent["results"]) >= 1
+    assert spent["lpa_code"] == "E09000027"
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
     spent_draft = spent["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
@@ -390,9 +401,15 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
 
     secured = client.post(
         "/api/search",
-        json={"query": "Fleet Street cycle parking S106", "borough": "City of London", "status": "secured_not_received"},
+        json={
+            "query": "Burlington Lane Active Travel contribution",
+            "borough": "Hounslow",
+            "status": "secured_not_received",
+        },
     ).json()
     assert len(secured["results"]) >= 1
+    assert secured["lpa_code"] == "E09000018"
+    assert all(r["status"] == "secured_not_received" for r in secured["results"])
     secured_draft = secured["councillor_question_draft"]
     assert "commit to allocating these funds" not in secured_draft
     assert "not yet received" in secured_draft
