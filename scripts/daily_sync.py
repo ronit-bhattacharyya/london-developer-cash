@@ -234,8 +234,11 @@ def _complete_feed_citation(row: dict[str, Any]) -> bool:
 def _clear_feed_review_scope(lpa: dict[str, Any]) -> bool:
     if lpa.get("needs_human_review") not in (0, False):
         return False
+    raw_quarantined = lpa.get("quarantined_funding_streams_json")
+    if not isinstance(raw_quarantined, str):
+        return False
     try:
-        quarantined = json.loads(lpa.get("quarantined_funding_streams_json"))
+        quarantined = json.loads(raw_quarantined)
     except (TypeError, json.JSONDecodeError):
         return False
     return isinstance(quarantined, list) and not quarantined
