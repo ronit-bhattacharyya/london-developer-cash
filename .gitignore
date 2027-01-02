@@ -19,6 +19,11 @@ raw/*/*.xlsx
 raw/*/*.csv
 raw/*/*.html
 
+# Seed-corpus PDFs are generated, not authored: scripts/build_fixture_sources.py rebuilds
+# them byte-for-byte from sample_data/raw/manifest.json, which stays checked in as the
+# integrity root alongside the SHA-256 pin in each sample_data/parsed record.
+sample_data/raw/*/*.pdf
+
 # Staging / ephemeral artifacts
 data/*.staging.db
 data/staging_eval_report.json

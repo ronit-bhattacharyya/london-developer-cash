@@ -117,9 +117,17 @@ jobs:
       - name: Run change-feed UI tests
         run: node --test tests/test_change_feed_ui.cjs
 
+      - name: Materialise and verify the generated seed-corpus sources
+        run: |
+          python scripts/build_fixture_sources.py
+          python scripts/build_fixture_sources.py --check
+          # The PDFs are generated, not committed. If the generator had to rewrite a tracked
+          # parsed record or sample_data/raw/manifest.json, the pinned digests disagree with
+          # the bytes and the provenance chain is broken.
+          git diff --exit-code -- sample_data
+
       - name: Run offline fixture retrieval regression gate
         run: |
-          python scripts/build_fixture_sources.py --check
           python scripts/extract_and_validate.py \
             --parsed-dir sample_data/parsed \
             --schema config/ifs_schema.json \
