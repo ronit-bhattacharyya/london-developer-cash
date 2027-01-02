@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 
+import pytest
 import scripts.staging_workspace as staging_workspace
 from scripts.staging_workspace import reclaim_abandoned_stages, refresh_workspace
 
@@ -51,3 +52,16 @@ def test_cleanup_failure_is_logged_and_keeps_retryable_lease(tmp_path, monkeypat
             lease = next(tmp_path.glob(".lcc-stage-*.lock"))
     assert stage.exists() and lease.exists()
     assert "Could not remove staging workspace" in caplog.text
+
+
+def test_lock_rejects_symlink_target(tmp_path):
+    target, lock = tmp_path / "target", tmp_path / ".daily_sync.lock"
+    target.write_bytes(b"")
+    try:
+        lock.symlink_to(target)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    with pytest.raises(RuntimeError, match="symlink"):
+        with staging_workspace._file_lock(lock):
+            pass
+    assert target.read_bytes() == b""

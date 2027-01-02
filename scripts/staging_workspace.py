@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import time
 import uuid
 from pathlib import Path
@@ -25,9 +26,20 @@ def _module_attribute(module: ModuleType, name: str) -> Any:
 @contextlib.contextmanager
 def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise RuntimeError(f"Refresh lock {path.name} must not be a symlink")
+    flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+    fd: int | None = None
     try:
-        handle = path.open("a+b")
+        fd = os.open(path, flags, 0o600)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise OSError("refresh lock is not a unique regular file")
+        handle = os.fdopen(fd, "a+b")
+        fd = None
     except OSError as exc:
+        if fd is not None:
+            os.close(fd)
         raise RuntimeError(f"Could not open refresh lock {path.name}") from exc
     with handle:
         handle.seek(0, os.SEEK_END)
