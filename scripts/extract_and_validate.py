@@ -50,6 +50,13 @@ try:
 except ImportError:
     BeautifulSoup = None
 
+import importlib
+
+try:
+    _ocr = importlib.import_module("scripts.extraction.ocr_pages")
+except ImportError:
+    _ocr = importlib.import_module("extraction.ocr_pages")
+
 MCIL_FORBIDDEN_KEYWORDS = (
     "mayoral cil",
     "mcil",
@@ -644,6 +651,7 @@ def validate_record(
     audit_strict: bool = False,
     raw_dir: Path | None = None,
     manifest: dict[str, Any] | None = None,
+    ocr_backend: Any = None,
 ) -> tuple[bool, list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
@@ -1032,6 +1040,10 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
+        pdf_paths_by_url: dict[str, Path] = {}
+        pdf_audits_by_url: dict[str, dict[int, Any]] = {}
+        pdf_ocr_cache: dict[tuple[str, int], Any] = {}
+        warned_cover_urls: set[str] = set()
         manifest_entry_for_lpa = manifest.get(lpa_code) if isinstance(manifest, dict) else None
         bundle_root_url = str(manifest_entry_for_lpa.get("url") or "") if isinstance(manifest_entry_for_lpa, dict) else ""
         manifest_root_urls = {_source_url_key(bundle_root_url, include_query=False, protect_trailing_slash=True)} if bundle_root_url else set()
@@ -1165,6 +1177,32 @@ def validate_record(
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
             else:
                 _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
+                doc_key = _source_url_key(doc_url)
+                if doc_url and file_type.lower() == "pdf" and doc_key not in pdf_paths_by_url:
+                    pdf_paths_by_url[doc_key] = resolved
+                    cover_empty = [p for p in (1, 2) if p in extracted_pages and _ocr.count_non_whitespace_chars(str(extracted_pages[p])) < _ocr.MIN_EMBEDDED_TEXT_CHARS]
+                    if data.get("publication_date") in (None, "") and doc_key not in warned_cover_urls and cover_empty:
+                        warned_cover_urls.add(doc_key)
+                        warnings.append(f"[H1.2] Cover page(s) {cover_empty} are image-only/near-empty (ocr_required); publication_date is missing")
+
+        def _resolve_pdf_page_ocr(src_url: str, pno: int) -> Any:
+            src_key = _source_url_key(src_url)
+            key = (src_key, pno)
+            if key in pdf_ocr_cache:
+                return pdf_ocr_cache[key]
+            pdf_path = pdf_paths_by_url.get(src_key)
+            if pdf_path is None:
+                return None
+            if src_key not in pdf_audits_by_url:
+                try:
+                    pdf_audits_by_url[src_key] = {a.page_number: a for a in _ocr.detect_image_only_pages(pdf_path)}
+                except Exception:
+                    pdf_audits_by_url[src_key] = {}
+            audit = pdf_audits_by_url[src_key].get(pno)
+            if audit is not None and audit.ocr_required:
+                audit = _ocr.run_selective_ocr(pdf_path, [audit], backend=ocr_backend)[0]
+            pdf_ocr_cache[key] = audit
+            return audit
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")
@@ -1200,6 +1238,21 @@ def validate_record(
                     emit_audit(f"[H1.2] {path}: cited page {pnum} out of bounds (document has {max_p} pages)")
                     return
                 page_text = " ".join(str(page_map[p]) for p in p_ints)
+                if ft == "pdf":
+                    for p in p_ints:
+                        if _ocr.count_non_whitespace_chars(str(page_map[p])) >= _ocr.MIN_EMBEDDED_TEXT_CHARS:
+                            continue
+                        audit = _resolve_pdf_page_ocr(src_url, p)
+                        if audit is None:
+                            emit_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
+                        elif audit.ocr_applied and audit.ocr_confidence is not None:
+                            if audit.ocr_confidence < _ocr.MIN_OCR_CONFIDENCE:
+                                emit_audit(f"[H1.2] {path}: cited page {p} OCR low confidence ({audit.ocr_confidence:.2f}; ocr_required) - human review required")
+                            else:
+                                hint = " ".join(audit.extracted_text.split())[:80]
+                                emit_audit(f"[H1.2] {path}: cited page {p} is ocr_required; OCR candidate (conf={audit.ocr_confidence:.2f}, hint={hint!r}) requires human review")
+                        elif audit.ocr_required:
+                            emit_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
 
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
