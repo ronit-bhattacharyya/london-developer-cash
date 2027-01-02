@@ -133,6 +133,18 @@ def test_build_index_rejects_configured_live_database_write(tmp_path: Path, monk
     assert live_db.read_bytes() == b"existing custom database"
 
 
+def test_low_level_index_builder_rejects_live_database_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"existing database")
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine._build_index_at_path(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", live_db)
+
+    assert live_db.read_bytes() == b"existing database"
+
+
 def test_build_index_rejects_existing_symlink_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db, target = tmp_path / "data" / "lcc_search.db", tmp_path / "data" / "staged.db"
@@ -168,6 +180,39 @@ def test_build_index_atomically_replaces_a_target_symlink(tmp_path: Path, monkey
     retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert target.read_bytes() == b"replacement database" and live_db.read_bytes() == b"live database"
+
+
+def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows rename is pinned through a native directory handle")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "data" / "staged.db"
+    live_db = tmp_path / "live" / "lcc_search.db"
+    target.parent.mkdir()
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+    moved_parent = tmp_path / "data-original"
+    real_replace = os.replace
+
+    def build_stub(_parsed: Path, _lpas: Path, _hotspots: Path, staged: Path) -> dict[str, str]:
+        staged.write_bytes(b"replacement database")
+        return {"db_path": str(staged)}
+
+    def replace_with_parent_swap(source: str, destination: str, **kwargs: int) -> None:
+        target.parent.rename(moved_parent)
+        target.parent.symlink_to(live_db.parent, target_is_directory=True)
+        try:
+            real_replace(source, destination, **kwargs)
+        finally:
+            target.parent.unlink()
+            moved_parent.rename(target.parent)
+
+    monkeypatch.setattr(retrieval_engine, "_build_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "replace", replace_with_parent_swap)
+    retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert target.read_bytes() == b"replacement database"
+    assert live_db.read_bytes() == b"live database"
 
 
 @pytest.fixture(scope="module")

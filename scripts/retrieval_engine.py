@@ -303,47 +303,176 @@ def build_index(
     db_path: Path,
     raw_dir: Path | None = None,
 ) -> dict[str, Any]:
-    if db_path.is_symlink():
-        raise ValueError("Index build targets must not be symlinks.")
     target_path = db_path.parent.resolve() / db_path.name
-    live_db_paths = {(REPO_ROOT / "data" / "lcc_search.db").resolve()}
-    if configured_db := os.environ.get("LCC_DB_PATH"):
-        live_db_paths.add(Path(configured_db).resolve())
-
-    def normalized_path(path: Path) -> str:
-        normalized = os.path.normcase(os.path.abspath(path))
-        if os.name == "nt":
-            drive, tail = os.path.splitdrive(normalized)
-            normalized = drive + os.sep.join(part.rstrip(" .") for part in tail.split(os.sep))
-        return normalized
-
-    def normalized_name(name: str) -> str:
-        normalized = os.path.normcase(name)
-        return normalized.rstrip(" .") if os.name == "nt" else normalized
-
-    def aliases_live_database(live_path: Path) -> bool:
-        if normalized_path(target_path) == normalized_path(live_path):
-            return True
-        try:
-            if os.path.samefile(target_path.parent, live_path.parent) and normalized_name(target_path.name) == normalized_name(live_path.name):
-                return True
-        except (FileNotFoundError, NotADirectoryError):
-            pass
-        try:
-            return os.path.samefile(target_path, live_path)
-        except (FileNotFoundError, NotADirectoryError):
-            return False
-
-    if any(aliases_live_database(live_path) for live_path in live_db_paths):
-        raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+    _reject_live_database_target(target_path)
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
         staged_path = Path(directory) / target_path.name
         summary = _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, staged_path)
-        os.replace(staged_path, target_path)
+        _replace_staged_index(staged_path, target_path)
         summary["db_path"] = str(db_path)
         return summary
+
+
+def _normalized_db_path(path: Path) -> str:
+    normalized = os.path.normcase(os.path.abspath(path))
+    if os.name == "nt":
+        drive, tail = os.path.splitdrive(normalized)
+        normalized = drive + os.sep.join(part.rstrip(" .") for part in tail.split(os.sep))
+    return normalized
+
+
+def _normalized_db_name(name: str) -> str:
+    normalized = os.path.normcase(name)
+    return normalized.rstrip(" .") if os.name == "nt" else normalized
+
+
+def _live_database_paths() -> set[Path]:
+    paths = {(REPO_ROOT / "data" / "lcc_search.db").resolve()}
+    if configured_db := os.environ.get("LCC_DB_PATH"):
+        paths.add(Path(configured_db).resolve())
+    return paths
+
+
+def _reject_live_database_target(path: Path) -> None:
+    if path.is_symlink():
+        raise ValueError("Index build targets must not be symlinks.")
+    for live_path in _live_database_paths():
+        if _normalized_db_path(path) == _normalized_db_path(live_path):
+            raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+        try:
+            if (os.path.samefile(path.parent, live_path.parent)
+                    and _normalized_db_name(path.name) == _normalized_db_name(live_path.name)):
+                raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        try:
+            if os.path.samefile(path, live_path):
+                raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+
+
+def _replace_staged_index(staged_path: Path, target_path: Path) -> None:
+    """Replace within a pinned destination directory so parent-path swaps cannot redirect the write."""
+    _reject_live_database_target(target_path)
+    if os.name == "nt":
+        _windows_replace_in_pinned_directory(staged_path, target_path)
+        return
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    target_directory = os.open(target_path.parent, directory_flags)
+    source_directory = os.open(staged_path.parent, directory_flags)
+    try:
+        # Recheck after opening the directory. A later path swap cannot redirect these dir-fd operations.
+        _reject_live_database_target(target_path)
+        os.replace(staged_path.name, target_path.name,
+                   src_dir_fd=source_directory, dst_dir_fd=target_directory)
+    finally:
+        os.close(source_directory)
+        os.close(target_directory)
+
+
+def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    class _FileRenameInfo(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("RootDirectory", wintypes.HANDLE),
+            ("FileNameLength", wintypes.DWORD),
+            ("FileName", ctypes.c_wchar * 1),
+        ]
+
+    class _FileTime(ctypes.Structure):
+        _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+    class _FileInformation(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD), ("ftCreationTime", _FileTime),
+            ("ftLastAccessTime", _FileTime), ("ftLastWriteTime", _FileTime),
+            ("dwVolumeSerialNumber", wintypes.DWORD), ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD), ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD), ("nFileIndexLow", wintypes.DWORD),
+        ]
+
+    class _IoStatusBlock(ctypes.Structure):
+        _fields_ = [("Status", ctypes.c_void_p), ("Information", ctypes.c_size_t)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                            wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create_file.restype = wintypes.HANDLE
+    get_info = kernel32.GetFileInformationByHandle
+    get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_FileInformation)]
+    get_info.restype = wintypes.BOOL
+    ntdll = ctypes.WinDLL("ntdll")
+    set_info = ntdll.NtSetInformationFile
+    set_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_IoStatusBlock), wintypes.LPVOID,
+                         wintypes.ULONG, wintypes.ULONG]
+    set_info.restype = wintypes.LONG
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = [wintypes.HANDLE]
+    close_handle.restype = wintypes.BOOL
+
+    invalid_handle = wintypes.HANDLE(-1).value
+    share_all = 0x1 | 0x2 | 0x4
+    open_existing, file_flag_backup_semantics = 3, 0x02000000
+    file_list_directory, file_add_file, file_delete_child, file_read_attributes = 0x1, 0x2, 0x40, 0x80
+    destination = create_file(str(target_path.parent), file_list_directory | file_add_file | file_delete_child | file_read_attributes,
+                              share_all, None, open_existing, file_flag_backup_semantics, None)
+    if destination == invalid_handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    source = create_file(str(staged_path), 0x10000 | file_read_attributes, share_all,
+                         None, open_existing, 0x80, None)
+    if source == invalid_handle:
+        close_handle(destination)
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        destination_info = _FileInformation()
+        if not get_info(destination, ctypes.byref(destination_info)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        destination_identity = (destination_info.dwVolumeSerialNumber,
+                                destination_info.nFileIndexHigh, destination_info.nFileIndexLow)
+        for live_path in _live_database_paths():
+            if _normalized_db_name(target_path.name) != _normalized_db_name(live_path.name):
+                continue
+            try:
+                if os.path.samefile(target_path.parent, live_path.parent):
+                    raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+            except (FileNotFoundError, NotADirectoryError):
+                pass
+            live_directory = create_file(str(live_path.parent), file_list_directory | file_read_attributes,
+                                         share_all, None, open_existing, file_flag_backup_semantics, None)
+            if live_directory == invalid_handle:
+                continue
+            try:
+                live_info = _FileInformation()
+                if not get_info(live_directory, ctypes.byref(live_info)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                live_identity = (live_info.dwVolumeSerialNumber, live_info.nFileIndexHigh, live_info.nFileIndexLow)
+                if destination_identity == live_identity:
+                    raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+            finally:
+                close_handle(live_directory)
+
+        encoded_name = target_path.name.encode("utf-16le")
+        filename_offset = _FileRenameInfo.FileName.offset
+        buffer = ctypes.create_string_buffer(filename_offset + len(encoded_name))
+        rename_info = ctypes.cast(buffer, ctypes.POINTER(_FileRenameInfo)).contents
+        rename_info.Flags = 1  # FILE_RENAME_FLAG_REPLACE_IF_EXISTS
+        rename_info.RootDirectory = destination
+        rename_info.FileNameLength = len(encoded_name)
+        ctypes.memmove(ctypes.addressof(buffer) + filename_offset, encoded_name, len(encoded_name))
+        io_status = _IoStatusBlock()
+        status = set_info(source, ctypes.byref(io_status), buffer, len(buffer), 10)  # FileRenameInformation
+        if status != 0:
+            raise OSError(f"Pinned Windows index replacement failed (NTSTATUS 0x{status & 0xffffffff:08x})")
+    finally:
+        close_handle(source)
+        close_handle(destination)
 
 
 def _build_index_at_path(
@@ -352,6 +481,7 @@ def _build_index_at_path(
     hotspots_json: Path,
     db_path: Path,
 ) -> dict[str, Any]:
+    _reject_live_database_target(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()
