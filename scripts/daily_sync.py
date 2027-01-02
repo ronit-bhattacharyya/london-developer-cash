@@ -35,7 +35,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 EXPECTED_LPAS = frozenset(f"E090000{i:02d}" for i in range(1, 34)) | {"MDC-OPDC", "MDC-LLDC"}
-GOLDEN_SHA256 = "65798691aefb4495d1fc652c4987920a2ad5f4c491e1ceac65a698054226ede9"
+GOLDEN_SHA256 = "0c7b9b8b85d51245207119ddc8e950a8a85990d53a2086871bc7d581a7715a9a"
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:

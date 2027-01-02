@@ -200,6 +200,62 @@
       "query": "cycling S106 active travel",
       "borough": "NonExistentBorough",
       "expected_lpa_code": "__UNRESOLVED__"
+    },
+    {
+      "id": "L25_richmond_20mph_phase_2_spent",
+      "query": "20mph scheme Phase 2 Strategic CIL expenditure",
+      "borough": "Richmond upon Thames",
+      "funding_stream": "Borough_CIL",
+      "status": "spent_in_year",
+      "expected_lpa_code": "E09000027",
+      "expected_pot_ids": [
+        "E09000027-POT-003"
+      ]
+    },
+    {
+      "id": "L26_richmond_school_streets_allocated",
+      "query": "School Streets part RCES allocated unspent",
+      "borough": "Richmond upon Thames",
+      "funding_stream": "Borough_CIL",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000027",
+      "expected_pot_ids": [
+        "E09000027-POT-001"
+      ]
+    },
+    {
+      "id": "L27_richmond_school_streets_spent",
+      "query": "School Streets part RCES Strategic CIL expenditure",
+      "borough": "Richmond upon Thames",
+      "funding_stream": "Borough_CIL",
+      "status": "spent_in_year",
+      "expected_lpa_code": "E09000027",
+      "expected_pot_ids": [
+        "E09000027-POT-002"
+      ]
+    },
+    {
+      "id": "L28_richmond_town_centre_spent",
+      "query": "Richmond Town Centre Improvements NCIL expenditure",
+      "borough": "Richmond upon Thames",
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "spent_in_year",
+      "expected_lpa_code": "E09000027",
+      "expected_pot_ids": [
+        "E09000027-POT-005"
+      ]
+    },
+    {
+      "id": "L29_rbkc_oxford_gardens_hotspot_proximity",
+      "query": "SH17 Speed Humps Oxford Gardens near Westway Wood Lane hotspot",
+      "borough": "Kensington and Chelsea",
+      "funding_stream": "Neighbourhood_CIL",
+      "status": "allocated_unspent",
+      "expected_lpa_code": "E09000020",
+      "expected_pot_ids": [
+        "E09000020-POT-006"
+      ],
+      "max_hotspot_dist_m": 900
     }
   ]
 }
