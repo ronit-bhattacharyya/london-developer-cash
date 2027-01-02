@@ -948,11 +948,14 @@ def main(argv: list[str] | None = None) -> int:
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     refresh_id = uuid.uuid4().hex
     status_path = REPO_ROOT / "data" / "last_refresh_status.json"
-    atomic_write_json(status_path, {
-        "refresh_id": refresh_id,
-        "status": "running",
-        "started_at_utc": started_at,
-    })
+    try:
+        atomic_write_json(status_path, {
+            "refresh_id": refresh_id,
+            "status": "running",
+            "started_at_utc": started_at,
+        })
+    except OSError as exc:
+        print(f"WARNING: refresh started but running status could not be recorded ({type(exc).__name__}).")
     def record_failure(exc: BaseException, status: str) -> None:
         try:
             atomic_write_json(status_path, {

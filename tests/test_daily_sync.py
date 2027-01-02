@@ -63,6 +63,52 @@ def test_production_refresh_records_failure_status_without_error_message(
     assert "private source path" not in json.dumps(status)
 
 
+def test_production_refresh_continues_when_running_status_cannot_be_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    real_write = daily_sync.atomic_write_json
+    refresh_calls = 0
+
+    def fail_running_write(path: Path, payload: dict[str, Any]) -> None:
+        if payload.get("status") == "running":
+            raise OSError("private filesystem detail")
+        real_write(path, payload)
+
+    def complete_refresh(_args: Any = None) -> int:
+        nonlocal refresh_calls
+        refresh_calls += 1
+        return 0
+
+    monkeypatch.setattr(daily_sync, "atomic_write_json", fail_running_write)
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", complete_refresh)
+
+    assert daily_sync.main() == 0
+    assert refresh_calls == 1
+    assert "running status could not be recorded (OSError)" in capsys.readouterr().out
+    status = json.loads((tmp_path / "data" / "last_refresh_status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "completed"
+
+
+def test_production_refresh_records_interrupted_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+
+    def interrupt_refresh(_args: Any = None) -> int:
+        raise KeyboardInterrupt("private interrupt details")
+
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", interrupt_refresh)
+    with pytest.raises(KeyboardInterrupt):
+        daily_sync.main()
+
+    status = json.loads((tmp_path / "data" / "last_refresh_status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "interrupted" and status["failure_type"] == "KeyboardInterrupt"
+    assert "private interrupt details" not in json.dumps(status)
+
+
 def test_production_refresh_reports_when_failure_status_cannot_be_recorded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
