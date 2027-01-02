@@ -27,8 +27,10 @@ from urllib.parse import urljoin, urlparse, urlsplit
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
+    from .extraction.pagination import extract_html_sections
 else:
     from city_s106_exception import city_s106_exception_key
+    from extraction.pagination import extract_html_sections
 
 try:
     import jsonschema
@@ -424,12 +426,7 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
 
     if ft == "html":
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
-        if BeautifulSoup is not None:
-            soup = BeautifulSoup(raw_html, "html.parser")
-            text = soup.get_text(" ", strip=True)
-        else:
-            text = re.sub(r"<[^>]+>", " ", raw_html)
-        return {"all": text, "html": raw_html}
+        return {**extract_html_sections(raw_html), "html": raw_html}
 
     if ft == "csv":
         return {"all": file_path.read_text(encoding="utf-8", errors="replace")}
@@ -1226,7 +1223,15 @@ def validate_record(
                 return
 
             if "all" in page_map:
-                page_text = str(page_map["all"])
+                anchor = str(pnum).strip()
+                has_anchors = any(k not in {"all", "html"} for k in page_map)
+                if anchor in page_map and anchor != "html":
+                    page_text = str(page_map[anchor])
+                elif ft == "html" and (has_anchors or anchor.startswith(("id:", "data-page:"))):
+                    emit_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
+                    return
+                else:
+                    page_text = str(page_map["all"])
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
                 if not p_ints:
