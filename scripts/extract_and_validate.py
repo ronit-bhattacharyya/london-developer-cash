@@ -290,11 +290,14 @@ def _html_bundle_pages(raw_html: str, bundle_url: str) -> dict[str, str]:
     for index, match in enumerate(matches):
         url = match.group(1)
         parsed = urlsplit(url)
+        page_path = parsed.path.rstrip("/") or "/"
+        bundle_path = origin.path.rstrip("/") or "/"
         if (
             parsed.scheme.lower() != "https"
             or not parsed.hostname
             or parsed.hostname.casefold() != origin.hostname.casefold()
             or parsed.port != origin.port
+            or (page_path == bundle_path and parsed.query == origin.query and parsed.fragment == origin.fragment)
             or parsed.username is not None
             or parsed.password is not None
             or url in pages
@@ -850,7 +853,11 @@ def validate_record(
                             raise ValueError("HTML bundle pages do not match manifest subpages")
                     if bundled_pages:
                         if (
-                            not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha)
+                            not isinstance(expected_subpages, list)
+                            or not all(isinstance(page_url, str) for page_url in expected_subpages)
+                            or len(expected_subpages) != len(set(expected_subpages))
+                            or set(bundled_pages) != set(expected_subpages)
+                            or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha)
                             or actual_sha.lower() != expected_sha.lower()
                             or not isinstance(bundle_manifest, dict)
                             or str(bundle_manifest.get("sha256") or "").lower() != actual_sha.lower()

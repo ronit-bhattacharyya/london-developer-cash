@@ -35,6 +35,7 @@ def test_bundle_returns_only_the_page_for_each_url() -> None:
     _bundle().replace(f"retained ({B})", f"retained ({A})"),
     _bundle().replace(B, "https://other.example/ifs/retained"),
     _bundle().replace(B, "https://council.example:444/ifs/retained"),
+    f"<!-- PAGE: root ({ROOT}) -->" + _page(ROOT, "root £333"),
     _bundle().replace(f'href="{A}"', f'href="{A}" /><link rel="canonical" href="{A}"', 1),
 ])
 def test_bundle_rejects_wrong_canonical_duplicate_or_other_authority(broken: str) -> None:
@@ -75,9 +76,12 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     root_cited_record = copy.deepcopy(record)
     root_cited_record["source_documents"] = [lowercase_source]
     root_cited_record["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = ROOT
-    root_only_manifest = {"E09000099": dict(lowercase_source)}
+    root_only_manifest = {"E09000099": dict(lowercase_source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=root_only_manifest, audit_strict=True)
     assert not ok and any("citation source_url does not match" in error for error in errors)
+    no_allowlist_manifest = {"E09000099": dict(lowercase_source)}
+    ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=no_allowlist_manifest, audit_strict=True)
+    assert not ok and any("HTML bundle requires matching source and manifest provenance" in error for error in errors)
 
     later_source_path = raw / "E09000099" / "later.csv"
     later_source_path.write_text("income £999", encoding="utf-8")
