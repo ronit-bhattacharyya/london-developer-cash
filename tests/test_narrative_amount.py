@@ -52,7 +52,7 @@ def test_strict_raw_audit_rejects_negative_accounting_cells(tmp_path: Path, cell
     field = record["cil_schedule_2_para_1"]["para_1l_i_retained_in_year_strategic"]
     field["amount_gbp"] = 49_202.78
     field["citation"]["verbatim_row_label"] = cell
-    _, errors, _ = validate_record(record, raw_dir=raw, audit_strict=True)
+    _, errors, _ = validate_record(record, raw_dir=raw, manifest={"E09000099": record["source_documents"][0]}, audit_strict=True)
     assert any(
         "cil.para_1l_i_retained_in_year_strategic" in error and "not found verbatim" in error
         for error in errors
@@ -72,7 +72,7 @@ def test_prose_remainder_exception_does_not_apply_to_other_fields(tmp_path: Path
     field["amount_gbp"] = 49_202.78
     field["reporting_basis"] = "in_year"
     field["citation"]["verbatim_row_label"] = LABEL
-    _, errors, _ = validate_record(record, raw_dir=raw, audit_strict=True)
+    _, errors, _ = validate_record(record, raw_dir=raw, manifest={"E09000099": record["source_documents"][0]}, audit_strict=True)
     assert any(
         "cil.para_1f_allocated_not_spent" in error and "not found verbatim" in error
         for error in errors
@@ -94,7 +94,7 @@ def test_strict_raw_audit_checks_the_quoted_sentence(tmp_path: Path, sentence: s
     field["amount_gbp"] = 49_202.78
     field["citation"]["verbatim_row_label"] = LABEL
     assert field["citation"]["source_url"] == URL
-    _, errors, _ = validate_record(record, raw_dir=raw, audit_strict=True)
+    _, errors, _ = validate_record(record, raw_dir=raw, manifest={"E09000099": record["source_documents"][0]}, audit_strict=True)
     missing_amount = any(
         "cil.para_1l_i_retained_in_year_strategic" in error and "not found verbatim" in error
         for error in errors
