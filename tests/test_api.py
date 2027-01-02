@@ -1318,22 +1318,32 @@ def test_blank_query_browse_sort_pagination_and_isolation(
     assert tc.post("/api/search", json={"query": "", "sort_by": "invalid_sort"}).status_code == 422
     assert tc.post("/api/search", json={"query": "", "top_k": 51}).status_code == 422
 
-    # Engine validates sort_by/offset directly and still requires explicit query argument
+    # Engine validates sort_by/offset bounds symmetrically and keeps query required
     eng = LCCRetrievalEngine(db_path)
     try:
         with pytest.raises(ValueError, match="Unsupported sort_by"):
             eng.search("", sort_by="bogus")
         with pytest.raises(ValueError, match="offset"):
             eng.search("", offset=-1)
+        with pytest.raises(ValueError, match="offset"):
+            eng.search("", offset=501)
     finally:
         eng.close()
 
-    # Unpublished authority still abstains safely on blank query (discovered dynamically)
+    # Unpublished authority still abstains safely on blank query with consistent envelope
     missing_lpa = next(b for b in tc.get("/api/boroughs").json()["boroughs"] if b["compliance_status"] == "missing_2025_26")
     abstain = tc.post("/api/search", json={"query": "", "borough": missing_lpa["lpa_name"]}).json()
     assert abstain["abstained"] is True
+    assert abstain["sort_by"] == "amount_desc"
+    assert abstain["offset"] == 0
     assert abstain["total_matches"] == 0
     assert abstain["results"] == []
+
+    # _safe_amount defensively treats None / bool / NaN as missing (schema also enforces NOT NULL)
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": None}) is None
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": True}) is None
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": float("nan")}) is None
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": 42}) == 42.0
 
 
 def test_legacy_transition_is_not_labeled_as_quarantined() -> None:

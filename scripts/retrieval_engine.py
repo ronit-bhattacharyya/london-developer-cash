@@ -1418,6 +1418,14 @@ class LCCRetrievalEngine:
         return []
 
     VALID_SORT_MODES = frozenset({"relevance", "amount_desc", "amount_asc", "deadline_asc"})
+    MAX_OFFSET = 500
+
+    @staticmethod
+    def _safe_amount(row: dict[str, Any]) -> float | None:
+        val = row.get("amount_gbp")
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val):
+            return float(val)
+        return None
 
     def search(
         self,
@@ -1439,21 +1447,23 @@ class LCCRetrievalEngine:
         the same SQL authority/quarantine/status filters, and defaults to
         ``sort_by="amount_desc"``. ``deadline_asc`` orders upcoming expiry
         dates soonest first, then past expiry dates, then undated records
-        (tie-breaking by ``amount_gbp`` descending).
+        (tie-breaking by ``amount_gbp`` descending, with null amounts last).
 
         ``deadline_coverage`` is computed over the ranked scope before the
         ``max_clawback_months`` filter. ``total_matches`` is the post-filter
         count after applying ``max_clawback_months`` and before applying
-        ``offset``/``top_k`` pagination.
+        ``offset``/``top_k`` pagination. Every return envelope includes
+        ``sort_by``, ``offset``, and ``total_matches``.
         """
         t0 = time.perf_counter()
         today = dt.date.today()
         if sort_by is not None and sort_by not in self.VALID_SORT_MODES:
             raise ValueError(f"Unsupported sort_by value: {sort_by!r}")
-        if offset < 0:
-            raise ValueError("offset must be >= 0")
+        if not (0 <= offset <= self.MAX_OFFSET):
+            raise ValueError(f"offset must be between 0 and {self.MAX_OFFSET}")
         query_clean = (query or "").strip()
         is_browse = not bool(query_clean)
+        effective_sort = sort_by or ("amount_desc" if is_browse else "relevance")
 
         has_explicit_borough = bool(borough and borough.strip())
         if has_explicit_borough:
@@ -1470,6 +1480,8 @@ class LCCRetrievalEngine:
                     "foi_recommended": False,
                     "borough_unresolved": True,
                     "message": f"Unknown borough/LPA filter: '{b_clean}'. Fail-closed: zero cross-borough results returned.",
+                    "sort_by": effective_sort,
+                    "offset": offset,
                     "total_matches": 0,
                     "results": [],
                     "deadline_coverage": _deadline_coverage([], today),
@@ -1494,6 +1506,8 @@ class LCCRetrievalEngine:
                     f"{lpa['lpa_name']} has not published a 2025/26 Infrastructure Funding Statement "
                     f"(statutory deadline: 31 Dec 2026). No figures fabricated; generate a Reg 121A FOI request."
                 ),
+                "sort_by": effective_sort,
+                "offset": offset,
                 "total_matches": 0,
                 "results": [],
                 "deadline_coverage": _deadline_coverage([], today),
@@ -1531,6 +1545,8 @@ class LCCRetrievalEngine:
                 "foi_recommended": True,
                 "reconciliation_flags": flags,
                 "message": message,
+                "sort_by": effective_sort,
+                "offset": offset,
                 "total_matches": 0,
                 "results": [],
                 "deadline_coverage": _deadline_coverage([], today),
@@ -1601,6 +1617,8 @@ class LCCRetrievalEngine:
                 "compliance_status": lpa["compliance_status"] if lpa else "multi_borough",
                 "abstained": False,
                 "foi_recommended": False,
+                "sort_by": effective_sort,
+                "offset": offset,
                 "total_matches": 0,
                 "results": [],
                 "deadline_coverage": _deadline_coverage([], today),
@@ -1676,23 +1694,34 @@ class LCCRetrievalEngine:
             if rrf > 0 or not exp_tokens:
                 fused.append((rrf, c))
 
-        effective_sort = sort_by or ("amount_desc" if is_browse else "relevance")
         if effective_sort == "amount_desc":
-            fused.sort(key=lambda x: (-float(x[1]["amount_gbp"]), x[1]["pot_id"]))
+            def _amount_desc_key(item: tuple[float, dict[str, Any]]) -> tuple[int, float, str]:
+                amt = self._safe_amount(item[1])
+                return (0, -amt, item[1]["pot_id"]) if amt is not None else (1, 0.0, item[1]["pot_id"])
+            fused.sort(key=_amount_desc_key)
         elif effective_sort == "amount_asc":
-            fused.sort(key=lambda x: (float(x[1]["amount_gbp"]), x[1]["pot_id"]))
+            def _amount_asc_key(item: tuple[float, dict[str, Any]]) -> tuple[int, float, str]:
+                amt = self._safe_amount(item[1])
+                return (0, amt, item[1]["pot_id"]) if amt is not None else (1, 0.0, item[1]["pot_id"])
+            fused.sort(key=_amount_asc_key)
         elif effective_sort == "deadline_asc":
-            def _deadline_sort_key(item: tuple[float, dict[str, Any]]) -> tuple[int, dt.date, float, str]:
+            def _deadline_sort_key(item: tuple[float, dict[str, Any]]) -> tuple[int, dt.date, int, float, str]:
                 row = item[1]
                 expiry = _expiry_date(row["clawback_expiry_date"])
+                amt = self._safe_amount(row)
+                amt_missing = 0 if amt is not None else 1
+                neg_amt = -(amt if amt is not None else 0.0)
                 if expiry is not None and expiry >= today:
-                    return (0, expiry, -float(row["amount_gbp"]), row["pot_id"])
+                    return (0, expiry, amt_missing, neg_amt, row["pot_id"])
                 if expiry is not None:
-                    return (1, expiry, -float(row["amount_gbp"]), row["pot_id"])
-                return (2, dt.date.max, -float(row["amount_gbp"]), row["pot_id"])
+                    return (1, expiry, amt_missing, neg_amt, row["pot_id"])
+                return (2, dt.date.max, amt_missing, neg_amt, row["pot_id"])
             fused.sort(key=_deadline_sort_key)
         else:
-            fused.sort(key=lambda x: (x[0], x[1]["amount_gbp"]), reverse=True)
+            def _relevance_key(item: tuple[float, dict[str, Any]]) -> tuple[float, int, float]:
+                amt = self._safe_amount(item[1])
+                return (item[0], 1 if amt is not None else 0, amt if amt is not None else 0.0)
+            fused.sort(key=_relevance_key, reverse=True)
 
         # Measure coverage over the full ranked scope BEFORE applying the deadline
         # window or top_k limit. Unknown and expired dates never count as upcoming,
