@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 from scripts import fetch_publication_sources as fetch_module
 from scripts.publication_provenance import main_ifs_source_error, source_bytes_error
+from scripts.retrieval_engine import build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -113,6 +114,72 @@ def _write_corpus(tmp_path: Path, *, entry: dict[str, object] | None, body: byte
         source.parent.mkdir(parents=True)
         source.write_bytes(body)
     return parsed, raw
+
+
+def test_absent_source_bytes_quarantine_the_authority_instead_of_failing_the_build(tmp_path: Path) -> None:
+    """A clean checkout has no council PDFs; the build must quarantine, not crash."""
+    parsed, raw = _write_corpus(tmp_path, entry=_manifest_entry(), body=None)
+
+    summary = build_index(
+        parsed,
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        tmp_path / "idx.db",
+        raw_dir=raw,
+    )
+
+    assert summary["quarantined_lpas"] == 1
+    assert summary["pots_indexed"] == 0
+
+
+def test_drifted_source_bytes_quarantine_the_authority(tmp_path: Path) -> None:
+    parsed, raw = _write_corpus(tmp_path, entry=_manifest_entry(), body=b"re-fetched but different")
+
+    summary = build_index(
+        parsed,
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        tmp_path / "idx.db",
+        raw_dir=raw,
+    )
+
+    assert summary["quarantined_lpas"] == 1
+
+
+def test_quarantine_reason_is_recorded_for_surfacing(tmp_path: Path) -> None:
+    """The API must be able to explain why an authority returned nothing."""
+    import sqlite3
+
+    parsed, raw = _write_corpus(tmp_path, entry=_manifest_entry(), body=None)
+    db = tmp_path / "idx.db"
+    build_index(
+        parsed,
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db,
+        raw_dir=raw,
+    )
+
+    with sqlite3.connect(db) as conn:
+        flags_json = conn.execute(
+            "SELECT reconciliation_flags_json FROM lpas WHERE lpa_code = 'E09000033'"
+        ).fetchone()[0]
+    flags = [str(flag) for flag in json.loads(flags_json)]
+    assert any(flag.startswith("SOURCE_UNVERIFIED_QUARANTINED:") for flag in flags), flags
+
+
+def test_untrusted_metadata_still_aborts_the_build(tmp_path: Path) -> None:
+    """Integrity faults must never be downgraded to a quarantine."""
+    parsed, raw = _write_corpus(tmp_path, entry=_manifest_entry(sha256="0" * 64), body=_BODY)
+
+    with pytest.raises(ValueError, match="untrusted main IFS metadata"):
+        build_index(
+            parsed,
+            REPO_ROOT / "config" / "london_lpas.csv",
+            REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+            tmp_path / "idx.db",
+            raw_dir=raw,
+        )
 
 
 def test_unreachable_council_is_quarantined_while_other_authorities_verify(

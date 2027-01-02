@@ -9,9 +9,10 @@
     {
       "url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
       "file_type": "pdf",
-      "sha256": "seedfixture0003city202526",
+      "sha256": "0e85602dca3e3bda13e6c8e4b3687c19fae657a8840ddd9d481eed18dcb5ae3a",
       "local_path": "raw/E09000001/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {
@@ -116,7 +117,19 @@
     },
     "mayoral_cil_excluded_gbp": 15200000,
     "total_unspent_borough_cil_gbp": 49000000,
-    "ncil_open_bidding_window": "City Neighbourhood Fund \u2014 Spring 2027"
+    "ncil_open_bidding_window": "City Neighbourhood Fund \u2014 Spring 2027",
+    "total_unspent_borough_cil_gbp_citation": {
+      "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+      "page_number": 5,
+      "table_ref": "Schedule 2 Summary",
+      "verbatim_row_label": "1(f) Total CIL retained"
+    },
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+      "page_number": 5,
+      "table_ref": "Schedule 2 Summary",
+      "verbatim_row_label": "Mayoral CIL (excluded)"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {

@@ -159,10 +159,12 @@ def test_h5_2_stage2_validation_commands_auto_wire_raw_dir_and_verify_cache(tmp_
     assert "--raw-dir" in local_steps[0][0]
     assert "--verify-cache" in local_steps[1][0]
 
-    # 3. Offline sample_data/parsed fixture smoke run skips live raw/cache checks
+    # 3. Offline sample_data/parsed fixture smoke run audits its own pinned sources
+    #    but still skips the live geocode cache.
     fix_steps = daily_sync.build_stage2_validation_commands(parsed_dir, raw_dir, cache_path, is_fixture_run=True)
     assert len(fix_steps) == 1
-    assert "--raw-dir" not in fix_steps[0][0]
+    assert "--raw-dir" in fix_steps[0][0]
+    assert "--verify-cache" not in fix_steps[0][0]
 
 
 def _promotion_repo(tmp_path: Path) -> None:

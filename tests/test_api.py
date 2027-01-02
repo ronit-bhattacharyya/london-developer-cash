@@ -1024,18 +1024,24 @@ def test_index_rejects_published_status_without_a_main_source(
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
-    [("url", "https://example.gov.uk/ifs.pdf"),
-     ("url", "https://westminster.gov.uk.example.org/ifs.pdf"),
-     ("url", "https://www.westminster.gov.uk\\@example.org/ifs.pdf"),
-     ("url", "https://user@www.westminster.gov.uk/ifs.pdf"),
-     ("url", "https://www.westminster.gov.uk:bad/ifs.pdf"),
-     ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
-     ("local_path", "raw/borough/../../outside.pdf"),
-     ("local_path", "raw/E09000009/ifs.pdf"),
-     ("local_path", "raw/E09000033/invalid\u0000.pdf")],
+    ("field", "value", "reason"),
+    [
+        ("url", "https://example.gov.uk/ifs.pdf", "off-domain source URL has no trusted source_page"),
+        ("url", "https://westminster.gov.uk.example.org/ifs.pdf", "off-domain source URL has no trusted source_page"),
+        ("url", "https://www.westminster.gov.uk\\@example.org/ifs.pdf", "source URL is malformed"),
+        ("url", "https://user@www.westminster.gov.uk/ifs.pdf", r"source URL is not a plain council http\(s\) URL"),
+        ("url", "https://www.westminster.gov.uk:bad/ifs.pdf", "source URL is unparseable"),
+        ("sha256", "", "sha256 is not a 64-character hex digest"),
+        ("sha256", "g" * 64, "sha256 is not a 64-character hex digest"),
+        ("local_path", "", "local_path is not a contained raw/ path"),
+        ("local_path", "raw/borough/../../outside.pdf", "local_path is not a contained raw/ path"),
+        ("local_path", "raw/E09000009/ifs.pdf", "local_path is not inside raw/E09000033/"),
+        ("local_path", "raw/E09000033/invalid\u0000.pdf", "local_path is not a contained raw/ path"),
+    ],
 )
-def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Path, field: str, value: str) -> None:
+def test_index_rejects_untrusted_or_incomplete_unknown_date_source(
+    tmp_path: Path, field: str, value: str, reason: str
+) -> None:
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
@@ -1046,7 +1052,9 @@ def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Pat
     doc[field] = value
     record["source_documents"] = [doc]
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
+    # A record that disagrees with its manifest is an integrity fault: it must stop the
+    # build, and it must say so precisely rather than reuse the generic "no source" text.
+    with pytest.raises(ValueError, match=f"untrusted main IFS metadata \\({reason}\\)"):
         build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
 
 

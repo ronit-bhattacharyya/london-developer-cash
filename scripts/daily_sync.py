@@ -439,7 +439,7 @@ def build_stage2_validation_commands(
         "--schema",
         str(schema_path),
     ]
-    if not is_fixture_run and has_downloaded_raw_files(raw_dir):
+    if has_downloaded_raw_files(raw_dir):
         val_cmd.extend(["--raw-dir", str(raw_dir)])
         if require_raw_audit:
             val_cmd.append("--audit-strict")
@@ -707,6 +707,9 @@ def main() -> int:
         golden_path = "eval/golden_queries.json"
 
     raw_dir = REPO_ROOT / args.raw_dir
+    if is_fixture_run:
+        # The seed corpus cites its own pinned sources, not the live council manifest.
+        raw_dir = REPO_ROOT / "sample_data" / "raw"
     cache_path = REPO_ROOT / args.cache
     data_dir = REPO_ROOT / "data"
     data_dir.mkdir(parents=True, exist_ok=True)
