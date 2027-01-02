@@ -71,11 +71,15 @@ def test_missing_snapshot_citation_or_scope_never_claims_a_change():
 def test_mayoral_cil_and_unknown_amounts_are_incomplete():
     before = snap({"ordinal-1": pot()})
     bad = [pot(funding_stream="Mayoral_CIL"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Mayor of London CIL receipts"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Mayor's CIL receipts"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Mayoral_CIL receipts"),
            pot(funding_stream="Borough_CIL", table_ref="MCIL2"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Crossrail pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Elizabeth Line pass-through"),
-           pot(funding_stream="Borough_CIL", verbatim_row_label="TfL pass-through"), pot(amount_gbp=None)]
+           pot(funding_stream="Borough_CIL", verbatim_row_label="TfL pass-through"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Transport for London pass-through"), pot(amount_gbp=None)]
     for row in bad:
         diff = sync.compute_diff(before, snap({"ordinal-1": row}))
         assert diff["events"] == [] and CODE in diff["identity_comparison_incomplete_lpas"]
+    assert not sync._mayoral_cil_row(pot(funding_stream="S106", description="TfL bus-stop improvements"))
