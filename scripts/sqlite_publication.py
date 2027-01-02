@@ -13,8 +13,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Iterator
 
-_ACTIVE_PROMOTION_LOCKS: contextvars.ContextVar[frozenset[Path]] = contextvars.ContextVar(
-    "active_promotion_locks", default=frozenset()
+_ACTIVE_PROMOTION_LOCKS: contextvars.ContextVar[tuple[int, frozenset[Path]]] = contextvars.ContextVar(
+    "active_promotion_locks", default=(0, frozenset())
 )
 @contextlib.contextmanager
 def promotion_lock(data_dir: Path) -> Iterator[None]:
@@ -35,8 +35,10 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
                 ) from exc
             created.append(lock)
 
-        active = _ACTIVE_PROMOTION_LOCKS.get() | lock_dirs
-        token = _ACTIVE_PROMOTION_LOCKS.set(active)
+        owner_pid, inherited = _ACTIVE_PROMOTION_LOCKS.get()
+        if owner_pid != os.getpid():
+            inherited = frozenset()
+        token = _ACTIVE_PROMOTION_LOCKS.set((os.getpid(), inherited | lock_dirs))
         try:
             yield
         finally:
@@ -48,7 +50,8 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
 
 def _require_promotion_lock(data_dir: Path) -> None:
     expected = data_dir.resolve()
-    if expected in _ACTIVE_PROMOTION_LOCKS.get() and (expected / ".lcc-promotion.lock").is_dir():
+    owner_pid, active = _ACTIVE_PROMOTION_LOCKS.get()
+    if owner_pid == os.getpid() and expected in active and (expected / ".lcc-promotion.lock").is_dir():
         return
     raise RuntimeError("Live database writes require the active promotion_lock")
 
