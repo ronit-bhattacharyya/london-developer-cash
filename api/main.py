@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from atomic_generation import GenerationError, resolve_active_generation  # noqa: E402
 from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  # noqa: E402
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
@@ -78,13 +79,22 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
+def _resolve_generation_paths() -> tuple[Path, Path, str | None]:
+    try:
+        return resolve_active_generation(DB_PATH, CHANGELOG_PATH)
+    except GenerationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _open_engine() -> tuple[LCCRetrievalEngine, Path, str | None]:
+    resolved_db, _, gen_id = _resolve_generation_paths()
+    if not resolved_db.exists():
+        raise HTTPException(status_code=503, detail=f"Search index not built yet at {resolved_db}. Run `python scripts/daily_sync.py` first.")
+    return LCCRetrievalEngine(resolved_db), resolved_db, gen_id
+
+
 def _get_engine() -> LCCRetrievalEngine:
-    if not DB_PATH.exists():
-        raise HTTPException(
-            status_code=503,
-            detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
-        )
-    return LCCRetrievalEngine(DB_PATH)
+    return _open_engine()[0]
 
 
 class SearchRequest(BaseModel):
@@ -116,7 +126,7 @@ def favicon():
 
 @app.get("/api/health")
 def health():
-    eng = _get_engine()
+    eng, resolved_db, gen_id = _open_engine()
     try:
         meta = dict(eng.conn.execute("SELECT key, value FROM meta WHERE key != 'idf_json'").fetchall())
         counts = dict(
@@ -126,7 +136,8 @@ def health():
         quarantined_count = int(quarantined_row[0]) if quarantined_row else 0
         return {
             "status": "ok",
-            "db_path": str(DB_PATH),
+            "db_path": str(resolved_db),
+            "active_generation_id": gen_id,
             "built_at_utc": meta.get("built_at_utc"),
             "pots_indexed": int(meta.get("pot_count", 0)),
             "skipped_mcil": int(meta.get("skipped_mcil", 0)),
@@ -555,6 +566,11 @@ def map_data(include_unverified: bool = False):
 
 @app.get("/api/changes")
 def daily_changes():
-    if not CHANGELOG_PATH.exists():
-        return {"runs": []}
-    return {"runs": json.loads(CHANGELOG_PATH.read_text(encoding="utf-8"))}
+    _, resolved_changelog, gen_id = _resolve_generation_paths()
+    if not resolved_changelog.exists():
+        return {"active_generation_id": gen_id, "runs": []}
+    try:
+        runs = json.loads(resolved_changelog.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail="Changelog JSON is unreadable") from exc
+    return {"active_generation_id": gen_id, "runs": runs}

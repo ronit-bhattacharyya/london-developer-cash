@@ -32,6 +32,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+if __package__:
+    from .atomic_generation import publish_generation, resolve_active_generation
+else:
+    from atomic_generation import publish_generation, resolve_active_generation
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 EXPECTED_LPAS = frozenset(f"E090000{i:02d}" for i in range(1, 34)) | {"MDC-OPDC", "MDC-LLDC"}
@@ -464,7 +469,12 @@ def main() -> int:
         captured_digest = snapshot_digest(inputs, snapshot)
         staging_db = snapshot / "lcc_search.db"
         staging_report = snapshot / "eval_report.json"
-        old_snap = snapshot_db_summary(prod_db) if not args.no_promote else {}
+        active_db, active_changelog, _ = (
+            resolve_active_generation(prod_db, changelog_path)
+            if not args.no_promote
+            else (prod_db, changelog_path, None)
+        )
+        old_snap = snapshot_db_summary(active_db) if not args.no_promote else {}
 
         for cmd, label in build_stage2_validation_commands(
             snapshot_parsed, snapshot_raw, snapshot_cache,
@@ -561,7 +571,7 @@ def main() -> int:
 
         new_snap = snapshot_db_summary(staging_db)
         diff = compute_diff(old_snap, new_snap)
-        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+        history = json.loads(active_changelog.read_text(encoding="utf-8")) if active_changelog.exists() else []
         history.insert(
             0,
             {
@@ -574,16 +584,8 @@ def main() -> int:
         )
         staged_changelog = snapshot / "changelog.json"
         staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-        reject_destination_sidecars(prod_db)
-        replace_with_rollback(
-            [
-                (staging_db, prod_db),
-                (staged_changelog, changelog_path),
-                (staging_report, data_dir / "last_eval_report.json"),
-            ],
-            snapshot,
-        )
-        print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
+        gen_manifest = publish_generation(data_dir, staging_db, staged_changelog, staging_report)
+        print(f"\nSUCCESS: Atomically published generation {gen_manifest['generation_id']}. Changelog updated.")
     return 0
 
 

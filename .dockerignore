@@ -14,6 +14,8 @@ __pycache__
 *.py[cod]
 *.staging.db
 data/staging_eval_report.json
+data/generations
+data/active_generation.json
 data/foi_drafts
 *.log
 .env
