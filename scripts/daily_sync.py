@@ -20,6 +20,7 @@ import contextlib
 import csv
 import datetime as dt
 import hashlib
+import importlib
 import json
 import os
 import shutil
@@ -31,6 +32,11 @@ import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+workspace_module = importlib.import_module(
+    "staging_workspace" if __package__ in (None, "") else f"{__package__}.staging_workspace"
+)
+refresh_workspace = workspace_module.refresh_workspace
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -425,7 +431,7 @@ def main() -> int:
             raise RuntimeError("Canonical parsed records must not contain symlinks")
 
     remote_events = []
-    with promotion_lock(data_dir), tempfile.TemporaryDirectory(prefix=".lcc-stage-", dir=data_dir) as temp_dir:
+    with promotion_lock(data_dir), refresh_workspace(data_dir) as temp_dir:
         if args.check_remote:
             remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
         snapshot = Path(temp_dir)
