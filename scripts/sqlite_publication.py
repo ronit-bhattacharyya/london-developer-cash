@@ -84,6 +84,12 @@ def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, t
     target.commit()
 
 
+def _fsync_directory(path: Path) -> None:
+    if os.name != "nt":
+        with os.fdopen(os.open(path, os.O_RDONLY), "rb") as directory:
+            os.fsync(directory.fileno())
+
+
 def _promotion_id(path: Path) -> str | None:
     if not path.exists():
         return None
@@ -104,6 +110,7 @@ def atomic_write_json(path: Path, value: Any) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temp, path)
+        _fsync_directory(path.parent)
     finally:
         temp.unlink(missing_ok=True)
 
@@ -117,7 +124,7 @@ def append_run(path: Path, entry: dict[str, Any]) -> None:
     atomic_write_json(path, [entry, *history][:90])
 
 
-def recover_pending_changelog(production: Path, changelog: Path, pending: Path) -> None:
+def recover_pending_changelog(production: Path, changelog: Path, pending: Path, report_path: Path | None = None) -> None:
     if not pending.exists():
         return
     journal = json.loads(pending.read_text(encoding="utf-8"))
@@ -125,6 +132,11 @@ def recover_pending_changelog(production: Path, changelog: Path, pending: Path) 
     if not isinstance(entry, dict) or not isinstance(journal.get("promotion_id"), str):
         raise ValueError("Pending changelog journal is invalid")
     if _promotion_id(production) == journal["promotion_id"]:
+        report = journal.get("report")
+        if report is not None:
+            if report_path is None or not isinstance(report, dict):
+                raise ValueError("Pending evaluation report is invalid")
+            atomic_write_json(report_path, report)
         append_run(changelog, entry)
     else:
         failed = {**entry, "outcome": "interrupted", "production_promoted": False,
@@ -132,3 +144,4 @@ def recover_pending_changelog(production: Path, changelog: Path, pending: Path) 
                            "record_counts_complete": False, "baseline_available": None, "events": []}}
         append_run(changelog, failed)
     pending.unlink(missing_ok=True)
+    _fsync_directory(pending.parent)

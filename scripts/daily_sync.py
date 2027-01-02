@@ -40,7 +40,6 @@ workspace_module = importlib.import_module(
 refresh_workspace = workspace_module.refresh_workspace
 try:
     from .sqlite_publication import (
-        append_run,
         atomic_write_json,
         backup_snapshot,
         locked_live_target,
@@ -51,7 +50,6 @@ try:
     )
 except ImportError:
     from sqlite_publication import (
-        append_run,
         atomic_write_json,
         backup_snapshot,
         locked_live_target,
@@ -456,7 +454,8 @@ def main() -> int:
 
     remote_events = []
     with promotion_lock(data_dir), refresh_workspace(data_dir) as temp_dir:
-        recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
+        if not args.no_promote:
+            recover_pending_changelog(prod_db, changelog_path, pending_changelog_path, data_dir / "last_eval_report.json")
         if args.check_remote:
             remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
         snapshot = Path(temp_dir)
@@ -605,15 +604,16 @@ def main() -> int:
         }
         with locked_live_target(prod_db) as live_target:
             old_snap = snapshot_summary(live_target)
+            # SQLite backup rejects a destination with an active transaction. promotion_lock
+            # remains held across this commit and backup, serializing all supported writers.
             live_target.commit()
             with open_read_snapshot(staging_db) as staged_snapshot:
                 new_snap = snapshot_summary(staged_snapshot)
                 entry["diff"] = compute_diff(old_snap, new_snap)
-                atomic_write_json(pending_changelog_path, {"promotion_id": promotion_id, "entry": entry})
+                report = json.loads(staging_report.read_text(encoding="utf-8"))
+                atomic_write_json(pending_changelog_path, {"promotion_id": promotion_id, "entry": entry, "report": report})
                 backup_snapshot(staged_snapshot, live_target)
-        replace_with_rollback([(staging_report, data_dir / "last_eval_report.json")], snapshot)
-        append_run(changelog_path, entry)
-        pending_changelog_path.unlink(missing_ok=True)
+        recover_pending_changelog(prod_db, changelog_path, pending_changelog_path, data_dir / "last_eval_report.json")
         print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 
