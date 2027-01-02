@@ -1,0 +1,169 @@
+name: "CD: Deploy Cloud Run & Firebase Hosting"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: ["Daily LCC Developer Cash Refresh & Retrieval CI Gates"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pr-preview:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      vars.GCP_DEPLOY_SA != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Deploy Firebase Hosting preview channel
+        id: preview
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          cp web/standalone.html public/index.html
+          npx -y firebase-tools@latest hosting:channel:deploy "pr-${PR_NUMBER}" \
+            --expires 7d --project london-developer-cash --non-interactive --json > /tmp/fb_preview.json
+          python3 - <<'PY'
+          import json, os
+          data = json.load(open("/tmp/fb_preview.json", encoding="utf-8"))
+          site = next(iter(data["result"].values()))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"url={site['url']}\n")
+              fh.write(f"expire_time={site.get('expireTime', '')}\n")
+          PY
+
+      - name: Post preview URL on PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          EXPIRE_TIME: ${{ steps.preview.outputs.expire_time }}
+        run: |
+          BODY="<!-- firebase-hosting-preview -->
+          Firebase Hosting preview ready: ${PREVIEW_URL}
+          Expires: \`${EXPIRE_TIME}\` (API rewrites to live Cloud Run \`london-developer-cash\`)."
+          EXISTING_ID="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '[.[] | select(.body | contains("<!-- firebase-hosting-preview -->"))][0].id // ""')"
+          if [ -n "${EXISTING_ID}" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${EXISTING_ID}" -f body="${BODY}"
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="${BODY}"
+          fi
+
+  deploy-production:
+    if: >-
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule')
+      ) &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      vars.GCP_DEPLOY_SA != ''
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate, rebuild staging index & enforce CI gates
+        run: |
+          python scripts/extract_and_validate.py --parsed-dir parsed --schema config/ifs_schema.json
+          python scripts/retrieval_engine.py build \
+            --parsed-dir parsed \
+            --lpas config/london_lpas.csv \
+            --hotspots config/lcc_danger_hotspots_2026.json \
+            --db data/lcc_search.staging.db
+          python eval/eval_retrieval.py \
+            --db data/lcc_search.staging.db \
+            --golden eval/golden_queries.json \
+            --enforce-gates
+          mv data/lcc_search.staging.db data/lcc_search.db
+
+      - name: Authenticate to Google Cloud (WIF)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - name: Set up gcloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy API to Cloud Run
+        run: |
+          gcloud run deploy london-developer-cash \
+            --source . \
+            --region europe-west2 \
+            --project london-developer-cash \
+            --allow-unauthenticated \
+            --quiet
+
+      - name: Deploy Firebase Hosting
+        run: |
+          cp web/standalone.html public/index.html
+          npx -y firebase-tools@latest deploy --only hosting --project london-developer-cash --non-interactive
+
+      - name: Smoke-test live endpoints
+        run: |
+          python3 - <<'PY'
+          import json, time, urllib.request
+          base = "https://london-developer-cash.web.app"
+          for attempt in range(10):
+              try:
+                  with urllib.request.urlopen(f"{base}/api/health", timeout=5) as r:
+                      health = json.loads(r.read().decode())
+                      assert r.status == 200 and health["pots_indexed"] > 0, health
+                  with urllib.request.urlopen(f"{base}/robots.txt", timeout=5) as r:
+                      robots = r.read().decode()
+                      assert r.status == 200 and "Disallow: /" in robots, robots
+                  print("DEPLOY_SMOKE_OK:", health["pots_indexed"])
+                  break
+              except Exception:
+                  if attempt == 9:
+                      raise
+                  time.sleep(3)
+          PY
