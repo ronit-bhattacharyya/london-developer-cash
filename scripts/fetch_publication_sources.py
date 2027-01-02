@@ -19,9 +19,11 @@ else:
 
 PUBLISHED_STATUSES = {"published_on_time", "published_late", "published_date_unknown"}
 CITY_IFS_URL = "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf"
+LBBD_IFS_URL = "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf"
 SOURCE_FETCH_MIRRORS = {
     CITY_IFS_URL: "https://live-cityoflondon.cloud.contensis.com/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
 }
+SOURCE_FETCH_RETRY_HEADERS = {LBBD_IFS_URL: {"User-Agent": "Mozilla/5.0"}}
 
 
 def _fetch_pinned_source(url: str, target: Path, digest: str, expected_bytes: int) -> FetchProvenance:
@@ -34,14 +36,28 @@ def _fetch_pinned_source(url: str, target: Path, digest: str, expected_bytes: in
         except urllib.error.HTTPError as error:
             mirror_url = SOURCE_FETCH_MIRRORS.get(url)
             if error.code != 403 or mirror_url is None:
-                error.add_note(f"pinned_source_url={url}")
-                raise
-            try:
-                provenance = fetch_with_fallback(mirror_url, staged_target, max_bytes=MAX_FETCH_BYTES)
-            except urllib.error.HTTPError as retry_error:
-                retry_error.add_note(f"primary_source_url={url}")
-                retry_error.add_note(f"retry_source_url={mirror_url}")
-                raise
+                retry_headers = SOURCE_FETCH_RETRY_HEADERS.get(url)
+                if error.code != 403 or retry_headers is None:
+                    error.add_note(f"pinned_source_url={url}")
+                    raise
+                try:
+                    provenance = fetch_with_fallback(
+                        url,
+                        staged_target,
+                        max_bytes=MAX_FETCH_BYTES,
+                        request_headers=retry_headers,
+                    )
+                except urllib.error.HTTPError as retry_error:
+                    retry_error.add_note(f"primary_source_url={url}")
+                    retry_error.add_note(f"retry_user_agent={retry_headers.get('User-Agent', '')}")
+                    raise
+            else:
+                try:
+                    provenance = fetch_with_fallback(mirror_url, staged_target, max_bytes=MAX_FETCH_BYTES)
+                except urllib.error.HTTPError as retry_error:
+                    retry_error.add_note(f"primary_source_url={url}")
+                    retry_error.add_note(f"retry_source_url={mirror_url}")
+                    raise
 
         if provenance.sha256.lower() != digest.lower() or provenance.bytes_written != expected_bytes:
             raise ValueError("fetched main IFS does not match the manifest checksum and byte count")

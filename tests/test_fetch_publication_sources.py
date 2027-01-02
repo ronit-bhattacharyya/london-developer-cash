@@ -98,3 +98,35 @@ def test_city_origin_retry_failure_reports_both_urls(monkeypatch: pytest.MonkeyP
     ]
     assert calls == [fetch_module.CITY_IFS_URL, fetch_module.SOURCE_FETCH_MIRRORS[fetch_module.CITY_IFS_URL]]
     assert not target.exists()
+
+
+def test_lbbd_retry_uses_generic_user_agent_and_still_pins_bytes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    body = b"pinned LBBD AMR/IFS bytes"
+    calls: list[tuple[str, dict[str, str] | None]] = []
+
+    def fake_fetch(
+        url: str, target: Path, *, max_bytes: int, request_headers: dict[str, str] | None = None
+    ) -> SimpleNamespace:
+        calls.append((url, request_headers))
+        if request_headers is None:
+            raise urllib.error.HTTPError(url, 403, "forbidden", {}, None)
+        assert request_headers == {"User-Agent": "Mozilla/5.0"}
+        target.write_bytes(body)
+        return _provenance(body)
+
+    monkeypatch.setattr(fetch_module, "fetch_with_fallback", fake_fetch)
+    target = tmp_path / "raw" / "E09000002" / "ifs.pdf"
+
+    result = fetch_module._fetch_pinned_source(
+        fetch_module.LBBD_IFS_URL,
+        target,
+        hashlib.sha256(body).hexdigest(),
+        len(body),
+    )
+
+    assert calls == [
+        (fetch_module.LBBD_IFS_URL, None),
+        (fetch_module.LBBD_IFS_URL, {"User-Agent": "Mozilla/5.0"}),
+    ]
+    assert target.read_bytes() == body
+    assert result.sha256 == hashlib.sha256(body).hexdigest()
