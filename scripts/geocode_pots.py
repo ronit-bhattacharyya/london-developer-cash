@@ -205,6 +205,11 @@ def _is_allowed_nominatim_hit(hit: dict[str, Any], query: str) -> tuple[bool, st
     if osm_class in DENIED_OSM_CLASSES:
         return False, f"rejected_osm_poi:{osm_class}:{osm_type}"
 
+    if osm_class == "railway" and osm_type in {"station", "halt", "tram_stop", "subway_entrance"}:
+        if re.search(r"\b(?:station|underground|tube|overground|dlr|rail(?:way)?|metro|tram)\b", query, re.IGNORECASE):
+            return True, "ok"
+        return False, f"location_scope_mismatch:{osm_type}_not_area_wide"
+
     if osm_class in ALLOWED_DIRECT_OSM_CLASSES:
         return True, "ok"
 
@@ -564,7 +569,7 @@ def main() -> int:
     parser.add_argument(
         "--verify-cache",
         action="store_true",
-        help="Verify 100% coordinate provenance in geocode_cache.json without issuing network calls",
+        help="Verify 100%% coordinate provenance in geocode_cache.json without issuing network calls",
     )
     args = parser.parse_args()
 

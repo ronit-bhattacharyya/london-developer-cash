@@ -23,7 +23,7 @@ from bisect import bisect_left, bisect_right
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse, urlsplit
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
@@ -405,13 +405,81 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
         if BeautifulSoup is not None:
             soup = BeautifulSoup(raw_html, "html.parser")
-            return {"all": soup.get_text(" ", strip=True)}
-        return {"all": re.sub(r"<[^>]+>", " ", raw_html)}
+            text = soup.get_text(" ", strip=True)
+        else:
+            text = re.sub(r"<[^>]+>", " ", raw_html)
+        return {"all": text, "html": raw_html}
 
     if ft == "csv":
         return {"all": file_path.read_text(encoding="utf-8", errors="replace")}
 
     return {}
+
+
+def _normalize_url_component(value: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        char = chr(int(match[1], 16))
+        return char if char.isascii() and (char.isalnum() or char in "-._~") else match[0].upper()
+
+    return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
+
+
+def _source_url_key(url: str, *, include_query: bool = True, protect_trailing_slash: bool = False) -> str:
+    try:
+        parts = urlsplit(url)
+        scheme = parts.scheme.casefold()
+        host = (parts.hostname or "").casefold().removesuffix(".")
+        netloc = (f"[{host}]" if ":" in host else host) + (f":{parts.port}" if parts.port is not None and not (scheme == "https" and parts.port == 443) else "")
+        path = _normalize_url_component(parts.path)
+        if scheme and netloc and not path.startswith("//"):
+            path = urlsplit(urljoin(f"{scheme}://{netloc}/", path)).path
+        path = path.rstrip("/") or "/" if protect_trailing_slash else path
+        return parts._replace(
+            scheme=scheme, netloc=netloc, path=path,
+            query=_normalize_url_component(parts.query) if include_query else "", fragment="",
+        ).geturl()
+    except ValueError:
+        return url
+
+
+def _html_bundle_pages(raw_html: str, bundle_url: str) -> dict[str, str]:
+    """Map marked, same-authority bundled pages to their own canonical HTML."""
+    marker_prefixes = list(re.finditer(r"<!--\s*PAGE\b", raw_html, re.IGNORECASE))
+    if not marker_prefixes:
+        return {}
+    if BeautifulSoup is None:
+        raise ValueError("HTML bundle verification requires Beautiful Soup")
+    marker = re.compile(r"<!--\s*PAGE:\s*[^\s()]+\s*\((https?://[^)]+)\)\s*-->", re.IGNORECASE)
+    matches = list(marker.finditer(raw_html))
+    if len(matches) != len(marker_prefixes) or raw_html[:matches[0].start()].strip():
+        raise ValueError("HTML bundle markers are invalid")
+    origin = urlsplit(bundle_url)
+    if origin.scheme.lower() != "https" or not origin.hostname or origin.username or origin.password:
+        raise ValueError("HTML bundle source must be HTTPS")
+    pages: dict[str, str] = {}
+    for index, match in enumerate(matches):
+        url = match.group(1)
+        parsed = urlsplit(url)
+        page_path = parsed.path.rstrip("/") or "/"
+        bundle_path = origin.path.rstrip("/") or "/"
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.hostname
+            or parsed.hostname.casefold() != origin.hostname.casefold()
+            or parsed.port != origin.port
+            or (page_path == bundle_path and parsed.query == origin.query and parsed.fragment == origin.fragment)
+            or parsed.username is not None
+            or parsed.password is not None
+            or url in pages
+        ):
+            raise ValueError("HTML bundle contains a duplicate or cross-authority page")
+        segment = raw_html[match.end():matches[index + 1].start() if index + 1 < len(matches) else len(raw_html)]
+        soup = BeautifulSoup(segment, "html.parser")
+        canonicals = soup.find_all("link", rel="canonical")
+        if len(canonicals) != 1 or canonicals[0].get("href") != url:
+            raise ValueError("HTML bundle page does not match its canonical URL")
+        pages[url] = segment
+    return pages
 
 
 def _parse_cited_page_numbers(page_number: Any) -> list[int]:
@@ -950,6 +1018,30 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
+        manifest_entry_for_lpa = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+        bundle_root_url = str(manifest_entry_for_lpa.get("url") or "") if isinstance(manifest_entry_for_lpa, dict) else ""
+        manifest_root_urls = {_source_url_key(bundle_root_url, include_query=False, protect_trailing_slash=True)} if bundle_root_url else set()
+        subpage_urls = manifest_entry_for_lpa.get("subpage_urls") if isinstance(manifest_entry_for_lpa, dict) else None
+        manifest_subpage_urls = {_source_url_key(url, include_query=False, protect_trailing_slash=True) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
+
+        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], *, bundled_page: bool = False, manifest_source: bool = False) -> None:
+            if not source_url:
+                return
+            source_key = _source_url_key(source_url)
+            source_guard_key = _source_url_key(source_url, include_query=False, protect_trailing_slash=True)
+            if source_guard_key in manifest_root_urls and not manifest_source:
+                emit_audit(f"[H1.2] manifest source URL requires its matching manifest path and type: {source_url}")
+                return
+            if source_guard_key in manifest_subpage_urls and not bundled_page:
+                emit_audit(f"[H1.2] manifest subpage URL must be registered from its verified bundle: {source_url}")
+                return
+            if source_entry[0] == "html" and not (manifest_source or bundled_page):
+                emit_audit(f"[H1.2] HTML source requires raw/manifest.json provenance: {source_url}")
+                return
+            if source_key in pages_by_url:
+                emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
+                return
+            pages_by_url[source_key] = source_entry
 
         if not docs:
             emit_audit("[H1.2] --raw-dir was supplied but source_documents is empty")
@@ -973,21 +1065,41 @@ def validate_record(
                 emit_audit(f"[H1.2] source_documents[{doc_idx}]: raw file exceeds 100 MiB limit")
                 continue
 
-            actual_sha = hashlib.sha256(resolved.read_bytes()).hexdigest()
+            raw_bytes = resolved.read_bytes()
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+            has_bundle_markers = re.search(rb"<!--\s*PAGE\b", raw_bytes, re.IGNORECASE) is not None
+            if has_bundle_markers and file_type.lower() != "html":
+                emit_audit(f"[H1.2] source_documents[{doc_idx}]: marked HTML bundle must be declared as html")
+                continue
             if expected_sha and actual_sha.lower() != expected_sha.lower():
                 emit_audit(
                     f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch: raw={actual_sha} vs parsed={expected_sha}"
                 )
 
-            if manifest is not None and lpa_code in manifest:
-                m_entry = manifest.get(lpa_code) or {}
+            m_entry_value = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+            m_entry = m_entry_value if isinstance(m_entry_value, dict) else None
+            manifest_matches_document = False
+            if m_entry is not None:
                 m_sha = m_entry.get("sha256")
                 m_lp = m_entry.get("local_path")
-                if m_sha and (not m_lp or Path(m_lp).name == resolved.name):
+                m_url = str(m_entry.get("url") or "")
+                if m_sha and (not m_lp or Path(str(m_lp)).name == resolved.name):
                     if actual_sha.lower() != str(m_sha).lower():
                         emit_audit(
                             f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch vs raw/manifest.json: raw={actual_sha} vs manifest={m_sha}"
                         )
+                if m_url == doc_url and m_lp:
+                    try:
+                        m_resolved = _resolve_raw_path(str(m_lp), raw_dir)
+                    except ValueError as exc:
+                        emit_audit(f"[H1.2] raw/manifest.json: {exc}")
+                        continue
+                    if m_resolved == resolved:
+                        manifest_matches_document = True
+                        m_file_type = str(m_entry.get("file_type") or "").lower()
+                        if m_file_type != file_type.lower():
+                            emit_audit(f"[H1.2] source_documents[{doc_idx}]: file_type does not match raw/manifest.json")
+                            continue
 
             try:
                 extracted_pages = _extract_document_pages(resolved, file_type)
@@ -996,8 +1108,49 @@ def validate_record(
                 continue
 
             entry = (file_type.lower(), extracted_pages)
-            if doc_url:
-                pages_by_url[doc_url] = entry
+            if file_type.lower() == "html":
+                try:
+                    bundled_pages = _html_bundle_pages(extracted_pages.get("html", ""), doc_url)
+                    bundle_manifest = m_entry if manifest_matches_document else None
+                    expected_subpages = bundle_manifest.get("subpage_urls") if isinstance(bundle_manifest, dict) else None
+                    if expected_subpages is not None:
+                        if (
+                            not isinstance(expected_subpages, list)
+                            or not all(isinstance(page_url, str) for page_url in expected_subpages)
+                            or len(expected_subpages) != len(set(expected_subpages))
+                            or set(bundled_pages) != set(expected_subpages)
+                        ):
+                            raise ValueError("HTML bundle pages do not match manifest subpages")
+                    if bundled_pages:
+                        if (
+                            not isinstance(expected_subpages, list)
+                            or not all(isinstance(page_url, str) for page_url in expected_subpages)
+                            or len(expected_subpages) != len(set(expected_subpages))
+                            or set(bundled_pages) != set(expected_subpages)
+                            or not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha)
+                            or actual_sha.lower() != expected_sha.lower()
+                            or not isinstance(bundle_manifest, dict)
+                            or str(bundle_manifest.get("file_type") or "").lower() != "html"
+                            or str(bundle_manifest.get("sha256") or "").lower() != actual_sha.lower()
+                            or bundle_manifest.get("url") != doc_url
+                            or _resolve_raw_path(str(bundle_manifest.get("local_path") or ""), raw_dir) != resolved
+                        ):
+                            raise ValueError("HTML bundle requires matching source and manifest provenance")
+                        bundle_root_key = _source_url_key(doc_url)
+                        if bundle_root_key in pages_by_url:
+                            pages_by_url.pop(bundle_root_key, None)
+                            raise ValueError("HTML bundle root URL collides with another source")
+                    else:
+                        _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
+                    if any(_source_url_key(page_url) in pages_by_url for page_url in bundled_pages):
+                        raise ValueError("HTML bundle page collides with another source URL")
+                    for page_url, html in bundled_pages.items():
+                        text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+                        _register_source_url(page_url, ("html", {"all": text, "html": html}), bundled_page=True)
+                except ValueError as exc:
+                    emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
+            else:
+                _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")
@@ -1011,7 +1164,7 @@ def validate_record(
             if not src_url or pnum in (None, "") or not lbl:
                 emit_audit(f"[H1.2] {path}: raw verification requires source_url, page_number, and verbatim_row_label")
                 return
-            doc_entry = pages_by_url.get(src_url)
+            doc_entry = pages_by_url.get(_source_url_key(src_url))
             if doc_entry is None:
                 emit_audit(f"[H1.2] {path}: citation source_url does not match a verified source document")
                 return

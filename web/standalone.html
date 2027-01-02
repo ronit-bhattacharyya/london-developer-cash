@@ -419,13 +419,33 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
-    const gbp = (v) => (v == null || Number.isNaN(Number(v)))
-      ? "—"
-      : "£" + Math.round(Number(v)).toLocaleString("en-GB");
+    const parseMoney = (v) => (typeof v === "number" && Number.isFinite(v)) ? v : (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+    const gbp = (v) => { const n = parseMoney(v); return n === null ? "Unknown" : "£" + Math.round(n).toLocaleString("en-GB"); };
 
     const fmtDate = (iso) => {
       if (!iso) return "—";
       try { return new Date(iso).toLocaleString("en-GB"); } catch { return esc(iso); }
+    };
+
+    const REPORT_YEAR = "2025/26";
+    const LEGACY_SUCCESSORS = "Hackney, Newham, Tower Hamlets, and Waltham Forest";
+    const UNKNOWN_FIGURE = "Unknown";
+    let activeFoiCode = null;
+    const isLegacy = (b) => Boolean(b && b.compliance_status === "legacy_transition");
+    const formatHeadline = (b, v) => {
+      if (!b || isLegacy(b) || isQuarantined(b) || b.compliance_status === "missing_2025_26" || parseMoney(v) === null) return UNKNOWN_FIGURE;
+      return gbp(v);
+    };
+    const applySenderDetails = (rawDraft, name, org, missingLabel = "") => {
+      const cleanName = String(name || "").trim();
+      const cleanOrg = String(org || "").trim();
+      const sender = [cleanName, cleanOrg].filter(Boolean).join(", ");
+      let text = String(rawDraft || "");
+      if (missingLabel) text = `${text}\n\nSpecific evidence requested: ${missingLabel}.`;
+      if (!sender) return text;
+      const placeholderRe = /\[(?:Local LCC Borough Group Coordinator[^\]]*|Your name[^\]]*|Sender[^\]]*)\]/i;
+      if (placeholderRe.test(text)) return text.replace(placeholderRe, sender);
+      return `${text}\n\n${sender}`;
     };
 
     const needsHumanReview = (b) => Boolean(b.needs_human_review);
@@ -467,11 +487,11 @@
         return;
       }
       const caveat = isQuarantined(b)
-        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
+        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Figures under review</span>`
         : needsHumanReview(b)
         ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Review pending</span>`
         : "";
-      el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>${caveat}`;
+      el.innerHTML = `Unspent Borough CIL (${REPORT_YEAR}): <strong>${formatHeadline(b, b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106 (${REPORT_YEAR}): <strong>${formatHeadline(b, b.retained_s106_gbp)}</strong>${caveat}`;
     }
 
     async function fetchHealth() {
@@ -556,28 +576,62 @@
       }).join("");
     }
 
-    async function loadFoiInto(code, targetEl) {
+    async function loadFoiInto(code, targetEl, { missingLabel = "" } = {}) {
       const version = ++foiVersion;
-      targetEl.innerHTML = '<div class="status-note">Generating FOIA 2000 / EIR 2004 / CIL Reg 121A request&hellip;</div>';
-      const r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
-      if (version !== foiVersion) return;
-      if (!r.ok) {
-        targetEl.innerHTML = '<div class="status-note">Unable to load FOI draft.</div>';
+      activeFoiCode = code;
+      targetEl.innerHTML = '<div class="status-note">Preparing request draft (nothing is sent automatically)&hellip;</div>';
+      let r, d;
+      try {
+        r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
+        if (version !== foiVersion) return;
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        d = await r.json();
+        if (!d || typeof d !== "object" || typeof d.foi_draft !== "string") throw new Error("Invalid draft");
+      } catch {
+        if (version !== foiVersion) return;
+        targetEl.innerHTML = '<div class="status-note">The request draft could not be loaded right now. Please try again.</div>';
         return;
       }
-      const d = await r.json();
       if (version !== foiVersion) return;
+      const baseDraft = String(d.foi_draft || "");
+      const initialDraft = applySenderDetails(baseDraft, "", "", missingLabel);
+      const authorityLabel = `${d.lpa_name} (${d.lpa_code})`;
+      const gapNote = missingLabel ? ` &bull; Missing evidence: ${esc(missingLabel)}` : "";
       const wrap = document.createElement("div");
+      wrap.className = "foi-panel";
+      wrap.dataset.lpaCode = d.lpa_code || code;
       wrap.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
-          <strong style="font-size:12px;">FOI Draft — ${esc(d.lpa_name)} (${esc(d.lpa_code)})</strong>
-          <button type="button" class="btn btn-sm btn-outline" id="copyFoiBtn">Copy FOI Draft</button>
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;">
+          <strong style="font-size:12px;">Request draft — ${esc(authorityLabel)} &bull; ${REPORT_YEAR}${gapNote}</strong>
+          <button type="button" class="btn btn-sm btn-outline" id="copyFoiBtn">Copy request</button>
         </div>
-        <pre class="foi">${esc(d.foi_draft)}</pre>
+        <p style="margin:6px 0 8px; font-size:12px;">Review and send this yourself — nothing is sent automatically. Legal wording is kept in the draft.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <label style="font-size:12px;">Your name <input type="text" class="foi-sender-name" placeholder="Optional — e.g. Alex Smith" style="margin-left:4px; padding:4px 8px; border:1px solid var(--border); border-radius:6px;" /></label>
+          <label style="font-size:12px;">Organisation <input type="text" class="foi-sender-org" placeholder="Optional — e.g. Local cycling group" style="margin-left:4px; padding:4px 8px; border:1px solid var(--border); border-radius:6px;" /></label>
+        </div>
+        <pre class="foi" id="foiPreview">${esc(initialDraft)}</pre>
+        <label style="display:block; margin-top:8px; font-size:11.5px; color:var(--muted);">
+          Manual copy fallback (select and paste into the council&rsquo;s FOI form or email):
+          <textarea readonly class="foi-manual" rows="6" style="display:block; width:100%; margin-top:4px; padding:8px; font-family:ui-monospace, SFMono-Regular, Consolas, monospace; font-size:11.5px; border:1px solid var(--amber-border); border-radius:8px; color:var(--text); background:#fff;">${esc(initialDraft)}</textarea>
+        </label>
       `;
       targetEl.innerHTML = "";
       targetEl.appendChild(wrap);
-      wrap.querySelector("#copyFoiBtn").addEventListener("click", (e) => copyText(d.foi_draft, e.target));
+      const nameInput = wrap.querySelector(".foi-sender-name");
+      const orgInput = wrap.querySelector(".foi-sender-org");
+      const previewEl = wrap.querySelector("#foiPreview");
+      const manualEl = wrap.querySelector(".foi-manual");
+      const copyBtn = wrap.querySelector("#copyFoiBtn");
+      const syncDraft = () => {
+        const rendered = applySenderDetails(baseDraft, nameInput ? nameInput.value : "", orgInput ? orgInput.value : "", missingLabel);
+        if (previewEl) previewEl.textContent = rendered;
+        if (manualEl) manualEl.value = rendered;
+        return rendered;
+      };
+      if (nameInput && nameInput.addEventListener) nameInput.addEventListener("input", syncDraft);
+      if (orgInput && orgInput.addEventListener) orgInput.addEventListener("input", syncDraft);
+      if (copyBtn && copyBtn.addEventListener) copyBtn.addEventListener("click", (e) => copyText(syncDraft(), e.target));
     }
 
     function invalidateSearch(message = "Search changed. Press Search to apply your changes.", { clearFoi = false } = {}) {
@@ -586,6 +640,7 @@
       document.getElementById("resultsContainer").innerHTML = "";
       if (clearFoi) {
         foiVersion++;
+        activeFoiCode = null;
         document.getElementById("scorecardFoiArea").innerHTML = "";
       }
       document.getElementById("searchState").textContent = message;
@@ -626,9 +681,18 @@
         renderSearchResults(data);
       } catch (err) {
         if (version !== searchVersion) return;
+        const scopeName = borough || "this authority";
         document.getElementById("searchState").textContent = "Search failed. Please try again.";
-        document.getElementById("searchFeedback").innerHTML =
-          `<div class="banner amber"><h2>Search error</h2><p>${esc(err.message)}</p></div>`;
+        const fb = document.getElementById("searchFeedback");
+        fb.innerHTML = `
+          <div class="banner amber" data-state="service_failure">
+            <h2>Search service unavailable</h2>
+            <p>The tracker could not complete your search for ${esc(scopeName)} (${REPORT_YEAR}) right now (${esc(err.message)}). This is a service problem, not evidence that a council report is missing.</p>
+            <button type="button" class="btn btn-sm btn-outline" style="margin-top:10px;" id="retrySearchBtn">Try again</button>
+          </div>
+        `;
+        const retryBtn = fb.querySelector("#retrySearchBtn");
+        if (retryBtn && retryBtn.addEventListener) retryBtn.addEventListener("click", () => runSearch());
       } finally {
         if (version === searchVersion) { btn.disabled = false; btn.textContent = "Search"; }
       }
@@ -649,28 +713,99 @@
         return;
       }
 
+      const findBoroughMeta = (code, name) => state.boroughs.find((b) =>
+        (code && b.lpa_code === code) || (name && b.lpa_name === name)
+      );
+      const authorityMeta = findBoroughMeta(data.lpa_code, data.borough_filter || document.getElementById("boroughSelect").value);
+      const authorityName = data.borough_filter || (authorityMeta && authorityMeta.lpa_name) || document.getElementById("boroughSelect").value || "All coverage entries";
+      const missingHeadlineStreams = (meta) => {
+        if (!meta || isLegacy(meta) || meta.compliance_status === "missing_2025_26" || isQuarantined(meta)) return [];
+        const gaps = [];
+        if (parseMoney(meta.unspent_borough_cil_gbp) === null) gaps.push("Unspent Borough CIL");
+        if (parseMoney(meta.retained_s106_gbp) === null) gaps.push("Retained S106");
+        return gaps;
+      };
+      const appendAskBanner = (target, stateName, heading, body, flagsHtml, missingLabel, code, emptyText) => {
+        target.innerHTML = `
+          <div class="banner amber" data-state="${esc(stateName)}">
+            <h2>${esc(heading)}</h2>
+            <p>${esc(body)}</p>
+            ${flagsHtml}
+            ${code ? `<button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">Ask the council for this information</button><div id="abstainFoiArea"></div>` : ""}
+          </div>
+        `;
+        const b = target.querySelector("#abstainFoiBtn");
+        if (b && code && b.addEventListener) {
+          b.addEventListener("click", () => loadFoiInto(code, target.querySelector("#abstainFoiArea"), { missingLabel }));
+        }
+        if (emptyText) box.innerHTML = `<div class="empty">${esc(emptyText)}</div>`;
+      };
+
       if (data.abstained) {
-        const isQuarantined = !!data.quarantined;
         const flagsList = Array.isArray(data.reconciliation_flags) && data.reconciliation_flags.length
           ? `<ul style="margin:8px 0 0; padding-left:18px; font-size:12px;">${data.reconciliation_flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`
           : "";
-        fb.innerHTML = `
-          <div class="banner amber">
-            <h2>${isQuarantined ? "2025/26 IFS Quarantined Pending Human Audit — Excluded From Search" : "Statutory 2025/26 IFS Missing — Zero Figures Fabricated"}</h2>
-            <p>${esc(data.message || "This authority has not published a verified 2025/26 Infrastructure Funding Statement.")}</p>
-            ${flagsList}
-            <button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="abstainFoiBtn">
-              Generate FOIA 2000 / CIL Reg 121A Request
-            </button>
-            <div id="abstainFoiArea"></div>
+        if (data.compliance_status === "legacy_transition") {
+          appendAskBanner(
+            fb,
+            "legacy_authority",
+            `${authorityName} is a legacy authority (${REPORT_YEAR} transition)`,
+            `Planning powers for ${authorityName} returned to ${LEGACY_SUCCESSORS} in December 2024. Headline ${REPORT_YEAR} totals are ${UNKNOWN_FIGURE} here; check those successor boroughs or ask for residual transfer records.`,
+            flagsList,
+            `${REPORT_YEAR} residual transfer records`,
+            data.lpa_code,
+            `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE}. Check successor boroughs: ${LEGACY_SUCCESSORS}.`
+          );
+          return;
+        }
+        if (data.quarantined) {
+          appendAskBanner(
+            fb,
+            "under_review",
+            `${REPORT_YEAR} figures under review for ${authorityName}`,
+            `Figures for ${authorityName} (${REPORT_YEAR}) are held back while audit checks are completed. Unverified totals are shown as ${UNKNOWN_FIGURE}. Check the official council source directly or ask the council for clarification.`,
+            flagsList,
+            `${REPORT_YEAR} verified CIL and S106 breakdown`,
+            data.lpa_code,
+            `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE} while figures are under review.`
+          );
+          return;
+        }
+        appendAskBanner(
+          fb,
+          "not_verified",
+          `${REPORT_YEAR} report not yet verified for ${authorityName}`,
+          `The tracker has not yet verified a ${REPORT_YEAR} Infrastructure Funding Statement for ${authorityName}. This does not confirm whether a statement has been published elsewhere. Unverified figures are shown as ${UNKNOWN_FIGURE}, never as £0.`,
+          flagsList,
+          `${REPORT_YEAR} Infrastructure Funding Statement and S106/CIL schedules`,
+          data.lpa_code,
+          `${authorityName} (${REPORT_YEAR}): Unspent Borough CIL is ${UNKNOWN_FIGURE}; Retained S106 is ${UNKNOWN_FIGURE} until a source report is verified.`
+        );
+        return;
+      }
+
+      const partialGaps = Array.isArray(data.partial_streams_missing) && data.partial_streams_missing.length
+        ? data.partial_streams_missing
+        : (authorityMeta && data.lpa_code ? missingHeadlineStreams(authorityMeta) : []);
+      if (partialGaps.length > 0 && data.lpa_code) {
+        const gapText = partialGaps.join(" and ");
+        const partial = document.createElement("div");
+        partial.className = "banner amber";
+        partial.dataset = partial.dataset || {};
+        partial.dataset.state = "partial_coverage";
+        partial.innerHTML = `
+          <div data-state="partial_coverage">
+          <h2>Partial ${REPORT_YEAR} coverage for ${esc(authorityName)}</h2>
+          <p>${esc(gapText)}: ${UNKNOWN_FIGURE} (not £0). Independently verified funding streams remain shown below.</p>
+          <button type="button" class="btn btn-sm btn-amber" style="margin-top:10px;" id="partialFoiBtn">Ask the council for this information</button>
+          <div id="partialFoiArea"></div>
           </div>
         `;
-        const b = fb.querySelector("#abstainFoiBtn");
-        if (b && data.lpa_code) {
-          b.addEventListener("click", () => loadFoiInto(data.lpa_code, fb.querySelector("#abstainFoiArea")));
+        fb.appendChild(partial);
+        const pb = partial.querySelector("#partialFoiBtn");
+        if (pb && pb.addEventListener) {
+          pb.addEventListener("click", () => loadFoiInto(data.lpa_code, partial.querySelector("#partialFoiArea"), { missingLabel: `${REPORT_YEAR} ${gapText}` }));
         }
-        box.innerHTML = '<div class="empty">Abstained safely — no unverified funding figures returned.</div>';
-        return;
       }
 
       if (data.councillor_question_draft) {
@@ -692,10 +827,11 @@
           : `${dc.known_dates} of ${dc.eligible_records} records have recorded expiry dates (${dc.unknown_dates} unknown, ${dc.expired_dates} expired).`)
         : "";
       if (!hits.length) {
+        const scopeLabel = data.lpa_code ? ` for ${esc(authorityName)} (${REPORT_YEAR})` : "";
         const emptyMsg = deadlineNote
-          ? `No matching funding pots found. ${esc(deadlineNote)}`
-          : "No matching funding pots found. Try clearing a filter or broadening your query.";
-        box.innerHTML = `<div class="empty">${emptyMsg}</div>`;
+          ? `No matching funding pots found${scopeLabel}. ${esc(deadlineNote)}`
+          : `No matching funding pots found${scopeLabel}. Try clearing a filter or broadening your query.`;
+        box.innerHTML = `<div class="empty" data-state="no_matches">${emptyMsg}</div>`;
         return;
       }
 
@@ -794,8 +930,8 @@
           <td class="mono">${esc(b.lpa_code)}</td>
           <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
           <td>${statusBadge(b)}</td>
-          <td class="num">${gbp(b.unspent_borough_cil_gbp)}${b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
-          <td class="num">${gbp(b.retained_s106_gbp)}${b.retained_s106_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${formatHeadline(b, b.unspent_borough_cil_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${formatHeadline(b, b.retained_s106_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.retained_s106_gbp != null ? qCaveat : ""}</td>
           <td class="num">${esc(b.indexed_transport_pots)}</td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
