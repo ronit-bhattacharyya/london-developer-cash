@@ -14,6 +14,9 @@ permissions:
 jobs:
   stage2-validate-index-and-eval:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -25,6 +28,34 @@ jobs:
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
+
+      - name: Authenticate to Google Cloud (read-only raw bucket SA)
+        if: >-
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+          vars.GCP_RAW_READER_SA != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_RAW_READER_SA }}
+
+      - name: Set up Cloud SDK
+        if: >-
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+          vars.GCP_RAW_READER_SA != ''
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Hydrate raw IFS documents from private GCS mirror (preserving checked-in manifest)
+        if: >-
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+          vars.GCP_RAW_READER_SA != ''
+        run: |
+          gcloud storage cp --recursive --no-clobber \
+            "gs://london-developer-cash-ifs-raw/E09*" \
+            "gs://london-developer-cash-ifs-raw/MDC-*" \
+            raw/ --quiet
 
       - name: Fetch and verify published-status source documents
         run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw
