@@ -20,6 +20,7 @@ import os
 import re
 import sqlite3
 import sys
+import threading
 import unicodedata
 from decimal import Decimal
 from pathlib import Path
@@ -43,6 +44,8 @@ CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
 ] or ["*"]
 CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map"}
+_FTS_VALIDATION_LOCK = threading.Lock()
+_FTS_VALIDATED_PROMOTIONS: set[tuple[str, str]] = set()
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<rect width="64" height="64" rx="14" fill="#1d4ed8"/>'
@@ -114,6 +117,21 @@ def _fts_rows_match_pots(engine: LCCRetrievalEngine) -> bool:
     )
 
 
+def _fts_rows_match_promoted_snapshot(engine: LCCRetrievalEngine) -> bool:
+    promotion = engine.conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()
+    if promotion is None or not isinstance(promotion[0], str) or not promotion[0]:
+        return _fts_rows_match_pots(engine)
+    key = (str(engine.db_path.resolve()), promotion[0])
+    with _FTS_VALIDATION_LOCK:
+        if key in _FTS_VALIDATED_PROMOTIONS:
+            return True
+        if not _fts_rows_match_pots(engine):
+            return False
+        # Production promotions get a fresh ID, so this cache applies to one immutable snapshot.
+        _FTS_VALIDATED_PROMOTIONS.add(key)
+        return True
+
+
 def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
     for table, required in REQUIRED_INDEX_COLUMNS.items():
         columns = {row[1] for row in engine.conn.execute(f"PRAGMA table_info({table})")}
@@ -129,7 +147,7 @@ def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
                  if re.search(rf"(?:^|[\s,(])(?:{re.escape(name)}|[\"'`]{re.escape(name)}[\"'`]|\[{re.escape(name)}\])\s+UNINDEXED\b", sql, re.IGNORECASE)}
     if unindexed != {"pot_id", "lpa_code"}:
         raise sqlite3.DatabaseError("Index search columns are not fully indexed")
-    if not _fts_rows_match_pots(engine):
+    if not _fts_rows_match_promoted_snapshot(engine):
         raise sqlite3.DatabaseError("Index search table is incomplete")
     populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
     metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()

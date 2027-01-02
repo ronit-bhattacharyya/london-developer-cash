@@ -12,7 +12,7 @@ import api.main as api_main
 import pytest
 from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import build_index
+from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -692,3 +692,30 @@ def test_bundled_legacy_index_without_optional_flags_remains_usable(tmp_path, mo
     client = TestClient(api_main.app)
     assert client.get("/api/health").status_code == 200
     assert client.get("/api/map").status_code == 200
+
+
+def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypatch):
+    db = tmp_path / "promoted.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO meta (key, value) VALUES ('sync_promotion_id', 'first-promotion')")
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    calls = 0
+    original = api_main._fts_rows_match_pots
+
+    def count_validation(engine: LCCRetrievalEngine) -> bool:
+        nonlocal calls
+        calls += 1
+        return original(engine)
+
+    monkeypatch.setattr(api_main, "_fts_rows_match_pots", count_validation)
+    with TestClient(api_main.app) as client:
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/health").status_code == 200
+        assert calls == 1
+        with sqlite3.connect(db) as conn:
+            conn.execute("UPDATE pots_fts SET description='stale content' WHERE rowid=(SELECT MIN(rowid) FROM pots_fts)")
+            conn.execute("UPDATE meta SET value='second-promotion' WHERE key='sync_promotion_id'")
+        assert client.get("/api/health").status_code == 503
+    assert calls == 2
