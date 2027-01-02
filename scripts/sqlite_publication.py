@@ -16,6 +16,16 @@ from typing import Any, Iterator
 _ACTIVE_PROMOTION_LOCKS: contextvars.ContextVar[tuple[int, frozenset[Path]]] = contextvars.ContextVar(
     "active_promotion_locks", default=(0, frozenset())
 )
+
+
+def _clear_inherited_promotion_lock_authority() -> None:
+    _ACTIVE_PROMOTION_LOCKS.set((0, frozenset()))
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_clear_inherited_promotion_lock_authority)
+
+
 @contextlib.contextmanager
 def promotion_lock(data_dir: Path) -> Iterator[None]:
     """Serialize canonical and configured production writers in this process."""
