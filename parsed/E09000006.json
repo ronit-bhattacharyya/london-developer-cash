@@ -398,9 +398,6 @@
       "planning_ref": null,
       "site_address": "Kelsey Park, Beckenham",
       "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
       "clawback_expiry_date": null,
       "description": "First Bromley Neighbourhood CIL (Reg 59F) allocation/spend — Kelsey Park replacement footbridge repair/replacement at Public Park.",
       "citation": {
@@ -408,7 +405,10 @@
         "page_number": 10,
         "table_ref": "Chapter 3, Table 20 (Reg 59F spend)",
         "verbatim_row_label": "Kelsey Park replacement bridge"
-      }
+      },
+      "lat": 51.402014,
+      "lon": -0.022255,
+      "ward": "Kelsey & Eden Park"
     },
     {
       "funding_stream": "S106",

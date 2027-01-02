@@ -237,7 +237,10 @@
         "page_number": 14,
         "table_ref": "Table 10",
         "verbatim_row_label": "Improvements to road safety & cycle provision at Stockley Roundabout"
-      }
+      },
+      "lat": 51.511967,
+      "lon": -0.449976,
+      "ward": "Hayes Town"
     },
     {
       "funding_stream": "S106",

@@ -218,9 +218,6 @@
       "planning_ref": null,
       "site_address": "Fleet Street Area",
       "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
       "clawback_expiry_date": null,
       "description": "General CIL balance for Transforming Fleet Street (£9,000,000.00 allocated, £483,076.88 spent, £8,516,923.12 remaining).",
       "citation": {
@@ -228,7 +225,10 @@
         "page_number": 15,
         "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
         "verbatim_row_label": "Transforming Fleet Street"
-      }
+      },
+      "lat": 51.513892,
+      "lon": -0.110522,
+      "ward": "Farringdon Without"
     },
     {
       "funding_stream": "Borough_CIL",
