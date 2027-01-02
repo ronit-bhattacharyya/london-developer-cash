@@ -83,7 +83,8 @@ def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, t
     source.backup(target, pages=128, progress=progress, sleep=0.1)
     target.commit()
     target.execute("PRAGMA busy_timeout=1000")
-    target.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    if (checkpoint := target.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()) and (checkpoint[0] != 0 or checkpoint[1] != checkpoint[2]):
+        raise TimeoutError("Active WAL readers prevented publication checkpoint")
 
 
 def _fsync_directory(path: Path) -> None:

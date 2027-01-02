@@ -2,6 +2,7 @@ import json
 import sqlite3
 from contextlib import closing
 
+import pytest
 from scripts.sqlite_publication import (
     atomic_write_json,
     backup_snapshot,
@@ -31,9 +32,10 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     assert reader.execute("SELECT value FROM state").fetchone()[0] == "before"
     with open_read_snapshot(staged) as source, locked_live_target(live) as target:
         target.commit()
+        with pytest.raises(TimeoutError, match="checkpoint"):
+            backup_snapshot(source, target)
+        reader.close()
         backup_snapshot(source, target)
-    assert reader.execute("SELECT value FROM state").fetchone()[0] == "before"
-    reader.close()
     with closing(sqlite3.connect(live)) as conn:
         assert conn.execute("SELECT value FROM state").fetchone()[0] == "after" and conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
         assert conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0] == "new"
@@ -46,11 +48,8 @@ def test_pending_recovery_restores_report_and_changelog_only_after_promotion(tmp
     entry, report = {"sync_run_id": "run-1", "outcome": "completed", "diff": {"events": []}}, {"passed": True}
     atomic_write_json(pending, {"promotion_id": "run-1", "entry": entry, "report": report})
     recover_pending_changelog(production, changelog, pending, report_path)
-    assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry
-    assert json.loads(report_path.read_text(encoding="utf-8")) == report and not pending.exists()
-    interrupted = {"sync_run_id": "run-2", "outcome": "completed", "diff": {"events": []}}
-    atomic_write_json(pending, {"promotion_id": "run-2", "entry": interrupted})
+    assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry and json.loads(report_path.read_text(encoding="utf-8")) == report and not pending.exists()
+    atomic_write_json(pending, {"promotion_id": "run-2", "entry": {"sync_run_id": "run-2", "outcome": "completed", "diff": {"events": []}}})
     recover_pending_changelog(production, changelog, pending, report_path)
     history = json.loads(changelog.read_text(encoding="utf-8"))
-    assert history[0]["outcome"] == "interrupted" and history[0]["diff"]["new_pots_count"] is None
-    assert history[1] == entry and not pending.exists()
+    assert history[0]["outcome"] == "interrupted" and history[0]["diff"]["new_pots_count"] is None and history[1] == entry and not pending.exists()
