@@ -27,6 +27,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,13 @@ def _normalized_database_name(name: str) -> str:
 
 def _staging_database_name(staging_out_dir: Path | None = None) -> str:
     """Choose an unused stage filename distinct from configured production DBs."""
+    if staging_out_dir is not None:
+        try:
+            staging_info = staging_out_dir.lstat()
+        except FileNotFoundError as exc:
+            raise ValueError("Stage output directory must already exist as a real directory") from exc
+        if not stat.S_ISDIR(staging_info.st_mode):
+            raise ValueError("Stage output directory must be a real directory, not a symlink or file")
     live_names = {_normalized_database_name("lcc_search.db")}
     if configured_db := os.environ.get("LCC_DB_PATH"):
         configured_path = Path(configured_db)
@@ -100,14 +108,13 @@ def _staging_database_name(staging_out_dir: Path | None = None) -> str:
     def available(candidate: str) -> bool:
         if _normalized_database_name(candidate) in live_names:
             return False
-        if staging_out_dir is None:
-            return True
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            try:
-                (staging_out_dir / f"{candidate}{suffix}").lstat()
-            except FileNotFoundError:
-                continue
-            return False
+        if staging_out_dir is not None:
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                try:
+                    (staging_out_dir / f"{candidate}{suffix}").lstat()
+                except FileNotFoundError:
+                    continue
+                return False
         return True
 
     candidate = "lcc_search.staging.db"
@@ -664,7 +671,7 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
     return isolated_count
 
 
-def main() -> int:
+def _daily_sync_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
     parser.add_argument("--parsed-dir", default="parsed", type=str)
     parser.add_argument(
@@ -688,7 +695,12 @@ def main() -> int:
         type=str,
         help="Isolated output directory for --no-promote staging artifacts (defaults to data/)",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def _run_daily_sync(args: argparse.Namespace | None = None) -> int:
+    if args is None:
+        args = _daily_sync_parser().parse_args()
 
     if args.staging_out_dir and not args.no_promote:
         raise RuntimeError("--staging-out-dir is only valid with --no-promote")
@@ -927,5 +939,61 @@ def main() -> int:
     return 0
 
 
+def main(argv: list[str] | None = None) -> int:
+    """Record whether a production refresh completed; staging-only runs stay isolated."""
+    # Parse the full option grammar before writing status. This keeps staging and
+    # malformed invocations from changing the production refresh-status record.
+    args = _daily_sync_parser().parse_args(argv)
+
+    if args.no_promote:
+        return _run_daily_sync(args)
+
+    started_at = dt.datetime.now(dt.timezone.utc).isoformat()
+    refresh_id = uuid.uuid4().hex
+    status_path = REPO_ROOT / "data" / "last_refresh_status.json"
+    try:
+        atomic_write_json(status_path, {
+            "refresh_id": refresh_id,
+            "status": "running",
+            "started_at_utc": started_at,
+        })
+    except OSError as exc:
+        print(f"WARNING: refresh started but running status could not be recorded ({type(exc).__name__}).")
+    def record_failure(exc: BaseException, status: str) -> None:
+        try:
+            atomic_write_json(status_path, {
+                "refresh_id": refresh_id,
+                "status": status,
+                "started_at_utc": started_at,
+                "finished_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "failure_type": type(exc).__name__,
+            })
+        except OSError as status_error:
+            print(
+                f"WARNING: refresh failed and status could not be recorded ({type(status_error).__name__}).",
+                file=sys.stderr,
+            )
+
+    try:
+        result = _run_daily_sync(args)
+    except KeyboardInterrupt as exc:
+        record_failure(exc, "interrupted")
+        raise
+    except Exception as exc:
+        record_failure(exc, "failed")
+        raise
+    if result == 0:
+        try:
+            atomic_write_json(status_path, {
+                "refresh_id": refresh_id,
+                "status": "completed",
+                "started_at_utc": started_at,
+                "finished_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+            })
+        except OSError as exc:
+            print(f"WARNING: refresh completed but status could not be recorded ({type(exc).__name__}).")
+    return result
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

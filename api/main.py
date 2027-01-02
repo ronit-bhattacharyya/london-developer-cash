@@ -39,6 +39,7 @@ from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  
 
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
+REFRESH_STATUS_PATH = REPO_ROOT / "data" / "last_refresh_status.json"
 FOI_DRAFTS_DIR = REPO_ROOT / "data" / "foi_drafts"
 GITHUB_ISSUES_NEW_URL = "https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/new"
 _FOI_CHECK_RE = re.compile(
@@ -890,6 +891,78 @@ def map_data(include_unverified: bool = False):
 
 @app.get("/api/changes")
 def daily_changes():
-    if not CHANGELOG_PATH.exists():
-        return {"runs": []}
-    return {"runs": json.loads(CHANGELOG_PATH.read_text(encoding="utf-8"))}
+    runs = json.loads(CHANGELOG_PATH.read_text(encoding="utf-8")) if CHANGELOG_PATH.exists() else []
+    if not isinstance(runs, list):
+        runs = []
+    runs = [run for run in runs if isinstance(run, dict)]
+
+    def valid_refresh_timestamp(value: Any) -> bool:
+        if not isinstance(value, str) or len(value) > 64:
+            return False
+        try:
+            timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        return timestamp.tzinfo is not None
+
+    def run_timestamp(run: Any) -> float:
+        if not isinstance(run, dict):
+            return float("-inf")
+        raw = run.get("run_at_utc") or run.get("promoted_at_utc") or run.get("timestamp_utc") or run.get("built_at_utc")
+        if not isinstance(raw, str):
+            return float("-inf")
+        try:
+            parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=dt.timezone.utc)
+            return parsed.timestamp()
+        except (OverflowError, OSError, ValueError):
+            return float("-inf")
+
+    runs = sorted(runs, key=run_timestamp, reverse=True)
+
+    refresh_status = None
+    runtime_status = os.environ.get("LCC_REFRESH_STATUS")
+    if runtime_status and runtime_status not in {"running", "completed", "failed", "interrupted"}:
+        refresh_status = {"status": "unknown", "reason": "invalid_runtime_status"}
+    elif runtime_status:
+        refresh_status = {"status": runtime_status}
+        if os.environ.get("LCC_REFRESH_STATUS_SOURCE") == "scheduled_workflow":
+            refresh_status["source"] = "scheduled_workflow"
+        for environment_key, status_key in (
+            ("LCC_REFRESH_STARTED_AT_UTC", "started_at_utc"),
+            ("LCC_REFRESH_FINISHED_AT_UTC", "finished_at_utc"),
+        ):
+            value = os.environ.get(environment_key)
+            if value:
+                if not valid_refresh_timestamp(value):
+                    refresh_status = {"status": "unknown", "reason": "invalid_runtime_timestamp"}
+                    break
+                refresh_status[status_key] = value
+        if runtime_status == "failed":
+            failure_type = os.environ.get("LCC_REFRESH_FAILURE_TYPE", "ScheduledWorkflowFailure")
+            if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", failure_type):
+                refresh_status["failure_type"] = failure_type
+    elif REFRESH_STATUS_PATH.exists():
+        try:
+            parsed_status = json.loads(REFRESH_STATUS_PATH.read_text(encoding="utf-8"))
+            if not isinstance(parsed_status, dict) or parsed_status.get("status") not in {
+                "running", "completed", "failed", "interrupted",
+            }:
+                refresh_status = {"status": "unknown", "reason": "invalid_schema"}
+            else:
+                refresh_status = {"status": parsed_status["status"]}
+                for key in ("started_at_utc", "finished_at_utc"):
+                    value = parsed_status.get(key)
+                    if value is not None:
+                        if not valid_refresh_timestamp(value):
+                            refresh_status = {"status": "unknown", "reason": "invalid_schema"}
+                            break
+                        refresh_status[key] = value
+                failure_type = parsed_status.get("failure_type")
+                if refresh_status.get("status") == "failed" and isinstance(failure_type, str):
+                    if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", failure_type):
+                        refresh_status["failure_type"] = failure_type
+        except (OSError, json.JSONDecodeError):
+            refresh_status = {"status": "unknown", "reason": "unreadable"}
+    return {"runs": runs, "refresh_status": refresh_status}

@@ -26,6 +26,7 @@ data/coverage_snapshot.json
 data/.lcc-promotion.lock
 data/.daily_sync.lock
 data/.lcc-stage-*/
+data/last_refresh_status.json
 *.log
 
 # Environment & OS

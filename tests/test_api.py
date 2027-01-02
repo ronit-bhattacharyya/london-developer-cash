@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -416,10 +418,11 @@ def test_build_index_does_not_publish_replaced_staged_name(
     def replace_staged_name(
         source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
     ) -> None:
-        opened_path = Path(source).resolve(strict=True)
-        original_path = opened_path.with_name("built-original.db")
-        opened_path.rename(original_path)
-        opened_path.symlink_to("attacker-controlled.db")
+        if str(source).startswith("/proc/self/fd/"):
+            opened_path = Path(source).resolve(strict=True)
+            original_path = opened_path.with_name("built-original.db")
+            opened_path.rename(original_path)
+            opened_path.symlink_to("attacker-controlled.db")
         real_link(source, destination, **kwargs)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
@@ -428,6 +431,290 @@ def test_build_index_does_not_publish_replaced_staged_name(
 
     with sqlite3.connect(target) as conn:
         assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "staged index"
+
+
+def test_build_index_removes_destination_if_staged_content_changes_after_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "changed-stage.db"
+    target.parent.mkdir()
+    real_link = os.link
+    writer_handle: list[int] = []
+    mutation_confirmed = {"same_inode": False, "digest_changed": False}
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def link_then_mutate(source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object) -> None:
+        source_before = os.stat(source)
+        digest_before = hashlib.sha256(Path(source).read_bytes()).digest()
+        writer_handle.append(os.open(source, os.O_WRONLY))
+        real_link(source, destination, **kwargs)
+        published_before = os.stat(destination, dir_fd=kwargs.get("dst_dir_fd"), follow_symlinks=False)
+        assert (source_before.st_dev, source_before.st_ino) == (published_before.st_dev, published_before.st_ino)
+        os.pwrite(writer_handle[0], b"\x00", 0)
+        source_after = os.stat(source)
+        published_after = os.stat(destination, dir_fd=kwargs.get("dst_dir_fd"), follow_symlinks=False)
+        mutation_confirmed["same_inode"] = (
+            (source_after.st_dev, source_after.st_ino) == (published_after.st_dev, published_after.st_ino)
+        )
+        mutation_confirmed["digest_changed"] = hashlib.sha256(Path(source).read_bytes()).digest() != digest_before
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", link_then_mutate)
+    try:
+        with pytest.raises(RuntimeError, match="content changed during publication"):
+            retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    finally:
+        if writer_handle:
+            os.close(writer_handle[0])
+
+    assert mutation_confirmed == {"same_inode": True, "digest_changed": True}
+    assert not target.exists()
+    assert list(target.parent.iterdir()) == []
+
+
+def test_build_index_detects_staged_content_change_between_prelink_hash_and_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "changed-before-link.db"
+    target.parent.mkdir()
+    real_hash = retrieval_engine._sha256_file_descriptor
+    writer_handle: list[int] = []
+    hash_calls = 0
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def hash_then_mutate(file_descriptor: int) -> str:
+        nonlocal hash_calls
+        digest = real_hash(file_descriptor)
+        hash_calls += 1
+        if hash_calls == 1:
+            writer_handle.append(os.open(Path("/proc/self/fd") / str(file_descriptor), os.O_WRONLY))
+            os.pwrite(writer_handle[0], b"\x00", 0)
+        return digest
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine, "_sha256_file_descriptor", hash_then_mutate)
+    try:
+        with pytest.raises(RuntimeError, match="content changed during publication"):
+            retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    finally:
+        if writer_handle:
+            os.close(writer_handle[0])
+
+    assert hash_calls == 2
+    assert not target.exists()
+    assert list(target.parent.iterdir()) == []
+
+
+def test_linux_descriptor_publication_environment_is_available() -> None:
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Only Linux uses descriptor-based hardlink publication")
+    assert Path("/proc/self/fd").is_dir()
+
+
+def test_build_index_removes_destination_when_post_link_stat_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "post-link-stat-failure.db"
+    target.parent.mkdir()
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    real_link = os.link
+    real_stat = os.stat
+    link_created = False
+    target_stat_calls = 0
+
+    def create_link(source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object) -> None:
+        nonlocal link_created
+        real_link(source, destination, **kwargs)
+        link_created = True
+
+    def fail_target_stat(path: str | os.PathLike[str], *args: object, **kwargs: object) -> os.stat_result:
+        nonlocal target_stat_calls
+        if link_created and str(path) == target.name and kwargs.get("dir_fd") is not None:
+            target_stat_calls += 1
+            if target_stat_calls == 1:
+                raise FileNotFoundError("destination entry inspection failed")
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", create_link)
+    monkeypatch.setattr(retrieval_engine.os, "stat", fail_target_stat)
+    with pytest.raises(FileNotFoundError, match="destination entry inspection failed"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert link_created
+    assert target_stat_calls == 2
+    assert not target.exists()
+    assert list(target.parent.iterdir()) == []
+
+
+def test_build_index_removes_destination_when_post_link_identity_differs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "mismatched-target.db"
+    target.parent.mkdir()
+    real_stat = os.stat
+    real_link = os.link
+    link_created = False
+    target_stat_calls = 0
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def create_link(source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object) -> None:
+        nonlocal link_created
+        real_link(source, destination, **kwargs)
+        link_created = True
+
+    def report_different_target_inode(
+        path: str | os.PathLike[str], *args: object, **kwargs: object
+    ) -> os.stat_result:
+        current = real_stat(path, *args, **kwargs)
+        nonlocal target_stat_calls
+        if link_created and str(path) == target.name and kwargs.get("dir_fd") is not None:
+            target_stat_calls += 1
+            if target_stat_calls > 1:
+                return current
+            fields = list(current)
+            fields[1] += 1
+            return os.stat_result(fields)
+        return current
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", create_link)
+    monkeypatch.setattr(retrieval_engine.os, "stat", report_different_target_inode)
+    with pytest.raises(RuntimeError, match="does not match the opened staged file"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert link_created
+    assert target_stat_calls == 2
+    assert not target.exists()
+    assert list(target.parent.iterdir()) == []
+
+
+def test_build_index_preserves_verification_error_if_destination_cleanup_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "cleanup-failure.db"
+    target.parent.mkdir()
+    real_link = os.link
+    real_stat = os.stat
+    real_unlink = os.unlink
+    link_created = False
+    target_stat_calls = 0
+    cleanup_unlink_attempted = False
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def create_link(source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object) -> None:
+        nonlocal link_created
+        real_link(source, destination, **kwargs)
+        link_created = True
+
+    def fail_target_stat(path: str | os.PathLike[str], *args: object, **kwargs: object) -> os.stat_result:
+        nonlocal target_stat_calls
+        if link_created and str(path) == target.name and kwargs.get("dir_fd") is not None:
+            target_stat_calls += 1
+            if target_stat_calls == 1:
+                raise FileNotFoundError("verification stat failed")
+        return real_stat(path, *args, **kwargs)
+
+    def fail_target_unlink(path: str | os.PathLike[str], *args: object, **kwargs: object) -> None:
+        nonlocal cleanup_unlink_attempted
+        if (
+            link_created
+            and not cleanup_unlink_attempted
+            and kwargs.get("dir_fd") is not None
+            and str(path) == target.name
+        ):
+            cleanup_unlink_attempted = True
+            raise PermissionError("destination cleanup denied")
+        real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", create_link)
+    monkeypatch.setattr(retrieval_engine.os, "stat", fail_target_stat)
+    monkeypatch.setattr(retrieval_engine.os, "unlink", fail_target_unlink)
+    with pytest.raises(FileNotFoundError, match="verification stat failed") as exc_info:
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert any("failed staged destination entry" in note for note in exc_info.value.__notes__)
+    assert target.exists()
+    real_unlink(target)
+
+
+def test_build_index_fails_closed_if_linux_descriptor_link_fails_before_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "missing-descriptor.db"
+    target.parent.mkdir()
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def fail_link(*_args: object, **_kwargs: object) -> None:
+        raise FileNotFoundError("descriptor path disappeared before link")
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", fail_link)
+    with pytest.raises(FileNotFoundError, match="descriptor path disappeared before link"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert not target.exists()
+
+
+def test_linux_staged_index_publication_rejects_fifo_without_blocking(tmp_path: Path) -> None:
+    if not hasattr(os, "mkfifo") or not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires a Linux FIFO and descriptor-based publication")
+    source_dir, destination_dir = tmp_path / "source", tmp_path / "destination"
+    source_dir.mkdir()
+    destination_dir.mkdir()
+    staged = source_dir / "not-a-database.db"
+    os.mkfifo(staged)
+    source_info, destination_info = source_dir.stat(), destination_dir.stat()
+    staged_info = staged.lstat()
+
+    with pytest.raises(ValueError, match="regular file"):
+        retrieval_engine._replace_staged_index(
+            staged,
+            destination_dir / "target.db",
+            staged_directory_identity=(source_info.st_dev, source_info.st_ino),
+            staged_file_identity=(staged_info.st_dev, staged_info.st_ino),
+            destination_directory_identity=(destination_info.st_dev, destination_info.st_ino),
+        )
+
+    assert list(destination_dir.iterdir()) == []
 
 
 def test_build_index_places_private_stage_on_destination_filesystem(
@@ -930,7 +1217,8 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert "/favicon.ico" in resp.text
     assert "h.quarantined_lpas" in resp.text
     assert "run.run_at_utc" in resp.text
-    assert "run.parsed_source" in resp.text
+    assert "changelogBoroughFilter" in resp.text
+    assert "run.parsed_source" not in resp.text
     assert "diff.new_pots_count" in resp.text
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("x-frame-options") == "DENY"
@@ -1610,6 +1898,7 @@ def test_changes_endpoint_matches_ui_keys(client: TestClient) -> None:
     resp = client.get("/api/changes")
     assert resp.status_code == 200
     assert resp.headers.get("cache-control") == "public, max-age=60"
+    assert "refresh_status" in resp.json()
     runs = resp.json()["runs"]
     assert isinstance(runs, list)
     if runs:
@@ -1619,6 +1908,144 @@ def test_changes_endpoint_matches_ui_keys(client: TestClient) -> None:
         assert "gates_passed" in top
         assert "diff" in top
         assert "new_pots_count" in top["diff"]
+
+
+def test_changes_endpoint_sorts_runs_newest_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    changelog_path = tmp_path / "daily_changelog.json"
+    changelog_path.write_text(json.dumps([
+        {"run_at_utc": "2027-01-01T06:00:00+00:00", "marker": "older"},
+        {"run_at_utc": "invalid", "marker": "unknown-time"},
+        {"run_at_utc": "2027-01-02T06:00:00+00:00", "marker": "newer"},
+        None,
+        "malformed-run",
+    ]), encoding="utf-8")
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", changelog_path)
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", tmp_path / "missing-status.json")
+    monkeypatch.delenv("LCC_REFRESH_STATUS", raising=False)
+
+    assert [run["marker"] for run in api_main.daily_changes()["runs"]] == [
+        "newer", "older", "unknown-time"
+    ]
+
+
+def test_changes_endpoint_prefers_deployed_refresh_status_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changelog_path = tmp_path / "daily_changelog.json"
+    changelog_path.write_text("[]", encoding="utf-8")
+    status_path = tmp_path / "last_refresh_status.json"
+    status_path.write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", changelog_path)
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    monkeypatch.setenv("LCC_REFRESH_STATUS", "failed")
+    monkeypatch.setenv("LCC_REFRESH_STATUS_SOURCE", "scheduled_workflow")
+    monkeypatch.setenv("LCC_REFRESH_STARTED_AT_UTC", "2027-01-02T06:00:00+00:00")
+    monkeypatch.setenv("LCC_REFRESH_FINISHED_AT_UTC", "2027-01-02T06:04:00+00:00")
+    monkeypatch.setenv("LCC_REFRESH_FAILURE_TYPE", "ScheduledWorkflowFailure")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "failed",
+        "source": "scheduled_workflow",
+        "started_at_utc": "2027-01-02T06:00:00+00:00",
+        "finished_at_utc": "2027-01-02T06:04:00+00:00",
+        "failure_type": "ScheduledWorkflowFailure",
+    }
+
+
+def test_changes_endpoint_marks_malformed_refresh_status_as_unreadable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changelog_path = tmp_path / "daily_changelog.json"
+    changelog_path.write_text("[]", encoding="utf-8")
+    status_path = tmp_path / "last_refresh_status.json"
+    status_path.write_text("{malformed", encoding="utf-8")
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", changelog_path)
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    monkeypatch.delenv("LCC_REFRESH_STATUS", raising=False)
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "unreadable"
+    }
+
+
+def test_changes_endpoint_rejects_invalid_runtime_refresh_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", tmp_path / "missing-status.json")
+    monkeypatch.setenv("LCC_REFRESH_STATUS", "finished")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "invalid_runtime_status"
+    }
+
+
+def test_changes_endpoint_rejects_invalid_runtime_refresh_timestamps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", tmp_path / "missing-status.json")
+    monkeypatch.setenv("LCC_REFRESH_STATUS", "completed")
+    monkeypatch.setenv("LCC_REFRESH_STARTED_AT_UTC", "not-a-timestamp")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "invalid_runtime_timestamp"
+    }
+
+
+def test_changes_endpoint_validates_local_refresh_status_and_strips_untrusted_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    status_path = tmp_path / "last_refresh_status.json"
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    monkeypatch.delenv("LCC_REFRESH_STATUS", raising=False)
+    status_path.write_text(json.dumps({
+        "status": "completed",
+        "source": "scheduled_workflow",
+        "started_at_utc": "2027-01-02T06:00:00+00:00",
+        "finished_at_utc": "2027-01-02T06:04:00+00:00",
+        "unexpected": "discard me",
+    }), encoding="utf-8")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "completed",
+        "started_at_utc": "2027-01-02T06:00:00+00:00",
+        "finished_at_utc": "2027-01-02T06:04:00+00:00",
+    }
+
+
+def test_changes_endpoint_rejects_invalid_local_refresh_status_schema(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    status_path = tmp_path / "last_refresh_status.json"
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    monkeypatch.delenv("LCC_REFRESH_STATUS", raising=False)
+    status_path.write_text(json.dumps({"status": "success"}), encoding="utf-8")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "invalid_schema"
+    }
+
+
+def test_changes_endpoint_returns_persisted_refresh_failure_without_a_changelog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    status_path = tmp_path / "last_refresh_status.json"
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", status_path)
+    status_path.write_text(
+        json.dumps({"status": "failed", "started_at_utc": "2027-01-02T06:00:00+00:00", "failure_type": "RuntimeError"}),
+        encoding="utf-8",
+    )
+
+    assert api_main.daily_changes() == {
+        "runs": [],
+        "refresh_status": {
+            "status": "failed", "started_at_utc": "2027-01-02T06:00:00+00:00", "failure_type": "RuntimeError"
+        },
+    }
 
 
 def test_request_engines_are_closed_on_success_and_error(client, monkeypatch):
