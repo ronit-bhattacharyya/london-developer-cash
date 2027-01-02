@@ -33,6 +33,7 @@ def test_missing_citation_does_not_create_a_draft() -> None:
     {"source_url": 12, "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "not-a-url", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "https://example .test/source", "page_number": "4", "verbatim_row_label": "Row"},
+    {"source_url": "https://example.test/source\x00", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "https://:443/source", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "https://example.test:99999/source", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": "  ", "verbatim_row_label": "Row"},
