@@ -604,8 +604,7 @@ def main() -> int:
         }
         with locked_live_target(prod_db) as live_target:
             old_snap = snapshot_summary(live_target)
-            # SQLite backup rejects a destination with an active transaction. promotion_lock
-            # remains held across this commit and backup, serializing all supported writers.
+            # SQLite backup rejects an active destination transaction; promotion_lock serializes supported writers.
             live_target.commit()
             with open_read_snapshot(staging_db) as staged_snapshot:
                 new_snap = snapshot_summary(staged_snapshot)

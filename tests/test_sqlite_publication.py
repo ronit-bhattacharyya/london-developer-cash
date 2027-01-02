@@ -35,7 +35,7 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     assert reader.execute("SELECT value FROM state").fetchone()[0] == "before"
     reader.close()
     with closing(sqlite3.connect(live)) as conn:
-        assert conn.execute("SELECT value FROM state").fetchone()[0] == "after"
+        assert conn.execute("SELECT value FROM state").fetchone()[0] == "after" and conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
         assert conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0] == "new"
 
 
