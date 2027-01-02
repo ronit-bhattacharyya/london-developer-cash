@@ -797,9 +797,9 @@ def verify_cell_citation(amount_gbp: int | float, row_label: str, cells: list[Ta
         allow_unit_suffix=cell.unit_scale == 1_000_000,
     )
     if parsed is None or cell.unit_scale is None:
-        return False, None, f"no exact numeric cell matched row_label='{row_label}'"
+        return False, None, f"no exact numeric cell matched row_label={row_label!r}"
     drift = abs(parsed * Decimal(str(cell.unit_scale)) - Decimal(str(amount_gbp)))
-    return (True, cell, "matched") if drift == 0 else (False, cell, f"cell mismatch{' (> £1,000 drift)' if drift > 1000.0 else ''}: expected £{amount_gbp:,.2f}, got '{cell.raw_cell_text}' (drift £{drift:,.2f})")
+    return (True, cell, "matched") if drift == 0 else (False, cell, f"cell mismatch{' (> £1,000 drift)' if drift > 1000.0 else ''}: expected £{amount_gbp:,.2f}, got {cell.raw_cell_text!r} (drift £{drift:,.2f})")
 
 
 def load_cells_for_document(

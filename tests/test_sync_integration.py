@@ -164,6 +164,9 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     # stay quarantined, so only fully unverified inventories remain blocked.
     assert len(cell_quarantines) == 13
     assert all(case["passed"] for case in cell_quarantines)
+    # This integration fixture intentionally rewrites source citations to a
+    # synthetic local HTML table; these metrics check pipeline behavior, not
+    # independent council-source accuracy.
     assert all(case["exact_source_values_retained"] for case in cell_quarantines)
     assert all(case["production_quarantine_enforced"] for case in cell_quarantines)
     assert report["metrics"]["unverified_source_value_precision"] == 1.0

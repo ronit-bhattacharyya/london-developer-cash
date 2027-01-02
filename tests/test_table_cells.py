@@ -101,6 +101,23 @@ def test_html_cell_verification_requires_one_exact_cell() -> None:
     assert not table_cells.verify_cell_citation(250, "Cycleway", page_bound_cells, col_header="Amount", table_id="t1", page_numbers={2})[0]
 
 
+def test_cell_audit_messages_escape_untrusted_line_controls() -> None:
+    cell = table_cells.TableCell(1, "t1", 1, 1, "Known row", "Amount", "£100")
+    ok, _, row_message = table_cells.verify_cell_citation(
+        100, "Unknown row\n\x1b[31m", [cell], col_header="Amount", table_id="t1"
+    )
+    assert not ok
+    assert "\\n" in row_message and "\\x1b" in row_message
+    assert "\n" not in row_message and "\x1b" not in row_message
+
+    ok, _, cell_message = table_cells.verify_cell_citation(
+        100, "Known row", [cell], col_header="Amount", table_id="t1", raw_cell_text="£99\n\x1b[31m"
+    )
+    assert not ok
+    assert "\\n" in cell_message and "\\x1b" in cell_message
+    assert "\n" not in cell_message and "\x1b" not in cell_message
+
+
 def test_cell_semantics_use_the_exact_measure_column_and_planning_obligation_context() -> None:
     planning_obligation_spend = table_cells.TableCell(
         14,
@@ -365,6 +382,8 @@ def test_real_southwark_pdf_exposes_hash_pinned_unspent_cells() -> None:
     root = Path(__file__).resolve().parent.parent
     parsed = json.loads((root / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
     source = next(document for document in parsed["source_documents"] if document.get("doc_role") == "main_ifs")
+    # Trusted first-party CI hydrates this exact source from the read-only GCS
+    # artifact before pytest; a missing document intentionally fails this test.
     pdf_path = root / source["local_path"]
     assert hashlib.sha256(pdf_path.read_bytes()).hexdigest() == source["sha256"]
 

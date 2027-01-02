@@ -981,6 +981,21 @@ def extract_cited_refs(diff_text: str) -> tuple[list[tuple[str, int, str | None]
     return int_refs, str_refs
 
 
+def _round_robin_cited_refs(
+    refs: list[tuple[str, Any, str | None]],
+) -> list[tuple[str, Any, str | None]]:
+    """Spread the bounded upfront source-read budget across every in-scope LPA."""
+    by_lpa: OrderedDict[str, list[tuple[str, Any, str | None]]] = OrderedDict()
+    for ref in refs:
+        by_lpa.setdefault(ref[0], []).append(ref)
+    ordered: list[tuple[str, Any, str | None]] = []
+    while any(by_lpa.values()):
+        for lpa_refs in by_lpa.values():
+            if lpa_refs:
+                ordered.append(lpa_refs.pop(0))
+    return ordered
+
+
 def _url_match_status(cited_url: str | None, entry: dict[str, Any]) -> tuple[bool, str]:
     if not cited_url:
         return True, ""
@@ -1136,13 +1151,38 @@ def build_upfront_extracts(
         pg_inc += 1
         ev_lpas.add(code)
 
-    for code, page_num, ref_url in int_refs:
+    round_robin_int_refs = _round_robin_cited_refs(int_refs)
+    round_robin_str_refs = _round_robin_cited_refs(str_refs)
+
+    # Reserve the first cited page/section for each changed parsed record before
+    # spending the bounded budget on additional citations from one LPA.
+    first_label_refs: set[tuple[str, str, str | None]] = set()
+    for code in sorted(parsed_lpas):
+        if code in miss_lpas:
+            continue
+        first_page_ref = next((ref for ref in round_robin_int_refs if ref[0] == code), None)
+        if first_page_ref is not None:
+            append_page(code, int(first_page_ref[1]), "first cited page for changed parsed record", first_page_ref[2])
+            continue
+        first_label_ref = next((ref for ref in round_robin_str_refs if ref[0] == code), None)
+        if first_label_ref is not None:
+            label, ref_url = str(first_label_ref[1]), first_label_ref[2]
+            first_label_refs.add((code, label, ref_url))
+            attempts += 1
+            hit = search_raw_text_tool(code, label, max_matches=1, **ctx)
+            matches = hit.get("matches") if hit.get("ok") else []
+            if matches:
+                append_page(code, int(matches[0]["page"]), f"first cited label {label!r}", ref_url)
+
+    for code, page_num, ref_url in round_robin_int_refs:
         if _full():
             break
         append_page(code, page_num, "cited in diff", ref_url)
-    for code, label, ref_url in str_refs:
+    for code, label, ref_url in round_robin_str_refs:
         if _full():
             break
+        if (code, label, ref_url) in first_label_refs:
+            continue
         _chk(deadline)
         if not _url_match_status(ref_url, manifest.get(code) or {})[0]:
             continue
