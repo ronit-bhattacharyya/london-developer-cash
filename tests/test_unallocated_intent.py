@@ -45,6 +45,8 @@ def engine(tmp_path: Path):
     "cycling funds yet to be spent",
     "cycling funds not spent",
     "cycling funds have not been spent",
+    "cycling funds haven't been spent",
+    "cycling funds hasn't been spent",
 ])
 def test_unspent_paraphrases_exclude_spent_and_unreceived(engine, query: str) -> None:
     result = engine.search(query, borough="Southwark", top_k=10)
@@ -56,3 +58,10 @@ def test_unallocated_never_includes_a_committed_allocation(engine) -> None:
     assert {row["status"] for row in result["results"]} == {"unallocated"}
     conflict = engine.search("unallocated cycling", borough="Southwark", status="allocated_unspent")
     assert conflict["results"] == []
+
+
+def test_negated_unallocated_intent_excludes_unallocated_records(engine) -> None:
+    result = engine.search("cycling funds not unallocated", borough="Southwark", top_k=10)
+    assert {row["status"] for row in result["results"]} == {
+        "allocated_unspent", "spent_in_year", "secured_not_received", "allocation_reported"
+    }

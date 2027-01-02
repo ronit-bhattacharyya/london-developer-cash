@@ -30,9 +30,10 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
+NEGATED_UNALLOCATED_QUERY_RE = re.compile(r"\bnot\s+(?:currently\s+)?unallocated\b", re.IGNORECASE)
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
 BOROUGH_ALIASES: dict[str, str] = {
@@ -664,7 +665,9 @@ class LCCRetrievalEngine:
             clauses.append("category = ?")
             params.append(category)
         if UNSPENT_QUERY_RE.search(query):
-            if re.search(r"\bunallocated\b", query, re.IGNORECASE):
+            if NEGATED_UNALLOCATED_QUERY_RE.search(query):
+                clauses.append("status != 'unallocated'")
+            elif re.search(r"\bunallocated\b", query, re.IGNORECASE):
                 clauses.append("status = 'unallocated'")
             else:
                 clauses.append("status IN ('unallocated', 'allocated_unspent')")
