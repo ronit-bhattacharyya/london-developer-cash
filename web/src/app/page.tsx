@@ -182,11 +182,15 @@ export default function LCCBoroughSearchPage() {
               {boroughs.map((b) => {
                 const suffix =
                   isQuarantined(b)
-                    ? "(Quarantined; excluded from search)"
+                    ? b.compliance_status === "published_date_unknown"
+                      ? "(Published; date unknown; quarantined)"
+                      : "(Quarantined; excluded from search)"
                     : b.compliance_status === "missing_2025_26"
                     ? "(IFS Missing)"
                     : b.compliance_status === "published_late"
                     ? "(Published late)"
+                    : b.compliance_status === "published_date_unknown"
+                    ? "(Published; date unknown)"
                     : b.compliance_status === "legacy_transition"
                     ? needsHumanReview(b)
                       ? "(Legacy; review pending)"

@@ -365,7 +365,7 @@
           <label for="scoreFilter" style="margin:0;">Filter status:</label>
           <select id="scoreFilter">
             <option value="">All coverage entries</option>
-            <option value="published">Published 2025/26 (on time or late)</option>
+            <option value="published">Published 2025/26</option>
             <option value="missing_2025_26">Missing 2025/26 (FOI)</option>
             <option value="legacy_transition">Legacy transition</option>
             <option value="quarantined">Quarantined only</option>
@@ -448,6 +448,7 @@
       return `${text}\n\n${sender}`;
     };
 
+    const publishedStatuses = ["published_on_time", "published_late", "published_date_unknown"];
     const needsHumanReview = (b) => Boolean(b.needs_human_review);
     const isQuarantined = (b) =>
       b.compliance_status !== "legacy_transition" && Boolean(needsHumanReview(b) || b.quarantined);
@@ -457,12 +458,19 @@
         const review = needsHumanReview(b) ? ' <span class="pill red">Review pending</span>' : "";
         return `<span class="pill">Legacy</span>${review}`;
       }
+      const labels = {
+        published_on_time: b.publication_date ? "Published on time" : "Published",
+        published_late: b.publication_date ? "Published late" : "Published",
+        published_date_unknown: "Published; date unknown",
+      };
+      const pub = labels[b.compliance_status]
+        ? `<span class="pill green">${labels[b.compliance_status]}</span>`
+        : "";
       if (isQuarantined(b)) {
         const tip = (b.reconciliation_flags || []).join(" | ") || "Quarantined pending human audit reconciliation";
-        return `<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
+        return `${pub ? pub + " " : ""}<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
       }
-      if (b.compliance_status === "published_on_time") return '<span class="pill green">Published on time</span>';
-      if (b.compliance_status === "published_late") return '<span class="pill green">Published late</span>';
+      if (pub) return pub;
       if (b.compliance_status === "missing_2025_26") return '<span class="pill amber">IFS Missing</span>';
       return `<span class="pill">${esc(b.compliance_status)}</span>`;
     };
@@ -501,11 +509,14 @@
       state.health = h;
       const cb = h.lpa_compliance_breakdown || {};
       const qCount = Number(h.quarantined_lpas || 0);
+      const publishedCount = h.published_lpas == null
+        ? publishedStatuses.reduce((sum, status) => sum + Number(cb[status] || 0), 0)
+        : Number(h.published_lpas);
       document.getElementById("healthBox").innerHTML = `
         <div><strong>Index built:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
         <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (matching MCIL labels filtered: ${esc(h.skipped_mcil)})</div>
         <div class="health-stats">
-          <span class="pill green">${esc(Number(cb.published_on_time || 0) + Number(cb.published_late || 0))} published (${esc(cb.published_on_time || 0)} on time, ${esc(cb.published_late || 0)} late)</span>
+          <span class="pill green">${esc(publishedCount)} published (${esc(cb.published_on_time || 0)} on time, ${esc(cb.published_late || 0)} late, ${esc(cb.published_date_unknown || 0)} date unknown)</span>
           <span class="pill red">${esc(qCount)} quarantined</span>
           <span class="pill amber">${esc(cb.missing_2025_26 || 0)} missing / FOI</span>
           <span class="pill">${esc(cb.legacy_transition || 0)} legacy</span>
@@ -525,6 +536,7 @@
         if (isQuarantined(b)) suffix = " (Quarantined)";
         else if (b.compliance_status === "missing_2025_26") suffix = " (IFS Missing)";
         else if (b.compliance_status === "published_late") suffix = " (Published late)";
+        else if (b.compliance_status === "published_date_unknown") suffix = " (Published; date unknown)";
         else if (b.compliance_status === "legacy_transition") suffix = " (Legacy)";
         return `<option value="${esc(b.lpa_name)}">${esc(b.lpa_name)}${suffix}</option>`;
       }).join("");
@@ -911,7 +923,7 @@
       const rows = state.boroughs.filter((b) => {
         if (!f) return true;
         if (f === "quarantined") return isQuarantined(b);
-        if (f === "published") return b.compliance_status === "published_on_time" || b.compliance_status === "published_late";
+        if (f === "published") return publishedStatuses.includes(b.compliance_status);
         return b.compliance_status === f;
       });
       document.getElementById("scoreSummary").textContent = `${rows.length} of ${state.boroughs.length} LPAs`;
