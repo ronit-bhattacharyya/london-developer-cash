@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from scripts.extract_and_validate import extract_docx_pages_with_table_breaks, validate_record
+from scripts.publication_provenance import is_verified_main_ifs_source
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
@@ -127,14 +128,25 @@ def _valid_base_record() -> dict[str, Any]:
     }
 
 
+def _unknown_date_record() -> dict[str, Any]:
+    record = _valid_base_record()
+    source_record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["lpa_code"] = "E09000033"
+    record["lpa_name"] = "Westminster"
+    record["compliance_status"] = "published_date_unknown"
+    record["publication_date"] = None
+    main_ifs = next(dict(doc) for doc in source_record["source_documents"] if doc.get("doc_role") == "main_ifs")
+    main_ifs["reporting_year"] = "2025/26"
+    record["source_documents"] = [main_ifs]
+    return record
+
+
 def null_or_str(val: str | None) -> str | None:
     return val
 
 
 def test_published_without_known_date_is_valid_but_cannot_assert_a_date() -> None:
-    rec = _valid_base_record()
-    rec["compliance_status"] = "published_date_unknown"
-    rec["publication_date"] = None
+    rec = _unknown_date_record()
     ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
     assert ok, errors
 
@@ -156,13 +168,64 @@ def test_published_without_known_date_is_valid_but_cannot_assert_a_date() -> Non
      ("local_path", "../outside.pdf"), ("local_path", "raw/borough/../../outside.pdf")],
 )
 def test_unknown_publication_date_requires_recorded_provenance(field: str, value: str) -> None:
-    rec = _valid_base_record()
-    rec["compliance_status"] = "published_date_unknown"
-    rec["publication_date"] = None
+    rec = _unknown_date_record()
     rec["source_documents"][0][field] = value
     ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
     assert not ok
     assert any("source_documents" in error for error in errors)
+
+
+def test_timed_publication_status_requires_date_and_matches_deadline() -> None:
+    rec = _valid_base_record()
+    rec["publication_date"] = None
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("published_on_time requires an ISO publication_date" in error for error in errors)
+
+    rec["publication_date"] = "2027-01-01"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("requires compliance_status published_late" in error for error in errors)
+
+    rec["compliance_status"] = "published_late"
+    rec["publication_date"] = "2026-12-31"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("requires compliance_status published_on_time" in error for error in errors)
+
+
+def test_unknown_date_source_binds_manifest_record_to_local_bytes(tmp_path: Path) -> None:
+    payload = b"Westminster 2025/26 Infrastructure Funding Statement"
+    digest = hashlib.sha256(payload).hexdigest()
+    url = "https://www.westminster.gov.uk/ifs.pdf"
+    local_path = "raw/E09000033/ifs.pdf"
+    doc = {
+        "url": url,
+        "doc_role": "main_ifs",
+        "reporting_year": "2025/26",
+        "sha256": digest,
+        "local_path": local_path,
+        "file_type": "pdf",
+    }
+    manifest_entry = {
+        "status": "downloaded",
+        "bytes_written": len(payload),
+        "url": url,
+        "final_url": url,
+        "sha256": digest,
+        "local_path": local_path,
+        "file_type": "pdf",
+    }
+    source_file = tmp_path / "raw" / "E09000033" / "ifs.pdf"
+    source_file.parent.mkdir(parents=True)
+    source_file.write_bytes(payload)
+    assert is_verified_main_ifs_source(
+        doc, "E09000033", "westminster.gov.uk", "2025/26", manifest_entry, tmp_path / "raw"
+    )
+    source_file.write_bytes(b"tampered document")
+    assert not is_verified_main_ifs_source(
+        doc, "E09000033", "westminster.gov.uk", "2025/26", manifest_entry, tmp_path / "raw"
+    )
 
 
 def test_clean_record_and_story_h2_schema_extensions() -> None:

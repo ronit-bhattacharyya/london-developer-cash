@@ -136,13 +136,9 @@ def test_unknown_publication_date_counts_as_published_and_can_be_quarantined(
     record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
     record["compliance_status"] = "published_date_unknown"
     record["publication_date"] = None
-    record["source_documents"] = [{
-        "url": "https://www.westminster.gov.uk/ifs.pdf",
-        "file_type": "pdf",
-        "sha256": "0" * 64,
-        "local_path": "raw/E09000033/ifs_2025_26.pdf",
-        "doc_role": "main_ifs",
-    }]
+    main_ifs = next(dict(doc) for doc in record["source_documents"] if doc.get("doc_role") == "main_ifs")
+    main_ifs["reporting_year"] = "2025/26"
+    record["source_documents"] = [main_ifs]
     record["reconciliation_checks"]["needs_human_review"] = True
     record["reconciliation_checks"]["flags"] = ["Source requires reconciliation"]
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
@@ -169,9 +165,10 @@ def test_index_rejects_unknown_publication_date_without_a_main_source(tmp_path: 
     parsed.mkdir()
     record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
     record["compliance_status"] = "published_date_unknown"
+    record["publication_date"] = None
     record["source_documents"] = []
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(ValueError, match="requires council-hosted main IFS provenance"):
+    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
         build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
 
 
@@ -179,6 +176,7 @@ def test_index_rejects_unknown_publication_date_without_a_main_source(tmp_path: 
     ("field", "value"),
     [("url", "https://example.gov.uk/ifs.pdf"),
      ("url", "https://westminster.gov.uk.example.org/ifs.pdf"),
+     ("url", "https://www.westminster.gov.uk\\@example.org/ifs.pdf"),
      ("url", "https://user@www.westminster.gov.uk/ifs.pdf"),
      ("url", "https://www.westminster.gov.uk:bad/ifs.pdf"),
      ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
@@ -191,12 +189,13 @@ def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Pat
     parsed.mkdir()
     record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
     record["compliance_status"] = "published_date_unknown"
-    doc = {"url": "https://www.westminster.gov.uk/ifs.pdf", "doc_role": "main_ifs",
-           "sha256": "0" * 64, "local_path": "raw/E09000033/ifs.pdf"}
+    record["publication_date"] = None
+    doc = next(dict(source) for source in record["source_documents"] if source.get("doc_role") == "main_ifs")
+    doc["reporting_year"] = "2025/26"
     doc[field] = value
     record["source_documents"] = [doc]
     (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(ValueError, match="requires council-hosted main IFS provenance"):
+    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
         build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
 
 

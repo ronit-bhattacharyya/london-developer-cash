@@ -3,7 +3,7 @@
   "lpa_name": "Kingston upon Thames",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2026-12-30T15:34:30Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "pdf",
       "sha256": "900ac030fdaa0f1a752df6d6d473be4c30c4fb19fad066cb1d3f4fe579865aaf",
       "local_path": "raw/E09000021/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {

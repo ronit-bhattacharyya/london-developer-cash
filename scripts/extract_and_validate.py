@@ -33,6 +33,23 @@ else:
     from extraction.pagination import extract_html_sections_with_meta
 
 try:
+    from scripts.publication_provenance import (
+        DEFAULT_RAW_DIR,
+        is_verified_main_ifs_source,
+        load_manifest,
+        load_primary_domains,
+        publication_timing_error,
+    )
+except ModuleNotFoundError:
+    from publication_provenance import (
+        DEFAULT_RAW_DIR,
+        is_verified_main_ifs_source,
+        load_manifest,
+        load_primary_domains,
+        publication_timing_error,
+    )
+
+try:
     import jsonschema
 except ImportError:
     jsonschema = None
@@ -676,6 +693,27 @@ def validate_record(
             errors.append(f"Schema error at {loc}: {err.message}")
 
     status = data.get("compliance_status")
+    timing_error = publication_timing_error(status, data.get("publication_date"), data.get("reporting_year"))
+    if timing_error:
+        errors.append(timing_error)
+    if status == "published_date_unknown":
+        source_raw_dir = raw_dir or DEFAULT_RAW_DIR
+        source_manifest = manifest if isinstance(manifest, dict) else load_manifest(source_raw_dir)
+        try:
+            primary_domains = load_primary_domains()
+        except OSError:
+            primary_domains = {}
+        code = str(data.get("lpa_code") or "")
+        domain = primary_domains.get(code, "")
+        docs = data.get("source_documents") or []
+        if not any(
+            is_verified_main_ifs_source(
+                doc, code, domain, data.get("reporting_year"), source_manifest.get(code), source_raw_dir
+            )
+            for doc in docs
+        ):
+            errors.append("published_date_unknown requires a 2025/26 main IFS source matching raw/manifest.json")
+
     if status == "missing_2025_26":
         if not isinstance(data.get("transport_and_active_travel_pots"), list) or data["transport_and_active_travel_pots"]:
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")
