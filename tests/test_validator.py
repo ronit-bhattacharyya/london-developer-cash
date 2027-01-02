@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 from scripts.extract_and_validate import (
     _amount_appears_on_page,
+    _greenwich_transport_amount_in_prose,
+    _richmond_cil_balance_after_placeholders,
     extract_docx_pages_with_table_breaks,
     validate_record,
 )
@@ -29,9 +31,6 @@ SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encodin
         (187_304.0, "June 2025 187,304.00"),
         (650_937.70, "1,050,664.17 650,937.70"),
         (173_239.01, "Phase 2 173,239.01"),
-        (108_023.0, "cycling improvements including (£108,023)."),
-        (225_402.0, "Traffic Orders 2025/26 (£225,402) – design and delivery"),
-        (9_610_624.46, "CIL Outstanding Balance - - 9,610,624.46"),
     ],
 )
 def test_amount_verifier_accepts_exact_source_amount_contexts(amount: float, page_text: str) -> None:
@@ -48,6 +47,41 @@ def test_amount_verifier_accepts_exact_source_amount_contexts(amount: float, pag
 )
 def test_amount_verifier_rejects_scaled_or_negative_lookalikes(amount: float, page_text: str) -> None:
     assert not _amount_appears_on_page(amount, page_text)
+
+
+@pytest.mark.parametrize(
+    ("amount", "label", "page_text", "expected"),
+    [
+        (
+            108_023.0,
+            "Cycling improvements to cycling facilities, including Cycle paths, Training and the Greenwich Town Centre Liveable Neighbourhood scheme (£108,023)",
+            "Cycling improvements to cycling facilities, including Cycle paths, Training and the Greenwich Town Centre Liveable Neighbourhood scheme (£108,023)",
+            True,
+        ),
+        (
+            225_402.0,
+            "Traffic Orders 2025/26 (£225,402) – The design and delivery of Traffic Orders across the borough including CPZ and junction redesign",
+            "Traffic Orders 2025/26 (£225,402) – The design and delivery of Traffic Orders across the borough including CPZ and junction redesign",
+            True,
+        ),
+        (108_023.0, "Strategic CIL (£108,023)", "Strategic CIL (£108,023)", False),
+    ],
+)
+def test_greenwich_parenthesized_prose_exception_requires_exact_source_row(
+    amount: float, label: str, page_text: str, expected: bool
+) -> None:
+    assert _greenwich_transport_amount_in_prose(amount, label, page_text) is expected
+
+
+def test_richmond_balance_exception_requires_the_exact_row_and_amount() -> None:
+    page = "CIL Outstanding Balance - - 9,610,624.46 * Years 1-3"
+    assert _richmond_cil_balance_after_placeholders(9_610_624.46, "CIL Outstanding Balance", page)
+    assert not _richmond_cil_balance_after_placeholders(
+        9_610_624.46, "Other CIL balance", page
+    )
+    assert not _richmond_cil_balance_after_placeholders(
+        9_610_624.45, "CIL Outstanding Balance", page
+    )
 
 
 def test_bromley_docx_citations_mark_unavailable_pagination() -> None:
@@ -67,6 +101,56 @@ def test_bromley_docx_citations_mark_unavailable_pagination() -> None:
     assert any(
         flag.startswith("BROMLEY_DOCX_PAGE_LOCATORS_WITHHELD:")
         for flag in record["reconciliation_checks"]["flags"]
+    )
+
+
+def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
+    import hashlib
+
+    from pypdf import PdfReader
+
+    record = json.loads((REPO_ROOT / "parsed" / "E09000016.json").read_text(encoding="utf-8"))
+    expected = {
+        "Bikeability Training": 50_000.0,
+        "Cycle Parking Improvements at Hornchurch Station": 20_751.9,
+    }
+    pots = {
+        pot["citation"]["verbatim_row_label"]: pot
+        for pot in record["transport_and_active_travel_pots"]
+    }
+    manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
+    source = manifest["E09000016"]
+    raw_path = REPO_ROOT / source["local_path"]
+    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+    pages = PdfReader(str(raw_path)).pages
+    page_12, page_14, page_17, page_18 = (
+        pages[index - 1].extract_text() or "" for index in (12, 14, 17, 18)
+    )
+
+    for label, amount in expected.items():
+        pot = pots[label]
+        assert pot["amount_gbp"] == amount
+        assert pot["status"] == "unverified"
+        assert label in page_12 and f"{amount:,.2f}" in page_12
+        assert label in page_17 or label in page_18
+    assert "36,064.18" in page_14
+    assert "5,920.00" in page_14
+    assert record["reconciliation_checks"]["needs_human_review"] is True
+
+
+def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> None:
+    import hashlib
+
+    from pypdf import PdfReader
+
+    manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
+    source = manifest["E09000027"]
+    raw_path = REPO_ROOT / source["local_path"]
+    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+    page_2 = PdfReader(str(raw_path)).pages[1].extract_text() or ""
+    assert "CIL Outstanding Balance - - 9,610,624.46" in " ".join(page_2.split())
+    assert _richmond_cil_balance_after_placeholders(
+        9_610_624.46, "CIL Outstanding Balance", page_2
     )
 
 

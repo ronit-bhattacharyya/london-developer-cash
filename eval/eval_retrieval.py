@@ -51,7 +51,7 @@ def _candidate_index_rows(db_path: Path, table: str) -> list[tuple]:
     with closing(sqlite3.connect(db_path)) as connection:
         if table == "meta":
             rows = connection.execute(
-                "SELECT key, value FROM meta WHERE key NOT IN ('built_at_utc', 'parsed_snapshot_sha256') ORDER BY key"
+                "SELECT key, value FROM meta WHERE key NOT IN ('built_at_utc', 'parsed_snapshot_sha256', 'sync_promotion_id') ORDER BY key"
             ).fetchall()
             return [(key, json.loads(value) if key == "idf_json" else value) for key, value in rows]
         query = f"SELECT * FROM {table} ORDER BY 1"

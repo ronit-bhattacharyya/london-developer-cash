@@ -579,7 +579,6 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 "," in c_low
                 and re.search(r"(?:(?:19|20)\d{2}|\.\d{2}|[a-z]+\s+\d)\s+$", prior_ctx)
             )
-            is_double_dash_placeholder = bool(re.search(r"(?:^|\s)-\s+-\s+$", prior_ctx))
             if (
                 not is_distinct_prior_cell
                 and re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()])
@@ -589,6 +588,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
+                is_double_dash_placeholder = bool(re.search(r"(?:^|\s)-\s+-\s+$", prior_ctx))
                 if (
                     (left.endswith("-") and not is_double_dash_placeholder)
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
@@ -597,11 +597,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                     or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
                 ):
                     continue
-                if (
-                    left.endswith("(")
-                    and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after)
-                    and re.search(r"£\s*\($", raw_left)
-                ):
+                if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
             return True
     return False
@@ -620,6 +616,36 @@ def _positive_strategic_remainder_in_prose(amount: float, label: str, page_text:
     phrase = normalized_label.rstrip(".")
     normalized_page = " ".join(page_text.casefold().split())
     return bool(re.search(rf"(?:^|[.!?][)\"'\u201d\u2019]?\s+){re.escape(phrase)}(?=\.(?:\s|$)|$)", normalized_page))
+
+
+def _greenwich_transport_amount_in_prose(amount: float, label: str, page_text: str) -> bool:
+    """Accept only the two cited Greenwich project totals printed in parentheses."""
+    accepted_rows = {
+        Decimal("108023.00"): (
+            "Cycling improvements to cycling facilities, including Cycle paths, Training and the "
+            "Greenwich Town Centre Liveable Neighbourhood scheme (£108,023)"
+        ),
+        Decimal("225402.00"): (
+            "Traffic Orders 2025/26 (£225,402) – The design and delivery of Traffic Orders across "
+            "the borough including CPZ and junction redesign"
+        ),
+    }
+    normalized_label = " ".join(label.casefold().split())
+    expected_label = accepted_rows.get(Decimal(str(amount)).quantize(Decimal("0.01")))
+    if expected_label is None or normalized_label != " ".join(expected_label.casefold().split()):
+        return False
+    normalized_page = " ".join(page_text.casefold().split())
+    return normalized_label in normalized_page
+
+
+def _richmond_cil_balance_after_placeholders(amount: float, label: str, page_text: str) -> bool:
+    """Verify Richmond's exact CIL balance after its two blank prior-period columns."""
+    if Decimal(str(amount)).quantize(Decimal("0.01")) != Decimal("9610624.46"):
+        return False
+    if " ".join(label.casefold().split()) != "cil outstanding balance":
+        return False
+    normalized_page = " ".join(page_text.casefold().split())
+    return bool(re.search(r"cil outstanding balance\s*-\s*-\s*9,610,624\.46", normalized_page))
 
 
 def _label_token_overlap(label: str, page_text: str) -> float:
@@ -1300,6 +1326,14 @@ def validate_record(
             elif not _amount_appears_on_page(float(amt), page_text) and not (
                 path == "cil.para_1l_i_retained_in_year_strategic"
                 and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
+            ) and not (
+                lpa_code == "E09000011"
+                and path.startswith("pot[")
+                and _greenwich_transport_amount_in_prose(float(amt), lbl, page_text)
+            ) and not (
+                lpa_code == "E09000027"
+                and path == "cil.total_unspent_borough_cil_gbp"
+                and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
             ):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
