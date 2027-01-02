@@ -48,6 +48,8 @@ def engine(tmp_path: Path):
     "cycling funds are not currently spent",
     "cycling funds haven't been spent",
     "cycling funds hasn't been spent",
+    "cycling funds wasn't spent",
+    "cycling funds weren't spent",
 ])
 def test_unspent_paraphrases_exclude_spent_and_unreceived(engine, query: str) -> None:
     result = engine.search(query, borough="Southwark", top_k=10)
@@ -64,6 +66,8 @@ def test_unallocated_never_includes_a_committed_allocation(engine) -> None:
 @pytest.mark.parametrize("query", [
     "cycling funds not unallocated",
     "cycling funds not yet unallocated",
+    "cycling is not unallocated",
+    "cycling funds are not unallocated",
     "cycling isn't unallocated",
     "cycling funds aren't unallocated",
 ])

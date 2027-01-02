@@ -30,15 +30,15 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
 SPENT_NEGATION_QUERY_RE = re.compile(
-    r"\b(?:(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    r"\b(?:(?:have\s+|has\s+|are\s+|is\s+|was\s+|were\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
 NEGATED_UNALLOCATED_QUERY_RE = re.compile(
-    r"\b(?:(?:not\s+(?:(?:currently|yet)\s+)?unallocated)|(?:(?:isn't|aren't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?unallocated))\b",
+    r"\b(?:(?:(?:is|are|was|were)\s+)?not\s+(?:(?:currently|yet)\s+)?unallocated|(?:isn't|aren't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?unallocated)\b",
     re.IGNORECASE,
 )
 NEGATED_UNSPENT_QUERY_RE = re.compile(
