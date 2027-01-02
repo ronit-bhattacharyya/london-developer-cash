@@ -82,11 +82,11 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl)\b",
+    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl)\b",
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:contributions?|funds?|payments?|grants?|(?<!borough )cil)\b",
+    r"\b(?:contributions?|fund(?:s|ing)?|payments?|grants?|(?<!borough )cil)\b",
     re.IGNORECASE,
 )
 _MCIL_CLAUSE_BOUNDARY_RE = re.compile(r";|\n|(?<!\d)\.(?!\d)")
@@ -105,7 +105,7 @@ def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
         r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
         r"|\bbut\s+(?:is\s+|are\s+)?included\b"
         r"|(?<!not\s)\b(?:(?:which|that)\s+(?:is|are)\s+included|included\s+in\s+(?:this|the)\b)",
-        prefix + " " + tail[:80],
+        prefix + " " + tail,
         re.IGNORECASE,
     ):
         return False
