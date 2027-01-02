@@ -326,18 +326,32 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 after = compact_text[m.end() + m_ill.end() : m.end() + m_ill.end() + 40]
             elif (
                 re.match(r"^[a-z0-9_]", after)
-                or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
+                or re.match(r"^\s*(?:k|m|mn|bn|million|billion|thousand)\b", after)
+                or (
+                    re.match(r"^\s*b\b", after)
+                    and not (
+                        ("," in c_low or amount >= 1000.0)
+                        and re.match(r"^\s+b\s+[a-z]", after)
+                    )
+                )
                 or ("." not in c_low and re.match(r"^\s\d{3}(?!\d)", after))
             ):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
                 continue
-            if re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()]) and re.match(r"^\d{3}(?:[.,]|$)", c_low):
+            if (
+                "," not in c_low
+                and re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()])
+                and re.match(r"^\d{3}(?:[.,]|$)", c_low)
+            ):
                 continue
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                if left.endswith("-") or raw_left.endswith(("\u2013", "\u2014", "\u2015")) or after.startswith(("-", "\u2013", "\u2014", "\u2015")) or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
+                is_prior_nil_dash_cells = bool(
+                    re.search(r"(?:^|\s)-\s+-\s+$", compact_text[max(0, m.start() - 8) : m.start()])
+                )
+                if (not is_prior_nil_dash_cells and (left.endswith("-") or raw_left.endswith(("\u2013", "\u2014", "\u2015")))) or after.startswith(("-", "\u2013", "\u2014", "\u2015")) or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12]):
                     continue
                 if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
                     continue
