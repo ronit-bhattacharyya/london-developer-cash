@@ -519,8 +519,8 @@
       "site_address": "North Acton",
       "postcode": null,
       "ward": null,
-      "lat": 51.523577,
-      "lon": -0.259782,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Delivering public realm improvements in North Acton.",
       "citation": {
@@ -579,8 +579,8 @@
       "site_address": "North Acton",
       "postcode": null,
       "ward": null,
-      "lat": 51.523577,
-      "lon": -0.259782,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified; no duplicate confirmed] Design costs for elements of the North Acton Public Realm Prospectus.",
       "citation": {
