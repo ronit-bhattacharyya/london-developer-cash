@@ -46,6 +46,14 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
                     del section[key]
         checks = record["reconciliation_checks"]
         checks["cil_retained_sum_diff_gbp"] = checks["s106_retained_sum_diff_gbp"] = None
+        # Skip only the two source-hash-pinned City S106 rows when synthesizing fixture URLs/HTML.
+        if code == "E09000001":
+            from scripts.city_s106_exception import is_verified_city_s106_spend
+            docs = record.get("source_documents") or []
+            record["transport_and_active_travel_pots"] = [
+                p for p in record.get("transport_and_active_travel_pots", [])
+                if not is_verified_city_s106_spend(code, docs, p)
+            ]
         for index, pot in enumerate(record.get("transport_and_active_travel_pots", [])):
             citation = pot["citation"]
             label = re.sub(r"\[[^]]*\]", "", str(citation.get("verbatim_row_label") or "")).strip()
