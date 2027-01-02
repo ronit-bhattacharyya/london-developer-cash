@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import sys
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from scripts.extract_and_validate import (
     _greenwich_transport_amount_in_prose,
     _richmond_cil_balance_after_placeholders,
     extract_docx_pages_with_table_breaks,
+    main,
     validate_record,
 )
 from scripts.publication_provenance import is_verified_main_ifs_source
@@ -740,6 +742,17 @@ def test_h1_2_strict_requires_field_level_citations_for_headline_amounts() -> No
     ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
     assert ok is False
     assert any("total_unspent_borough_cil_gbp" in error and "field-level citation" in error for error in errors)
+
+
+def test_audit_strict_requires_raw_dir_for_source_cell_verification(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["extract_and_validate.py", "--parsed-dir", str(REPO_ROOT / "parsed"), "--schema", str(REPO_ROOT / "config" / "ifs_schema.json"), "--audit-strict"],
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
 
 
 @pytest.mark.parametrize(
