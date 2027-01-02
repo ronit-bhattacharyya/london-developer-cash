@@ -205,6 +205,18 @@ def test_map_endpoint(map_client: TestClient) -> None:
         assert cit["verbatim_row_label"]
 
 
+def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
+    data = client.get("/api/map").json()
+    assert data["counts"]["records"] > 0
+    with sqlite3.connect(api_main.DB_PATH) as connection:
+        quarantined = {
+            row[0]
+            for row in connection.execute("SELECT lpa_code FROM lpas WHERE needs_human_review = 1")
+        }
+    assert all(record["lpa_code"] not in quarantined for record in data["records"])
+    assert all(record["status"] not in ("unverified", "allocation_reported") for record in data["records"])
+
+
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     quar = client.post(
         "/api/search",

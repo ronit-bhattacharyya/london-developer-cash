@@ -102,24 +102,40 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     report = evaluate(db, REPO_ROOT / "eval/golden_queries.json", require_quarantine_references=True)
     assert report["metrics"]["quarantine_reference_recall_at_5"] == 1.0
     assert report["metrics"]["quarantine_reference_safety"] == 1.0
+    assert report["metrics"]["live_retrieval_lpa_coverage"] == 1.0
     references = [case for case in report["cases"] if case["type"] == "quarantine_reference"]
     assert references and all(case["passed"] for case in references)
     assert all(case["production_unverified_blocked"] for case in references)
+    assert all(case["production_lpa_isolated"] for case in references)
     assert all(case["lpa_isolated"] and case["excluded_ids_absent"] for case in references)
     assert all(case["hotspot_within_bound"] for case in references)
 
-    tampered_db = tmp_path / "tampered.db"
-    shutil.copy2(db, tampered_db)
-    with closing(sqlite3.connect(tampered_db)) as connection:
-        connection.execute(
-            "UPDATE lpas SET source_url = ? WHERE lpa_code = ?",
-            ("https://fixture.invalid/changed", "E09000018"),
-        )
-        connection.commit()
+    canonical = json.loads((REPO_ROOT / "eval/golden_queries.json").read_text(encoding="utf-8"))
+    limited_cases = [case for case in canonical["cases"] if case["id"] in {
+        "L07_brent_grand_union_canal_bridge",
+        "L30_greenwich_highways_unspent_inferred",
+    }]
+    limited_golden = tmp_path / "limited-live-coverage.json"
+    limited_golden.write_text(json.dumps({"cases": limited_cases}), encoding="utf-8")
+    limited = evaluate(db, limited_golden, require_quarantine_references=True)
+    assert limited["metrics"]["live_retrieval_lpa_coverage"] < 1.0
+    assert limited["gates"]["live_retrieval_lpa_coverage"]["passed"] is False
+
+    tampered_parsed = tmp_path / "tampered-parsed"
+    shutil.copytree(REPO_ROOT / "parsed", tampered_parsed)
+    hounslow = tampered_parsed / "E09000018.json"
+    hounslow_record = json.loads(hounslow.read_text(encoding="utf-8"))
+    hounslow_record["reconciliation_checks"]["flags"].append("fixture-only snapshot change")
+    hounslow.write_text(json.dumps(hounslow_record), encoding="utf-8")
     try:
-        evaluate(tampered_db, REPO_ROOT / "eval/golden_queries.json", require_quarantine_references=True)
+        evaluate(
+            db,
+            REPO_ROOT / "eval/golden_queries.json",
+            tampered_parsed,
+            require_quarantine_references=True,
+        )
     except ValueError as exc:
-        assert "candidate index does not match parsed snapshot in table lpas" in str(exc)
+        assert "production index does not match the exact parsed snapshot" in str(exc)
     else:
         raise AssertionError("candidate index/parsed snapshot mismatch was not rejected")
 

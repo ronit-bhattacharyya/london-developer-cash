@@ -20,6 +20,7 @@ import argparse
 import calendar
 import csv
 import datetime as dt
+import hashlib
 import json
 import math
 import re
@@ -277,6 +278,19 @@ def init_db(conn: sqlite3.Connection) -> None:
     )
 
 
+def parsed_snapshot_sha256(parsed_dir: Path) -> str:
+    """Hash every parsed JSON filename and byte sequence in deterministic order."""
+    digest = hashlib.sha256()
+    for path in sorted(parsed_dir.glob("*.json")):
+        name = path.name.encode("utf-8")
+        content = path.read_bytes()
+        digest.update(len(name).to_bytes(8, "big"))
+        digest.update(name)
+        digest.update(len(content).to_bytes(8, "big"))
+        digest.update(content)
+    return digest.hexdigest()
+
+
 def build_index(
     parsed_dir: Path,
     lpas_csv: Path,
@@ -509,6 +523,10 @@ def build_index(
     conn.execute("INSERT INTO meta VALUES ('pot_count', ?)", (str(len(raw_pots)),))
     conn.execute("INSERT INTO meta VALUES ('skipped_mcil', ?)", (str(skipped_mcil),))
     conn.execute("INSERT INTO meta VALUES ('quarantined_lpas', ?)", (str(quarantined_lpas),))
+    conn.execute(
+        "INSERT INTO meta VALUES ('parsed_snapshot_sha256', ?)",
+        (parsed_snapshot_sha256(parsed_dir),),
+    )
     conn.commit()
     conn.close()
 

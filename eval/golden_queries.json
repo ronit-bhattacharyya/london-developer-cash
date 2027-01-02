@@ -183,7 +183,7 @@
       "borough": "NonExistentBorough",
       "expected_lpa_code": "__UNRESOLVED__"
     },
-    {"id": "L25_hounslow_burlington_active_travel_inferred", "query": "Hounslow 1 Burlington Lane Active Travel contribution", "borough": null, "production_borough": "Hounslow", "status": "unverified", "expected_lpa_code": "E09000018", "expected_pot_ids": ["E09000018-POT-003"], "expect_abstain": true},
+    {"id": "L25_hounslow_burlington_active_travel_inferred", "query": "Hounslow 1 Burlington Lane Active Travel contribution", "borough": null, "status": "unverified", "expected_lpa_code": "E09000018", "expected_pot_ids": ["E09000018-POT-003"], "expect_abstain": true},
     {"id": "L26_richmond_school_streets_allocated", "query": "School Streets part RCES allocated unspent", "borough": "Richmond upon Thames", "status": "allocated_unspent", "expected_lpa_code": "E09000027", "expected_pot_ids": ["E09000027-POT-001"], "excluded_pot_ids": ["E09000027-POT-002"]},
     {"id": "L27_havering_hornchurch_cycle_parking", "query": "Cycle Parking Improvements at Hornchurch Station unspent S106",
       "borough": "Havering", "status": "allocated_unspent", "expected_lpa_code": "E09000016",

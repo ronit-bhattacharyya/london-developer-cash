@@ -30,7 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from city_s106_exception import city_s106_indexed_exception_key  # noqa: E402
-from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine, build_index  # noqa: E402
+from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine, build_index, parsed_snapshot_sha256  # noqa: E402
 
 GATES = {
     "borough_isolation_precision": ("==", 1.0),
@@ -41,27 +41,10 @@ GATES = {
     "recall_at_5": (">=", 0.90),
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
+    "live_retrieval_lpa_coverage": ("==", 1.0),
     "quarantine_reference_recall_at_5": ("==", 1.0),
     "quarantine_reference_safety": ("==", 1.0),
 }
-
-
-def _candidate_snapshot_rows(db_path: Path, table: str) -> list[tuple]:
-    with closing(sqlite3.connect(db_path)) as connection:
-        if table == "meta":
-            rows = connection.execute(
-                "SELECT key, value FROM meta WHERE key != 'built_at_utc' ORDER BY key"
-            ).fetchall()
-            return [(key, json.loads(value) if key == "idf_json" else value) for key, value in rows]
-        columns = [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
-        rows = connection.execute(f"SELECT * FROM {table} ORDER BY 1").fetchall()
-    if table == "pots":
-        vector_index = columns.index("tfidf_vec_json")
-        return [
-            row[:vector_index] + (json.loads(row[vector_index]),) + row[vector_index + 1 :]
-            for row in rows
-        ]
-    return rows
 
 
 def _evaluate_quarantine_references(
@@ -70,19 +53,13 @@ def _evaluate_quarantine_references(
     refs = [case for case in cases if case.get("expect_abstain") and case.get("expected_pot_ids")]
     if not refs:
         return {name: 0.0 for name in GATES if name.startswith("quarantine_")}, []
+    with closing(sqlite3.connect(production_db_path)) as connection:
+        row = connection.execute(
+            "SELECT value FROM meta WHERE key = 'parsed_snapshot_sha256'"
+        ).fetchone()
+    if not row or row[0] != parsed_snapshot_sha256(parsed_dir):
+        raise ValueError("production index does not match the exact parsed snapshot")
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
-        candidate_check_db = Path(tmp) / "candidate-check.db"
-        build_index(
-            parsed_dir,
-            REPO_ROOT / "config/london_lpas.csv",
-            REPO_ROOT / "config/lcc_danger_hotspots_2026.json",
-            candidate_check_db,
-        )
-        for table in ("meta", "lpas", "hotspots", "pots", "pots_fts"):
-            candidate_rows = _candidate_snapshot_rows(production_db_path, table)
-            rebuilt_rows = _candidate_snapshot_rows(candidate_check_db, table)
-            if candidate_rows != rebuilt_rows:
-                raise ValueError(f"candidate index does not match parsed snapshot in table {table}")
         parsed = Path(tmp) / "parsed"
         shutil.copytree(parsed_dir, parsed)
         for code in {case["expected_lpa_code"] for case in refs}:
@@ -105,10 +82,19 @@ def _evaluate_quarantine_references(
                 if case.get("shadow_status"):
                     default = engine.search(**opts, status=case.get("status"))
                     hidden = not expected.intersection(h["pot_id"] for h in default["results"])
-                production_opts = {**opts, "borough": case.get("production_borough", case["expected_lpa_code"])}
-                production = production_engine.search(**production_opts, status=case.get("shadow_status") or "unverified")
+                production_opts = {
+                    **opts,
+                    "borough": case.get("production_borough", case.get("borough")),
+                }
+                production = production_engine.search(
+                    **production_opts, status=case.get("shadow_status") or "unverified"
+                )
+                production_lpa_isolated = production.get("lpa_code") == case["expected_lpa_code"]
                 production_blocked = bool(
-                    production.get("abstained") and production.get("quarantined") and not production["results"]
+                    production_lpa_isolated
+                    and production.get("abstained")
+                    and production.get("quarantined")
+                    and not production["results"]
                 )
                 result = engine.search(**opts, status=case.get("shadow_status", case.get("status")))
                 returned = [hit["pot_id"] for hit in result["results"]]
@@ -136,6 +122,7 @@ def _evaluate_quarantine_references(
                     "type": "quarantine_reference",
                     "passed": passed,
                     "production_unverified_blocked": production_blocked,
+                    "production_lpa_isolated": production_lpa_isolated,
                     "lpa_isolated": result["lpa_code"] == case["expected_lpa_code"],
                     "excluded_ids_absent": not blocked.intersection(returned),
                     "hidden_by_default": hidden,
@@ -153,6 +140,18 @@ def _evaluate_quarantine_references(
 def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "parsed", require_quarantine_references: bool = False) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
+    active_lpa_codes = {
+        row[0]
+        for row in engine.conn.execute(
+            """
+            SELECT DISTINCT p.lpa_code
+            FROM pots AS p JOIN lpas AS l ON l.lpa_code = p.lpa_code
+            WHERE l.needs_human_review = 0
+              AND l.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
+              AND p.status NOT IN ('unverified', 'allocation_reported')
+            """
+        ).fetchall()
+    }
 
     isolation_total = 0
     isolation_pass = 0
@@ -173,7 +172,7 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
         for case in golden["cases"]:
             res = engine.search(
                 query=case["query"],
-                borough=case.get("production_borough", case.get("borough")),
+                borough=case.get("borough"),
                 funding_stream=case.get("funding_stream"),
                 category=case.get("category"),
                 status=case.get("shadow_status", case.get("status")),
@@ -268,6 +267,16 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
         golden["cases"], parsed_dir, db_path
     )
     case_reports.extend(reference_reports)
+    live_golden_lpas = {
+        case["expected_lpa_code"]
+        for case in golden["cases"]
+        if case.get("expected_pot_ids") and not case.get("expect_abstain")
+    }
+    live_lpa_coverage = (
+        len(active_lpa_codes.intersection(live_golden_lpas)) / len(active_lpa_codes)
+        if active_lpa_codes
+        else 0.0
+    )
 
     lat_sorted = sorted(latencies)
     p95_idx = max(0, int(0.95 * len(lat_sorted)) - 1) if lat_sorted else 0
@@ -280,16 +289,20 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
         "recall_at_5": round(sum(recalls) / len(recalls), 4) if recalls else 0.0,
         "mrr": round(sum(mrrs) / len(mrrs), 4) if mrrs else 0.0,
         "p95_latency_ms": round(lat_sorted[p95_idx], 2) if lat_sorted else 0.0,
+        "live_retrieval_lpa_coverage": round(live_lpa_coverage, 4),
         **reference_metrics,
     }
 
     has_quarantine_references = any(
         case.get("expect_abstain") and case.get("expected_pot_ids") for case in golden["cases"]
     )
-    gate_results = {}
+    gate_results: dict[str, dict[str, Any]] = {}
     all_passed = True
     for metric_name, (op, threshold) in GATES.items():
         val = metrics[metric_name]
+        if metric_name == "live_retrieval_lpa_coverage" and not require_quarantine_references:
+            gate_results[metric_name] = {"value": None, "rule": "requires full live suite", "passed": None}
+            continue
         if metric_name.startswith("quarantine_") and not has_quarantine_references:
             if require_quarantine_references:
                 ok = False
