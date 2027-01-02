@@ -310,7 +310,7 @@ def build_index(
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(target_path)
     _reject_production_database_filename(target_path)
-    return _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, target_path)
+    return _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, target_path, raw_dir)
 
 
 def _normalized_db_path(path: Path) -> str:
@@ -704,6 +704,7 @@ def _build_index_at_path(
     lpas_csv: Path,
     hotspots_json: Path,
     db_path: Path,
+    raw_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Build privately, then publish through the guarded atomic replacement."""
     target_path = db_path.parent.resolve() / db_path.name
@@ -731,7 +732,10 @@ def _build_index_at_path(
             staged_file_info = os.stat(staged_path, follow_symlinks=False)
             staged_file_identity = (staged_file_info.st_dev, staged_file_info.st_ino)
             init_db(conn)
-            summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
+            if raw_dir is None:
+                summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
+            else:
+                summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json, raw_dir)
             conn.commit()
         finally:
             conn.close()
@@ -748,6 +752,7 @@ def _populate_index(
     parsed_dir: Path,
     lpas_csv: Path,
     hotspots_json: Path,
+    raw_dir: Path | None = None,
 ) -> dict[str, Any]:
     _guard_builder_connection(conn)
 
