@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from scripts.extract_and_validate import _html_bundle_pages, validate_record
+from scripts.extract_and_validate import _html_bundle_pages, _source_url_key, validate_record
 
 ROOT = "https://council.example/ifs"
 A = "https://council.example/ifs/income"
@@ -29,6 +29,7 @@ def _bundle() -> str:
 def test_bundle_rejects_wrong_canonical_duplicate_or_other_authority(broken: str) -> None:
     with pytest.raises(ValueError):
         _html_bundle_pages(broken, ROOT)
+    assert _source_url_key(A + "/") != _source_url_key(A)
 
 
 def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: Path) -> None:
@@ -70,7 +71,7 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "url": A, "file_type": "html", "local_path": "raw/E09000099/subpage.html",
         "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
-    aliases = (f"{A}#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"), A.replace("/income", "/unused/../income"))
+    aliases = (f"{A}?receipt=1#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"), A.replace("/income", "/unused/../income"))
     for sources in ([subpage_forgery], [source, subpage_forgery], *([dict(subpage_forgery, url=url)] for url in aliases)):
         forged_record = copy.deepcopy(record)
         forged_record["source_documents"] = sources

@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import posixpath
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -23,7 +22,7 @@ import zipfile
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse, urlsplit
+from urllib.parse import urljoin, urlparse, urlsplit
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
@@ -287,17 +286,19 @@ def _normalize_url_component(value: str) -> str:
     return re.sub(r"%([0-9a-fA-F]{2})", replace, value)
 
 
-def _source_url_key(url: str) -> str:
+def _source_url_key(url: str, *, include_query: bool = True) -> str:
     try:
         parts = urlsplit(url)
         scheme = parts.scheme.casefold()
         netloc = parts.netloc.rsplit("@", 1)[-1].casefold()
         if scheme == "https" and parts.port == 443:
             netloc = netloc.rsplit(":", 1)[0]
-        path = posixpath.normpath(_normalize_url_component(parts.path)) if parts.path else ""
+        path = _normalize_url_component(parts.path)
+        if scheme and netloc and not path.startswith("//"):
+            path = urlsplit(urljoin(f"{scheme}://{netloc}/", path)).path
         return parts._replace(
             scheme=scheme, netloc=netloc, path=path,
-            query=_normalize_url_component(parts.query), fragment="",
+            query=_normalize_url_component(parts.query) if include_query else "", fragment="",
         ).geturl()
     except ValueError:
         return url
@@ -840,9 +841,9 @@ def validate_record(
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
         manifest_entry_for_lpa = manifest.get(lpa_code) if isinstance(manifest, dict) else None
         bundle_root_url = str(manifest_entry_for_lpa.get("url") or "") if isinstance(manifest_entry_for_lpa, dict) else ""
-        manifest_root_urls = {_source_url_key(bundle_root_url)} if bundle_root_url else set()
+        manifest_root_urls = {_source_url_key(bundle_root_url, include_query=False)} if bundle_root_url else set()
         subpage_urls = manifest_entry_for_lpa.get("subpage_urls") if isinstance(manifest_entry_for_lpa, dict) else None
-        manifest_subpage_urls = {_source_url_key(url) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
+        manifest_subpage_urls = {_source_url_key(url, include_query=False) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
 
         def _register_source_url(
             source_url: str,
@@ -854,10 +855,11 @@ def validate_record(
             if not source_url:
                 return
             source_key = _source_url_key(source_url)
-            if source_key in manifest_root_urls and not manifest_source:
+            source_guard_key = _source_url_key(source_url, include_query=False)
+            if source_guard_key in manifest_root_urls and not manifest_source:
                 emit_audit(f"[H1.2] manifest source URL requires its matching manifest path and type: {source_url}")
                 return
-            if source_key in manifest_subpage_urls and not bundled_page:
+            if source_guard_key in manifest_subpage_urls and not bundled_page:
                 emit_audit(f"[H1.2] manifest subpage URL must be registered from its verified bundle: {source_url}")
                 return
             if source_key in pages_by_url:
