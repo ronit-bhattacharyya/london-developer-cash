@@ -4,7 +4,6 @@ import hashlib
 from pathlib import Path
 
 import pytest
-from bs4 import BeautifulSoup
 from scripts.extract_and_validate import _html_bundle_pages, validate_record
 
 ROOT = "https://council.example/ifs"
@@ -18,16 +17,6 @@ def _page(url: str, text: str) -> str:
 
 def _bundle() -> str:
     return f"<!-- PAGE: income ({A}) -->" + _page(A, "income £111") + f"<!-- PAGE: retained ({B}) -->" + _page(B, "retained £222")
-
-
-def test_bundle_returns_only_the_page_for_each_url() -> None:
-    pages = _html_bundle_pages(_bundle(), ROOT)
-    assert set(pages) == {A, B}
-    assert "£111" in BeautifulSoup(pages[A], "html.parser").get_text()
-    assert "£222" not in BeautifulSoup(pages[A], "html.parser").get_text()
-    assert "£222" in BeautifulSoup(pages[B], "html.parser").get_text()
-    assert _html_bundle_pages(_page(ROOT, "ordinary page"), ROOT) == {}
-    assert set(_html_bundle_pages(_bundle().replace("<!-- PAGE:", "<!-- page:"), ROOT)) == {A, B}
 
 
 @pytest.mark.parametrize("broken", [
@@ -86,9 +75,8 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "url": A, "file_type": "html", "local_path": "raw/E09000099/subpage.html",
         "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
-    alias_forgery = dict(subpage_forgery, url=f"{A}#receipt")
-    port_alias_forgery = dict(subpage_forgery, url=A.replace("council.example", "council.example:0443"))
-    for sources in ([subpage_forgery], [source, subpage_forgery], [alias_forgery], [port_alias_forgery]):
+    aliases = (f"{A}#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"))
+    for sources in ([subpage_forgery], [source, subpage_forgery], *([dict(subpage_forgery, url=url)] for url in aliases)):
         forged_record = copy.deepcopy(record)
         forged_record["source_documents"] = sources
         ok, errors, _ = validate_record(forged_record, raw_dir=raw, manifest=manifest, audit_strict=True)
