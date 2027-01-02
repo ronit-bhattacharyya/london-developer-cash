@@ -60,7 +60,6 @@ else:
     from city_s106_exception import city_s106_exception_key
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SAMPLE_DATA_FIXTURE_SHA256 = "5feefc0df00f74f9f27800bc9e5096aa4e7a9fe2fe50ef0925b5c0f177ee4b95"
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
@@ -327,6 +326,13 @@ def parsed_snapshot_sha256(parsed_dir: Path) -> str:
     return digest.hexdigest()
 
 
+def _sample_data_fixture_is_pinned(parsed_dir: Path) -> bool:
+    # Keep the trust anchor at the point of use. A mutable module attribute
+    # would let another caller accidentally replace the expected digest.
+    expected = "c61b777828885b99782f6bfbe3f37b75681bb8b6d3186da01e6556443e00c01f"
+    return parsed_snapshot_sha256(parsed_dir) == expected
+
+
 def build_index(
     parsed_dir: Path,
     lpas_csv: Path,
@@ -337,10 +343,11 @@ def build_index(
     allow_synthetic_sources: bool = False,
 ) -> dict[str, Any]:
     fixture_parsed_dir = Path(__file__).resolve().parent.parent / "sample_data" / "parsed"
-    if allow_synthetic_sources and parsed_dir.resolve() != fixture_parsed_dir.resolve():
-        raise ValueError("synthetic source mode is restricted to the checked-in sample_data/parsed fixtures")
-    if allow_synthetic_sources and parsed_snapshot_sha256(parsed_dir) != SAMPLE_DATA_FIXTURE_SHA256:
-        raise ValueError("synthetic source mode requires the pinned sample_data/parsed fixture content hash")
+    if allow_synthetic_sources:
+        if parsed_dir.resolve() != fixture_parsed_dir.resolve():
+            raise ValueError("synthetic source mode is restricted to the checked-in sample_data/parsed fixtures")
+        if not _sample_data_fixture_is_pinned(parsed_dir):
+            raise ValueError("synthetic source mode requires the pinned sample_data/parsed fixture content hash")
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(target_path)
     _reject_production_database_filename(target_path)
@@ -1162,11 +1169,13 @@ def _populate_index(
             elif raw_dir is None or not raw_dir.is_dir() or schema_obj is None or manifest_obj is None:
                 pots_downgrade_reason = "missing raw_dir/schema/manifest for raw verification"
             else:
+                pot_audit_results: dict[int, list[str]] = {}
                 audit_ok, audit_errors, _ = validate_record(
                     rec,
                     schema_obj,
                     audit_strict=True,
                     raw_dir=raw_dir,
+                    pot_audit_results=pot_audit_results,
                     manifest=manifest_obj,
                 )
                 if audit_ok:
@@ -1174,18 +1183,19 @@ def _populate_index(
                     verified_pot_indices = set(range(len(rec.get("transport_and_active_travel_pots") or [])))
                 else:
                     pot_error_indices = {
-                        int(match.group(1))
-                        for error in audit_errors
-                        if (match := re.match(r"^\[H1\.2\] pot\[(\d+)\]: ", error)) is not None
+                        index for index, errors in pot_audit_results.items() if errors
+                    }
+                    pot_error_messages = {
+                        error for errors in pot_audit_results.values() for error in errors
                     }
                     headline_errors = [
                         error for error in audit_errors
-                        if re.match(r"^\[H1\.2\] (?:cil|s106)\.", error) is not None
+                        if error not in pot_error_messages
+                        and re.match(r"^\[H1\.2\] (?:cil|s106)\.", error) is not None
                     ]
                     blocking_errors = [
                         error for error in audit_errors
-                        if re.match(r"^\[H1\.2\] pot\[\d+\]: ", error) is None
-                        and re.match(r"^\[H1\.2\] (?:cil|s106)\.", error) is None
+                        if error not in pot_error_messages and error not in headline_errors
                     ]
                     pot_count = len(rec.get("transport_and_active_travel_pots") or [])
                     if headline_errors:
@@ -1203,9 +1213,16 @@ def _populate_index(
                                     + ", ".join(str(index) for index in sorted(pot_error_indices))
                                 )
                         else:
-                            pots_downgrade_reason = next(
-                                (error for error in audit_errors if re.match(r"^\[H1\.2\] pot\[\d+\]: ", error)),
-                                audit_errors[0] if audit_errors else "strict raw audit failed",
+                            first_pot_error = next(
+                                (
+                                    error
+                                    for index in sorted(pot_audit_results)
+                                    for error in pot_audit_results[index]
+                                ),
+                                None,
+                            )
+                            pots_downgrade_reason = first_pot_error or (
+                                audit_errors[0] if audit_errors else "strict raw audit failed"
                             )
                     else:
                         pots_downgrade_reason = blocking_errors[0]

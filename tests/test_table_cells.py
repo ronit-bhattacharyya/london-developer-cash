@@ -9,6 +9,8 @@ from docx.enum.section import WD_SECTION
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from scripts.extraction import table_cells
 
+from conftest import requires_live_raw
+
 
 def _write_pdf_table_fixture(
     path: Path, header: str = "Amount", cell: str = "250.000", title: str = "Amounts in GBP thousands",
@@ -378,6 +380,7 @@ def test_mixed_thousand_and_million_units_reject_ambiguous_cells() -> None:
     )[0]
 
 
+@requires_live_raw
 def test_real_southwark_pdf_exposes_hash_pinned_unspent_cells() -> None:
     root = Path(__file__).resolve().parent.parent
     parsed = json.loads((root / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
@@ -411,6 +414,7 @@ def test_real_southwark_pdf_exposes_hash_pinned_unspent_cells() -> None:
     )[0]
 
 
+@requires_live_raw
 def test_real_opdc_pdf_exposes_hash_pinned_s106_expenditure_cells() -> None:
     root = Path(__file__).resolve().parent.parent
     parsed = json.loads((root / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
@@ -447,6 +451,7 @@ def test_real_opdc_pdf_exposes_hash_pinned_s106_expenditure_cells() -> None:
             expected_funding_stream=pot["funding_stream"],
             expected_reporting_year="2025/26",
         )[0]
+
 
     caption = table_cells.extract_html_table_cells(
         "<table id='caption'><caption>Cycle Fund (£000s)</caption><tr><th>Project</th><th>Unspent</th></tr>"
@@ -944,6 +949,39 @@ def test_real_opdc_pdf_exposes_hash_pinned_s106_expenditure_cells() -> None:
     assert unrelated[1].unit_scale is None
     share = table_cells._grid_to_cells([["Row", "Borough share (£)"], ["Cycleway", "250"]], "all", "share")
     assert share[1].unit_scale == 1
+
+
+@requires_live_raw
+def test_real_croydon_pdf_exposes_cited_p13_and_p14_cells() -> None:
+    root = Path(__file__).resolve().parent.parent
+    parsed = json.loads((root / "parsed" / "E09000008.json").read_text(encoding="utf-8"))
+    source = next(document for document in parsed["source_documents"] if document.get("doc_role") == "main_ifs")
+    pdf_path = root / source["local_path"]
+    assert hashlib.sha256(pdf_path.read_bytes()).hexdigest() == source["sha256"]
+
+    cells_by_page = {page: table_cells.extract_pdf_table_cells(pdf_path, pages=[page]) for page in (13, 14)}
+    allocated = next(
+        pot for pot in parsed["transport_and_active_travel_pots"]
+        if pot["citation"].get("page_number") == 13 and pot["amount_gbp"] == 310_462.50
+    )
+    spend = next(
+        pot for pot in parsed["transport_and_active_travel_pots"]
+        if pot["citation"].get("page_number") == 14 and pot["amount_gbp"] == 793.78
+    )
+    for pot, page, expected_header, expected_text in (
+        (allocated, 13, "Amount Allocated but not Spent 2025/26", "£310,462.50"),
+        (spend, 14, "AMOUNT", "£793.78"),
+    ):
+        citation = pot["citation"]
+        assert citation["page_number"] == page
+        assert citation["col_header"] == expected_header
+        assert citation["raw_cell_text"] == expected_text
+        assert table_cells.verify_cell_citation(
+            pot["amount_gbp"], citation["verbatim_row_label"], cells_by_page[page],
+            col_header=expected_header, table_id=citation["table_id"], raw_cell_text=expected_text,
+            page_numbers={page}, status=pot["status"], source_table_type=pot["source_table_type"],
+            expected_funding_stream=pot["funding_stream"], expected_reporting_year="2025/26",
+        )[0]
 
 
 def test_docx_cell_verification_fails_closed_without_rendered_pages(tmp_path: Path) -> None:

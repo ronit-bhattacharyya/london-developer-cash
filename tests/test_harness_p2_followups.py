@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import math
 import urllib.parse
 from typing import Any
@@ -17,8 +18,7 @@ from tests.test_properties import URL, _missing_rec, _rec
 def validate_business_rules_without_source_audit(*args: Any, **kwargs: Any) -> tuple[bool, list[str], list[str]]:
     """Keep these synthetic business-rule cases independent of raw source files.
 
-    Strict source-audit defaults are tested separately with raw_dir omitted and
-    with hash-pinned source documents.
+    Strict source-audit behavior has a dedicated hash-pinned regression below.
     """
     kwargs.setdefault("require_raw_dir", False)
     return _validate_record(*args, **kwargs)
@@ -104,6 +104,31 @@ def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, strea
     rec["transport_and_active_travel_pots"][0]["funding_stream"], rec["transport_and_active_travel_pots"][0]["description"] = stream, f"Contribution for {phrase}"
     ok, errs, _ = validate_business_rules_without_source_audit(rec, audit_strict=True)
     assert not ok and any("Mayoral CIL contamination" in e for e in errs)
+
+
+def test_strict_raw_audit_rejects_mayoral_cil_contaminated_pot(verified_source_builder) -> None:
+    """The production strict audit rejects a contaminated pot against pinned raw bytes."""
+    record = _rec()
+    pot = record["transport_and_active_travel_pots"][0]
+    pot["description"] = "Contribution for TfL pass-through to the Elizabeth Line levy"
+    verified_source_builder["attach"](record)
+
+    # Pin the synthetic source first, then change the record claim so the raw
+    # cell audit independently detects the mismatch.
+    pot["citation"]["raw_cell_text"] = "£1,234.57"
+    manifest = json.loads((verified_source_builder["raw_dir"] / "manifest.json").read_text(encoding="utf-8"))
+    pot_audit_results: dict[int, list[str]] = {}
+    ok, errors, _ = _validate_record(
+        record,
+        audit_strict=True,
+        raw_dir=verified_source_builder["raw_dir"],
+        manifest=manifest,
+        pot_audit_results=pot_audit_results,
+    )
+
+    assert not ok
+    assert any("Mayoral CIL contamination" in error for error in errors)
+    assert any(pot_audit_results.values())
 
 
 def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:

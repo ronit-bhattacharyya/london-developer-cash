@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -53,17 +54,14 @@ def test_synthetic_source_mode_is_limited_to_checked_in_sample_fixture(tmp_path:
         )
 
 
-def test_synthetic_source_mode_checks_pinned_fixture_content(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(retrieval_engine, "SAMPLE_DATA_FIXTURE_SHA256", "0" * 64)
-    with pytest.raises(ValueError, match="pinned sample_data/parsed fixture content hash"):
-        build_index(
-            ROOT / "sample_data" / "parsed",
-            ROOT / "config/london_lpas.csv",
-            ROOT / "config/lcc_danger_hotspots_2026.json",
-            tmp_path / "index.db",
-            allow_synthetic_sources=True,
-        )
-    assert not (tmp_path / "index.db").exists()
+def test_sample_fixture_snapshot_hash_changes_with_fixture_content(tmp_path: Path) -> None:
+    parsed = tmp_path / "parsed"
+    shutil.copytree(ROOT / "sample_data" / "parsed", parsed)
+    assert retrieval_engine._sample_data_fixture_is_pinned(parsed)
+
+    record_path = parsed / "E09000001.json"
+    record_path.write_bytes(record_path.read_bytes() + b" ")
+    assert not retrieval_engine._sample_data_fixture_is_pinned(parsed)
 
 
 def test_city_zero_prose_requires_an_explicit_numeric_zero() -> None:

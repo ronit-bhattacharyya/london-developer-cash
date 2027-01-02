@@ -20,7 +20,7 @@ from scripts import retrieval_engine
 from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 from scripts.sqlite_publication import promotion_lock
 
-from conftest import _verified_source_builder
+from conftest import LIVE_RAW_AVAILABLE, _verified_source_builder, requires_live_raw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -1121,17 +1121,19 @@ def test_windows_publication_opens_staged_entry_relative_to_pinned_directory(
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
+def client(tmp_path_factory: pytest.TempPathFactory, verified_corpus: dict[str, Path]) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
     tmp_db = tmp_path_factory.mktemp("lcc_api_test") / "lcc_search.test.db"
-    parsed_dir = tmp_path_factory.mktemp("lcc_api_parsed") / "parsed"
-    shutil.copytree(REPO_ROOT / "parsed", parsed_dir)
+    if LIVE_RAW_AVAILABLE:
+        parsed_dir, raw_dir = REPO_ROOT / "parsed", REPO_ROOT / "raw"
+    else:
+        parsed_dir, raw_dir = verified_corpus["parsed_dir"], verified_corpus["raw_dir"]
     build_index(
         parsed_dir=parsed_dir,
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=tmp_db,
-        raw_dir=REPO_ROOT / "raw",
+        raw_dir=raw_dir,
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -1443,6 +1445,7 @@ def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
         assert all(record["status"] not in ("unverified", "allocation_reported") for record in collection)
 
 
+@requires_live_raw
 def test_search_southwark_keeps_verified_pots_and_richmond_remains_searchable(client: TestClient) -> None:
     sw = client.post(
         "/api/search",
@@ -1454,6 +1457,8 @@ def test_search_southwark_keeps_verified_pots_and_richmond_remains_searchable(cl
     assert qdata["headline_quarantined"] is True
     assert len(qdata["results"]) > 0
     assert qdata["results"][0]["pot_id"] == "E09000028-POT-001"
+    assert qdata["results"][0]["amount_gbp"] == 249900.0
+    assert qdata["results"][0]["citation"]["verbatim_row_label"] == "Mandela Way cycle infrastructure £250,000"
 
     resp = client.post(
         "/api/search",
@@ -1475,6 +1480,7 @@ def test_search_southwark_keeps_verified_pots_and_richmond_remains_searchable(cl
     assert "When is delivery planned" in draft
 
 
+@requires_live_raw
 def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
     """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
     parsed_copy = tmp_path / "parsed"
@@ -1541,6 +1547,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
     assert report["metrics"]["mrr"] == 1.0
 
 
+@requires_live_raw
 def test_bad_southwark_cell_excludes_only_its_pot_and_keeps_headline_quarantined(tmp_path: Path) -> None:
     """An invalid exact cell excludes one pot while independently verified pots remain searchable."""
     parsed_copy = tmp_path / "parsed"
@@ -1589,6 +1596,7 @@ def test_bad_southwark_cell_excludes_only_its_pot_and_keeps_headline_quarantined
     assert preserved["transport_and_active_travel_pots"][7]["amount_gbp"] == 3485116.4
 
 
+@requires_live_raw
 def test_real_southwark_positive_retrieval_uses_primary_source_cells(tmp_path: Path) -> None:
     """Keep the real Southwark pots searchable only through exact PDF table cells."""
     parsed_dir = REPO_ROOT / "parsed"
@@ -1685,6 +1693,7 @@ def test_search_abstention_missing_lpas(client: TestClient) -> None:
         assert data["results"] == []
 
 
+@requires_live_raw
 def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient) -> None:
     """#36 / #138: MDC acronyms and invalid borough filters must NEVER leak cross-borough pots."""
     opdc = client.post("/api/search", json={"query": "cycling S106", "borough": "OPDC"}).json()
@@ -1704,6 +1713,7 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
 
     city = client.post("/api/search", json={"query": "New Bridge Street cycling", "borough": "city"}).json()
     assert city["lpa_code"] == "E09000001"
+    assert any(result["pot_id"] == "E09000001-POT-020" for result in city["results"])
     assert all(r["lpa_code"] == "E09000001" for r in city["results"])
 
     rbg = client.post("/api/search", json={"query": "Greenwich Neighbourhood Growth Fund", "borough": "RBG"}).json()
@@ -1716,6 +1726,33 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
     assert unknown["results"] == []
 
 
+def test_city_gyratory_spend_is_a_component_of_reported_cil_expenditure() -> None:
+    city = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    pot = next(
+        item for item in city["transport_and_active_travel_pots"]
+        if item["citation"].get("verbatim_row_label") == "L5-St Paul's Gyratory Transformation"
+    )
+    reported_total = city["cil_schedule_2_para_1"]["para_1e_expenditure_in_year"]["amount_gbp"]
+    assert pot["amount_gbp"] == 2_528_893.97
+    assert reported_total == 10_077_715.47
+    assert pot["amount_gbp"] < reported_total
+    assert "Detail component" in pot["description"]
+    assert "£10,077,715.47" in pot["description"]
+
+
+def test_city_s106_balance_preserves_conflicting_table_dates_as_a_caveat() -> None:
+    city = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    pot = next(
+        item for item in city["transport_and_active_travel_pots"]
+        if item["amount_gbp"] == 21_695_693.33
+        and item["citation"].get("table_ref", "").startswith("Table 5")
+    )
+    assert "as at 31 March 2026" in pot["citation"]["table_ref"]
+    assert pot["citation"]["col_header"] == "Unspent S106 allocations at 31/05/2026"
+    assert "date typo '31/05/2026'" in pot["description"]
+
+
+@requires_live_raw
 def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None:
     """Fully quarantined LPAs abstain; headline-quarantined LPAs serve verified pots with caveats."""
     for borough, expected_code in (
@@ -1735,7 +1772,7 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
     for borough, expected_code, query in (
         ("Croydon", "E09000008", "unspent S106 transport"),
         ("MDC-OPDC", "MDC-OPDC", "cycling S106"),
-            ("City of London", "E09000001", "unspent S106 transport"),
+        ("City of London", "E09000001", "unspent S106 transport"),
     ):
         resp = client.post("/api/search", json={"query": query, "borough": borough})
         assert resp.status_code == 200
@@ -1745,6 +1782,10 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
         assert not body.get("quarantined")
         assert body["headline_quarantined"] is True
         assert len(body.get("reconciliation_flags") or []) >= 1
+        assert body["results"]
+        assert all(result["lpa_code"] == expected_code for result in body["results"])
+        assert all(result["citation"].get("source_url") for result in body["results"])
+
 
 def test_ambiguous_borough_filter_fails_closed(client: TestClient) -> None:
     resp = client.post("/api/search", json={"query": "cycling S106", "borough": "ham"})
@@ -1910,6 +1951,7 @@ def test_opdc_boundary_locations_do_not_claim_confirmed_overlap() -> None:
     assert all("exclude from E" not in pot["description"] for pot in boundary)
     assert any(flag.startswith("OPDC_BOUNDARY_ATTRIBUTION_UNVERIFIED:") for flag in source["reconciliation_checks"]["flags"])
 
+@requires_live_raw
 def test_opdc_disputed_period_balances_remain_withheld(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

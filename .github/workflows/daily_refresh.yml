@@ -69,6 +69,8 @@ jobs:
           retention-days: 1
 
   stage2-validate-index-and-eval:
+    # Fork pull requests still run the offline fixture gates in ci.yml; this
+    # live Stage 2 job needs the trusted same-repository GCS raw artifact.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: hydrate-private-raw
     runs-on: ubuntu-latest
@@ -76,10 +78,10 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
 
@@ -129,7 +131,7 @@ jobs:
 
       - name: Upload Evaluated Staging Artifacts
         if: success()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lcc-offline-staging-artifacts
           if-no-files-found: error

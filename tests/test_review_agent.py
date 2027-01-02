@@ -829,10 +829,13 @@ def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.Monk
     joined = "\n".join(chunks)
     assert "alpha_new" in joined and "beta_new" in joined
 
-    # Chunk 1 clean (Luna), Chunk 2 P1 (Luna -> Sol runs across ALL chunks), findings preserved & model_efforts reported
+    # The out-of-chunk P1 is ignored; the valid P1 in chunk 2 escalates and is retained.
     monkeypatch.setenv("REVIEW_CHUNK_MAX_CHARS", "450")
     _mock_openai_seq(monkeypatch, [
-        _responses_envelope(CLEAN_ANALYSIS),
+        _responses_envelope(jsonlib.dumps({"findings": [{
+            "severity": "P1", "path": "docs/b.md", "title": "Out of chunk finding",
+            "evidence": "beta_new", "reason": "file not in chunk 1",
+        }]})),
         _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/b.md", "title": "Misleading claim in chunk 2", "evidence": "beta_new", "reason": "unverified"}]})),
         _responses_envelope(CLEAN_ANALYSIS),
         _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/b.md", "title": "[FP-1] Misleading claim in chunk 2", "evidence": "beta_new", "reason": "confirmed"}]})),
@@ -842,6 +845,7 @@ def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.Monk
     assert data["chunks_total"] == 2 and data["chunks_reviewed"] == 2 and data["blocking"] is True
     assert data["model_efforts"] == [{"model": "gpt-6-luna", "reasoning_effort": "high"}, {"model": "gpt-6.1-terra", "reasoning_effort": "medium"}]
     assert "Misleading claim in chunk 2" in data["markdown"]
+    assert "Out of chunk finding" not in data["markdown"]
 
     # Failed escalation (HTTP 500 from Sol) preserves Luna P1 blockers in blocking structured review
     docs_1 = {**SAMPLE_PAYLOAD, "changed_files": ["docs/a.md"], "diff": d1, "diff_truncated": False}

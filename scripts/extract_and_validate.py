@@ -838,17 +838,21 @@ def _derived_formula(note: str) -> tuple[list[float], float] | None:
 
 
 def _expected_funding_stream_for_raw(obj: dict[str, Any], path: str) -> str | None:
-    explicit = obj.get("funding_stream")
-    if isinstance(explicit, str) and explicit:
-        return explicit
-    if path in {"cil.para_1l_iii_retained_in_year_ncil", "cil.para_1l_iv_retained_prior_ncil"}:
-        return "Neighbourhood_CIL"
+    # Schema paths define the stream for statutory totals. A record-supplied
+    # stream is only authoritative for transport pots, whose path is dynamic.
+    # In particular, a Borough CIL total cannot opt into Mayoral CIL by setting
+    # `funding_stream` on its parent object.
     if path == "cil.mayoral_cil_excluded_gbp":
         return "Mayoral_CIL"
+    if path in {"cil.para_1l_iii_retained_in_year_ncil", "cil.para_1l_iv_retained_prior_ncil"}:
+        return "Neighbourhood_CIL"
     if path.startswith("cil."):
         return "Borough_CIL"
     if path.startswith("s106."):
         return "S106"
+    explicit = obj.get("funding_stream")
+    if isinstance(explicit, str) and explicit:
+        return explicit
     return None
 
 
@@ -883,11 +887,14 @@ def validate_record(
     provenance_raw_dir: Path | None = None,
     require_raw_dir: bool = True,
     pot_cells_only: bool = False,
+    pot_audit_results: dict[int, list[str]] | None = None,
     manifest: dict[str, Any] | None = None,
     ocr_backend: Any = None,
 ) -> tuple[bool, list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
+    if pot_audit_results is not None:
+        pot_audit_results.clear()
     if audit_strict and require_raw_dir and raw_dir is None:
         errors.append("audit_strict requires raw_dir for source and exact table-cell verification")
 
@@ -1843,6 +1850,7 @@ def validate_record(
                         _verify_against_raw(v, f"{sec_prefix}.{k}", is_derived=bool(v.get("is_derived")))
 
         for idx, pot in enumerate(pots):
+            errors_before_pot = len(errors)
             _verify_against_raw(
                 pot,
                 f"pot[{idx}]",
@@ -1853,6 +1861,8 @@ def validate_record(
                     else None
                 ),
             )
+            if pot_audit_results is not None:
+                pot_audit_results[idx] = errors[errors_before_pot:]
 
         if not pot_cells_only:
             for amount_key, citation_key in scalar_money_fields:
