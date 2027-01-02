@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """
-FOI / EIR Campaign Manager for London IFS Tracker (Wave 1 + Wave 2).
+FOI / EIR Campaign Manager for London IFS Tracker.
 
-Manages:
-  - Wave 1 (11 overdue 2025/26 LPAs — drafts in data/foi_drafts/)
-  - Wave 2A (3 full-quarantine published LPAs — drafts in data/foi_campaign/wave2/)
-  - Wave 2B (15 headline-quarantined published LPAs — drafts in data/foi_campaign/wave2/)
-  - Wave 2C (2 Schedule 2 omission LPAs — drafts in data/foi_campaign/wave2/)
+Manages Wave 1 overdue 2025/26 LPA requests (data/foi_drafts/) and any Wave 2
+clarification drafts present in data/foi_campaign/wave2/.
 
 Subcommands:
   python scripts/foi_campaign.py build
   python scripts/foi_campaign.py prefill --lpa E09000009
-  python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/...
+  python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --received-date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/...
   python scripts/foi_campaign.py status
   python scripts/foi_campaign.py check-deadlines --as-of 2027-02-02
 """
@@ -20,6 +17,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import io
 import json
 import os
 import re
@@ -62,6 +60,8 @@ CSV_FIELDS = (
     "lpa_name",
     "status",
     "submitted_date",
+    "received_date",
+    "deadline_basis",
     "first_working_day",
     "statutory_due_date",
     "wdtk_slug",
@@ -136,8 +136,8 @@ def statutory_due_date(
 ) -> tuple[dt.date, dt.date]:
     """Compute (first_working_day_day1, statutory_due_date_day20) under FOIA s.10(1) / EIR reg. 5(2).
 
-    Per ICO guidance, the date of receipt (even on a weekend or bank holiday) is Day 0.
-    Counting begins on Day 1 = the first UK working day strictly following the date of receipt.
+    Per ICO guidance, the date of authority receipt (even on a weekend or bank holiday) is Day 0.
+    Counting starts on Day 1 = the first UK working day strictly following the date of receipt.
     """
     cur = received
     first_day: dt.date | None = None
@@ -262,6 +262,26 @@ def _load_existing_csv(register_csv_path: Path) -> dict[str, dict[str, str]]:
         return {row["lpa_code"]: row for row in reader if row.get("lpa_code")}
 
 
+def _compute_deadline_fields(
+    submitted_date: str,
+    received_date: str,
+    bank_holidays: set[dt.date],
+    covered_years: set[int],
+) -> tuple[str, str, str]:
+    """Return (deadline_basis, first_working_day, statutory_due_date) preferring actual receipt date."""
+    if received_date:
+        first_d, due_d = statutory_due_date(
+            dt.date.fromisoformat(received_date), bank_holidays, covered_years
+        )
+        return "confirmed_from_receipt", first_d.isoformat(), due_d.isoformat()
+    if submitted_date:
+        first_d, due_d = statutory_due_date(
+            dt.date.fromisoformat(submitted_date), bank_holidays, covered_years
+        )
+        return "indicative_from_submission", first_d.isoformat(), due_d.isoformat()
+    return "", "", ""
+
+
 def build_campaign_rows(
     parsed_dir: Path = PARSED_DIR,
     wave1_dir: Path = WAVE1_DIR,
@@ -273,6 +293,7 @@ def build_campaign_rows(
     authorities = cfg["authorities"]
     bank_holidays, covered_years = parse_bank_holidays(cfg)
     existing_by_code = _load_existing_csv(register_csv_path)
+    has_wave2_dir = wave2_dir.is_dir() and any(wave2_dir.glob("*_clarification_foi.txt"))
 
     wave_order = {
         "wave_1_overdue": 1,
@@ -290,13 +311,16 @@ def build_campaign_rows(
         if not wave:
             continue
 
-        draft_file = (
-            wave1_dir / f"{code}_foi_draft.txt"
-            if wave == "wave_1_overdue"
-            else wave2_dir / f"{code}_clarification_foi.txt"
-        )
-        if not draft_file.is_file():
-            raise FileNotFoundError(f"Missing FOI draft for {code} ({name}): {draft_file}")
+        if wave == "wave_1_overdue":
+            draft_file = wave1_dir / f"{code}_foi_draft.txt"
+            if not draft_file.is_file():
+                raise FileNotFoundError(f"Missing Wave 1 FOI draft for {code} ({name}): {draft_file}")
+        else:
+            if not has_wave2_dir:
+                continue
+            draft_file = wave2_dir / f"{code}_clarification_foi.txt"
+            if not draft_file.is_file():
+                raise FileNotFoundError(f"Missing Wave 2 FOI draft for {code} ({name}): {draft_file}")
 
         auth = authorities.get(code)
         if not auth:
@@ -313,15 +337,10 @@ def build_campaign_rows(
 
         prev = existing_by_code.get(code, {})
         submitted_date = (prev.get("submitted_date") or "").strip()
-        first_day_str = ""
-        due_day_str = ""
-        if submitted_date:
-            # Always recompute from current UK bank holidays so calendar updates never leave stale dates.
-            first_d, due_d = statutory_due_date(
-                dt.date.fromisoformat(submitted_date), bank_holidays, covered_years
-            )
-            first_day_str = first_d.isoformat()
-            due_day_str = due_d.isoformat()
+        received_date = (prev.get("received_date") or "").strip()
+        deadline_basis, first_day_str, due_day_str = _compute_deadline_fields(
+            submitted_date, received_date, bank_holidays, covered_years
+        )
 
         rel_draft = draft_file.relative_to(REPO_ROOT).as_posix()
         rows.append(
@@ -332,6 +351,8 @@ def build_campaign_rows(
                 "lpa_name": name,
                 "status": (prev.get("status") or "ready_to_send").strip(),
                 "submitted_date": submitted_date,
+                "received_date": received_date,
+                "deadline_basis": deadline_basis,
                 "first_working_day": first_day_str,
                 "statutory_due_date": due_day_str,
                 "wdtk_slug": slug,
@@ -361,8 +382,6 @@ def write_campaign_files(
     register_csv_path: Path = REGISTER_CSV,
     dispatch_md_path: Path = DISPATCH_PACK_MD,
 ) -> None:
-    import io
-
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=list(CSV_FIELDS), lineterminator="\n")
     writer.writeheader()
@@ -378,29 +397,28 @@ def write_campaign_files(
     sat_day1, sat_due = statutory_due_date(dt.date(2027, 1, 2), bank_holidays, covered_years)
     tue_day1, tue_due = statutory_due_date(dt.date(2027, 1, 5), bank_holidays, covered_years)
     counts = {w: sum(1 for r in rows if r["wave"] == w) for w in WAVE_SPECS}
+    active_wave_summary = " + ".join(
+        f"**{counts[w]} {WAVE_SPECS[w]['short_tag'].upper()}**" for w in WAVE_SPECS if counts[w] > 0
+    )
 
     md: list[str] = [
         "# London 2025/26 IFS FOI / EIR Campaign — Dispatch Pack",
         "",
-        f"> **Total targets:** {len(rows)} London LPAs "
-        f"(**{counts['wave_1_overdue']} Wave 1 Overdue** + "
-        f"**{counts['wave_2a_full_quarantine']} Wave 2A Full-Quarantine** + "
-        f"**{counts['wave_2b_headline_quarantine']} Wave 2B Headline-Quarantine** + "
-        f"**{counts['wave_2c_schedule2_omissions']} Wave 2C Schedule 2 Omissions**).  ",
-        "> **Scope note:** Covers 31 of 34 current London LPAs (Brent, Richmond upon Thames, and Wandsworth are clean; `MDC-LLDC` is `legacy_transition` post-Dec 2024 with residual transfers queried via Hackney, Newham, Tower Hamlets, and Waltham Forest).  ",
-        "> **Primary channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) (public, permanent citable URLs).  ",
-        f"> **Indicative statutory 20-working-day clock (FOIA s.10(1) & s.10(6) / EIR reg. 5(2)):** Under FOIA s.10(6), UK-wide bank holidays (including Scotland's 2nd January substitute on Mon 4 Jan 2027) are non-working days, and Day 0 is the date of actual authority receipt. A request received on **Sat 2 Jan – Mon 4 Jan 2027** starts Day 1 on **{sat_day1.strftime('%a %d %b %Y')}** → indicative due date **{sat_due.strftime('%a %d %b %Y')}**; received **Tue 5 Jan 2027** → Day 1 **{tue_day1.strftime('%a %d %b %Y')}** → indicative due date **{tue_due.strftime('%a %d %b %Y')}**. Actual deadlines run from authority receipt.",
+        f"> **Active targets in register:** {len(rows)} London LPAs ({active_wave_summary}).  ",
+        "> **Registry scope:** `config/wdtk_authorities.json` covers all 34 current London LPAs (32 London boroughs + City of London Corporation + `MDC-OPDC`). The 35th authority in `config/london_lpas.csv` (`MDC-LLDC`) is `legacy_transition` following the 1 December 2024 return of planning powers to Hackney, Newham, Tower Hamlets, and Waltham Forest.  ",
+        "> **Primary channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) (requests and applicant names are permanently public and attributable).  ",
+        f"> **Worked clock example (FOIA s.10(1) & s.10(6) / EIR reg. 5(2)):** Under FOIA s.10(6), UK-wide bank holidays (including Scotland's 2nd January substitute on Mon 4 Jan 2027) are non-working days, and Day 0 is the date of actual authority receipt. A request received on **Sat 2 Jan – Mon 4 Jan 2027** starts Day 1 on **{sat_day1.strftime('%a %d %b %Y')}** → indicative due date **{sat_due.strftime('%a %d %b %Y')}**; received **Tue 5 Jan 2027** → Day 1 **{tue_day1.strftime('%a %d %b %Y')}** → indicative due date **{tue_due.strftime('%a %d %b %Y')}**. Record `--received-date` once the authority acknowledges receipt to switch `deadline_basis` from `indicative_from_submission` to `confirmed_from_receipt`.",
         "",
         "## Pre-Flight Legal & Operational Checklist",
         "",
-        "1. **Real name required (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using your real name (or a real coordinator's name). To get the full pre-filled URL or stripped body text (without duplicate `Dear ...` / `Yours faithfully` lines), run `python scripts/foi_campaign.py prefill --lpa <LPA_CODE>`.",
-        "2. **Campaign tags:** Every WhatDoTheyKnow launch link attaches space-separated Alaveteli tags (`london_ifs_2025_26 lcc_foi <wave> lpa:<code>`) and keeps URL length compact (< 350 chars) to avoid HTTP 414/431 errors.",
+        "1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using your real name (or a real coordinator's name); your display name and correspondence will be permanently public. Run `python scripts/foi_campaign.py prefill --lpa <LPA_CODE>` for the full `default_letter` URL or stripped body text (without duplicate `Dear ...` / `Yours faithfully` lines).",
+        "2. **Compact launch links (< 400 chars):** Every link below carries space-separated Alaveteli tags (`london_ifs_2025_26 lcc_foi <wave> lpa:<code>`) and validated titles (<= 180 chars) to avoid HTTP 414/431 errors.",
         "3. **Web-form pushback notice (Bexley & Hillingdon):** Both `E09000004` (Bexley) and `E09000017` (Hillingdon) carry WhatDoTheyKnow's official warning that requests sent via WDTK email are legally valid under FOIA s.8 — do **not** re-submit via a council web-form if pushed back; cite ICO guidance and escalate if refused.",
-        "4. **Rate pacing & public-repo privacy:** Submit Wave 1 first, then Wave 2A, then Wave 2B/2C in batches of 5–8 per day. Never paste private caseworker emails or personal details into `--notes` (the register CSV is public).",
-        "5. **Log every sent request immediately** so the tracker computes your exact indicative statutory deadline:",
+        "4. **Rate pacing & public-repo privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Never paste private caseworker emails or personal details into `--notes` (the register CSV is public).",
+        "5. **Log every sent request immediately:**",
         "   ```bash",
         "   python scripts/foi_campaign.py prefill --lpa E09000009",
-        "   python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/<slug>",
+        "   python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --received-date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/<slug>",
         "   python scripts/foi_campaign.py status",
         "   python scripts/foi_campaign.py check-deadlines",
         "   ```",
@@ -413,6 +431,11 @@ def write_campaign_files(
             continue
         md.append(f"## {spec['label']} ({len(wave_rows)} LPAs — {spec['priority']})")
         md.append("")
+        if wave_key != "wave_1_overdue":
+            md.append(
+                "> *Audit note:* Wave 2 clarification letters query quarantined or unresolved Schedule 2 figures from published 2025/26 statements; figures quoted are under human review and should not be cited as verified spendable balances until reconciled."
+            )
+            md.append("")
         md.append("| Priority | LPA | Status | Statutory Due | WhatDoTheyKnow Launch | Draft File | Fallback / Notes |")
         md.append("| --- | --- | --- | --- | --- | --- | --- |")
         for r in wave_rows:
@@ -438,14 +461,14 @@ def write_campaign_files(
         [
             "## Overdue Chaser & Internal Review Template (Day 21+)",
             "",
-            "Use this template on WhatDoTheyKnow if an authority fails to respond by its indicative `statutory_due_date` (20 working days under FOIA s.10(1) / EIR reg. 5(2)):",
+            "Use this template on WhatDoTheyKnow if an authority fails to respond by its confirmed `statutory_due_date` (20 working days from authority receipt under FOIA s.10(1) / EIR reg. 5(2)):",
             "",
             "```text",
             "Dear Freedom of Information Officer,",
             "",
             "Please pass this on to the person who conducts Freedom of Information / Environmental Information Regulations reviews.",
             "",
-            "I am writing to request an internal review of [Authority Name]'s handling of my FOI/EIR request '[Subject]' (submitted on [Date]).",
+            "I am writing to request an internal review of [Authority Name]'s handling of my FOI/EIR request '[Subject]' (received on [Received Date]).",
             "",
             "By law, under Section 10(1) of the Freedom of Information Act 2000 and Regulation 5(2) of the Environmental Information Regulations 2004, the authority should have responded promptly and in any event within 20 working days (by [Statutory Due Date]). As of today, no substantive response has been received.",
             "",
@@ -496,11 +519,17 @@ def cmd_log(args: argparse.Namespace) -> int:
 
     target["status"] = args.status
     if args.date:
-        sub = dt.date.fromisoformat(args.date)
-        first_d, due_d = statutory_due_date(sub, bank_holidays, covered_years)
-        target["submitted_date"] = sub.isoformat()
-        target["first_working_day"] = first_d.isoformat()
-        target["statutory_due_date"] = due_d.isoformat()
+        target["submitted_date"] = dt.date.fromisoformat(args.date).isoformat()
+    if args.received_date:
+        target["received_date"] = dt.date.fromisoformat(args.received_date).isoformat()
+
+    basis, first_d, due_d = _compute_deadline_fields(
+        target["submitted_date"], target["received_date"], bank_holidays, covered_years
+    )
+    target["deadline_basis"] = basis
+    target["first_working_day"] = first_d
+    target["statutory_due_date"] = due_d
+
     if args.wdtk_url:
         parsed = urlsplit(args.wdtk_url.strip())
         if parsed.scheme != "https" or parsed.netloc != "www.whatdotheyknow.com":
@@ -516,21 +545,22 @@ def cmd_log(args: argparse.Namespace) -> int:
     write_campaign_files(rows, cfg)
     print(
         f"Logged {target['lpa_code']} ({target['lpa_name']}): status={target['status']} "
-        f"submitted={target['submitted_date']} due={target['statutory_due_date']}"
+        f"submitted={target['submitted_date']} received={target['received_date']} "
+        f"due={target['statutory_due_date']} ({target['deadline_basis']})"
     )
     return 0
 
 
 def cmd_status(_args: argparse.Namespace) -> int:
     rows, _cfg = build_campaign_rows()
-    print(f"London 2025/26 IFS FOI Campaign — {len(rows)} total LPAs")
+    print(f"London 2025/26 IFS FOI Campaign — {len(rows)} active LPAs")
     print("By wave:")
     for wave in WAVE_SPECS:
         cnt = sum(1 for r in rows if r["wave"] == wave)
-        print(f"  {wave:<30} {cnt}")
+        if cnt:
+            print(f"  {wave:<30} {cnt}")
     print("By status:")
-    statuses = sorted({r["status"] for r in rows})
-    for st in statuses:
+    for st in sorted({r["status"] for r in rows}):
         cnt = sum(1 for r in rows if r["status"] == st)
         print(f"  {st:<30} {cnt}")
     return 0
@@ -558,9 +588,15 @@ def cmd_check_deadlines(args: argparse.Namespace) -> int:
 
     print(f"Deadline check as of {as_of.isoformat()} (UTC): {len(overdue)} overdue, {len(upcoming)} due within 5 days")
     for r in overdue:
-        print(f"  OVERDUE  | {r['lpa_code']} {r['lpa_name']} | due {r['statutory_due_date']} | {r.get('wdtk_request_url') or ''}")
+        print(
+            f"  OVERDUE  | {r['lpa_code']} {r['lpa_name']} | due {r['statutory_due_date']} "
+            f"({r.get('deadline_basis') or ''}) | {r.get('wdtk_request_url') or ''}"
+        )
     for r in upcoming:
-        print(f"  UPCOMING | {r['lpa_code']} {r['lpa_name']} | due {r['statutory_due_date']} | {r.get('wdtk_request_url') or ''}")
+        print(
+            f"  UPCOMING | {r['lpa_code']} {r['lpa_name']} | due {r['statutory_due_date']} "
+            f"({r.get('deadline_basis') or ''}) | {r.get('wdtk_request_url') or ''}"
+        )
     return 0
 
 
@@ -576,7 +612,8 @@ def main() -> int:
     p_log = sub.add_parser("log", help="Record a submitted or updated FOI request")
     p_log.add_argument("--lpa", required=True, help="LPA code (e.g. E09000009 or MDC-OPDC)")
     p_log.add_argument("--status", default="sent", choices=VALID_STATUSES)
-    p_log.add_argument("--date", help="Submission/receipt date YYYY-MM-DD (computes 20-working-day statutory due date)")
+    p_log.add_argument("--date", help="Submission date YYYY-MM-DD")
+    p_log.add_argument("--received-date", help="Confirmed authority receipt date YYYY-MM-DD (preferred for FOIA s.10 clock)")
     p_log.add_argument("--wdtk-url", help="Public WhatDoTheyKnow request URL")
     p_log.add_argument("--ref", help="Council FOI reference number")
     p_log.add_argument("--response-date", help="Response received date YYYY-MM-DD")
