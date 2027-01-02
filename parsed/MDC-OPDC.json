@@ -82,8 +82,8 @@
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": 49202.78,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",

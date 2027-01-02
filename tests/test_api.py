@@ -12,7 +12,7 @@ import api.main as api_main
 import pytest
 from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+from scripts.retrieval_engine import build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -314,39 +314,33 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
 
 
-def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClient) -> None:
-    """Mixed-authority totals remain queryable as cited evidence but not additive numeric fields."""
+def test_opdc_s106_cross_authority_totals_are_withheld(client: TestClient) -> None:
+    """Totals with mixed OPDC and host borough custody stay out of numeric fields."""
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     fields = {
-        "para_3a_secured_in_year": (5_238_547.12, 5_225_707.12, 12_840.00),
-        "para_3b_received_in_year": (13_431_619.20, 10_997_949.63, 2_433_669.57),
-        "para_3c_prior_received_unallocated": (19_835_782.59, 12_741_132.15, 7_094_650.44),
-        "para_3e_allocated_not_spent": (2_053_063.55, 682_902.44, 1_370_161.11),
-        "para_3f_spent_in_year": (8_675_561.06, 7_644_692.82, 1_030_868.24),
+        "para_3a_secured_in_year": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Secured in 2025/26 — Total S106 funds"),
+        "para_3b_received_in_year": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Received in 2025/26 — Total S106 funds"),
+        "para_3c_prior_received_unallocated": ("Table 3.2: S106 Summary (prior to reporting year 2025/26)", "Received prior to 2025/26, remaining unallocated — Total S106 funds"),
+        "para_3e_allocated_not_spent": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Allocated (Unspent) in 2025/26 — Total S106 funds"),
+        "para_3f_spent_in_year": ("Table 3.1: S106 Summary (reporting year 2025/26)", "Spent in 2025/26 — Total S106 funds"),
     }
-    for field, (reported, opdc_held, host_held) in fields.items():
+    source_url = source["source_documents"][0]["url"]
+    for field, (table_ref, row_label) in fields.items():
         money = source["s106_schedule_2_para_3"][field]
-        scope = json.loads(money["derivation_note"])
         assert money["amount_gbp"] is None
         assert money["reporting_basis"] == "not_reported"
-        assert scope["geographic_scope"] == "OPDC_area"
-        assert scope["additive_across_authorities"] is False
-        assert scope["reported_total_gbp"] == reported
-        split = scope["source_breakdown"]
-        assert [row["amount_gbp"] for row in split] == [opdc_held, host_held]
-        assert split[0]["holder_column"] == "S106 funds received by OPDC"
-        assert split[1]["holder_column"] == "S106 funds held by host borough under delegated authority"
-        for row in split:
-            citation = row["citation"]
-            assert citation["source_url"] == source["source_documents"][0]["url"]
-            assert citation["page_number"] == 15
-            assert citation["verbatim_row_label"] == money["citation"]["verbatim_row_label"]
-            assert round(sum(item["amount_gbp"] for item in split), 2) == scope["reported_total_gbp"]
+        assert money["citation"]["source_url"] == source_url
+        assert money["citation"]["page_number"] == 15
+        assert money["citation"]["table_ref"] == table_ref
+        assert money["citation"]["verbatim_row_label"] == row_label
 
+    assert any(
+        flag.startswith("DELEGATED_S106_TOTALS_WITHHELD")
+        for flag in source["reconciliation_checks"]["flags"]
+    )
     boroughs = client.get("/api/boroughs").json()["boroughs"]
     opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
     assert opdc["indexed_unspent_transport_gbp"] == 0.0
-
 
 def test_opdc_disputed_period_balances_remain_withheld(client: TestClient) -> None:
     record = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
@@ -370,7 +364,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(status_cl
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
     spent_draft = spent["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
-    assert "spent in 2025/26" in spent_draft
+    assert "was reported as spent." in spent_draft
 
     secured = status_client.post(
         "/api/search",
