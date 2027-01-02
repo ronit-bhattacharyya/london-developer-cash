@@ -205,7 +205,7 @@ def _valid_feed_year(value: Any) -> bool:
 
 
 def _mayoral_cil_row(row: dict[str, Any]) -> bool:
-    text = " ".join(str(row.get(field) or "") for field in ("funding_stream", "category", "description", "verbatim_row_label"))
+    text = " ".join(str(row.get(field) or "") for field in ("funding_stream", "category", "description", "table_ref", "verbatim_row_label"))
     text = text.replace("_", " ")
     return bool(re.search(r"\b(?:mayoral|mcil(?:\s*[12])?|crossrail|elizabeth\s+line|tfl)\b", text, re.IGNORECASE))
 
@@ -258,6 +258,7 @@ def _complete_feed_record(row: dict[str, Any], lpa: dict[str, Any]) -> bool:
         and isinstance(amount, (int, float))
         and not isinstance(amount, bool)
         and math.isfinite(amount)
+        and row.get("source_url") == lpa.get("source_url")
         and _complete_feed_citation(row)
         and not _mayoral_cil_row(row)
     )

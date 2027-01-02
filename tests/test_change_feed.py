@@ -72,6 +72,7 @@ def test_mayoral_cil_and_unknown_amounts_are_incomplete():
     before = snap({"ordinal-1": pot()})
     bad = [pot(funding_stream="Mayoral_CIL"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Mayoral_CIL receipts"),
+           pot(funding_stream="Borough_CIL", table_ref="MCIL2"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Crossrail pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Elizabeth Line pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="TfL pass-through"), pot(amount_gbp=None)]
