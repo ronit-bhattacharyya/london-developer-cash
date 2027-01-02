@@ -483,12 +483,14 @@
       wrap.querySelector("#copyFoiBtn").addEventListener("click", (e) => copyText(d.foi_draft, e.target));
     }
 
-    function invalidateSearch(message = "Search changed. Press Search to apply your changes.") {
+    function invalidateSearch(message = "Search changed. Press Search to apply your changes.", { clearFoi = false } = {}) {
       searchVersion++;
-      foiVersion++;
       document.getElementById("searchFeedback").innerHTML = "";
       document.getElementById("resultsContainer").innerHTML = "";
-      document.getElementById("scorecardFoiArea").innerHTML = "";
+      if (clearFoi) {
+        foiVersion++;
+        document.getElementById("scorecardFoiArea").innerHTML = "";
+      }
       document.getElementById("searchState").textContent = message;
       const btn = document.getElementById("searchBtn");
       btn.disabled = false;
@@ -897,12 +899,17 @@
       const input = document.getElementById("queryInput");
       if (example && event.target.value !== example.borough && input.value === example.query) input.value = "";
       example = null;
-      invalidateSearch();
+      invalidateSearch(undefined, {clearFoi:true});
       updateBoroughTotals();
     });
     document.getElementById("queryInput").addEventListener("input", () => { example = null; invalidateSearch(); });
     ["streamFilter", "statusFilter", "clawbackFilter"].forEach((id) =>
-      document.getElementById(id).addEventListener("change", () => invalidateSearch()));
+      document.getElementById(id).addEventListener("change", () => {
+        const input = document.getElementById("queryInput");
+        if (example && input.value === example.query) input.value = "";
+        example = null;
+        invalidateSearch();
+      }));
     document.getElementById("scoreFilter").addEventListener("change", renderScorecard);
     document.getElementById("mapBoroughFilter").addEventListener("change", () => renderMapLayers(true));
     document.getElementById("mapStreamFilter").addEventListener("change", () => renderMapLayers(false));

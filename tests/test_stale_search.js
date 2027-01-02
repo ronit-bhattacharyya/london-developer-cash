@@ -55,6 +55,16 @@ test('switching borough or filters clears results, draft and example query', asy
   assert.match(ui.get('searchState').textContent, /Press Search/);
 });
 
+test('filter changes clear an example query and preserve the unrelated scorecard FOI draft', async () => {
+  const ui = setup();
+  const foiArea = ui.get('scorecardFoiArea');
+  foiArea.innerHTML = 'Southwark FOI draft';
+  ui.get('statusFilter').value = 'spent_in_year';
+  await ui.get('statusFilter').dispatch('change');
+  assert.equal(ui.get('queryInput').value, '');
+  assert.equal(foiArea.innerHTML, 'Southwark FOI draft');
+});
+
 test('late and failed searches cannot revive old results or actions', async () => {
   const ui = setup();
   const old = ui.get('searchForm').dispatch('submit');
