@@ -261,6 +261,31 @@ def test_staging_build_rejects_configured_symlink_filename(
     assert production_target.read_bytes() == b"live database"
 
 
+def test_staging_build_rejects_resolved_name_of_dangling_configured_symlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo_root = tmp_path / "repo"
+    (repo_root / "data").mkdir(parents=True)
+    resolved_live_path = tmp_path / "live" / "lcc_search.staging.db"
+    configured_path = tmp_path / "configured-production.db"
+    try:
+        configured_path.symlink_to(resolved_live_path)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", repo_root)
+    monkeypatch.setenv("LCC_DB_PATH", str(configured_path))
+    target = tmp_path / "staging" / resolved_live_path.name
+
+    assert not resolved_live_path.exists()
+    assert configured_path.resolve() == resolved_live_path.resolve()
+    with pytest.raises(ValueError, match="staging database filename"):
+        retrieval_engine.build_index(
+            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+        )
+
+    assert not target.exists()
+
+
 def test_build_index_refuses_to_replace_existing_wal_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
