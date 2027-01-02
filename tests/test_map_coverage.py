@@ -89,6 +89,19 @@ def test_map_returns_unmapped_records_and_explicit_review_queue(
     guarded = client.get("/api/map?include_unverified=true").json()
     assert all(rec["lpa_code"] not in {"E09000028", "E09000032"} for rec in guarded["records"])
     assert guarded["counts"]["records"] == 1
+    by_code = {b["lpa_code"]: b for b in guarded["boroughs"]}
+    assert by_code["E09000028"]["map_category"] == "missing_ifs"
+    assert by_code["E09000032"]["map_category"] == "legacy"
+    assert by_code["E09000022"]["map_category"] == "published"
+    assert guarded["records"][0]["location_precision"] == "exact_site"
+
+    bnd = client.get("/api/map/boundaries")
+    assert bnd.status_code == 200
+    bnd_json = bnd.json()
+    assert bnd_json["type"] == "FeatureCollection"
+    codes = {f["properties"]["lpa_code"] for f in bnd_json["features"]}
+    assert len(codes) == 34
+    assert {"E09000001", "E09000028", "E09000032", "MDC-OPDC"}.issubset(codes)
 
 
 def test_map_ui_defaults_to_unspent_status_colors_and_unmapped_table() -> None:
