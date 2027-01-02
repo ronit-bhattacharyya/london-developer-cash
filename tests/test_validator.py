@@ -154,6 +154,24 @@ def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> 
     )
 
 
+def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
+    import hashlib
+
+    record = json.loads((REPO_ROOT / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
+    source = manifest["E09000001"]
+    raw_path = REPO_ROOT / source["local_path"]
+    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+    ok, errors, _ = validate_record(
+        record,
+        SCHEMA,
+        audit_strict=True,
+        raw_dir=REPO_ROOT / "raw",
+        manifest=manifest,
+    )
+    assert ok, errors
+
+
 def _money(
     amount: float | None,
     basis: str = "in_year",

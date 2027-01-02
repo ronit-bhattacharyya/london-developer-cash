@@ -588,9 +588,8 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
-                is_double_dash_placeholder = bool(re.search(r"(?:^|\s)-\s+-\s+$", prior_ctx))
                 if (
-                    (left.endswith("-") and not is_double_dash_placeholder)
+                    left.endswith("-")
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
                     or re.match(r"^\s+-", after)
@@ -646,6 +645,39 @@ def _richmond_cil_balance_after_placeholders(amount: float, label: str, page_tex
         return False
     normalized_page = " ".join(page_text.casefold().split())
     return bool(re.search(r"cil outstanding balance\s*-\s*-\s*9,610,624\.46", normalized_page))
+
+
+def _city_amount_in_cited_row(amount: float, label: str, page_text: str) -> bool:
+    """Handle City table rows where PDF line breaks or a following empty cell split the amount."""
+    if amount <= 0 or not label:
+        return False
+    lines = page_text.splitlines()
+    app_ref_match = re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", label)
+    app_ref = app_ref_match.group(0) if app_ref_match else None
+    row_label = label.split("—", 1)[-1].strip() if app_ref and "—" in label else label
+    row_label = re.sub(r"£\s*[\d,]+(?:\.\d{1,2})?\s*$", "", row_label).strip()
+    app_ref_lines = [i for i, line in enumerate(lines) if app_ref and app_ref in line]
+
+    for index, line in enumerate(lines):
+        candidate = line.rstrip()
+        if re.search(r"\s+-\s*$", candidate):
+            candidate = re.sub(r"\s+-\s*$", "", candidate)
+        if not _amount_appears_on_page(amount, candidate):
+            continue
+
+        if app_ref_lines:
+            for start in app_ref_lines:
+                next_ref = next(
+                    (i for i in range(start + 1, len(lines)) if re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", lines[i])),
+                    len(lines),
+                )
+                if start <= index < next_ref and _label_token_overlap(row_label, " ".join(lines[start:next_ref])) >= 0.8:
+                    return True
+
+        context = " ".join(lines[max(0, index - 8) : index + 1])
+        if _label_token_overlap(row_label, context) >= 0.8:
+            return True
+    return False
 
 
 def _label_token_overlap(label: str, page_text: str) -> float:
@@ -1334,6 +1366,9 @@ def validate_record(
                 lpa_code == "E09000027"
                 and path == "cil.total_unspent_borough_cil_gbp"
                 and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
+            ) and not (
+                lpa_code == "E09000001"
+                and _city_amount_in_cited_row(float(amt), lbl, page_text)
             ):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
