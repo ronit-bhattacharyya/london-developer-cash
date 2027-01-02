@@ -59,7 +59,11 @@
       "borough": "City of London",
       "max_hotspot_dist_m": 150,
       "expected_lpa_code": "E09000001",
-      "expect_abstain": true
+      "expect_abstain": true,
+      "expected_pot_ids": [
+        "E09000001-POT-020"
+      ],
+      "shadow_status": "secured_not_received"
     },
     {
       "id": "L07_brent_grand_union_canal_bridge",

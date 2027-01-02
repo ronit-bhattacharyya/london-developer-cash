@@ -698,13 +698,15 @@ def _richmond_cil_balance_after_placeholders(amount: float, label: str, page_tex
     return bool(re.search(r"cil outstanding balance\s*-\s*-\s*9,610,624\.46", normalized_page))
 
 
-def _city_amount_in_cited_row(amount: float, label: str, page_text: str) -> bool:
+def _city_amount_in_cited_row(
+    amount: float, label: str, page_text: str, planning_ref: str | None = None
+) -> bool:
     """Match City amounts only to the cited application and the same physical row."""
     if amount <= 0 or not label:
         return False
     lines = page_text.splitlines()
     app_ref_match = re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", label)
-    app_ref = app_ref_match.group(0) if app_ref_match else None
+    app_ref = planning_ref or (app_ref_match.group(0) if app_ref_match else None)
     row_label = label.split("—", 1)[-1].strip() if app_ref and "—" in label else label
     row_label = re.sub(r"£\s*[\d,]+(?:\.\d{1,2})?\s*$", "", row_label).strip()
     if app_ref and not any(app_ref in line for line in lines):
@@ -1412,7 +1414,12 @@ def validate_record(
             pdf_ocr_cache[key] = audit
             return audit
 
-        def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
+        def _verify_against_raw(
+            obj: dict[str, Any],
+            path: str,
+            is_derived: bool = False,
+            city_planning_ref: str | None = None,
+        ) -> None:
             amt = obj.get("amount_gbp")
             if amt is None:
                 return
@@ -1506,7 +1513,7 @@ def validate_record(
                 and _richmond_cil_balance_after_placeholders(float(amt), lbl, page_text)
             ) and not (
                 lpa_code == "E09000001"
-                and _city_amount_in_cited_row(float(amt), lbl, page_text)
+                and _city_amount_in_cited_row(float(amt), lbl, page_text, city_planning_ref)
             ):
                 emit_audit(
                     f"[H1.2] {path}: non-derived amount_gbp (£{float(amt):,.2f}) not found verbatim on cited page {pnum}"
@@ -1525,7 +1532,16 @@ def validate_record(
                     _verify_against_raw(v, f"{sec_prefix}.{k}", is_derived=bool(v.get("is_derived")))
 
         for idx, pot in enumerate(pots):
-            _verify_against_raw(pot, f"pot[{idx}]", is_derived=False)
+            _verify_against_raw(
+                pot,
+                f"pot[{idx}]",
+                is_derived=False,
+                city_planning_ref=(
+                    str(pot["planning_ref"])
+                    if lpa_code == "E09000001" and pot.get("planning_ref")
+                    else None
+                ),
+            )
 
         for amount_key, citation_key in scalar_money_fields:
             amount = cil.get(amount_key)

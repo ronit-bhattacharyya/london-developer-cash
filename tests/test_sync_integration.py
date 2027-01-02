@@ -157,6 +157,10 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(
         case["id"] == "L07_brent_grand_union_canal_bridge" and case["passed"]
         for case in references
     )
+    city_hotspot = next(
+        case for case in references if case["id"] == "L06_city_new_bridge_hotspot_proximity"
+    )
+    assert city_hotspot["passed"] and city_hotspot["hotspot_within_bound"]
 
     canonical = json.loads((REPO_ROOT / "eval/golden_queries.json").read_text(encoding="utf-8"))
     limited_cases = [case for case in canonical["cases"] if case["id"] in {

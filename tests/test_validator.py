@@ -373,6 +373,18 @@ def test_city_row_matcher_requires_the_exact_cited_row() -> None:
         "24/00504/FULL — Cycling Parking Contribution £14,000",
         "24/09999/FULL\nUnrelated text\nSeparate text\nCycling Parking Contribution £14,000 -",
     )
+    assert _city_amount_in_cited_row(
+        14_000.0,
+        "Cycling Parking Contribution",
+        "24/00504/FULL\nCycling Parking Contribution £14,000 -",
+        planning_ref="24/00504/FULL",
+    )
+    assert not _city_amount_in_cited_row(
+        14_000.0,
+        "Cycling Parking Contribution",
+        "24/09999/FULL\nCycling Parking Contribution £14,000 -",
+        planning_ref="24/00504/FULL",
+    )
     assert not _city_amount_in_cited_row(
         14_000.0,
         "Cycling Parking Contribution",
