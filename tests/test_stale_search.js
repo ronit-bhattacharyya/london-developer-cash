@@ -21,14 +21,16 @@ function setup() {
   get('boroughSelect').value = 'Southwark';
   get('queryInput').value = 'Mandela Way cycle infrastructure Old Kent Road S106';
   const requests = [];
-  const context = vm.createContext({document:{getElementById:get, createElement:() => new Element(), querySelectorAll:() => []},
+  const quickChip = new Element();
+  quickChip.dataset = {borough:'Wandsworth', query:'unspent cycling', stream:''};
+  const context = vm.createContext({document:{getElementById:get, createElement:() => new Element(), querySelectorAll:(selector) => selector === '#quickChips .chip' ? [quickChip] : []},
     fetch:(url, options) => new Promise(resolve => requests.push({url, options, resolve})), navigator:{}, setTimeout, console});
   vm.runInContext(source, context);
   async function complete(index, data, ok = true) {
     requests[index].resolve({ok, status:ok ? 200 : 500, json:async () => data});
     await new Promise(resolve => setImmediate(resolve));
   }
-  return {get, requests, complete, context};
+  return {get, requests, complete, context, quickChip};
 }
 
 test('switching borough or filters clears results, draft and example query', async () => {
@@ -63,6 +65,15 @@ test('filter changes clear an example query and preserve the unrelated scorecard
   await ui.get('statusFilter').dispatch('change');
   assert.equal(ui.get('queryInput').value, '');
   assert.equal(foiArea.innerHTML, 'Southwark FOI draft');
+});
+
+test('quick borough chips clear an FOI draft for the previous borough', async () => {
+  const ui = setup();
+  const foiArea = ui.get('scorecardFoiArea');
+  foiArea.innerHTML = 'Southwark FOI draft';
+  await ui.quickChip.dispatch('click');
+  assert.equal(foiArea.innerHTML, '');
+  assert.equal(ui.get('boroughSelect').value, 'Wandsworth');
 });
 
 test('late and failed searches cannot revive old results or actions', async () => {

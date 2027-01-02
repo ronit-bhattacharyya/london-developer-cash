@@ -667,6 +667,7 @@
       tbody.querySelectorAll(".act-search").forEach((btn) => {
         btn.addEventListener("click", () => {
           const name = btn.dataset.name;
+          invalidateSearch(undefined, {clearFoi:true});
           switchTab("search");
           document.getElementById("boroughSelect").value = name;
           document.getElementById("queryInput").value = `unspent cycling S106 and CIL in ${name}`;
@@ -915,6 +916,7 @@
     document.getElementById("mapStreamFilter").addEventListener("change", () => renderMapLayers(false));
     document.querySelectorAll("#quickChips .chip").forEach((chip) => {
       chip.addEventListener("click", () => {
+        invalidateSearch(undefined, {clearFoi:true});
         document.getElementById("boroughSelect").value = chip.dataset.borough || "";
         document.getElementById("queryInput").value = chip.dataset.query || "";
         example = { borough: chip.dataset.borough || "", query: chip.dataset.query || "" };
