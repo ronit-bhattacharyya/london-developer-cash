@@ -693,9 +693,6 @@ def test_windows_publication_refuses_target_created_after_pinned_check(
     staged_path = staged_directory / "candidate.db"
     target_path = destination_directory / "candidate.db"
     staged_path.write_bytes(b"built database")
-    staged_directory_info = staged_directory.stat()
-    staged_file_info = staged_path.stat()
-    destination_directory_info = destination_directory.stat()
 
     def create_target_after_check(_directory_handle: int, name: str) -> None:
         assert name == target_path.name
@@ -710,11 +707,12 @@ def test_windows_publication_refuses_target_created_after_pinned_check(
         retrieval_engine._replace_staged_index(
             staged_path,
             target_path,
-            staged_directory_identity=(staged_directory_info.st_dev, staged_directory_info.st_ino),
-            staged_file_identity=(staged_file_info.st_dev, staged_file_info.st_ino),
-            destination_directory_identity=(
-                destination_directory_info.st_dev,
-                destination_directory_info.st_ino,
+            staged_directory_identity=retrieval_engine._windows_native_path_identity(
+                staged_directory, directory=True
+            ),
+            staged_file_identity=retrieval_engine._windows_native_path_identity(staged_path),
+            destination_directory_identity=retrieval_engine._windows_native_path_identity(
+                destination_directory, directory=True
             ),
         )
 

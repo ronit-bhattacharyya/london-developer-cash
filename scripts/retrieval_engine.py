@@ -684,7 +684,10 @@ def _windows_replace_in_pinned_directory(
             (source_directory_info.nFileIndexHigh << 32) | source_directory_info.nFileIndexLow,
         )
         if source_directory_identity != staged_directory_identity:
-            raise ValueError("Staged index directory changed before publication.")
+            raise ValueError(
+                f"Staged index directory changed before publication: "
+                f"expected={staged_directory_identity!r}, actual={source_directory_identity!r}."
+            )
 
         encoded_source_name = staged_path.name.encode("utf-16le")
         source_name_buffer = ctypes.create_unicode_buffer(staged_path.name)
@@ -786,6 +789,56 @@ def _windows_replace_in_pinned_directory(
             close_handle(source_directory)
 
 
+def _windows_native_path_identity(path: Path, *, directory: bool = False) -> tuple[int, int]:
+    """Return a Windows file identity using the same native API as publication."""
+    if os.name != "nt":
+        raise RuntimeError("Native Windows file identities are only available on Windows.")
+    import ctypes
+    from ctypes import wintypes
+
+    class _FileTime(ctypes.Structure):
+        _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+    class _FileInformation(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD), ("ftCreationTime", _FileTime),
+            ("ftLastAccessTime", _FileTime), ("ftLastWriteTime", _FileTime),
+            ("dwVolumeSerialNumber", wintypes.DWORD), ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD), ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD), ("nFileIndexLow", wintypes.DWORD),
+        ]
+
+    win_dll = getattr(ctypes, "WinDLL")  # noqa: B009
+    kernel32 = win_dll("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    create_file.restype = wintypes.HANDLE
+    get_info = kernel32.GetFileInformationByHandle
+    get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_FileInformation)]
+    get_info.restype = wintypes.BOOL
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = [wintypes.HANDLE]
+    close_handle.restype = wintypes.BOOL
+
+    backup_semantics = 0x02000000 if directory else 0
+    handle = create_file(str(path), 0x80, 0x1 | 0x2 | 0x4, None, 3, backup_semantics, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise getattr(ctypes, "WinError")(getattr(ctypes, "get_last_error")())  # noqa: B009
+    try:
+        info = _FileInformation()
+        if not get_info(handle, ctypes.byref(info)):
+            raise getattr(ctypes, "WinError")(getattr(ctypes, "get_last_error")())  # noqa: B009
+        return (
+            info.dwVolumeSerialNumber,
+            (info.nFileIndexHigh << 32) | info.nFileIndexLow,
+        )
+    finally:
+        close_handle(handle)
+
+
 def _build_index_at_path(
     parsed_dir: Path,
     lpas_csv: Path,
@@ -802,22 +855,39 @@ def _build_index_at_path(
     destination_directory_info = target_path.parent.lstat()
     if not stat.S_ISDIR(destination_directory_info.st_mode):
         raise ValueError("Staging destination parent must be a real directory, not a symlink or file.")
-    destination_directory_identity = (destination_directory_info.st_dev, destination_directory_info.st_ino)
+    destination_directory_identity = (
+        _windows_native_path_identity(target_path.parent, directory=True)
+        if os.name == "nt"
+        else (destination_directory_info.st_dev, destination_directory_info.st_ino)
+    )
     with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
         current_destination_info = target_path.parent.lstat()
+        current_destination_identity = (
+            _windows_native_path_identity(target_path.parent, directory=True)
+            if os.name == "nt"
+            else (current_destination_info.st_dev, current_destination_info.st_ino)
+        )
         if (not stat.S_ISDIR(current_destination_info.st_mode)
-                or (current_destination_info.st_dev, current_destination_info.st_ino) != destination_directory_identity):
+                or current_destination_identity != destination_directory_identity):
             raise ValueError("Destination directory changed before the private build started.")
         staged_path = Path(directory) / target_path.name
         staged_directory_info = os.stat(staged_path.parent)
-        staged_directory_identity = (staged_directory_info.st_dev, staged_directory_info.st_ino)
+        staged_directory_identity = (
+            _windows_native_path_identity(staged_path.parent, directory=True)
+            if os.name == "nt"
+            else (staged_directory_info.st_dev, staged_directory_info.st_ino)
+        )
         if staged_directory_info.st_dev != destination_directory_identity[0]:
             raise ValueError("Private staging and destination must be on the same filesystem for safe publication.")
         conn = sqlite3.connect(str(staged_path))
         try:
             _guard_builder_connection(conn)
             staged_file_info = os.stat(staged_path, follow_symlinks=False)
-            staged_file_identity = (staged_file_info.st_dev, staged_file_info.st_ino)
+            staged_file_identity = (
+                _windows_native_path_identity(staged_path)
+                if os.name == "nt"
+                else (staged_file_info.st_dev, staged_file_info.st_ino)
+            )
             init_db(conn)
             if raw_dir is None:
                 summary = _populate_index(conn, parsed_dir, lpas_csv, hotspots_json)
