@@ -45,6 +45,7 @@ def engine(tmp_path: Path):
     "cycling funds yet to be spent",
     "cycling funds not spent",
     "cycling funds have not been spent",
+    "cycling funds are not currently spent",
     "cycling funds haven't been spent",
     "cycling funds hasn't been spent",
 ])
@@ -82,3 +83,8 @@ def test_negated_unspent_intent_excludes_unspent_records(engine, query: str) -> 
     assert {row["status"] for row in result["results"]} == {
         "spent_in_year", "secured_not_received", "allocation_reported"
     }
+
+
+def test_negated_unallocated_and_positive_unspent_are_both_applied(engine) -> None:
+    result = engine.search("cycling funds not unallocated and unspent", borough="Southwark", top_k=10)
+    assert {row["status"] for row in result["results"]} == {"allocated_unspent"}

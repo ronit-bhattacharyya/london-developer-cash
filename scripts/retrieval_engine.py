@@ -30,7 +30,11 @@ from pathlib import Path
 from typing import Any
 
 UNSPENT_QUERY_RE = re.compile(
-    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:yet\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    re.IGNORECASE,
+)
+SPENT_NEGATION_QUERY_RE = re.compile(
+    r"\b(?:(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
     re.IGNORECASE,
 )
 NEGATED_UNALLOCATED_QUERY_RE = re.compile(
@@ -672,13 +676,15 @@ class LCCRetrievalEngine:
             clauses.append("category = ?")
             params.append(category)
         if UNSPENT_QUERY_RE.search(query):
-            if NEGATED_UNSPENT_QUERY_RE.search(query):
-                clauses.append("status NOT IN ('unallocated', 'allocated_unspent')")
-            elif NEGATED_UNALLOCATED_QUERY_RE.search(query):
+            negated_unallocated = NEGATED_UNALLOCATED_QUERY_RE.search(query)
+            negated_unspent = NEGATED_UNSPENT_QUERY_RE.search(query)
+            if negated_unallocated:
                 clauses.append("status != 'unallocated'")
             elif re.search(r"\bunallocated\b", query, re.IGNORECASE):
                 clauses.append("status = 'unallocated'")
-            else:
+            if negated_unspent:
+                clauses.append("status NOT IN ('unallocated', 'allocated_unspent')")
+            elif re.search(r"\bunspent\b", query, re.IGNORECASE) or SPENT_NEGATION_QUERY_RE.search(query):
                 clauses.append("status IN ('unallocated', 'allocated_unspent')")
         if status:
             clauses.append("status = ?")
