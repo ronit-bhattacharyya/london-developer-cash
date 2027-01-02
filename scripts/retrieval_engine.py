@@ -29,6 +29,22 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+UNSPENT_QUERY_RE = re.compile(
+    r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    re.IGNORECASE,
+)
+SPENT_NEGATION_QUERY_RE = re.compile(
+    r"\b(?:(?:have\s+|has\s+|are\s+|is\s+|was\s+|were\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
+    re.IGNORECASE,
+)
+NEGATED_UNALLOCATED_QUERY_RE = re.compile(
+    r"\b(?:(?:(?:is|are|was|were)\s+)?not\s+(?:(?:currently|yet)\s+)?unallocated|(?:isn't|aren't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?unallocated)\b",
+    re.IGNORECASE,
+)
+NEGATED_UNSPENT_QUERY_RE = re.compile(
+    r"\b(?:(?:(?:is|are|was|were)\s+)?not\s+(?:currently\s+|yet\s+)?unspent|(?:isn't|aren't|wasn't|weren't)\s+(?:currently\s+|yet\s+)?unspent)\b",
+    re.IGNORECASE,
+)
 MCIL_DENYLIST = ("mayoral cil", "mcil", "mcil1", "mcil2", "crossrail", "elizabeth line cil")
 
 BOROUGH_ALIASES: dict[str, str] = {
@@ -659,6 +675,25 @@ class LCCRetrievalEngine:
         if category:
             clauses.append("category = ?")
             params.append(category)
+        status_query = query.replace("’", "'").replace("‘", "'")
+        if UNSPENT_QUERY_RE.search(status_query):
+            negated_unallocated = list(NEGATED_UNALLOCATED_QUERY_RE.finditer(status_query))
+            negated_unspent = list(NEGATED_UNSPENT_QUERY_RE.finditer(status_query))
+
+            def has_positive_status_term(term: str, negations: list[re.Match[str]]) -> bool:
+                return any(
+                    not any(negation.start() <= word.start() < negation.end() for negation in negations)
+                    for word in re.finditer(rf"\b{term}\b", status_query, re.IGNORECASE)
+                )
+
+            if negated_unallocated:
+                clauses.append("status != 'unallocated'")
+            if has_positive_status_term("unallocated", negated_unallocated):
+                clauses.append("status = 'unallocated'")
+            if negated_unspent:
+                clauses.append("status NOT IN ('unallocated', 'allocated_unspent')")
+            if has_positive_status_term("unspent", negated_unspent) or SPENT_NEGATION_QUERY_RE.search(status_query):
+                clauses.append("status IN ('unallocated', 'allocated_unspent')")
         if status:
             clauses.append("status = ?")
             params.append(status)
