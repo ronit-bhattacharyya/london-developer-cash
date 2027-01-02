@@ -451,7 +451,9 @@
         el.textContent = "Searching across all non-quarantined LPAs";
         return;
       }
-      const caveat = needsHumanReview(b)
+      const caveat = isQuarantined(b)
+        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
+        : needsHumanReview(b)
         ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Review pending</span>`
         : "";
       el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>${caveat}`;

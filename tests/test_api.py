@@ -71,6 +71,8 @@ def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
     assert 'if (b.compliance_status === "legacy_transition") {' in standalone
     assert 'const needsHumanReview = (b) => Boolean(b.needs_human_review);' in standalone
     assert 'const flagNote = needsHumanReview(b) &&' in standalone
+    assert 'const caveat = isQuarantined(b)' in standalone
+    assert 'isQuarantined(activeBoroughMeta) ? (' in next_page
     assert 'needsHumanReview(activeBoroughMeta)' in next_page
 
 

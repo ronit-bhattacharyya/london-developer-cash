@@ -245,14 +245,21 @@ export default function LCCBoroughSearchPage() {
             <div className="ml-auto text-slate-600">
               Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
               <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
-              {needsHumanReview(activeBoroughMeta) && (
+              {isQuarantined(activeBoroughMeta) ? (
+                <span
+                  title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
+                  className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"
+                >
+                  (Quarantined / unverified)
+                </span>
+              ) : needsHumanReview(activeBoroughMeta) ? (
                 <span
                   title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
                   className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"
                 >
                   (Review pending)
                 </span>
-              )}
+              ) : null}
             </div>
           )}
         </div>
