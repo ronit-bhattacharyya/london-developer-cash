@@ -3,14 +3,41 @@
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import json
 import os
 import sqlite3
 import stat
-import tempfile
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Iterator
+
+_ACTIVE_PROMOTION_LOCKS: contextvars.ContextVar[frozenset[Path]] = contextvars.ContextVar(
+    "active_promotion_locks", default=frozenset()
+)
+
+
+@contextlib.contextmanager
+def promotion_lock(data_dir: Path) -> Iterator[None]:
+    """Serialize production writers and identify the active lock in this execution context."""
+    lock = data_dir / ".lcc-promotion.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError as exc:
+        raise RuntimeError(f"Promotion lock exists: {lock}; confirm no run is active before removing it") from exc
+    active = _ACTIVE_PROMOTION_LOCKS.get()
+    token = _ACTIVE_PROMOTION_LOCKS.set(active | {data_dir.resolve()})
+    try:
+        yield
+    finally:
+        _ACTIVE_PROMOTION_LOCKS.reset(token)
+        lock.rmdir()
+
+
+def _require_promotion_lock(data_dir: Path) -> None:
+    if data_dir.resolve() not in _ACTIVE_PROMOTION_LOCKS.get():
+        raise RuntimeError("Live database writes require the active promotion_lock")
 
 
 @contextlib.contextmanager
@@ -27,6 +54,7 @@ def open_read_snapshot(path: Path) -> Iterator[sqlite3.Connection]:
 
 @contextlib.contextmanager
 def locked_live_target(path: Path, *, timeout: float = 30) -> Iterator[sqlite3.Connection]:
+    _require_promotion_lock(path.parent)
     for suffix in ("", "-wal", "-shm", "-journal"):
         candidate = Path(str(path) + suffix)
         try:
@@ -70,6 +98,9 @@ def stamp_promotion_id(path: Path, run_id: str) -> None:
 
 
 def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, timeout: float = 30) -> None:
+    main_db = next((row[2] for row in target.execute("PRAGMA database_list") if row[1] == "main"), "")
+    if main_db:
+        _require_promotion_lock(Path(main_db).parent)
     if str(target.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
         source_page = int(source.execute("PRAGMA page_size").fetchone()[0])
         target_page = int(target.execute("PRAGMA page_size").fetchone()[0])
@@ -117,8 +148,15 @@ def atomic_write_json(path: Path, value: Any) -> None:
         existing_mode = None
     else:
         existing_mode = stat.S_IMODE(existing.st_mode) if stat.S_ISREG(existing.st_mode) else None
-    fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    temp = Path(temp_name)
+    for _ in range(10):
+        temp = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
+        try:
+            fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise FileExistsError(f"Could not reserve an atomic JSON temp file in {path.parent}")
     try:
         if existing_mode is not None:
             os.chmod(temp, existing_mode)

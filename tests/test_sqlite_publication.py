@@ -11,6 +11,7 @@ from scripts.sqlite_publication import (
     backup_snapshot_with_recovery,
     locked_live_target,
     open_read_snapshot,
+    promotion_lock,
     recover_pending_changelog,
     stamp_promotion_id,
 )
@@ -36,7 +37,7 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     assert reader.execute("SELECT value FROM state").fetchone()[0] == "before"
     entry, report = {"sync_run_id": "new", "outcome": "completed", "diff": {"events": []}}, {"passed": True}
     atomic_write_json(pending, {"promotion_id": "new", "entry": entry, "report": report})
-    with open_read_snapshot(staged) as source, locked_live_target(live) as target:
+    with promotion_lock(live.parent), open_read_snapshot(staged) as source, locked_live_target(live) as target:
         target.commit()
         backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
         assert pending.exists()
@@ -80,12 +81,30 @@ def test_backup_timeout_before_promotion_remains_failure(tmp_path, monkeypatch):
         raise TimeoutError("Live database stayed locked during publication")
 
     monkeypatch.setattr(publication, "backup_snapshot", fail_before_publication)
-    with open_read_snapshot(staged) as source, locked_live_target(production) as target:
+    with promotion_lock(production.parent), open_read_snapshot(staged) as source, locked_live_target(production) as target:
         with pytest.raises(TimeoutError, match="stayed locked"):
             backup_snapshot_with_recovery(source, target, production, changelog, pending, report_path)
 
     assert json.loads(changelog.read_text(encoding="utf-8"))[0]["outcome"] == "interrupted"
     assert json.loads(report_path.read_text(encoding="utf-8")) == {"passed": False} and not pending.exists()
+
+
+def test_live_target_rejects_writer_without_active_promotion_lock(tmp_path):
+    production = tmp_path / "live.db"
+    make_index(production, "current", "before")
+    staged = tmp_path / "stage.db"
+    make_index(staged, "next", "after")
+
+    with pytest.raises(RuntimeError, match="active promotion_lock"):
+        with locked_live_target(production):
+            pass
+    target = sqlite3.connect(production)
+    try:
+        with open_read_snapshot(staged) as source:
+            with pytest.raises(RuntimeError, match="active promotion_lock"):
+                publication.backup_snapshot(source, target)
+    finally:
+        target.close()
 
 
 def test_atomic_json_write_preserves_existing_permissions(tmp_path):
@@ -98,3 +117,13 @@ def test_atomic_json_write_preserves_existing_permissions(tmp_path):
 
     assert path.read_text(encoding="utf-8") == '{\n  "new": true\n}'
     assert stat.S_IMODE(path.stat().st_mode) == expected_mode
+
+
+def test_atomic_json_write_uses_default_permissions_for_new_files(tmp_path):
+    reference = tmp_path / "reference.json"
+    reference.write_text("{}", encoding="utf-8")
+    report = tmp_path / "report.json"
+
+    atomic_write_json(report, {"passed": True})
+
+    assert stat.S_IMODE(report.stat().st_mode) == stat.S_IMODE(reference.stat().st_mode)

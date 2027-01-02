@@ -30,7 +30,6 @@ import sys
 import tempfile
 import urllib.request
 import uuid
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +43,7 @@ try:
         backup_snapshot_with_recovery,
         locked_live_target,
         open_read_snapshot,
+        promotion_lock,
         recover_pending_changelog,
         snapshot_summary,
         stamp_promotion_id,
@@ -54,6 +54,7 @@ except ImportError:
         backup_snapshot_with_recovery,
         locked_live_target,
         open_read_snapshot,
+        promotion_lock,
         recover_pending_changelog,
         snapshot_summary,
         stamp_promotion_id,
@@ -224,20 +225,6 @@ def build_stage2_validation_commands(
             )
         )
     return steps
-
-
-@contextlib.contextmanager
-def promotion_lock(data_dir: Path) -> Iterator[None]:
-    """Serialize production runs; a lock left by a crash fails closed."""
-    lock = data_dir / ".lcc-promotion.lock"
-    try:
-        lock.mkdir()
-    except FileExistsError as exc:
-        raise RuntimeError(f"Promotion lock exists: {lock}; confirm no run is active before removing it") from exc
-    try:
-        yield
-    finally:
-        lock.rmdir()
 
 
 def verify_lpa_inventory(parsed_dir: Path, lpas_csv: Path) -> None:
