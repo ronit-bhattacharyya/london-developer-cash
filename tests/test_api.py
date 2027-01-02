@@ -431,7 +431,7 @@ def test_build_index_does_not_publish_replaced_staged_name(
         assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "staged index"
 
 
-def test_build_index_removes_temporary_publication_if_staged_content_changes_after_link(
+def test_build_index_removes_destination_if_staged_content_changes_after_link(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if not Path("/proc/self/fd").is_dir():
@@ -440,6 +440,8 @@ def test_build_index_removes_temporary_publication_if_staged_content_changes_aft
     target = tmp_path / "staging" / "changed-stage.db"
     target.parent.mkdir()
     real_link = os.link
+    real_fchmod = os.fchmod
+    writer_handle: list[int] = []
     mutation_confirmed = {"same_inode": False, "digest_changed": False}
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
@@ -452,9 +454,7 @@ def test_build_index_removes_temporary_publication_if_staged_content_changes_aft
         real_link(source, destination, **kwargs)
         published_before = os.stat(destination, dir_fd=kwargs.get("dst_dir_fd"), follow_symlinks=False)
         assert (source_before.st_dev, source_before.st_ino) == (published_before.st_dev, published_before.st_ino)
-        with open(source, "r+b") as staged:
-            staged.seek(0)
-            staged.write(b"\x00")
+        os.pwrite(writer_handle[0], b"\x00", 0)
         source_after = os.stat(source)
         published_after = os.stat(destination, dir_fd=kwargs.get("dst_dir_fd"), follow_symlinks=False)
         mutation_confirmed["same_inode"] = (
@@ -464,8 +464,17 @@ def test_build_index_removes_temporary_publication_if_staged_content_changes_aft
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", link_then_mutate)
-    with pytest.raises(RuntimeError, match="content changed during publication"):
-        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    def open_writer_before_readonly(fd: int, mode: int) -> None:
+        writer_handle.append(os.open(Path("/proc/self/fd") / str(fd), os.O_WRONLY))
+        real_fchmod(fd, mode)
+
+    monkeypatch.setattr(retrieval_engine.os, "fchmod", open_writer_before_readonly)
+    try:
+        with pytest.raises(RuntimeError, match="content changed during publication"):
+            retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    finally:
+        if writer_handle:
+            os.close(writer_handle[0])
 
     assert mutation_confirmed == {"same_inode": True, "digest_changed": True}
     assert not target.exists()
@@ -481,6 +490,8 @@ def test_build_index_detects_staged_content_change_between_prelink_hash_and_link
     target = tmp_path / "staging" / "changed-before-link.db"
     target.parent.mkdir()
     real_hash = retrieval_engine._sha256_file_descriptor
+    real_fchmod = os.fchmod
+    writer_handle: list[int] = []
     hash_calls = 0
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
@@ -492,15 +503,22 @@ def test_build_index_detects_staged_content_change_between_prelink_hash_and_link
         digest = real_hash(file_descriptor)
         hash_calls += 1
         if hash_calls == 1:
-            with open(Path("/proc/self/fd") / str(file_descriptor), "r+b") as staged:
-                staged.seek(0)
-                staged.write(b"\x00")
+            os.pwrite(writer_handle[0], b"\x00", 0)
         return digest
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine, "_sha256_file_descriptor", hash_then_mutate)
-    with pytest.raises(RuntimeError, match="content changed during publication"):
-        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    def open_writer_before_readonly(fd: int, mode: int) -> None:
+        writer_handle.append(os.open(Path("/proc/self/fd") / str(fd), os.O_WRONLY))
+        real_fchmod(fd, mode)
+
+    monkeypatch.setattr(retrieval_engine.os, "fchmod", open_writer_before_readonly)
+    try:
+        with pytest.raises(RuntimeError, match="content changed during publication"):
+            retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    finally:
+        if writer_handle:
+            os.close(writer_handle[0])
 
     assert hash_calls == 2
     assert not target.exists()
@@ -513,13 +531,13 @@ def test_linux_descriptor_publication_environment_is_available() -> None:
     assert Path("/proc/self/fd").is_dir()
 
 
-def test_build_index_does_not_publish_when_temporary_entry_stat_fails(
+def test_build_index_removes_destination_when_post_link_stat_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if not Path("/proc/self/fd").is_dir():
         pytest.skip("Requires Linux descriptor-based hardlink publication")
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
-    target = tmp_path / "staging" / "missing-proc-fd.db"
+    target = tmp_path / "staging" / "post-link-stat-failure.db"
     target.parent.mkdir()
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
@@ -529,6 +547,7 @@ def test_build_index_does_not_publish_when_temporary_entry_stat_fails(
     real_link = os.link
     real_stat = os.stat
     link_created = False
+    target_stat_calls = 0
 
     def create_link(source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object) -> None:
         nonlocal link_created
@@ -536,22 +555,26 @@ def test_build_index_does_not_publish_when_temporary_entry_stat_fails(
         link_created = True
 
     def fail_target_stat(path: str | os.PathLike[str], *args: object, **kwargs: object) -> os.stat_result:
-        if link_created and kwargs.get("dir_fd") is not None:
-            raise FileNotFoundError("temporary entry inspection failed")
+        nonlocal target_stat_calls
+        if link_created and str(path) == target.name and kwargs.get("dir_fd") is not None:
+            target_stat_calls += 1
+            if target_stat_calls == 1:
+                raise FileNotFoundError("destination entry inspection failed")
         return real_stat(path, *args, **kwargs)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", create_link)
     monkeypatch.setattr(retrieval_engine.os, "stat", fail_target_stat)
-    with pytest.raises(FileNotFoundError, match="temporary entry inspection failed"):
+    with pytest.raises(FileNotFoundError, match="destination entry inspection failed"):
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert link_created
+    assert target_stat_calls == 2
     assert not target.exists()
     assert list(target.parent.iterdir()) == []
 
 
-def test_build_index_does_not_publish_when_temporary_entry_identity_differs(
+def test_build_index_removes_destination_when_post_link_identity_differs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if not Path("/proc/self/fd").is_dir():
@@ -562,6 +585,7 @@ def test_build_index_does_not_publish_when_temporary_entry_identity_differs(
     real_stat = os.stat
     real_link = os.link
     link_created = False
+    target_stat_calls = 0
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
         conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
@@ -576,7 +600,11 @@ def test_build_index_does_not_publish_when_temporary_entry_identity_differs(
         path: str | os.PathLike[str], *args: object, **kwargs: object
     ) -> os.stat_result:
         current = real_stat(path, *args, **kwargs)
-        if link_created and kwargs.get("dir_fd") is not None:
+        nonlocal target_stat_calls
+        if link_created and str(path) == target.name and kwargs.get("dir_fd") is not None:
+            target_stat_calls += 1
+            if target_stat_calls > 1:
+                return current
             fields = list(current)
             fields[1] += 1
             return os.stat_result(fields)
@@ -589,11 +617,12 @@ def test_build_index_does_not_publish_when_temporary_entry_identity_differs(
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert link_created
+    assert target_stat_calls == 2
     assert not target.exists()
     assert list(target.parent.iterdir()) == []
 
 
-def test_build_index_preserves_verification_error_if_private_link_cleanup_fails(
+def test_build_index_preserves_verification_error_if_destination_cleanup_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if not Path("/proc/self/fd").is_dir():
@@ -605,6 +634,7 @@ def test_build_index_preserves_verification_error_if_private_link_cleanup_fails(
     real_stat = os.stat
     real_unlink = os.unlink
     link_created = False
+    target_stat_calls = 0
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
         conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
@@ -615,28 +645,29 @@ def test_build_index_preserves_verification_error_if_private_link_cleanup_fails(
         real_link(source, destination, **kwargs)
         link_created = True
 
-    def fail_temporary_stat(path: str | os.PathLike[str], *args: object, **kwargs: object) -> os.stat_result:
-        if link_created and kwargs.get("dir_fd") is not None:
-            raise FileNotFoundError("verification stat failed")
+    def fail_target_stat(path: str | os.PathLike[str], *args: object, **kwargs: object) -> os.stat_result:
+        nonlocal target_stat_calls
+        if link_created and str(path) == target.name and kwargs.get("dir_fd") is not None:
+            target_stat_calls += 1
+            if target_stat_calls == 1:
+                raise FileNotFoundError("verification stat failed")
         return real_stat(path, *args, **kwargs)
 
-    def fail_temporary_unlink(path: str | os.PathLike[str], *args: object, **kwargs: object) -> None:
-        if kwargs.get("dir_fd") is not None and str(path).startswith(".lcc-publish-"):
-            raise PermissionError("private cleanup denied")
+    def fail_target_unlink(path: str | os.PathLike[str], *args: object, **kwargs: object) -> None:
+        if kwargs.get("dir_fd") is not None and str(path) == target.name:
+            raise PermissionError("destination cleanup denied")
         real_unlink(path, *args, **kwargs)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", create_link)
-    monkeypatch.setattr(retrieval_engine.os, "stat", fail_temporary_stat)
-    monkeypatch.setattr(retrieval_engine.os, "unlink", fail_temporary_unlink)
+    monkeypatch.setattr(retrieval_engine.os, "stat", fail_target_stat)
+    monkeypatch.setattr(retrieval_engine.os, "unlink", fail_target_unlink)
     with pytest.raises(FileNotFoundError, match="verification stat failed") as exc_info:
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
-    assert any("private temporary staging link" in note for note in exc_info.value.__notes__)
-    assert not target.exists()
-    temporary_entries = list(target.parent.glob(".lcc-publish-*.tmp"))
-    assert len(temporary_entries) == 1
-    real_unlink(temporary_entries[0])
+    assert any("failed staged destination entry" in note for note in exc_info.value.__notes__)
+    assert target.exists()
+    real_unlink(target)
 
 
 def test_build_index_fails_closed_if_linux_descriptor_link_fails_before_creation(
@@ -710,6 +741,8 @@ def test_build_index_places_private_stage_on_destination_filesystem(
     assert seen_dir == [target.parent]
     assert target.is_file()
     assert list(target.parent.iterdir()) == [target]
+    if sys.platform.startswith("linux"):
+        assert target.stat().st_mode & 0o222 == 0
 
 
 def test_non_linux_posix_publication_fails_closed(
