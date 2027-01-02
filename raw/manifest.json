@@ -303,18 +303,22 @@
     "url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
     "status": "downloaded",
     "http_status": 200,
-    "bytes_written": 443092,
-    "sha256": "286aa10fe0ab8aeab73b22566a1996aee28307536dd732377f1d7d61f48a6ff7",
+    "bytes_written": 443264,
+    "sha256": "093fad4748cd08e4b37d5bc4584e8a1a70fd68ab31be9c4f8b6d9382a0d49c3e",
     "local_path": "raw/E09000004/ifs_2025_26.html",
     "file_type": "html",
-    "fetched_at_utc": "2026-12-30T15:32:29.946857+00:00",
+    "fetched_at_utc": "2027-01-02T05:20:49.724152+00:00",
     "subpage_urls": [
+      "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/introduction-infrastructure-funding-statement-2025-2026",
       "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/bexley-cil-income-2025-2026",
       "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/mayoral-cil",
       "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
       "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/retained-cil-receipts-and-future-cil-expenditure-2025-2026",
       "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026"
-    ]
+    ],
+    "final_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/introduction-infrastructure-funding-statement-2025-2026",
+    "content_type": "text/html",
+    "capture_method": "http_html_bundle"
   },
   "E09000002": {
     "lpa_name": "Barking and Dagenham",
