@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -68,21 +68,7 @@ app.add_middleware(
 
 @app.middleware("http")
 async def add_security_and_cache_headers(request: Request, call_next):
-    check_gen = request.url.path.startswith("/api/")
-    before = None
-    if check_gen:
-        try:
-            before = _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
-        except HTTPException as exc:
-            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     response = await call_next(request)
-    if check_gen:
-        try:
-            after = _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
-            if after != before:
-                return JSONResponse(status_code=503, content={"detail": "Generation changed during request; retry shortly."})
-        except HTTPException as exc:
-            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -92,42 +78,7 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
-def _check_generation_consistency(db_path: Path, changelog_path: Path | None = None) -> tuple[str, tuple[tuple[int, int], ...]] | None:
-    """Fail closed during promotion, when generation.json is missing, or on digest mismatch."""
-    data_dir = db_path.parent
-    if (data_dir / ".lcc-promotion.in-progress").exists():
-        raise HTTPException(status_code=503, detail="Index promotion in progress; retry shortly.")
-    manifest_path = data_dir / "generation.json"
-    if not manifest_path.exists():
-        if os.environ.get("LCC_ALLOW_UNVERIFIED_DB") == "1":
-            return None
-        raise HTTPException(status_code=503, detail="Generation manifest missing.")
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        gen_id, artifacts = str(manifest.get("generation_id") or ""), manifest.get("artifacts")
-        if not gen_id or not isinstance(artifacts, dict):
-            raise HTTPException(status_code=503, detail="Generation consistency check failed.")
-        targets: list[tuple[str, Path]] = [("db", db_path)]
-        if changelog_path is not None and "changelog" in artifacts:
-            targets.append(("changelog", changelog_path))
-        if "eval_report" in artifacts:
-            targets.append(("eval_report", data_dir / "last_eval_report.json"))
-        for name, target in targets:
-            expected = (artifacts.get(name) or {}).get("sha256")
-            if not target.exists() or not isinstance(expected, str) or not expected:
-                raise HTTPException(status_code=503, detail="Generation consistency check failed.")
-            with target.open("rb") as handle:
-                if hashlib.file_digest(handle, "sha256").hexdigest() != expected:
-                    raise HTTPException(status_code=503, detail="Generation consistency check failed.")
-        return gen_id, ()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="Generation consistency check failed.") from exc
-
-
 def _get_engine() -> LCCRetrievalEngine:
-    _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
     if not DB_PATH.exists():
         raise HTTPException(
             status_code=503,
@@ -604,7 +555,6 @@ def map_data(include_unverified: bool = False):
 
 @app.get("/api/changes")
 def daily_changes():
-    _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
     if not CHANGELOG_PATH.exists():
         return {"runs": []}
     return {"runs": json.loads(CHANGELOG_PATH.read_text(encoding="utf-8"))}

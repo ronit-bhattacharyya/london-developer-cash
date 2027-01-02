@@ -488,25 +488,40 @@ def main() -> int:
             raise RuntimeError("Retrieval evaluation did not produce a report")
 
         if args.no_promote:
-            reject_destination_sidecars(staging_artifact)
-            staging_report_dst = data_dir / "staging_eval_report.json"
-            staging_manifest_dst = data_dir / "staging_generation.json"
-            staged_manifest = snapshot / "staging_generation.json"
-            stage_generation_manifest(
-                staged_manifest,
-                {
-                    "db": (staging_artifact.name, staging_db),
-                    "eval_report": (staging_report_dst.name, staging_report),
-                },
-            )
-            replace_with_rollback(
-                [
-                    (staging_db, staging_artifact),
-                    (staging_report, staging_report_dst),
-                    (staged_manifest, staging_manifest_dst),
-                ],
-                snapshot,
-            )
+            staging_marker = data_dir / ".lcc-staging.in-progress"
+            try:
+                sfd = os.open(staging_marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError as exc:
+                raise RuntimeError(f"Interrupted or concurrent staging marker exists: {staging_marker}") from exc
+            keep_staging_marker = False
+            try:
+                with os.fdopen(sfd, "w", encoding="utf-8") as marker_file:
+                    marker_file.write(dt.datetime.now(dt.timezone.utc).isoformat())
+                reject_destination_sidecars(staging_artifact)
+                staging_report_dst = data_dir / "staging_eval_report.json"
+                staging_manifest_dst = data_dir / "staging_generation.json"
+                staged_manifest = snapshot / "staging_generation.json"
+                stage_generation_manifest(
+                    staged_manifest,
+                    {
+                        "db": (staging_artifact.name, staging_db),
+                        "eval_report": (staging_report_dst.name, staging_report),
+                    },
+                )
+                replace_with_rollback(
+                    [
+                        (staging_db, staging_artifact),
+                        (staging_report, staging_report_dst),
+                        (staged_manifest, staging_manifest_dst),
+                    ],
+                    snapshot,
+                )
+            except Exception as exc:
+                keep_staging_marker = "rollback also had errors" in str(exc)
+                raise
+            finally:
+                if not keep_staging_marker:
+                    staging_marker.unlink(missing_ok=True)
             print(f"\nSUCCESS: Evaluated staging index at {staging_artifact}; production unchanged.")
             return 0
 
