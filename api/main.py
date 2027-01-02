@@ -40,10 +40,9 @@ from retrieval_engine import LCCRetrievalEngine, _deadline_state, months_until  
 DB_PATH = Path(os.environ.get("LCC_DB_PATH", str(REPO_ROOT / "data" / "lcc_search.db")))
 CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
 FOI_DRAFTS_DIR = REPO_ROOT / "data" / "foi_drafts"
-RAW_MANIFEST_PATH = REPO_ROOT / "raw" / "manifest.json"
 GITHUB_ISSUES_NEW_URL = "https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/new"
 _FOI_CHECK_RE = re.compile(
-    r"check of the Council's public webpages on (?P<date>\d{1,2} [A-Z][a-z]+ \d{4}), (?P<detail>[^.\n]+)"
+    r"check of the Council's public webpages on (?P<date>\d{1,2} [A-Z][a-z]+ \d{4}), (?P<detail>.+?)\.(?:\s|$)"
 )
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 CORS_ORIGINS = [
@@ -296,6 +295,7 @@ def _safe_http_url(url: Any) -> str | None:
 
 
 def _extract_foi_check_info(code: str) -> tuple[str | None, str | None]:
+    """Read webpage-check provenance strictly from verified FOI draft files (never manifest fetch timestamps)."""
     if re.fullmatch(r"[A-Za-z0-9-]+", code):
         draft_path = (FOI_DRAFTS_DIR / f"{code}_foi_draft.txt").resolve()
         if draft_path.parent == FOI_DRAFTS_DIR.resolve() and draft_path.is_file():
@@ -303,20 +303,6 @@ def _extract_foi_check_info(code: str) -> tuple[str | None, str | None]:
             match = _FOI_CHECK_RE.search(text)
             if match:
                 return match.group("date"), match.group("detail").strip()
-    if RAW_MANIFEST_PATH.is_file():
-        try:
-            manifest = json.loads(RAW_MANIFEST_PATH.read_text(encoding="utf-8"))
-        except ValueError:
-            manifest = {}
-        entry = manifest.get(code) if isinstance(manifest, dict) else None
-        if isinstance(entry, dict):
-            raw_ts = entry.get("checked_at_utc") or entry.get("fetched_at_utc")
-            if isinstance(raw_ts, str) and raw_ts.strip():
-                try:
-                    parsed = dt.datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
-                    return f"{parsed.day} {parsed.strftime('%B %Y')}", "manifest record last checked"
-                except ValueError:
-                    pass
     return None, None
 
 

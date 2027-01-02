@@ -761,7 +761,11 @@
         const submitUrl = safeHttpUrl(data.submit_source_issue_url || (authorityMeta && authorityMeta.submit_source_issue_url));
         const validateUrl = safeHttpUrl(data.validate_issue_url || (authorityMeta && authorityMeta.validate_issue_url));
         const lastChecked = data.last_checked_date || (authorityMeta && authorityMeta.last_checked_date) || "";
-        const checkedNote = lastChecked ? ` Last checked: ${lastChecked}.` : "";
+        const lastCheckedDetail = data.last_checked_detail || (authorityMeta && authorityMeta.last_checked_detail) || "";
+        const statusCaveat = data.status_caveat || (authorityMeta && authorityMeta.status_caveat) || "";
+        const checkedNote = statusCaveat
+          ? ` ${statusCaveat}`
+          : (lastChecked ? ` Last checked: ${lastChecked}${lastCheckedDetail ? ` (${lastCheckedDetail})` : ""}.` : "");
         if (data.compliance_status === "legacy_transition") {
           appendAskBanner(
             fb,
@@ -953,8 +957,9 @@
         const flagNote = needsHumanReview(b) && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
           ? `<div style="font-size:11px;color:var(--red-text);margin-top:2px;">${esc(b.reconciliation_flags[0])}</div>`
           : "";
+        const checkedTitle = b.last_checked_detail || b.status_caveat || "";
         const checkedNote = b.compliance_status === "missing_2025_26" && b.last_checked_date
-          ? `<div style="font-size:11px;color:var(--subtle);margin-top:2px;">Last checked: ${esc(b.last_checked_date)}</div>`
+          ? `<div style="font-size:11px;color:var(--subtle);margin-top:2px;" title="${esc(checkedTitle)}">Last checked: ${esc(b.last_checked_date)}</div>`
           : "";
         const actionIssueUrl = safeHttpUrl(
           isQuarantined(b) ? b.validate_issue_url : (b.compliance_status === "missing_2025_26" ? b.submit_source_issue_url : b.report_issue_url)

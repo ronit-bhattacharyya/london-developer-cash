@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -27,41 +26,38 @@ def transparency_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Test
     foi_dir.mkdir()
     (foi_dir / "E09000009_foi_draft.txt").write_text(
         "Please note that based on our check of the Council's public webpages on 2 January 2027, "
-        "Ealing's main IFS page stops at 2024/25.\n",
-        encoding="utf-8",
-    )
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(
-        json.dumps({"E09000007": {"checked_at_utc": "2027-01-01T10:00:00+00:00"}}),
+        "both ealing.gov.uk and open.ealing.gov.uk stop at the 2024/25 IFS.\n",
         encoding="utf-8",
     )
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     monkeypatch.setattr(api_main, "FOI_DRAFTS_DIR", foi_dir)
-    monkeypatch.setattr(api_main, "RAW_MANIFEST_PATH", manifest)
     return TestClient(api_main.app)
 
 
-def test_missing_borough_exposes_last_checked_caveat_and_submit_issue_url(
+def test_missing_borough_exposes_full_check_detail_and_submit_issue_url(
     transparency_client: TestClient,
 ) -> None:
     boroughs = {b["lpa_code"]: b for b in transparency_client.get("/api/boroughs").json()["boroughs"]}
     ealing = boroughs["E09000009"]
     assert ealing["last_checked_date"] == "2 January 2027"
-    assert "Ealing's main IFS page stops at 2024/25" in ealing["status_caveat"]
+    assert "both ealing.gov.uk and open.ealing.gov.uk stop at the 2024/25 IFS" in ealing["last_checked_detail"]
+    assert "open.ealing.gov.uk" in ealing["status_caveat"]
     submit_parsed = urlsplit(ealing["submit_source_issue_url"])
     assert submit_parsed.scheme == "https" and submit_parsed.netloc == "github.com"
     assert submit_parsed.path == "/ronit-bhattacharyya/london-ifs-tracker/issues/new"
     qs = parse_qs(submit_parsed.query)
     assert "Ealing" in qs["title"][0] and "2 January 2027" in qs["body"][0]
 
-    # Fallback to raw/manifest.json checked_at_utc when no FOI draft exists.
+    # Without an FOI webpage-check record, never invent a dated absence claim from manifest timestamps.
     camden = boroughs["E09000007"]
-    assert camden["last_checked_date"] == "1 January 2027"
-    assert "1 January 2027" in camden["status_caveat"]
+    assert camden["last_checked_date"] is None
+    assert camden["last_checked_detail"] is None
+    assert "No verified 2025/26 Infrastructure Funding Statement is indexed yet" in camden["status_caveat"]
 
     search = transparency_client.post("/api/search", json={"query": "cycling", "borough": "Ealing"}).json()
     assert search["abstained"] is True
     assert search["last_checked_date"] == "2 January 2027"
+    assert "open.ealing.gov.uk" in search["status_caveat"]
     assert search["submit_source_issue_url"].startswith("https://github.com/")
 
     foi = transparency_client.get("/api/boroughs/E09000009/foi").json()

@@ -406,14 +406,16 @@ export default function LCCBoroughSearchPage() {
                     Report data issue
                   </a>
                 )}
-                <a
-                  href={hit.citation.source_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-blue-700 font-semibold hover:underline"
-                >
-                  Open Official Council PDF →
-                </a>
+                {safeHttpUrl(hit.citation.source_url) && (
+                  <a
+                    href={safeHttpUrl(hit.citation.source_url)!}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-blue-700 font-semibold hover:underline"
+                  >
+                    Open Official Council PDF →
+                  </a>
+                )}
               </span>
             </div>
           </article>
