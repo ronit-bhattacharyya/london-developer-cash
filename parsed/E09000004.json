@@ -33,8 +33,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 1",
-        "table_ref": "Table 1: Bexley CIL income for 2025/2026",
-        "verbatim_row_label": "2025/26 Total — Total CIL Collected"
+        "table_ref": "Table 1: Bexley CIL income for 2025/2026; column: Total CIL Collected",
+        "verbatim_row_label": "2025/26 Total"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -77,8 +77,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 9",
-        "table_ref": "Table 9: Bexley CIL allocation not spent",
-        "verbatim_row_label": "Total — CIL Unspent Allocation 2025/2026"
+        "table_ref": "Table 9: Bexley CIL allocation not spent; column: CIL Unspent Allocation 2025/2026",
+        "verbatim_row_label": "Total"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -88,8 +88,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 1",
-        "table_ref": "Table 1: Bexley CIL income for 2025/2026",
-        "verbatim_row_label": "2025/26 Total — CIL Admin (5%)"
+        "table_ref": "Table 1: Bexley CIL income for 2025/2026; column: CIL Admin (5%)",
+        "verbatim_row_label": "2025/26 Total"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -193,8 +193,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
-        "table_ref": "Table 15: Future s106 allocations as at March 2026",
-        "verbatim_row_label": "Total — Allocated"
+        "table_ref": "Table 15: Future s106 allocations as at March 2026; column: Allocated",
+        "verbatim_row_label": "Total"
       }
     },
     "para_3f_spent_in_year": {
@@ -215,8 +215,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
-        "table_ref": "Table 15: Future s106 allocations as at March 2026",
-        "verbatim_row_label": "Total — Balance as at end of 2025/26"
+        "table_ref": "Table 15: Future s106 allocations as at March 2026; column: Balance as at end of 2025/26",
+        "verbatim_row_label": "Total"
       }
     }
   },
@@ -237,8 +237,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
-        "table_ref": "Table 15: Future s106 allocations",
-        "verbatim_row_label": "Transport — Allocated"
+        "table_ref": "Table 15: Future s106 allocations; column: Allocated",
+        "verbatim_row_label": "Transport"
       }
     },
     {
@@ -257,8 +257,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
-        "table_ref": "Table 15: Future s106 allocations",
-        "verbatim_row_label": "Transport — Unallocated"
+        "table_ref": "Table 15: Future s106 allocations; column: Unallocated",
+        "verbatim_row_label": "Transport"
       }
     },
     {
@@ -277,8 +277,8 @@
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
-        "table_ref": "Table 15: Future s106 allocations",
-        "verbatim_row_label": "Public Realm — Allocated"
+        "table_ref": "Table 15: Future s106 allocations; column: Allocated",
+        "verbatim_row_label": "Public Realm"
       }
     },
     {

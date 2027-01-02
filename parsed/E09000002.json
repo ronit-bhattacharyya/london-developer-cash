@@ -176,7 +176,7 @@
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 5528068.59,
-      "reporting_basis": "in_year",
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
@@ -363,7 +363,7 @@
       "SCIL_PIP_ALLOCATION_SPLIT_UNRESOLVED: Page 26 describes a mixed Strategic CIL and Pride in Place allocation to 12 projects without project-level funding splits. Table 5 p.25 directly reports the 2024/25 Gascoigne Road and Old Dagenham Park BMX remaining balances, which are restored. The 2025/26 Park Bridges Backlog Repairs remaining balance is omitted from transport pots because the source does not establish that the project-level amount is Borough CIL.",
       "SCIL_SPEND_TABLE_VS_1E_DRIFT_1992_11: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | pp.24-26 Strategic CIL allocation table 'Spend in 2025/26' sums to £1,411,496.93 vs p.23 1(e) £1,413,489.04 (computed diff -£1,992.11).",
       "S106_ITEM3_SPEND_VS_3F_DRIFT_92920_31: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.30 S106 Item 3 spend breakdown (7 rows) sums to £1,104,878.15 vs p.30 3(f) £1,197,798.46 (computed diff -£92,920.31).",
-      "S106_3C_3E_3I_COHORT_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.29 3(c) reports £6,787.03; p.30 3(e) reports £5,528,068.59; p.30 3(i) reports £6,979,654.80. The PDF does not state whether these figures use matching cohorts or how commuted sums are treated, so no numeric reconciliation difference is stored.",
+      "S106_3C_3E_3I_COHORT_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.29 3(c) reports £6,787.03; p.30 3(e) reports £5,528,068.59; p.30 3(i) reports £6,979,654.80. The PDF does not establish whether these figures use matching cohorts or whether all 3(e) allocations were made in-year; para_3e reporting_basis is not_reported and no numeric reconciliation difference is stored.",
       "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Complete Borough CIL unspent balance is not reported because Reg 59F unparished NCIL retained is omitted and the scope of prior-year retained CIL is unresolved; retained components are not summed."
     ]
   }
