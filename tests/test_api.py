@@ -1226,6 +1226,134 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert resp.headers.get("permissions-policy") is not None
 
 
+def test_blank_query_browse_sort_pagination_and_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder
+) -> None:
+    """Verify blank-query browse, sorting, pagination, and abstention on isolated fixtures."""
+    southwark = json.loads((REPO_ROOT / "sample_data" / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    city = json.loads((REPO_ROOT / "sample_data" / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    template = southwark["transport_and_active_travel_pots"][0]
+    synthetic_specs = [
+        ("Upcoming soon", 100_000.0, "2027-06-30", "unallocated"),
+        ("Upcoming later", 500_000.0, "2028-06-30", "allocated_unspent"),
+        ("Expired earlier", 300_000.0, "2025-01-01", "unallocated"),
+        ("Undated largest", 900_000.0, None, "unallocated"),
+        ("Unverified flow", 9_999_999.0, None, "unverified"),
+    ]
+    pots = []
+    for label, amount, expiry, st in synthetic_specs:
+        pot = copy.deepcopy(template)
+        pot.update(
+            amount_gbp=amount,
+            status=st,
+            site_address=label,
+            description=label,
+            clawback_expiry_date=expiry,
+        )
+        pot["citation"]["verbatim_row_label"] = label
+        pots.append(pot)
+    southwark["transport_and_active_travel_pots"] = pots
+    verified_source_builder["attach"](southwark)
+    verified_source_builder["attach"](city)
+
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    (parsed_dir / "E09000028.json").write_text(json.dumps(southwark), encoding="utf-8")
+    (parsed_dir / "E09000001.json").write_text(json.dumps(city), encoding="utf-8")
+    db_path = tmp_path / "browse.db"
+    build_index(
+        parsed_dir,
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    tc = TestClient(api_main.app)
+
+    expected_city_pots = len([p for p in city["transport_and_active_travel_pots"] if p.get("status") != "unverified"])
+    expected_total = 4 + expected_city_pots
+
+    # Blank & whitespace queries browse all verified pots sorted by pot size descending, excluding unverified
+    resp = tc.post("/api/search", json={"query": "", "top_k": 50})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["abstained"] is False
+    assert data["sort_by"] == "amount_desc"
+    assert data["offset"] == 0
+    assert data["total_matches"] == expected_total
+    assert len(data["results"]) == expected_total
+    assert all(r["status"] != "unverified" for r in data["results"])
+    assert all(
+        r["citation"]["source_url"] and r["citation"]["page_number"] and r["citation"]["verbatim_row_label"]
+        for r in data["results"]
+    )
+    assert [r["amount_gbp"] for r in data["results"]] == sorted(
+        (r["amount_gbp"] for r in data["results"]), reverse=True
+    )
+
+    ws = tc.post("/api/search", json={"query": "   ", "top_k": 50}).json()
+    assert [r["pot_id"] for r in ws["results"]] == [r["pot_id"] for r in data["results"]]
+
+    # Bounded offset pagination slices the exact same ordered list; total_matches exceeds page size
+    p1 = tc.post("/api/search", json={"query": "", "top_k": 2, "offset": 0}).json()
+    p2 = tc.post("/api/search", json={"query": "", "top_k": 2, "offset": 2}).json()
+    assert len(p1["results"]) == 2
+    assert p1["total_matches"] == data["total_matches"] > len(p1["results"])
+    assert p2["offset"] == 2
+    assert "headline_quarantined" not in p1
+    assert all("headline_quarantined" not in r for r in p1["results"])
+    assert [r["pot_id"] for r in p1["results"] + p2["results"]] == [
+        r["pot_id"] for r in data["results"][:4]
+    ]
+
+    # Single-borough browse preserves strict borough isolation and amount_asc / deadline_asc ordering
+    sw_asc = tc.post("/api/search", json={"query": "", "borough": "Southwark", "sort_by": "amount_asc", "top_k": 10}).json()
+    assert sw_asc["total_matches"] == 4
+    assert all(r["lpa_name"] == "Southwark" for r in sw_asc["results"])
+    assert [r["amount_gbp"] for r in sw_asc["results"]] == [100_000.0, 300_000.0, 500_000.0, 900_000.0]
+
+    sw_dl = tc.post("/api/search", json={"query": "", "borough": "Southwark", "sort_by": "deadline_asc", "top_k": 10}).json()
+    assert [r["site_address"] for r in sw_dl["results"]] == [
+        "Upcoming soon", "Upcoming later", "Expired earlier", "Undated largest",
+    ]
+
+    # total_matches reflects post-deadline-window count while deadline_coverage stays pre-window
+    sw_window = tc.post("/api/search", json={"query": "", "borough": "Southwark", "max_clawback_months": 12}).json()
+    assert sw_window["total_matches"] == 1
+    assert sw_window["deadline_coverage"]["eligible_records"] == 4
+    assert sw_window["results"][0]["site_address"] == "Upcoming soon"
+    assert tc.post("/api/search", json={"query": "", "sort_by": "invalid_sort"}).status_code == 422
+    assert tc.post("/api/search", json={"query": "", "top_k": 51}).status_code == 422
+
+    # Engine validates sort_by/offset bounds symmetrically and keeps query required
+    eng = LCCRetrievalEngine(db_path)
+    try:
+        with pytest.raises(ValueError, match="Unsupported sort_by"):
+            eng.search("", sort_by="bogus")
+        with pytest.raises(ValueError, match="offset"):
+            eng.search("", offset=-1)
+        with pytest.raises(ValueError, match="offset"):
+            eng.search("", offset=501)
+    finally:
+        eng.close()
+
+    # Unpublished authority still abstains safely on blank query with consistent envelope
+    missing_lpa = next(b for b in tc.get("/api/boroughs").json()["boroughs"] if b["compliance_status"] == "missing_2025_26")
+    abstain = tc.post("/api/search", json={"query": "", "borough": missing_lpa["lpa_name"]}).json()
+    assert abstain["abstained"] is True
+    assert abstain["sort_by"] == "amount_desc"
+    assert abstain["offset"] == 0
+    assert abstain["total_matches"] == 0
+    assert abstain["results"] == []
+
+    # _safe_amount defensively treats None / bool / NaN as missing (schema also enforces NOT NULL)
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": None}) is None
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": True}) is None
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": float("nan")}) is None
+    assert LCCRetrievalEngine._safe_amount({"amount_gbp": 42}) == 42.0
+
+
 def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
     root = Path(__file__).resolve().parent.parent
     standalone = (root / "web" / "standalone.html").read_text(encoding="utf-8")

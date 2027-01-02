@@ -234,14 +234,23 @@ def _get_engine() -> LCCRetrievalEngine:
 
 
 class SearchRequest(BaseModel):
-    query: str = Field(..., min_length=1, description="Natural language query for a borough or across London")
+    query: str = Field(
+        "",
+        description="Optional natural language query for a borough or across London; leave blank to browse verified public records sorted by funding amount",
+    )
     borough: Optional[str] = Field(None, description="Borough name or GSS code (e.g. 'Southwark' or 'E09000028')")
     funding_stream: Optional[str] = Field(None, description="S106 | Borough_CIL | Neighbourhood_CIL | S278")
     category: Optional[str] = None
     status: Optional[str] = Field(None, description="unallocated | allocated_unspent | secured_not_received | spent_in_year")
     max_clawback_months: Optional[float] = Field(None, ge=0)
     max_hotspot_dist_m: Optional[float] = Field(None, ge=0)
-    top_k: int = Field(8, ge=1, le=25)
+    sort_by: Optional[str] = Field(
+        None,
+        pattern="^(relevance|amount_desc|amount_asc|deadline_asc)$",
+        description="Optional sort order: relevance (default for text queries), amount_desc (default when browsing without a query), amount_asc, or deadline_asc (upcoming soonest first, then past, then undated)",
+    )
+    offset: int = Field(0, ge=0, le=500, description="Zero-based pagination offset into matching records")
+    top_k: int = Field(8, ge=1, le=50, description="Maximum records to return per page (1-50)")
 
 
 @app.get("/", include_in_schema=False)
@@ -662,6 +671,8 @@ def search_pots(req: SearchRequest):
             max_clawback_months=req.max_clawback_months,
             max_hotspot_dist_m=req.max_hotspot_dist_m,
             top_k=req.top_k,
+            offset=req.offset,
+            sort_by=req.sort_by,
         )
         for result in out["results"]:
             _decorate_finding(result)
