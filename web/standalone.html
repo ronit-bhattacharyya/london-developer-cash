@@ -743,7 +743,7 @@
             </div>
             <div class="legal-item">
               <strong>Section 106 (S106)</strong>
-              Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s spending terms.
+              Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s spending and repayment terms.
             </div>
             <div class="legal-item">
               <strong>CIL &amp; Neighbourhood CIL</strong>
@@ -751,7 +751,7 @@
             </div>
             <div class="legal-item">
               <strong>Mayoral CIL (project policy)</strong>
-              MCIL1/MCIL2 funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals.
+              MCIL1/MCIL2 funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals; this does not independently verify differently labelled pass-throughs or every borough total.
             </div>
           </div>
         </details>
@@ -961,7 +961,7 @@
       const el = document.getElementById("boroughTotals");
       const b = state.boroughs.find((x) => x.lpa_name === sel);
       if (!b) {
-        el.textContent = "Searching all verified authorities";
+        el.textContent = "Searching all non-quarantined LPAs";
         return;
       }
       const caveat = isQuarantined(b)
@@ -984,9 +984,9 @@
         : Number(h.published_lpas);
       document.getElementById("healthBox").innerHTML = `
         <div><strong>Updated:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
-        <div><strong>${esc(h.pots_indexed)}</strong> indexed transport pots &bull; ${esc(h.skipped_mcil)} MCIL filtered
+        <div><strong>${esc(h.pots_indexed)}</strong> indexed transport pots &bull; ${esc(h.skipped_mcil)} MCIL rows filtered
           <button type="button" class="toggletip-btn" interestfor="tip-mcil" popovertarget="tip-mcil" popovertargetaction="show" aria-label="About Mayoral CIL filtering" style="vertical-align:middle; margin-inline-start:3px;">?</button>
-          <span id="tip-mcil" popover="hint" class="tooltip-popover">Mayoral CIL (MCIL1/MCIL2) is collected for TfL and the Elizabeth line, not spendable borough budgets. Rows identified as MCIL are excluded from searchable totals.</span>
+          <span id="tip-mcil" popover="hint" class="tooltip-popover">Mayoral CIL (MCIL1/MCIL2) is collected for TfL and the Elizabeth line, not spendable borough budgets. Rows identified as MCIL are excluded from searchable totals; this does not independently verify differently labelled pass-throughs or every borough total.</span>
         </div>
         <div class="health-stats">
           <span class="pill green">${esc(publishedCount)} published</span>

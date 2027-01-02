@@ -80,8 +80,8 @@ export default function LCCBoroughSearchPage() {
   const [loading, setLoading] = useState<boolean>(false);
   const [response, setResponse] = useState<any>(null);
   const [foiText, setFoiText] = useState<string | null>(null);
-  const [copied, setCopied] = useState<boolean>(false);
-  const [citationCopied, setCitationCopied] = useState<boolean>(false);
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const [citationCopied, setCitationCopied] = useState<"idle" | "copied" | "failed">("idle");
   const [activeHit, setActiveHit] = useState<SearchHit | null>(null);
   const [queryInvalid, setQueryInvalid] = useState<boolean>(false);
   const citationDialogRef = useRef<HTMLDialogElement>(null);
@@ -130,7 +130,7 @@ export default function LCCBoroughSearchPage() {
 
   function openCitation(hit: SearchHit) {
     setActiveHit(hit);
-    setCitationCopied(false);
+    setCitationCopied("idle");
     citationDialogRef.current?.showModal();
   }
 
@@ -208,7 +208,7 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
             <strong className="block text-slate-900 dark:text-slate-100 mb-1">Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&apos;s spending terms.
+            Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&apos;s spending and repayment terms.
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
             <strong className="block text-slate-900 dark:text-slate-100 mb-1">CIL &amp; Neighbourhood CIL</strong>
@@ -216,7 +216,7 @@ export default function LCCBoroughSearchPage() {
           </div>
           <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
             <strong className="block text-slate-900 dark:text-slate-100 mb-1">Mayoral CIL (project policy)</strong>
-            MCIL1/MCIL2 funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals.
+            MCIL1/MCIL2 funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals; this does not independently verify differently labelled pass-throughs or every borough total.
           </div>
         </div>
         <div className="bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-xl p-3 text-xs text-blue-950 dark:text-blue-100">
@@ -463,15 +463,17 @@ export default function LCCBoroughSearchPage() {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(response.councillor_question_draft);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
+                setCopied("copied");
+                setTimeout(() => setCopied("idle"), 2000);
               } catch {
-                setCopied(false);
+                setCopied("failed");
+                setTimeout(() => setCopied("idle"), 2500);
               }
             }}
+            aria-live="polite"
             className="shrink-0 bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg"
           >
-            {copied ? "Copied!" : "Copy Draft"}
+            {copied === "copied" ? "Copied!" : copied === "failed" ? "Copy failed" : "Copy Draft"}
           </button>
         </div>
       )}
@@ -617,15 +619,17 @@ export default function LCCBoroughSearchPage() {
                   const text = `${activeHit.lpa_name} — ${activeHit.site_address || activeHit.ward || activeHit.pot_id} (${gbp(activeHit.amount_gbp)}) | p.${activeHit.citation.page_number}: "${activeHit.citation.verbatim_row_label}" (${activeHit.citation.source_url})`;
                   try {
                     await navigator.clipboard.writeText(text);
-                    setCitationCopied(true);
-                    setTimeout(() => setCitationCopied(false), 2000);
+                    setCitationCopied("copied");
+                    setTimeout(() => setCitationCopied("idle"), 2000);
                   } catch {
-                    setCitationCopied(false);
+                    setCitationCopied("failed");
+                    setTimeout(() => setCitationCopied("idle"), 2500);
                   }
                 }}
+                aria-live="polite"
                 className="bg-blue-700 hover:bg-blue-800 dark:bg-blue-500 text-white dark:text-slate-950 text-xs font-semibold px-3 py-1.5 rounded-lg"
               >
-                {citationCopied ? "Copied!" : "Copy citation"}
+                {citationCopied === "copied" ? "Copied!" : citationCopied === "failed" ? "Copy failed" : "Copy citation"}
               </button>
               {safeHttpUrl(activeHit.citation.source_url) && (
                 <a
