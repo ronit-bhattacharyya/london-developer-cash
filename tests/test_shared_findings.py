@@ -59,8 +59,11 @@ def test_finding_beyond_first_ten_survives_index_ordinal_reordering(index):
     with sqlite3.connect(db) as conn:
         other = first_ten[0]["pot_id"]
         conn.execute("UPDATE pots SET pot_id = 'temporary' WHERE pot_id = ?", (hit["pot_id"],))
+        conn.execute("UPDATE pots_fts SET pot_id = 'temporary' WHERE pot_id = ?", (hit["pot_id"],))
         conn.execute("UPDATE pots SET pot_id = ? WHERE pot_id = ?", (hit["pot_id"], other))
+        conn.execute("UPDATE pots_fts SET pot_id = ? WHERE pot_id = ?", (hit["pot_id"], other))
         conn.execute("UPDATE pots SET pot_id = ? WHERE pot_id = 'temporary'", (other,))
+        conn.execute("UPDATE pots_fts SET pot_id = ? WHERE pot_id = 'temporary'", (other,))
 
     reordered = client.get(url, params=query)
     assert reordered.status_code == 200
@@ -75,6 +78,7 @@ def test_changed_missing_withheld_and_invalid_links_fail_closed(index):
 
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE pots SET description = 'Changed evidence' WHERE pot_id = ?", (hit["pot_id"],))
+        conn.execute("UPDATE pots_fts SET description = 'Changed evidence' WHERE pot_id = ?", (hit["pot_id"],))
     changed = client.get(url, params=query)
     assert changed.status_code == 409 and "changed" in changed.json()["detail"]
 

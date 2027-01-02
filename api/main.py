@@ -13,11 +13,15 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import itertools
 import json
 import math
 import os
 import re
+import sqlite3
 import sys
+import tempfile
+import threading
 import unicodedata
 from decimal import Decimal
 from pathlib import Path
@@ -41,6 +45,8 @@ CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
 ] or ["*"]
 CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map"}
+_FTS_VALIDATION_LOCK = threading.Lock()
+_FTS_VALIDATED_SNAPSHOTS: set[tuple[str, str | None, tuple[tuple[int, int, int, int] | None, ...]]] = set()
 FAVICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<rect width="64" height="64" rx="14" fill="#1d4ed8"/>'
@@ -78,13 +84,137 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
+
+REQUIRED_INDEX_COLUMNS = {
+    "meta": {"key", "value"},
+    "lpas": {"lpa_code", "lpa_name", "authority_type", "primary_domain", "compliance_status", "publication_date",
+             "unspent_borough_cil_gbp", "retained_s106_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window",
+             "needs_human_review", "source_url"},
+    "pots": {"pot_id", "lpa_code", "lpa_name", "funding_stream", "category", "status", "amount_gbp", "planning_ref",
+             "site_address", "postcode", "ward", "lat", "lon", "clawback_expiry_date", "clawback_months_left",
+             "nearest_hotspot_id", "nearest_hotspot_name", "nearest_hotspot_dist_m", "description", "source_url",
+             "page_number", "table_ref", "verbatim_row_label", "search_text", "tfidf_vec_json"},
+    "hotspots": {"id", "rank", "name", "lpa_code", "borough", "lat", "lon", "fatal", "serious", "slight", "period"},
+    "pots_fts": {"pot_id", "lpa_code", "lpa_name", "ward", "site_address", "postcode", "category", "funding_stream",
+                 "nearest_hotspot_name", "description", "verbatim_row_label"},
+}
+
+
+def _fts_rows_match_pots(engine: LCCRetrievalEngine) -> bool:
+    pots = engine.conn.execute(
+        """SELECT pot_id, lpa_code, lpa_name, COALESCE(ward, ''), COALESCE(site_address, ''),
+                  COALESCE(postcode, ''), replace(category, '_', ' '), replace(funding_stream, '_', ' '),
+                  COALESCE(nearest_hotspot_name, ''), description, verbatim_row_label
+           FROM pots ORDER BY pot_id"""
+    )
+    indexed = engine.conn.execute(
+        """SELECT pot_id, lpa_code, lpa_name, ward, site_address, postcode, category, funding_stream,
+                  nearest_hotspot_name, description, verbatim_row_label
+           FROM pots_fts ORDER BY pot_id"""
+    )
+    return all(
+        pot is not None and fts is not None and tuple(pot) == tuple(fts)
+        for pot, fts in itertools.zip_longest(pots, indexed)
+    )
+
+
+def _fts_index_is_consistent(engine: LCCRetrievalEngine) -> bool:
+    """Run FTS5's write-only integrity command on a private copy of the opened snapshot."""
+    with tempfile.TemporaryDirectory(prefix="lcc-fts-check-") as temp_dir:
+        check_path = Path(temp_dir) / "index.sqlite"
+        check_conn = sqlite3.connect(check_path)
+        try:
+            engine.conn.backup(check_conn)
+            check_conn.execute("INSERT INTO pots_fts(pots_fts, rank) VALUES ('integrity-check', 1)")
+            check_conn.commit()
+            return True
+        except sqlite3.DatabaseError:
+            return False
+        finally:
+            check_conn.close()
+
+
+def _index_file_signature(path: Path) -> tuple[tuple[int, int, int, int] | None, ...]:
+    signature: list[tuple[int, int, int, int] | None] = []
+    for suffix in ("", "-wal"):
+        try:
+            info = Path(f"{path.resolve()}{suffix}").stat()
+        except FileNotFoundError:
+            signature.append(None)
+        else:
+            signature.append(None if suffix == "-wal" and info.st_size == 0 else
+                             (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
+    return tuple(signature)
+
+
+def _fts_rows_match_promoted_snapshot(
+    engine: LCCRetrievalEngine,
+    signature_before_open: tuple[tuple[int, int, int, int] | None, ...],
+) -> bool:
+    promotion = engine.conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()
+    promotion_id = promotion[0] if promotion is not None and isinstance(promotion[0], str) and promotion[0] else None
+    signature_after_validation = _index_file_signature(engine.db_path)
+    if signature_before_open != signature_after_validation:
+        return _fts_rows_match_pots(engine) and _fts_index_is_consistent(engine)
+    key = (str(engine.db_path.resolve()), promotion_id, signature_after_validation)
+    with _FTS_VALIDATION_LOCK:
+        if key in _FTS_VALIDATED_SNAPSHOTS:
+            return True
+        if not _fts_rows_match_pots(engine) or not _fts_index_is_consistent(engine):
+            return False
+        # Match the opened snapshot to a stable main/WAL signature before reusing full validation.
+        _FTS_VALIDATED_SNAPSHOTS.add(key)
+        return True
+
+
+def _fts_has_external_content(sql: str) -> bool:
+    return bool(re.search(r"(?:^|[\s,(])(?:content|[\"'`]\s*content\s*[\"'`]|\[content\])\s*=", sql, re.IGNORECASE))
+
+
+def _validate_index_schema(
+    engine: LCCRetrievalEngine,
+    signature_before_open: tuple[tuple[int, int, int, int] | None, ...],
+) -> None:
+    for table, required in REQUIRED_INDEX_COLUMNS.items():
+        columns = {row[1] for row in engine.conn.execute(f"PRAGMA table_info({table})")}
+        if not required.issubset(columns):
+            raise sqlite3.DatabaseError("Incomplete index schema")
+    definition = engine.conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='pots_fts'").fetchone()
+    sql = definition[0] or "" if definition else ""
+    if not re.match(r"^\s*CREATE\s+VIRTUAL\s+TABLE\s+pots_fts\s+USING\s+fts5\s*\(", sql, re.IGNORECASE):
+        raise sqlite3.DatabaseError("Index search table is not FTS5")
+    if _fts_has_external_content(sql):
+        raise sqlite3.DatabaseError("Index search table must store its own rows")
+    unindexed = {name for name in REQUIRED_INDEX_COLUMNS["pots_fts"]
+                 if re.search(rf"(?:^|[\s,(])(?:{re.escape(name)}|[\"'`]{re.escape(name)}[\"'`]|\[{re.escape(name)}\])\s+UNINDEXED\b", sql, re.IGNORECASE)}
+    if unindexed != {"pot_id", "lpa_code"}:
+        raise sqlite3.DatabaseError("Index search columns are not fully indexed")
+    if not _fts_rows_match_promoted_snapshot(engine, signature_before_open):
+        raise sqlite3.DatabaseError("Index search table is incomplete")
+    populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
+    metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+    if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or (populated and not engine.idf) or any(
+        not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
+        for value in engine.idf.values()
+    ):
+        raise sqlite3.DatabaseError("Invalid index scoring metadata")
+
 def _get_engine() -> LCCRetrievalEngine:
     if not DB_PATH.exists():
         raise HTTPException(
             status_code=503,
             detail=f"Search index not built yet at {DB_PATH}. Run `python scripts/daily_sync.py` first.",
         )
-    return LCCRetrievalEngine(DB_PATH)
+    engine = None
+    try:
+        signature_before_open = _index_file_signature(DB_PATH)
+        engine = LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
+        _validate_index_schema(engine, signature_before_open)
+        return engine
+    except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError, RecursionError, OSError) as exc:
+        if engine is not None:
+            engine.close()
+        raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
 
 
 class SearchRequest(BaseModel):

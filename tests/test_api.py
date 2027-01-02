@@ -12,7 +12,7 @@ import api.main as api_main
 import pytest
 from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import build_index
+from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -570,3 +570,206 @@ def test_changes_endpoint_matches_ui_keys(client: TestClient) -> None:
         assert "gates_passed" in top
         assert "diff" in top
         assert "new_pots_count" in top["diff"]
+
+
+def test_request_engines_are_closed_on_success_and_error(client, monkeypatch):
+    real_get_engine = api_main._get_engine
+    created = []
+    def tracked_engine():
+        engine = real_get_engine()
+        assert engine.conn.in_transaction
+        closed = []
+        real_close = engine.close
+        def close():
+            closed.append(True)
+            real_close()
+        engine.close = close
+        created.append(closed)
+        return engine
+    monkeypatch.setattr(api_main, "_get_engine", tracked_engine)
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/boroughs").status_code == 200
+    assert client.get("/api/map").status_code == 200
+    assert client.post("/api/search", json={"query": "cycling", "borough": "Southwark"}).status_code == 200
+    assert client.get("/api/boroughs/UNKNOWN/foi").status_code == 404
+    assert len(created) == 5 and all(row == [True] for row in created)
+
+
+def test_uninitialized_index_returns_503(tmp_path, monkeypatch):
+    db = tmp_path / "empty.db"
+    sqlite3.connect(db).close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    response = TestClient(api_main.app).get("/api/health")
+    assert response.status_code == 503 and "not yet initialized" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("bad_metadata", [False, True])
+def test_partial_index_or_bad_metadata_returns_503(tmp_path, monkeypatch, bad_metadata):
+    db = tmp_path / "partial.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", ("not-json" if bad_metadata else "{}",))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    response = TestClient(api_main.app).get("/api/health")
+    assert response.status_code == 503
+
+
+def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypatch):
+    db = tmp_path / "bad-idf.db"
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);"
+                       "CREATE TABLE lpas (lpa_code TEXT); CREATE TABLE pots (pot_id TEXT);"
+                       "CREATE TABLE hotspots (id TEXT); CREATE TABLE pots_fts (value TEXT);")
+    conn.execute("INSERT INTO meta VALUES ('idf_json', ?)", ('{"cycling": "invalid"}',))
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
+
+
+@pytest.mark.parametrize("defect", ["missing_column", "non_fts", "unindexed_fts", "quoted_unindexed_fts", "contentless_fts", "external_content_fts", "empty_fts", "partial_fts", "stale_fts_content", "corrupt_fts_postings", "missing_idf", "null_idf", "empty_idf", "oversized_idf", "deep_idf"])
+def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
+    db = tmp_path / "invalid.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    conn = sqlite3.connect(db)
+    try:
+        if defect == "missing_column":
+            conn.execute("ALTER TABLE pots DROP COLUMN description")
+        elif defect == "non_fts":
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute("CREATE TABLE pots_fts (pot_id TEXT, lpa_code TEXT, lpa_name TEXT, ward TEXT, site_address TEXT, postcode TEXT, category TEXT, funding_stream TEXT, nearest_hotspot_name TEXT, description TEXT, verbatim_row_label TEXT)")
+        elif defect == "unindexed_fts":
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute("CREATE VIRTUAL TABLE pots_fts USING fts5(pot_id UNINDEXED, lpa_code UNINDEXED, lpa_name UNINDEXED, ward, site_address, postcode, category, funding_stream, nearest_hotspot_name, description, verbatim_row_label)")
+        elif defect == "quoted_unindexed_fts":
+            definition = conn.execute("SELECT sql FROM sqlite_master WHERE name='pots_fts'").fetchone()[0]
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute(definition.replace("lpa_name", '"lpa_name" UNINDEXED', 1))
+        elif defect == "contentless_fts":
+            definition = conn.execute("SELECT sql FROM sqlite_master WHERE name='pots_fts'").fetchone()[0]
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute(definition[:-1] + ", content='')")
+        elif defect == "external_content_fts":
+            definition = conn.execute("SELECT sql FROM sqlite_master WHERE name='pots_fts'").fetchone()[0]
+            conn.execute("DROP TABLE pots_fts")
+            conn.execute(definition[:-1] + ", content='pots')")
+        elif defect == "empty_fts":
+            conn.execute("DELETE FROM pots_fts")
+        elif defect == "partial_fts":
+            keep = conn.execute("SELECT MIN(rowid) FROM pots_fts").fetchone()[0]
+            conn.execute("DELETE FROM pots_fts WHERE rowid != ?", (keep,))
+        elif defect == "stale_fts_content":
+            conn.execute("UPDATE pots_fts SET description='stale' WHERE rowid=(SELECT MIN(rowid) FROM pots_fts)")
+        elif defect == "corrupt_fts_postings":
+            conn.execute("UPDATE pots_fts_data SET block=zeroblob(length(block)) "
+                         "WHERE id=(SELECT MIN(id) FROM pots_fts_data WHERE id > 10)")
+        elif defect == "missing_idf":
+            conn.execute("DELETE FROM meta WHERE key='idf_json'")
+        elif defect == "oversized_idf":
+            conn.execute("UPDATE meta SET value=? WHERE key='idf_json'", ('{"cycling":' + "9" * 1000 + "}",))
+        elif defect == "empty_idf":
+            conn.execute("UPDATE meta SET value='{}' WHERE key='idf_json'")
+        elif defect == "deep_idf":
+            conn.execute("UPDATE meta SET value=? WHERE key='idf_json'", ("[" * 1100 + "0" + "]" * 1100,))
+        else:
+            conn.execute("ALTER TABLE meta RENAME TO old_meta")
+            conn.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("INSERT INTO meta SELECT key, value FROM old_meta")
+            conn.execute("UPDATE meta SET value=NULL WHERE key='idf_json'")
+            conn.execute("DROP TABLE old_meta")
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
+
+
+def test_fts_posting_integrity_is_checked_when_snapshot_signature_changes(tmp_path):
+    db = tmp_path / "raced-index.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE pots_fts_data SET block=zeroblob(length(block)) "
+                     "WHERE id=(SELECT MIN(id) FROM pots_fts_data WHERE id > 10)")
+    engine = LCCRetrievalEngine(db, consistent_snapshot=True)
+    try:
+        assert not api_main._fts_rows_match_promoted_snapshot(engine, ((0, 0, 0, 0),))
+    finally:
+        engine.close()
+
+
+def test_get_engine_closes_after_unexpected_validation_oserror(tmp_path, monkeypatch):
+    db = tmp_path / "index.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    real_engine = api_main.LCCRetrievalEngine
+    closed: list[bool] = []
+
+    def tracked_engine(*args, **kwargs):
+        engine = real_engine(*args, **kwargs)
+        real_close = engine.close
+
+        def close():
+            closed.append(True)
+            real_close()
+
+        engine.close = close
+        return engine
+
+    def fail_validation(*_args, **_kwargs):
+        raise OSError("temporary validation storage is unavailable")
+
+    monkeypatch.setattr(api_main, "LCCRetrievalEngine", tracked_engine)
+    monkeypatch.setattr(api_main, "_validate_index_schema", fail_validation)
+
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
+    assert closed == [True]
+
+
+def test_bundled_legacy_index_without_optional_flags_remains_usable(tmp_path, monkeypatch):
+    bundled = REPO_ROOT / "data/lcc_search.db"
+    db = tmp_path / "bundled.db"
+    shutil.copyfile(bundled, db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    client = TestClient(api_main.app)
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/map").status_code == 200
+
+
+@pytest.mark.parametrize("option", ["content='pots'", '"content"=\'pots\'', "[content]='pots'"])
+def test_fts_external_content_option_detection_includes_quoted_names(option):
+    assert api_main._fts_has_external_content(f"CREATE VIRTUAL TABLE pots_fts USING fts5(description, {option})")
+
+
+@pytest.mark.parametrize("promotion_id", [None, "first-promotion"])
+def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypatch, promotion_id):
+    db = tmp_path / "promoted.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    if promotion_id is not None:
+        with sqlite3.connect(db) as conn:
+            conn.execute("INSERT INTO meta (key, value) VALUES ('sync_promotion_id', ?)", (promotion_id,))
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    calls = 0
+    original = api_main._fts_rows_match_pots
+
+    def count_validation(engine: LCCRetrievalEngine) -> bool:
+        nonlocal calls
+        calls += 1
+        return original(engine)
+
+    monkeypatch.setattr(api_main, "_fts_rows_match_pots", count_validation)
+    with TestClient(api_main.app) as client:
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/health").status_code == 200
+        calls_after_warmup = calls
+        assert client.get("/api/health").status_code == 200
+        assert calls == calls_after_warmup and calls_after_warmup <= 2
+        with sqlite3.connect(db) as conn:
+            conn.execute("UPDATE pots_fts SET description='stale content' WHERE rowid=(SELECT MIN(rowid) FROM pots_fts)")
+        assert client.get("/api/health").status_code == 503
+    assert calls == calls_after_warmup + 1

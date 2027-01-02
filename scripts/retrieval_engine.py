@@ -525,12 +525,20 @@ def build_index(
 class LCCRetrievalEngine:
     """Borough-scoped Hybrid Retrieval Engine (BM25 FTS5 + Cosine + RRF + Urgency Boost)."""
 
-    def __init__(self, db_path: Path | str):
+    def __init__(self, db_path: Path | str, *, consistent_snapshot: bool = False):
         self.db_path = Path(db_path)
         self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
-        self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+        try:
+            self.conn.row_factory = sqlite3.Row
+            if consistent_snapshot:
+                # Request-scoped callers close the engine after using this snapshot.
+                self.conn.execute("PRAGMA query_only=ON")
+                self.conn.execute("BEGIN")
+            row = self.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
+            self.idf: dict[str, float] = json.loads(row["value"]) if row else {}
+        except Exception:
+            self.conn.close()
+            raise
 
     def close(self) -> None:
         self.conn.close()
