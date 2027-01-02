@@ -413,11 +413,15 @@
       try { return new Date(iso).toLocaleString("en-GB"); } catch { return esc(iso); }
     };
 
+    const needsHumanReview = (b) => Boolean(b.needs_human_review);
     const isQuarantined = (b) =>
-      b.compliance_status !== "legacy_transition" && Boolean(b.needs_human_review || b.quarantined);
+      b.compliance_status !== "legacy_transition" && Boolean(needsHumanReview(b) || b.quarantined);
 
     const statusBadge = (b) => {
-      if (b.compliance_status === "legacy_transition") return '<span class="pill">Legacy</span>';
+      if (b.compliance_status === "legacy_transition") {
+        const review = needsHumanReview(b) ? ' <span class="pill red">Review pending</span>' : "";
+        return `<span class="pill">Legacy</span>${review}`;
+      }
       if (isQuarantined(b)) {
         const tip = (b.reconciliation_flags || []).join(" | ") || "Quarantined pending human audit reconciliation";
         return `<span class="pill red" title="${esc(tip)}">Quarantined</span>`;
@@ -447,8 +451,8 @@
         el.textContent = "Searching across all non-quarantined LPAs";
         return;
       }
-      const caveat = b.needs_human_review
-        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Quarantined / unverified</span>`
+      const caveat = needsHumanReview(b)
+        ? ` &bull; <span class="pill red" title="${esc((b.reconciliation_flags || []).join(" | "))}">Review pending</span>`
         : "";
       el.innerHTML = `Unspent Borough CIL: <strong>${gbp(b.unspent_borough_cil_gbp)}</strong> &bull; Retained S106: <strong>${gbp(b.retained_s106_gbp)}</strong>${caveat}`;
     }
@@ -721,8 +725,10 @@
       tbody.innerHTML = rows.map((b) => {
         const qCaveat = isQuarantined(b)
           ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Quarantined / unverified)</div>'
+          : needsHumanReview(b)
+          ? '<div style="font-size:10px;color:var(--red-text);font-weight:600;">(Review pending)</div>'
           : "";
-        const flagNote = isQuarantined(b) && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
+        const flagNote = needsHumanReview(b) && Array.isArray(b.reconciliation_flags) && b.reconciliation_flags.length
           ? `<div style="font-size:11px;color:var(--red-text);margin-top:2px;">${esc(b.reconciliation_flags[0])}</div>`
           : "";
         return `

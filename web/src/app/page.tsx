@@ -50,6 +50,7 @@ interface BoroughRow {
 const isQuarantined = (borough: BoroughRow) =>
   borough.compliance_status !== "legacy_transition" &&
   Boolean(borough.needs_human_review || borough.quarantined);
+const needsHumanReview = (borough: BoroughRow) => Boolean(borough.needs_human_review);
 
 const gbp = (v?: number | null) =>
   v == null ? "—" : `£${Math.round(v).toLocaleString("en-GB")}`;
@@ -187,7 +188,9 @@ export default function LCCBoroughSearchPage() {
                     : b.compliance_status === "published_late"
                     ? "(Published late)"
                     : b.compliance_status === "legacy_transition"
-                    ? "(Legacy)"
+                    ? needsHumanReview(b)
+                      ? "(Legacy; review pending)"
+                      : "(Legacy)"
                     : "";
                 return (
                   <option key={b.lpa_code} value={b.lpa_name}>
@@ -242,12 +245,12 @@ export default function LCCBoroughSearchPage() {
             <div className="ml-auto text-slate-600">
               Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
               <strong>{gbp(activeBoroughMeta.retained_s106_gbp)}</strong>
-              {isQuarantined(activeBoroughMeta) && (
+              {needsHumanReview(activeBoroughMeta) && (
                 <span
                   title={(activeBoroughMeta.reconciliation_flags || []).join(" | ")}
                   className="ml-2 inline-block bg-red-100 text-red-800 font-semibold px-2 py-0.5 rounded"
                 >
-                  (Quarantined / unverified)
+                  (Review pending)
                 </span>
               )}
             </div>

@@ -68,7 +68,10 @@ def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
     next_page = (root / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
     assert 'b.compliance_status !== "legacy_transition" && Boolean(' in standalone
     assert 'borough.compliance_status !== "legacy_transition" &&' in next_page
-    assert 'if (b.compliance_status === "legacy_transition") return' in standalone
+    assert 'if (b.compliance_status === "legacy_transition") {' in standalone
+    assert 'const needsHumanReview = (b) => Boolean(b.needs_human_review);' in standalone
+    assert 'const flagNote = needsHumanReview(b) &&' in standalone
+    assert 'needsHumanReview(activeBoroughMeta)' in next_page
 
 
 def test_favicon(client: TestClient) -> None:
