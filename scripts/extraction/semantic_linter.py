@@ -18,7 +18,7 @@ _MCIL_RE = re.compile(
 )
 _EXCL_BEFORE_RE = re.compile(
     r"(?:^|[\s.;:,()])(?:does\s+not\s+(?:currently\s+)?include|not\s+including|without(?:\s+any)?|"
-    r"exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|except(?:\s+for)?|excl\.?(?:\s+(?:all|any|the))?)\s*(?:and\s*)?$",
+    r"exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|excl\.?(?:\s+(?:all|any|the))?)\s*(?:and\s*)?$",
     re.IGNORECASE,
 )
 _EXCL_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
@@ -62,7 +62,9 @@ def _has_unexcluded_mcil(text: str) -> bool:
             return True
         list_end = re.search(r"(?:\s+and|,)\s*$", prefix, re.IGNORECASE)
         prior = _MCIL_RE.search(prefix[:list_end.start()]) if list_end else None
-        if _EXCL_BEFORE_RE.search(prefix) or (prior and _EXCL_BEFORE_RE.search(prefix[:prior.start()])) or _EXCL_AFTER_RE.search(tail):
+        exception_end = re.search(r"\bexcept(?:\s+for)?\s*$", prefix, re.IGNORECASE)
+        exception_prior = _MCIL_RE.search(prefix[:exception_end.start()]) if exception_end else None
+        if _EXCL_BEFORE_RE.search(prefix) or (prior and _EXCL_BEFORE_RE.search(prefix[:prior.start()])) or (exception_end and not exception_prior) or _EXCL_AFTER_RE.search(tail):
             continue
         return True
     return False
@@ -86,11 +88,11 @@ def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | No
     return None
 
 def classify_row_semantics(row_label: str, col_header: str = "", table_ref: str = "") -> dict[str, Any]:
-    is_borough_col = bool(re.search(r"\bborough\s+cil\b", col_header, re.IGNORECASE))
-    is_mcil = _has_unexcluded_mcil(col_header) or _has_unexcluded_mcil(row_label) or (_has_unexcluded_mcil(table_ref) and (not is_borough_col or bool(re.search(r"\b(?:includes?|including)\b", table_ref, re.IGNORECASE))))
+    is_borough_col = bool(re.search(r"\bborough\s+cil\b", f"{col_header} {row_label}", re.IGNORECASE))
+    is_mcil = _has_unexcluded_mcil(col_header) or _has_unexcluded_mcil(row_label) or (_has_unexcluded_mcil(table_ref) and (not is_borough_col or bool(re.search(r"\b(?:includes?|including|inclusive\s+of)\b", table_ref, re.IGNORECASE))))
     is_admin = bool(_ADMIN_RE.search(f"{col_header} {table_ref} {row_label}"))
-    # Precedence: col_header > table_ref > row_label so a table title never overrides an explicit column basis.
-    basis = _detect_basis(col_header) or _detect_basis(table_ref) or _detect_basis(row_label) or "unknown"
+    # Column and row evidence is more specific than a table title.
+    basis = _detect_basis(col_header) or _detect_basis(row_label) or _detect_basis(table_ref) or "unknown"
     src_type = _detect_src_type(col_header, basis) or _detect_src_type(table_ref, basis) or _detect_src_type(row_label, basis, is_row=True)
     return {"source_table_type": src_type, "reporting_basis": basis, "is_mcil_or_tfl_passthrough": is_mcil, "is_reg61_admin": is_admin}
 
@@ -140,7 +142,7 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             issues.extend(f"{sec_name}.{key}: malformed year {yr} in citation" for yr in detect_malformed_years(f"{row_label} {col_hdr} {table_ref}"))
             sem = classify_row_semantics(row_label, col_hdr, table_ref)
             expected_flow = "receipts" if key in ("para_1b_receipts_in_year", "para_3b_received_in_year") else "spend" if key in ("para_1e_expenditure_in_year", "para_3f_spent_in_year") else None
-            periods = re.findall(_FY, _DASH_RE.sub("-", next((text for text in (col_hdr, row_label, table_ref) if re.search(_FY, text)), "")))
+            periods = re.findall(_FY, _DASH_RE.sub("-", " ".join(text for text in (col_hdr, row_label) if re.search(_FY, text)) or table_ref))
             report_period = re.search(_FY, str(data.get("reporting_year") or ""))
             if expected_flow and obj.get("amount_gbp") is not None and periods and report_period and any(f"{period[:4]}/{period[-2:]}" != f"{report_period.group()[:4]}/{report_period.group()[-2:]}" for period in periods):
                 issues.append(f"{sec_name}.{key}: citation periods {periods} differ from reporting_year '{data['reporting_year']}'")
