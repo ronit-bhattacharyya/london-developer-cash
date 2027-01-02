@@ -608,7 +608,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
                 blank_balance_cells = bool(
                     re.search(r"\boutstanding balance\s+-\s+-\s*$", compact_text[max(0, m.start() - 80) : m.start()])
-                )
+                ) and not re.match(r"^\s*[*†‡]", after)
                 if (
                     (left.endswith("-") and not blank_balance_cells)
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
@@ -673,6 +673,7 @@ def validate_record(
     *,
     audit_strict: bool = False,
     raw_dir: Path | None = None,
+    provenance_raw_dir: Path | None = None,
     manifest: dict[str, Any] | None = None,
     ocr_backend: Any = None,
 ) -> tuple[bool, list[str], list[str]]:
@@ -702,7 +703,7 @@ def validate_record(
     if timing_error:
         errors.append(timing_error)
     if status in {"published_on_time", "published_late", "published_date_unknown"}:
-        source_raw_dir = raw_dir or DEFAULT_RAW_DIR
+        source_raw_dir = provenance_raw_dir or raw_dir or DEFAULT_RAW_DIR
         source_manifest = manifest if isinstance(manifest, dict) else load_manifest(source_raw_dir)
         try:
             primary_domains = load_primary_domains()

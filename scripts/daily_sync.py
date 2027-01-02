@@ -601,7 +601,9 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
             raise RuntimeError(
                 f"missing_2025_26 record {fpath.name} failed validation; refusing auto-quarantine: {strict_errors[0]}"
             )
-        orig_base_ok, orig_base_errors, _ = validate_record(rec, schema_obj, audit_strict=False)
+        orig_base_ok, orig_base_errors, _ = validate_record(
+            rec, schema_obj, audit_strict=False, provenance_raw_dir=raw_dir, manifest=manifest
+        )
         if not orig_base_ok:
             raise RuntimeError(
                 f"Original record {fpath.name} failed base schema/MCIL/citation validation: {orig_base_errors[0]}"

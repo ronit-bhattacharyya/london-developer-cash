@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import csv
 import hashlib
 import json
 import subprocess
@@ -19,10 +20,12 @@ from scripts.extract_and_validate import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "config" / "ifs_schema.json"
+with (REPO_ROOT / "config" / "london_lpas.csv").open(encoding="utf-8", newline="") as fh:
+    PRIMARY_DOMAINS = {row["lpa_code"]: row["primary_domain"] for row in csv.DictReader(fh)}
 
 
 def _clean_html_lpa(raw_dir: Path, lpa_code: str, lpa_name: str, amount: float = 50000.0) -> dict:
-    url = f"https://fixture.invalid/{lpa_code}/ifs.html"
+    url = f"https://{PRIMARY_DOMAINS[lpa_code]}/{lpa_code}/ifs.html"
     label = f"{lpa_name} Cycle Lane Contribution"
     content = f"<html><body><p>{label} £{amount:,.2f}</p></body></html>".encode("utf-8")
     doc_path = raw_dir / lpa_code / "ifs.html"
@@ -35,7 +38,14 @@ def _clean_html_lpa(raw_dir: Path, lpa_code: str, lpa_name: str, amount: float =
     rec["lpa_code"] = lpa_code
     rec["lpa_name"] = lpa_name
     rec["compliance_status"] = "published_on_time"
-    rec["source_documents"] = [{"url": url, "file_type": "html", "sha256": sha, "local_path": local_path}]
+    rec["source_documents"] = [{
+        "url": url,
+        "file_type": "html",
+        "sha256": sha,
+        "local_path": local_path,
+        "doc_role": "main_ifs",
+        "reporting_year": "2025/26",
+    }]
     for section_name in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
         sec = rec[section_name]
         for key, value in list(sec.items()):
@@ -74,7 +84,15 @@ def _clean_html_lpa(raw_dir: Path, lpa_code: str, lpa_name: str, amount: float =
         "needs_human_review": False,
         "flags": [],
     }
-    return rec, {"url": url, "sha256": sha, "local_path": local_path, "file_type": "html"}
+    return rec, {
+        "status": "downloaded",
+        "bytes_written": len(content),
+        "url": url,
+        "final_url": url,
+        "sha256": sha,
+        "local_path": local_path,
+        "file_type": "html",
+    }
 
 
 def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp_path: Path) -> None:
@@ -281,14 +299,14 @@ def test_isolate_discrepant_lpas_fails_closed_on_source_integrity_errors(tmp_pat
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
     (parsed_dir / "E09000032.json").write_text(json.dumps(bad_rec), encoding="utf-8")
 
-    # Source-integrity failures still fail strict audit after withholding monetary fields, so isolation fails closed.
-    with pytest.raises(RuntimeError, match="still failed strict raw audit"):
+    # Source-integrity failures fail base provenance validation before auto-quarantine.
+    with pytest.raises(RuntimeError, match="failed base schema/MCIL/citation validation"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
     # Empty source_documents also fails closed without any error-text denylist.
     bad_rec["source_documents"] = []
     (parsed_dir / "E09000032.json").write_text(json.dumps(bad_rec), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="still failed strict raw audit"):
+    with pytest.raises(RuntimeError, match="failed base schema/MCIL/citation validation"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
     # Even if pre-quarantined manually, CLI --audit-strict still rejects SHA-256 mismatch (exit 1).
