@@ -1037,6 +1037,7 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
+        bundled_page_keys: set[str] = set()
         pdf_paths_by_url: dict[str, Path] = {}
         pdf_audits_by_url: dict[str, dict[int, Any]] = {}
         pdf_ocr_cache: dict[tuple[str, int], Any] = {}
@@ -1065,6 +1066,8 @@ def validate_record(
                 emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
                 return
             pages_by_url[source_key] = source_entry
+            if bundled_page:
+                bundled_page_keys.add(source_key)
 
         if not docs:
             emit_audit("[H1.2] --raw-dir was supplied but source_documents is empty")
@@ -1225,11 +1228,17 @@ def validate_record(
             if "all" in page_map:
                 anchor = str(pnum).strip()
                 has_anchors = any(k not in {"all", "html"} for k in page_map)
-                if anchor in page_map and anchor != "html":
-                    page_text = str(page_map[anchor])
-                elif ft == "html" and (has_anchors or anchor.startswith(("id:", "data-page:"))):
-                    emit_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
+                if anchor in {"all", "html"}:
+                    emit_audit(f"[H1.2] {path}: synthetic page_number '{anchor}' is not a valid citation anchor")
                     return
+                if anchor in page_map:
+                    page_text = str(page_map[anchor])
+                elif ft == "html" and _source_url_key(src_url) not in bundled_page_keys:
+                    if not has_anchors and anchor == "1":
+                        page_text = str(page_map["all"])
+                    else:
+                        emit_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
+                        return
                 else:
                     page_text = str(page_map["all"])
             else:

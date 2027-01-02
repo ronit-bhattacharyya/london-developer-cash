@@ -11,9 +11,15 @@ _VOID_TAGS = frozenset(
     {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 )
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+_P_STOP = frozenset(
+    {"table", "ul", "ol", "dl", "section", "article", "div", "aside", "header", "footer", "main", "nav", "blockquote", "form"}
+)
+_P_CLOSERS = _P_STOP | frozenset({"pre", "hr"}) | _HEADINGS
 _RESERVED_KEYS = frozenset({"all", "html"})
+_NS_PREFIXES = ("id:", "data-page:")
 _IMPLIED_CLOSE: dict[str, tuple[frozenset[str], frozenset[str]]] = {
-    "p": (frozenset({"p"}) | _HEADINGS, frozenset({"table", "ul", "ol", "section", "article"})),
+    **{b: (frozenset({"p"}), _P_STOP) for b in _P_CLOSERS},
+    "p": (frozenset({"p"}) | _HEADINGS, _P_STOP),
     **{h: (frozenset({"p"}) | _HEADINGS, frozenset({"table", "ul", "ol"})) for h in _HEADINGS},
     "li": (frozenset({"li"}), frozenset({"ul", "ol"})),
     "dt": (frozenset({"dt", "dd"}), frozenset({"dl"})),
@@ -26,11 +32,11 @@ _IMPLIED_CLOSE: dict[str, tuple[frozenset[str], frozenset[str]]] = {
 
 
 def extract_html_sections(html_text: str) -> dict[str, str]:
-    """Extract HTML text keyed by 'all' plus data-page/id anchors; disambiguate conflicting keys."""
-    stack: list[tuple[str, str, str]] = []
+    """Extract HTML text keyed by 'all' plus data-page/id anchors; fail closed on duplicates/clashes."""
+    stack: list[tuple[str, list[str] | None, list[str] | None]] = []
     all_parts: list[str] = []
-    by_dp: dict[str, list[str]] = {}
-    by_id: dict[str, list[str]] = {}
+    dp_occs: dict[str, list[list[str]]] = {}
+    id_occs: dict[str, list[list[str]]] = {}
 
     class _SectionParser(HTMLParser):
         skip = 0
@@ -46,9 +52,17 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
                         break
                     if stack[i][0] in stop_at:
                         break
+            am = {k.lower(): (v or "").strip() for k, v in attrs}
+            el = am.get("id", "")
+            id_buf: list[str] | None = [] if el and el not in _RESERVED_KEYS else None
+            if id_buf is not None:
+                id_occs.setdefault(el, []).append(id_buf)
             if t not in _VOID_TAGS:
-                am = {k.lower(): (v or "").strip() for k, v in attrs}
-                stack.append((t, am.get("data-page", ""), am.get("id", "")))
+                dp = am.get("data-page", "")
+                dp_buf: list[str] | None = [] if dp and dp not in _RESERVED_KEYS else None
+                if dp_buf is not None:
+                    dp_occs.setdefault(dp, []).append(dp_buf)
+                stack.append((t, dp_buf, id_buf))
 
         def handle_endtag(self, tag: str) -> None:
             t = tag.lower()
@@ -62,21 +76,38 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
             txt = "" if self.skip else data.strip()
             if txt:
                 all_parts.append(txt)
-                for dp in {s[1] for s in stack if s[1] and s[1] not in _RESERVED_KEYS}:
-                    by_dp.setdefault(dp, []).append(txt)
-                for el in {s[2] for s in stack if s[2] and s[2] not in _RESERVED_KEYS}:
-                    by_id.setdefault(el, []).append(txt)
+                for _, dp_buf, id_buf in stack:
+                    if dp_buf is not None:
+                        dp_buf.append(txt)
+                    if id_buf is not None:
+                        id_buf.append(txt)
 
     parser = _SectionParser(convert_charrefs=True)
     parser.feed(html_text)
     parser.close()
-    dp_map = {k: " ".join(v) for k, v in by_dp.items()}
-    id_map = {k: " ".join(v) for k, v in by_id.items()}
+    dp_map: dict[str, str] = {}
+    id_map: dict[str, str] = {}
+    amb_dp: set[str] = set()
+    amb_id: set[str] = set()
+    for k, occs in dp_occs.items():
+        texts = {" ".join(v) for v in occs}
+        if len(texts) > 1:
+            amb_dp.add(k)
+        else:
+            dp_map[k] = next(iter(texts))
+    for k, occs in id_occs.items():
+        if len(occs) > 1:
+            amb_id.add(k)
+        else:
+            id_map[k] = " ".join(occs[0])
     res = {"all": " ".join(all_parts)}
     for k in sorted(set(dp_map) | set(id_map)):
         dv, iv = dp_map.get(k), id_map.get(k)
-        if dv is not None and iv is not None and dv != iv:
-            res[f"data-page:{k}"], res[f"id:{k}"] = dv, iv
+        if k.startswith(_NS_PREFIXES) or k in amb_dp or k in amb_id or (dv is not None and iv is not None and dv != iv):
+            if dv is not None:
+                res[f"data-page:{k}"] = dv
+            if iv is not None:
+                res[f"id:{k}"] = iv
         else:
             res[k] = dv if dv is not None else (iv or "")
     return res
@@ -85,7 +116,7 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
 def normalize_docx_pagination(
     docx_path: Path, *, pdf_converter: Callable[[Path, Path], Path] | None = None
 ) -> tuple[dict[int, str], str]:
-    """Return 1-based DOCX page text using deterministic PDF conversion or OOXML breaks."""
+    """Standalone helper for future DOCX wiring: 1-based page text via PDF converter or OOXML breaks."""
     if pdf_converter is not None:
         with tempfile.TemporaryDirectory(prefix="lcc_docx_") as td:
             from pypdf import PdfReader

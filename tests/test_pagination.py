@@ -32,30 +32,47 @@ def test_extract_html_sections_anchors_implicit_close_and_collisions() -> None:
     assert "html" not in reserved and reserved["all"] == "bad also bad"
 
 
+def test_html_block_closes_p_prefix_collision_and_duplicates() -> None:
+    blocks = ("div", "section", "article", "aside", "header", "footer", "main", "nav", "table", "ul", "ol", "dl", "blockquote", "pre", "form", "hr", "h1", "h2", "h3", "h4", "h5", "h6")
+    for tag in blocks:
+        end = "" if tag == "hr" else f"</{tag}>"
+        parsed = extract_html_sections(f"<p id='lead'>Intro<{tag}>Block text{end}")
+        assert parsed["lead"] == "Intro", tag
+
+    ns = extract_html_sections("<div id='id:cil'>Evil</div><div id='cil'>Real ID</div><div data-page='cil'>Real DP</div><div data-page='data-page:p2'>DP Lit</div><div id='p2'>P2 ID</div><div data-page='p2'>P2 DP</div>")
+    assert ns["id:cil"] == "Real ID" and ns["data-page:cil"] == "Real DP" and ns["id:id:cil"] == "Evil"
+    assert ns["data-page:p2"] == "P2 DP" and ns["id:p2"] == "P2 ID" and ns["data-page:data-page:p2"] == "DP Lit"
+
+    dup_id = extract_html_sections("<div id='dup'>First £1</div><div id='dup'>Second £2</div>")
+    assert "dup" not in dup_id and "id:dup" not in dup_id
+    dup_id_same = extract_html_sections("<div id='same'>X</div><div id='same'>X</div><br id='vb'><div id='vb'>Y</div>")
+    assert "same" not in dup_id_same and "vb" not in dup_id_same
+    dup_dp = extract_html_sections("<div data-page='d'>A</div><div data-page='d'>B</div><div data-page='ok'>C</div><div data-page='ok'>C</div>")
+    assert "d" not in dup_dp and "data-page:d" not in dup_dp and dup_dp["ok"] == "C"
+    mixed = extract_html_sections("<div id='m'>1</div><div id='m'>2</div><div data-page='m'>3</div>")
+    assert "m" not in mixed and "id:m" not in mixed and mixed["data-page:m"] == "3"
+
+
 def test_validate_record_fails_closed_on_missing_html_anchor(tmp_path: Path) -> None:
-    html = (
-        "<html><body><section id='section-cil' data-page='p2'>CIL retained £100,000</section>"
-        "<section id='section-s106'>S106 cycling £50,000</section></body></html>"
-    )
     doc = tmp_path / "raw" / "E09000099" / "ifs.html"
     doc.parent.mkdir(parents=True)
-    raw_bytes = html.encode("utf-8")
-    doc.write_bytes(raw_bytes)
-    rec = _rec()
-    rec["source_documents"][0]["sha256"] = hashlib.sha256(raw_bytes).hexdigest()
-    rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = "missing-anchor"
-    manifest = {"E09000099": rec["source_documents"][0]}
-    _, errors, _ = validate_record(rec, raw_dir=tmp_path / "raw", manifest=manifest, audit_strict=True)
-    assert any("cited HTML anchor 'missing-anchor' not found" in e for e in errors)
 
-    # Explicit prefixed anchor fails closed even on an anchorless HTML document.
-    plain_html = b"<html><body>High Rd Cycleway \xc2\xa3250,000</body></html>"
-    doc.write_bytes(plain_html)
-    rec2 = _rec()
-    rec2["source_documents"][0]["sha256"] = hashlib.sha256(plain_html).hexdigest()
-    rec2["transport_and_active_travel_pots"][0]["citation"]["page_number"] = "id:missing"
-    _, errors2, _ = validate_record(rec2, raw_dir=tmp_path / "raw", manifest={"E09000099": rec2["source_documents"][0]}, audit_strict=True)
-    assert any("cited HTML anchor 'id:missing' not found" in e for e in errors2)
+    def _audit(html_bytes: bytes, pnum: object) -> list[str]:
+        doc.write_bytes(html_bytes)
+        rec = _rec()
+        rec["source_documents"][0]["sha256"] = hashlib.sha256(html_bytes).hexdigest()
+        rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = pnum
+        return validate_record(rec, raw_dir=tmp_path / "raw", manifest={"E09000099": rec["source_documents"][0]}, audit_strict=True)[1]
+
+    anchored = b"<html><body><section id='section-cil' data-page='p2'>CIL retained \xc2\xa3100,000</section><div id='dup'>A \xc2\xa31</div><div id='dup'>B \xc2\xa32</div></body></html>"
+    for bad in ("missing-anchor", "all", "html", "1", "dup", "id:dup"):
+        assert any("[H1.2]" in e for e in _audit(anchored, bad)), bad
+
+    # Anchorless HTML allows integer page_number 1 only; synthetic/missing anchors fail closed.
+    plain = b"<html><body>High Rd Cycleway \xc2\xa3250,000</body></html>"
+    for bad in ("missing-anchor", "id:missing", "all", "html", "2"):
+        assert any("[H1.2]" in e for e in _audit(plain, bad)), bad
+    assert not any("anchor" in e or "synthetic" in e for e in _audit(plain, 1))
 
 
 def test_normalize_docx_pagination_modes(tmp_path: Path) -> None:
