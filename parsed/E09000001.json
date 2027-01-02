@@ -668,6 +668,48 @@
         "table_ref": "Table 6 – Details of S106 spend in 2025-26, 3(h)(i)",
         "verbatim_row_label": "Cycle Hire Contribution - 100 New Bridge Street - Planning Ref:22/00748/FULMAJ"
       }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 12796.34,
+      "source_table_type": "in_year_spend",
+      "planning_ref": null,
+      "site_address": "Moorgate",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure on Crossrail Moorgate urban integration; not an unspent balance.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 27,
+        "table_ref": "Table 6 – Details of S106 spend in 2025-26",
+        "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 4762.67,
+      "source_table_type": "in_year_spend",
+      "planning_ref": null,
+      "site_address": "Moorgate",
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure on Crossrail Moorgate urban integration; not an unspent balance.",
+      "citation": {
+        "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 28,
+        "table_ref": "Table 6 – Details of S106 spend in 2025-26",
+        "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration"
+      }
     }
   ],
   "reconciliation_checks": {
@@ -679,7 +721,6 @@
       "CIL_TABLE3_BALANCE_VS_1F_DRIFT_60000_00: Table 3 Totals Balance (p.18) £49,102,677.86 vs 1(f) £49,042,677.86",
       "CIL_1L_NUMBERING_SHIFT_P12: Table 1 prints 5 sub-items 1(l)(i..v) with 1(l)(i)=£10,928,557.66 (equal to 1(b)); ii..v mapped into schema 1l_i..iv",
       "MAYORAL_CIL_NOT_REPORTED_AS_GBP: City 2025/26 IFS omits MCIL receipts figure (Policy CS4 p.4 mentions Crossrail generically)",
-      "S106_TABLE6_EXCLUSION_NOTE: Two spent Moorgate urban integration rows containing the word 'Crossrail' (£12,796.34 + £4,762.67, pp.27-28) omitted from transport_and_active_travel_pots to avoid MCIL keyword false positives",
       "CIL_HEADLINE_WITHHELD: The four Table 1 1(l) component figures on PDF p.12 sum to £38,075,026.97; the statement does not print that sum as a standalone total, so the uncited scalar is withheld. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
       "CIL_1L_REPORTED_YEAR_COMPONENT_MISMATCH_444340_35: PDF p.12 prints £10,928,557.66 for 1(l)(i), while 1(l)(ii) £8,844,933.66 plus 1(l)(iv) £1,639,283.65 sum to £10,484,217.31. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
       "S106_3I_DATE_AND_BALANCE_UNRESOLVED: PDF p.25 labels £54,507,483.19 as retained at 31/05/2026, while the reported year ends 31/03/2026. Table 5 uses conflicting March and May balance dates. The year-end total is withheld pending clarification. Source: https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
