@@ -114,6 +114,10 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("TfL cycleway", "Total Borough CIL excluding MCIL; interest included in the total"),
         ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest included in the total"),
         ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest which is included in the total"),
+        ("TfL cycleway", "Borough CIL for Crossrail station access works with funding of £1,000,000"),
+        ("TfL cycleway", "Crossrail station funding from Borough CIL"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL; however, it is not included in this total"),
+        ("TfL pass-through excluded; interest is included in this pot", "Total Borough CIL excluding MCIL"),
         ("TfL pass-through excluded, with interest which is included in the total", "Total Borough CIL excluding MCIL"),
     ):
         clean = _rec()
@@ -144,6 +148,13 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Total Borough CIL including £500,000 in surcharges collected on behalf of the Greater London Authority for Crossrail station",
         "Total Borough CIL excluding MCIL; however, it remains included in this total",
         "Total Borough CIL excluding MCIL. It remains included in this total",
+        "Total CIL receipts excluding MCIL\nIt remains included in this total",
+        "Total Borough CIL, MCIL excluded; it is included in this total",
+        "Total Borough CIL, MCIL excluded\nIt is included in this total",
+        "Total Borough CIL excluding MCIL; interest earned £5,000. It is included in this total",
+        "Total Borough CIL excluding MCIL; note: it is still included",
+        "Total Borough CIL including Crossrail station £1,000,000 collected on behalf of Transport for London",
+        "Total Borough CIL including £500,000 in surcharges for Crossrail station",
         "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
         "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "Total Borough CIL excluding MCIL2 " + ("supporting schedule detail " * 5) + "which is included in the reported total",
@@ -180,6 +191,15 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     )
     ok, errs, _ = validate_record(relative_tfl_inclusion, audit_strict=True)
     assert not ok and any("tfl pass-through" in e for e in errs)
+    for bad_tfl_desc in (
+        "TfL pass-through excluded; it is included in this pot",
+        "TfL pass-through excluded\nIt is included in this pot",
+        "TfL pass-through excluded; however, its receipts remain included",
+    ):
+        bad_tfl = _rec()
+        bad_tfl["transport_and_active_travel_pots"][0]["description"] = bad_tfl_desc
+        ok, errs, _ = validate_record(bad_tfl, audit_strict=True)
+        assert not ok and any("tfl pass-through" in e for e in errs)
 
 
 @pytest.mark.parametrize(
@@ -190,8 +210,9 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         (123.45, "Row -£123.45 end", False), (123.45, "Row £123.45- end", False), (123.45, "Row \u2212£123.45 end", False), (123.45, "Row (£123.45) end", False),
         (123.45, "Row (£123.45†) end", False), (12.50, "Receipts share 12.50%", False), (123.45, "Receipts share 123.45 per cent", False), (123.45, "Reference AB123.45", False),
         (123.45, "Row £123.45E3 end", False), (123.45, "Receipts £1\u202f123.45", False), (123.0, "Row £123 456.00 end", False), (123.0, "Row £123 456 end", False), (310462.5, "Row £310,462.50 380 Next Project", True), (123.45, "Row \u2013£123.45 end", False), (123.45, "Row \u2014£123.45 end", False), (123.45, "Row £123.45\u2013 end", False), (123.45, "Row £123.45 \u2212 end", False),
-        (123.45, "Row £123.45 - end", False), (123.45, "Row £123.45 -", False), (123.45, "Row £123.45 -† end", False),
-        (123.45, "Row £123.45 -, end", False),
+        (123.45, "Row £123.45 - end", True), (123.45, "Row £123.45 -", False), (123.45, "Row £123.45 -† end", False),
+        (123.45, "Row £123.45 -* end", False), (123.45, "Row £123.45 -, end", False),
+        (123.45, "Receipts £123.45 - see note", True), (123.45, "Row £123.45 - expenditure", True), (123.45, "Row £123.45 - 0.00", True),
         (123.45, "Row £123.45m end", False), (123.45, "Row £123.45mn end", False), (2_990_000.0, "Row (£2.99 million) end", False), (123.45, "Row £123.45 million end", False),
         (2_990_000.0, "Row £2.99 maintenance charge", False), (123.45, "Receipts £123.45 — see note", True), (123.45, "Row £1,123.45 end", False), (123.45, "Row £123.450 end", False), (123.45, "Row 9123.45 end", False),
         (2_414_985.83, "the reported year £2,414,985.83 b Total amount of CIL receipts", True),
