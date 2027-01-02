@@ -354,9 +354,22 @@ def _reject_live_database_target(path: Path) -> None:
             pass
 
 
+def _reject_live_database_parent_target(path: Path) -> None:
+    for live_path in _live_database_paths():
+        if _normalized_db_path(path) == _normalized_db_path(live_path):
+            raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+        try:
+            if (os.path.samefile(path.parent, live_path.parent)
+                    and _normalized_db_name(path.name) == _normalized_db_name(live_path.name)):
+                raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+
+
 def _replace_staged_index(staged_path: Path, target_path: Path) -> None:
     """Replace within a pinned destination directory so parent-path swaps cannot redirect the write."""
-    _reject_live_database_target(target_path)
+    # Replacing a newly introduced target symlink removes the link itself; it does not follow the link.
+    _reject_live_database_parent_target(target_path)
     if os.name == "nt":
         _windows_replace_in_pinned_directory(staged_path, target_path)
         return
@@ -365,7 +378,7 @@ def _replace_staged_index(staged_path: Path, target_path: Path) -> None:
     source_directory = os.open(staged_path.parent, directory_flags)
     try:
         # Recheck after opening the directory. A later path swap cannot redirect these dir-fd operations.
-        _reject_live_database_target(target_path)
+        _reject_live_database_parent_target(target_path)
         os.replace(staged_path.name, target_path.name,
                    src_dir_fd=source_directory, dst_dir_fd=target_directory)
     finally:
