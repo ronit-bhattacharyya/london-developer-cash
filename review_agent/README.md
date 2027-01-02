@@ -26,8 +26,9 @@ Primary council IFS documents (PDF, DOCX, HTML) are stored in the private Cloud 
 Use a dedicated Cloud Run runtime service account with minimal permissions:
 - **Cloud Storage:** `roles/storage.objectViewer` scoped strictly to `gs://london-developer-cash-ifs-raw` (read-only; no object create/delete/admin permissions).
 - **Secret Manager:** `roles/secretmanager.secretAccessor` scoped strictly to:
-  - `openai-api-key` → mounted as `OPENAI_API_KEY`
+  - `openai-api-key` → mounted as `OPENAI_API_KEY` (only when `openai` is used)
   - `review-hmac-secret` → mounted as `REVIEW_HMAC_SECRET`
+- **Vertex AI MaaS (`ESCALATION_PROVIDER=vertex_maas` or `REVIEW_PROVIDER=vertex_maas`):** grant `roles/aiplatform.user` to the runtime SA (uses GCE metadata tokens; calls `https://aiplatform.googleapis.com/v1/projects/<PROJECT_ID>/locations/global/endpoints/openapi/chat/completions`).
 - **No GitHub credentials** are stored in the Cloud Run service.
 - **No public unauthenticated bypass** of request signing: every `POST /review` request requires a valid `X-Review-Signature: sha256=...` HMAC-SHA256 signature computed over the raw JSON body.
 
@@ -41,7 +42,7 @@ gcloud run deploy pr-review-agent \
   --service-account=<REVIEWER_SA_EMAIL> \
   --add-volume=name=raw-ifs,type=cloud-storage,bucket=london-developer-cash-ifs-raw,readonly=true \
   --add-volume-mount=volume=raw-ifs,mount-path=/raw \
-  --update-env-vars=RAW_DIR=/raw,RAW_REQUIRE_MOUNT=true,TIERED_REVIEW_ENABLED=true,OPENAI_MODEL=gpt-6.1-terra,OPENAI_FAST_MODEL=gpt-6-luna,OPENAI_FAST_REASONING_EFFORT=high,OPENAI_ESCALATION_MODEL=gpt-6.1-terra,OPENAI_ESCALATION_REASONING_EFFORT=medium,REVIEW_CHUNK_MAX_CHARS=100000,MAX_DIFF_CHUNKS=20 \
+  --update-env-vars=RAW_DIR=/raw,RAW_REQUIRE_MOUNT=true,TIERED_REVIEW_ENABLED=true,OPENAI_FAST_MODEL=gpt-6-luna,OPENAI_FAST_REASONING_EFFORT=high,ESCALATION_PROVIDER=vertex_maas,VERTEX_PROJECT_ID=<PROJECT_ID>,VERTEX_LOCATION=global,VERTEX_MODEL=deepseek-ai/deepseek-v4.1-flash-1017-maas,REVIEW_CHUNK_MAX_CHARS=100000,MAX_DIFF_CHUNKS=20 \
   --quiet
 ```
 
@@ -49,6 +50,10 @@ gcloud run deploy pr-review-agent \
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
+| `REVIEW_PROVIDER` | `openai` | Pass-1 / single-tier provider (`openai` or `vertex_maas`) |
+| `ESCALATION_PROVIDER` | *(same as `REVIEW_PROVIDER`)* | Escalation provider (`openai` or `vertex_maas`) |
+| `VERTEX_PROJECT_ID` / `VERTEX_LOCATION` | *(unset)* / `global` | GCP project ID & location for Vertex AI MaaS |
+| `VERTEX_MODEL` / `VERTEX_REASONING_EFFORT` | `deepseek-ai/deepseek-v4.1-flash-1017-maas` / *(unset)* | Vertex AI MaaS model ID & optional effort |
 | `TIERED_REVIEW_ENABLED` | `true` | Enables Luna → Sol routing and escalation |
 | `OPENAI_FAST_MODEL` | `gpt-6-luna` | Pass-1 model for ordinary PRs |
 | `OPENAI_FAST_REASONING_EFFORT` | `high` | Reasoning effort for ordinary PRs |
