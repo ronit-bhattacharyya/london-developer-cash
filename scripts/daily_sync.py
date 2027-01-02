@@ -273,17 +273,6 @@ def stage_generation_manifest(
     return manifest
 
 
-def write_generation_manifest(manifest_path: Path, artifacts: dict[str, Path], tmp_dir: Path) -> dict[str, Any]:
-    """Atomically publish a generation manifest pinning digests of all swapped outputs."""
-    staged = tmp_dir / f".{manifest_path.name}.tmp"
-    manifest = stage_generation_manifest(
-        staged,
-        {name: (path.name, path) for name, path in artifacts.items()},
-    )
-    os.replace(staged, manifest_path)
-    return manifest
-
-
 def replace_with_rollback(pairs: list[tuple[Path, Path]], backup_dir: Path) -> None:
     """Replace a group of output files, attempting full best-effort rollback if any swap fails."""
     backups: list[tuple[Path, Path | None]] = []

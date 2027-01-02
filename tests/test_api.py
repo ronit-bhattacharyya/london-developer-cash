@@ -479,9 +479,8 @@ def test_api_fails_closed_during_promotion_or_manifest_mismatch(
 ) -> None:
     import api.main as api_main
 
-    db = tmp_path / "lcc_search.db"
+    db, changelog = tmp_path / "lcc_search.db", tmp_path / "daily_changelog.json"
     db.write_bytes(b"fake-db")
-    changelog = tmp_path / "daily_changelog.json"
     changelog.write_text('[{"ok":true}]', encoding="utf-8")
     monkeypatch.setattr(api_main, "DB_PATH", db)
     monkeypatch.setattr(api_main, "CHANGELOG_PATH", changelog)
@@ -491,23 +490,15 @@ def test_api_fails_closed_during_promotion_or_manifest_mismatch(
     marker = tmp_path / ".lcc-promotion.in-progress"
     marker.write_text("2027-01-02T00:00:00+00:00", encoding="utf-8")
     resp = tc.get("/api/changes")
-    assert resp.status_code == 503
-    assert "promotion in progress" in resp.json()["detail"].lower()
+    assert resp.status_code == 503 and "promotion in progress" in resp.json()["detail"].lower()
     marker.unlink()
 
-    manifest = tmp_path / "generation.json"
-    manifest.write_text(
-        json.dumps(
-            {
-                "generation_id": "test",
-                "artifacts": {
-                    "db": {"filename": db.name, "sha256": "0" * 64},
-                    "changelog": {"filename": changelog.name, "sha256": "0" * 64},
-                },
-            }
-        ),
+    (tmp_path / "generation.json").write_text(
+        json.dumps({"generation_id": "t", "artifacts": {
+            "db": {"filename": db.name, "sha256": "0" * 64},
+            "changelog": {"filename": changelog.name, "sha256": "0" * 64},
+        }}),
         encoding="utf-8",
     )
     resp = tc.get("/api/changes")
-    assert resp.status_code == 503
-    assert "consistency" in resp.json()["detail"].lower()
+    assert resp.status_code == 503 and "consistency" in resp.json()["detail"].lower()
