@@ -112,7 +112,7 @@ def reclaim_abandoned_stages(data_dir: Path) -> None:
             logger.warning("Could not reclaim abandoned staging workspace %s: %s", stage.name, exc)
             continue
     for stage in data_dir.glob(".lcc-stage-*"):
-        if not re.fullmatch(r"\.lcc-stage-[0-9a-f]{32}", stage.name) or stage.is_symlink():
+        if not re.fullmatch(r"\.lcc-stage-[A-Za-z0-9_]{8,}", stage.name) or stage.is_symlink():
             continue
         if stage.is_dir() and not (data_dir / f"{stage.name}.lock").exists():
             try:
@@ -134,7 +134,7 @@ def refresh_workspace(data_dir: Path) -> Iterator[Path]:
             with _file_lock(lease) as acquired:
                 if not acquired:
                     raise RuntimeError("Could not acquire the staging builder lease")
-                stage.mkdir()
+                stage.mkdir(mode=0o700)
                 try:
                     yield stage
                 finally:

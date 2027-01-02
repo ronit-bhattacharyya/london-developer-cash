@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -45,10 +46,16 @@ def test_reclaim_removes_lease_when_stage_was_already_removed(tmp_path):
 
 
 def test_reclaim_removes_pre_lease_stage_without_a_matching_lock(tmp_path):
-    stage = tmp_path / f".lcc-stage-{'c' * 32}"
+    stage = tmp_path / ".lcc-stage-legacy123"
     stage.mkdir()
     reclaim_abandoned_stages(tmp_path)
     assert not stage.exists()
+
+
+def test_workspace_directory_is_private(tmp_path):
+    with refresh_workspace(tmp_path) as stage:
+        if os.name != "nt":
+            assert stage.stat().st_mode & 0o777 == 0o700
 
 
 def test_cleanup_failure_is_logged_and_keeps_retryable_lease(tmp_path, monkeypatch, caplog):
