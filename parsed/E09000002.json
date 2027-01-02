@@ -330,26 +330,6 @@
       }
     },
     {
-      "funding_stream": "Borough_CIL",
-      "category": "healthy_streets_public_realm",
-      "status": "unverified",
-      "amount_gbp": 50000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Table 5 reports £50,000 remaining for Park Bridges Backlog Repairs in 2025/26. The statement later describes a mixed Strategic CIL and Pride in Place allocation to 12 projects without establishing this project-level split, so the remaining amount is unverified.",
-      "citation": {
-        "source_url": "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf",
-        "page_number": 25,
-        "table_ref": "Section 5.2 Strategic CIL allocation and spend",
-        "verbatim_row_label": "Park Bridges Backlog Repairs"
-      }
-    },
-    {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
       "status": "allocated_unspent",
@@ -379,12 +359,12 @@
       "COMBINED_AMR_AND_IFS_PDF_2025_26",
       "MCIL_EXCLUSION_DERIVATION_NOT_STRUCTURED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | input row='Total amount of all CIL receipts collected including Mayoral CIL' = £1,771,608.71; input row='Total amount of CIL receipts collected excluding Mayoral CIL' = £1,040,978.03; the arithmetic difference is £730,630.68. The source does not report this difference as a separate amount, so mayoral_cil_excluded_gbp is null.",
       "PARA_1G_III_SCOPE_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 | source reports Regulation 61 administrative expenses of £81,274.14 (4.6%) but does not split Borough CIL and Mayoral CIL. Borough-only administrative expenses remain null/not_reported; no component split is inferred.",
-      "NCIL_REG59F_RETAINED_OMITTED_P23_P33: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 reports Reg 59E parish recovery ('None') only and omits Reg 59F unparished NCIL retained balances; page_number=33 also reports £156,146.70 allocated in 2025/26, £0 passed to parish councils, and £253,315.75 passed to third parties (scope/timing not reconciled, so prior-year balance cannot be computed). para_1l_iii and para_1l_iv set to null / not_reported; Strategic CIL only (1(l)(1)+1(l)(2)) is £8,339,800.57.",
-      "SCIL_PIP_ALLOCATION_SPLIT_UNRESOLVED: Page 26 describes a mixed Strategic CIL and Pride in Place allocation to 12 projects without project-level funding splits. Table 5 p.25 directly reports the 2024/25 Gascoigne Road and Old Dagenham Park BMX remaining balances, which are restored; the 2025/26 Park Bridges row remains unverified pending its project-level split.",
+      "NCIL_REG59F_RETAINED_OMITTED_P23_P33: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | page_number=23 reports Reg 59E parish recovery ('None') only and omits Reg 59F unparished NCIL retained balances; page_number=33 also reports £156,146.70 allocated in 2025/26, £0 passed to parish councils, and £253,315.75 passed to third parties (scope/timing not reconciled, so prior-year balance cannot be computed). The prior-year retained CIL scope is also unresolved; no combined subtotal is inferred.",
+      "SCIL_PIP_ALLOCATION_SPLIT_UNRESOLVED: Page 26 describes a mixed Strategic CIL and Pride in Place allocation to 12 projects without project-level funding splits. Table 5 p.25 directly reports the 2024/25 Gascoigne Road and Old Dagenham Park BMX remaining balances, which are restored. The 2025/26 Park Bridges Backlog Repairs remaining balance is omitted from transport pots because the source does not establish that the project-level amount is Borough CIL.",
       "SCIL_SPEND_TABLE_VS_1E_DRIFT_1992_11: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | pp.24-26 Strategic CIL allocation table 'Spend in 2025/26' sums to £1,411,496.93 vs p.23 1(e) £1,413,489.04 (computed diff -£1,992.11).",
       "S106_ITEM3_SPEND_VS_3F_DRIFT_92920_31: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.30 S106 Item 3 spend breakdown (7 rows) sums to £1,104,878.15 vs p.30 3(f) £1,197,798.46 (computed diff -£92,920.31).",
       "S106_3C_3E_3I_COHORT_UNRESOLVED: source_url=https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf | p.29 3(c) reports £6,787.03; p.30 3(e) reports £5,528,068.59; p.30 3(i) reports £6,979,654.80. The PDF does not state whether these figures use matching cohorts or how commuted sums are treated, so no numeric reconciliation difference is stored.",
-      "TOTAL_UNSPENT_BOROUGH_CIL_SET_NULL_SCIL_ONLY_8339800_57: Complete Borough CIL unspent balance is not reported because Reg 59F unparished NCIL retained is omitted; Strategic CIL only (1(l)(1)+1(l)(2)) is £8,339,800.57."
+      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Complete Borough CIL unspent balance is not reported because Reg 59F unparished NCIL retained is omitted and the scope of prior-year retained CIL is unresolved; retained components are not summed."
     ]
   }
 }
