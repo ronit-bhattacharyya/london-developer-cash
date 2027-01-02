@@ -37,6 +37,14 @@ def test_staging_database_name_avoids_configured_live_database_basename(
     assert daily_sync._staging_database_name(tmp_path) != first_stage_name
 
 
+def test_staging_database_name_keeps_optional_directory_compatibility(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LCC_DB_PATH", raising=False)
+
+    assert daily_sync._staging_database_name() == "lcc_search.staging.db"
+
+
 @pytest.mark.parametrize("alias", ["lcc_search.staging.db.", "lcc_search.staging.db ", "ｌｃｃ_search.staging.db"])
 def test_staging_database_name_normalizes_portable_filesystem_aliases(
     alias: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
