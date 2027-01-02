@@ -31,7 +31,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from scripts.publication_provenance import is_verified_main_ifs_source, load_manifest, publication_timing_error
+    from collections.abc import Callable
+
+    is_verified_main_ifs_source: Callable[[Any, str, str, Any, Any, Path], bool]
+    load_manifest: Callable[..., dict[str, Any]]
+    publication_timing_error: Callable[[Any, Any, Any], str | None]
 else:
     _provenance = importlib.import_module(
         f"{__package__}.publication_provenance" if __package__ else "publication_provenance"

@@ -34,13 +34,13 @@ else:
     from extraction.pagination import extract_html_sections_with_meta
 
 if TYPE_CHECKING:
-    from scripts.publication_provenance import (
-        DEFAULT_RAW_DIR,
-        is_verified_main_ifs_source,
-        load_manifest,
-        load_primary_domains,
-        publication_timing_error,
-    )
+    from collections.abc import Callable
+
+    DEFAULT_RAW_DIR: Path
+    is_verified_main_ifs_source: Callable[..., bool]
+    load_manifest: Callable[[Path], dict[str, Any]]
+    load_primary_domains: Callable[..., dict[str, str]]
+    publication_timing_error: Callable[[Any, Any, Any], str | None]
 else:
     _provenance = importlib.import_module(
         f"{__package__}.publication_provenance" if __package__ else "publication_provenance"
