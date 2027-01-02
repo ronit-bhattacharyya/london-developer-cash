@@ -51,6 +51,8 @@ def test_html_block_closes_p_prefix_collision_and_duplicates() -> None:
     assert "d" not in dup_dp and "data-page:d" not in dup_dp and dup_dp["ok"] == "C"
     mixed = extract_html_sections("<div id='m'>1</div><div id='m'>2</div><div data-page='m'>3</div>")
     assert "m" not in mixed and "id:m" not in mixed and mixed["data-page:m"] == "3"
+    tg = extract_html_sections("<table><thead id='th'><tr><th>H<tbody id='tb1'><tr><td>One<tbody id='tb2'><tr><td>Two<tfoot id='tf'><tr><td>End</table>")
+    assert tg["th"] == "H" and tg["tb1"] == "One" and tg["tb2"] == "Two" and tg["tf"] == "End"
 
 
 def test_validate_record_fails_closed_on_missing_html_anchor(tmp_path: Path) -> None:
@@ -65,14 +67,29 @@ def test_validate_record_fails_closed_on_missing_html_anchor(tmp_path: Path) -> 
         return validate_record(rec, raw_dir=tmp_path / "raw", manifest={"E09000099": rec["source_documents"][0]}, audit_strict=True)[1]
 
     anchored = b"<html><body><section id='section-cil' data-page='p2'>CIL retained \xc2\xa3100,000</section><div id='dup'>A \xc2\xa31</div><div id='dup'>B \xc2\xa32</div></body></html>"
-    for bad in ("missing-anchor", "all", "html", "1", "dup", "id:dup"):
+    for bad in ("missing-anchor", "all", "html", "__had_anchors__", "1", "dup", "id:dup"):
         assert any("[H1.2]" in e for e in _audit(anchored, bad)), bad
+
+    # Dropped duplicate data-page='1' must NOT make the doc look anchorless.
+    dup_one = b"<html><body><div data-page='1'>A \xc2\xa31</div><div data-page='1'>B \xc2\xa32</div></body></html>"
+    assert any("cited HTML anchor '1' not found" in e for e in _audit(dup_one, "1"))
 
     # Anchorless HTML allows integer page_number 1 only; synthetic/missing anchors fail closed.
     plain = b"<html><body>High Rd Cycleway \xc2\xa3250,000</body></html>"
     for bad in ("missing-anchor", "id:missing", "all", "html", "2"):
         assert any("[H1.2]" in e for e in _audit(plain, bad)), bad
     assert not any("anchor" in e or "synthetic" in e for e in _audit(plain, 1))
+
+    # Bundled HTML must reject missing/other-page anchors rather than falling back to 'all'.
+    a, b = "https://council.example/ifs/a", "https://council.example/ifs/b"
+    bundle = (f"<!-- PAGE: a ({a}) --><html><head><link rel='canonical' href='{a}'></head><body>High Rd Cycleway \xc2\xa3250,000</body></html>"
+              f"<!-- PAGE: b ({b}) --><html><head><link rel='canonical' href='{b}'></head><body>Other \xc2\xa31</body></html>").encode()
+    doc.write_bytes(bundle)
+    rec = _rec()
+    rec["source_documents"][0].update(url="https://council.example/ifs", sha256=hashlib.sha256(bundle).hexdigest())
+    rec["transport_and_active_travel_pots"][0]["citation"].update(source_url=a, page_number="b")
+    mf = {"E09000099": {**rec["source_documents"][0], "subpage_urls": [a, b]}}
+    assert any("cited HTML anchor 'b' not found" in e for e in validate_record(rec, raw_dir=tmp_path / "raw", manifest=mf, audit_strict=True)[1])
 
 
 def test_normalize_docx_pagination_modes(tmp_path: Path) -> None:

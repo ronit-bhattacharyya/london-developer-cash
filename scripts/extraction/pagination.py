@@ -15,7 +15,8 @@ _P_STOP = frozenset(
     {"table", "ul", "ol", "dl", "section", "article", "div", "aside", "header", "footer", "main", "nav", "blockquote", "form"}
 )
 _P_CLOSERS = _P_STOP | frozenset({"pre", "hr"}) | _HEADINGS
-_RESERVED_KEYS = frozenset({"all", "html"})
+_TABLE_GROUPS = frozenset({"tbody", "thead", "tfoot"})
+_RESERVED_KEYS = frozenset({"all", "html", "__had_anchors__"})
 _NS_PREFIXES = ("id:", "data-page:")
 _IMPLIED_CLOSE: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     **{b: (frozenset({"p"}), _P_STOP) for b in _P_CLOSERS},
@@ -24,6 +25,7 @@ _IMPLIED_CLOSE: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "li": (frozenset({"li"}), frozenset({"ul", "ol"})),
     "dt": (frozenset({"dt", "dd"}), frozenset({"dl"})),
     "dd": (frozenset({"dt", "dd"}), frozenset({"dl"})),
+    **{g: (_TABLE_GROUPS | {"tr", "td", "th"}, frozenset({"table"})) for g in _TABLE_GROUPS},
     "tr": (frozenset({"tr"}), frozenset({"table"})),
     "td": (frozenset({"td", "th"}), frozenset({"table", "tr"})),
     "th": (frozenset({"td", "th"}), frozenset({"table", "tr"})),
@@ -31,9 +33,10 @@ _IMPLIED_CLOSE: dict[str, tuple[frozenset[str], frozenset[str]]] = {
 }
 
 
-def extract_html_sections(html_text: str) -> dict[str, str]:
-    """Extract HTML text keyed by 'all' plus data-page/id anchors; fail closed on duplicates/clashes."""
-    stack: list[tuple[str, list[str] | None, list[str] | None]] = []
+def extract_html_sections_with_meta(html_text: str) -> tuple[dict[str, str], bool]:
+    """Extract HTML text keyed by 'all' plus anchors, and whether any anchor existed."""
+    stack: list[tuple[str, int]] = []
+    active_bufs: list[list[str]] = []
     all_parts: list[str] = []
     dp_occs: dict[str, list[list[str]]] = {}
     id_occs: dict[str, list[list[str]]] = {}
@@ -46,12 +49,15 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
             self.skip += t in {"script", "style"}
             if t in _IMPLIED_CLOSE:
                 close_on, stop_at = _IMPLIED_CLOSE[t]
+                cut = len(stack)
                 for i in range(len(stack) - 1, -1, -1):
                     if stack[i][0] in close_on:
-                        del stack[i:]
+                        cut = i
+                    elif stack[i][0] in stop_at:
                         break
-                    if stack[i][0] in stop_at:
-                        break
+                if cut < len(stack):
+                    del active_bufs[stack[cut][1]:]
+                    del stack[cut:]
             am = {k.lower(): (v or "").strip() for k, v in attrs}
             el = am.get("id", "")
             id_buf: list[str] | None = [] if el and el not in _RESERVED_KEYS else None
@@ -60,15 +66,20 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
             if t not in _VOID_TAGS:
                 dp = am.get("data-page", "")
                 dp_buf: list[str] | None = [] if dp and dp not in _RESERVED_KEYS else None
+                buf_start = len(active_bufs)
                 if dp_buf is not None:
                     dp_occs.setdefault(dp, []).append(dp_buf)
-                stack.append((t, dp_buf, id_buf))
+                    active_bufs.append(dp_buf)
+                if id_buf is not None:
+                    active_bufs.append(id_buf)
+                stack.append((t, buf_start))
 
         def handle_endtag(self, tag: str) -> None:
             t = tag.lower()
             self.skip -= bool(self.skip and t in {"script", "style"})
             for i in range(len(stack) - 1, -1, -1):
                 if stack[i][0] == t:
+                    del active_bufs[stack[i][1]:]
                     del stack[i:]
                     break
 
@@ -76,11 +87,8 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
             txt = "" if self.skip else data.strip()
             if txt:
                 all_parts.append(txt)
-                for _, dp_buf, id_buf in stack:
-                    if dp_buf is not None:
-                        dp_buf.append(txt)
-                    if id_buf is not None:
-                        id_buf.append(txt)
+                for buf in active_bufs:
+                    buf.append(txt)
 
     parser = _SectionParser(convert_charrefs=True)
     parser.feed(html_text)
@@ -110,7 +118,12 @@ def extract_html_sections(html_text: str) -> dict[str, str]:
                 res[f"id:{k}"] = iv
         else:
             res[k] = dv if dv is not None else (iv or "")
-    return res
+    return res, bool(dp_occs or id_occs)
+
+
+def extract_html_sections(html_text: str) -> dict[str, str]:
+    """Extract HTML text keyed by 'all' plus data-page/id anchors; fail closed on duplicates/clashes."""
+    return extract_html_sections_with_meta(html_text)[0]
 
 
 def normalize_docx_pagination(
