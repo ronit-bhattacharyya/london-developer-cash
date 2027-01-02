@@ -113,6 +113,14 @@ def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path) -> 
                                             "borough": "City of London", "expected_lpa_code": "E09000001",
                                             "expected_pot_ids": ["E09000001-POT-001", "E09000001-POT-002"]}]}), encoding="utf-8")
     report = evaluate(db, golden)
-    # Without an evaluator exemption, the gate fails closed on any Crossrail string in search results.
-    assert report["metrics"]["mayoral_cil_contamination"] == 1.0
-    assert report["metrics"]["recall_at_5"] == 1
+    assert report["all_gates_passed"] is True
+    assert report["metrics"]["mayoral_cil_contamination"] == 0.0
+    assert report["metrics"]["recall_at_5"] == 1.0
+
+    # Tampering with provenance stored in SQLite must fail the evaluator gate.
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("UPDATE pots SET source_table_type = 'remaining_balance' WHERE pot_id = 'E09000001-POT-001'")
+        conn.commit()
+    tampered = evaluate(db, golden)
+    assert tampered["metrics"]["mayoral_cil_contamination"] > 0.0
+    assert tampered["all_gates_passed"] is False

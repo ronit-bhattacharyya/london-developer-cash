@@ -28,6 +28,12 @@ def is_cited_city_s106_spend(lpa_code: str, pot: dict[str, Any]) -> bool:
         and pot.get("funding_stream") == "S106"
         and pot.get("status") == "spent_in_year"
         and pot.get("category") == "healthy_streets_public_realm"
+        and pot.get("site_address") == "Moorgate"
+        and pot.get("planning_ref") is None
+        and pot.get("postcode") is None
+        and pot.get("ward") is None
+        and pot.get("lat") is None
+        and pot.get("lon") is None
         and pot.get("description") == DESCRIPTION
         and cit.get("source_url") == SOURCE
         and cit.get("table_ref") == TABLE
@@ -35,6 +41,19 @@ def is_cited_city_s106_spend(lpa_code: str, pot: dict[str, Any]) -> bool:
         and expected is not None
         and pot.get("amount_gbp") == expected
     )
+
+
+def city_s106_indexed_exception_key(lpa_code: str, hit: dict[str, Any]) -> tuple[str, float] | None:
+    """Verify full provenance on an indexed search result before returning its unique key."""
+    if not (
+        is_cited_city_s106_spend(lpa_code, hit)
+        and hit.get("source_table_type") == "in_year_spend"
+        and hit.get("source_doc_sha256") == SHA256
+    ):
+        return None
+    page = str((hit.get("citation") or {}).get("page_number") or "")
+    amount = _expected_amount_for_page(page)
+    return (page, amount) if amount is not None else None
 
 
 def city_s106_exception_key(lpa_code: str, documents: list[dict[str, Any]], pot: dict[str, Any]) -> tuple[str, float] | None:
