@@ -169,11 +169,10 @@ def evaluate(
         row[0]
         for row in engine.conn.execute(
             """
-            SELECT DISTINCT p.lpa_code
-            FROM pots AS p JOIN lpas AS l ON l.lpa_code = p.lpa_code
+            SELECT l.lpa_code
+            FROM lpas AS l
             WHERE l.needs_human_review = 0
               AND l.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
-              AND p.status NOT IN ('unverified', 'allocation_reported')
             """
         ).fetchall()
     }

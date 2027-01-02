@@ -16,6 +16,26 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
 
 
+def test_bromley_docx_citations_withhold_unstable_page_numbers() -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000006.json").read_text(encoding="utf-8"))
+    pots = record["transport_and_active_travel_pots"]
+    scalar_citations = []
+    for section in ("cil_schedule_2_para_1", "s106_schedule_2_para_3"):
+        for value in record[section].values():
+            if isinstance(value, dict) and value.get("amount_gbp") is not None:
+                scalar_citations.append(value["citation"])
+    assert record["reconciliation_checks"]["needs_human_review"] is True
+    assert len(pots) == 12
+    assert all(pot["citation"]["page_number"] is None for pot in pots)
+    assert all(pot["citation"]["table_ref"] and pot["citation"]["verbatim_row_label"] for pot in pots)
+    assert scalar_citations
+    assert all(citation["page_number"] == "DOCX pagination unavailable" for citation in scalar_citations)
+    assert any(
+        flag.startswith("BROMLEY_DOCX_PAGE_LOCATORS_WITHHELD:")
+        for flag in record["reconciliation_checks"]["flags"]
+    )
+
+
 def _money(
     amount: float | None,
     basis: str = "in_year",

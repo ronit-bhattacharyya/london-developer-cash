@@ -66,7 +66,7 @@
     },
     {
       "id": "L09_hackney_cycle_and_lldc_s106",
-      "query": "Hackney S106 Cycle Contributions",
+      "query": "Hackney S106 Cycle Contributions and LLDC allocated monies",
       "borough": "Hackney",
       "funding_stream": "S106",
       "expected_lpa_code": "E09000012",
