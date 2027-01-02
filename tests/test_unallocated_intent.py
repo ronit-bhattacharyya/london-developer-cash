@@ -99,6 +99,7 @@ def test_negated_unallocated_and_positive_unspent_are_both_applied(engine) -> No
 @pytest.mark.parametrize("query", [
     "unallocated cycling that is not unallocated",
     "unspent cycling that is not unspent",
+    "cycling funds not spent and spent",
 ])
 def test_conflicting_positive_and_negated_status_terms_return_no_results(engine, query: str) -> None:
     result = engine.search(query, borough="Southwark", top_k=10)

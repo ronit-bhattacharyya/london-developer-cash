@@ -679,6 +679,7 @@ class LCCRetrievalEngine:
         if UNSPENT_QUERY_RE.search(status_query):
             negated_unallocated = list(NEGATED_UNALLOCATED_QUERY_RE.finditer(status_query))
             negated_unspent = list(NEGATED_UNSPENT_QUERY_RE.finditer(status_query))
+            negated_spent = list(SPENT_NEGATION_QUERY_RE.finditer(status_query))
 
             def has_positive_status_term(term: str, negations: list[re.Match[str]]) -> bool:
                 return any(
@@ -692,8 +693,10 @@ class LCCRetrievalEngine:
                 clauses.append("status = 'unallocated'")
             if negated_unspent:
                 clauses.append("status NOT IN ('unallocated', 'allocated_unspent')")
-            if has_positive_status_term("unspent", negated_unspent) or SPENT_NEGATION_QUERY_RE.search(status_query):
+            if has_positive_status_term("unspent", negated_unspent) or negated_spent:
                 clauses.append("status IN ('unallocated', 'allocated_unspent')")
+            if has_positive_status_term("spent", negated_spent):
+                clauses.append("status = 'spent_in_year'")
         if status:
             clauses.append("status = ?")
             params.append(status)
