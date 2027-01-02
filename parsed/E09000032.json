@@ -329,8 +329,8 @@
       "site_address": "Balham",
       "postcode": null,
       "ward": "South Battersea & Balham",
-      "lat": 51.442828,
-      "lon": -0.151443,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "Gross Table 13 Neighbourhood CIL project allocation (South Battersea & Balham Local Fund) for Balham Safer Streets — NOT a net unspent balance. 2025/26 expenditure is recorded separately as spent_in_year.",
       "citation": {
@@ -471,8 +471,8 @@
       "site_address": "Balham",
       "postcode": null,
       "ward": null,
-      "lat": 51.442828,
-      "lon": -0.151443,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "Neighbourhood CIL expenditure in 2025/26 on Balham Safer Streets (South Battersea & Balham Local Fund area; electoral ward not specified).",
       "citation": {

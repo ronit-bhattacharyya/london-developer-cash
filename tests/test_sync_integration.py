@@ -94,8 +94,42 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
 
 
 def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path) -> None:
-    """Keep positive and exclusion regressions for quarantined records across the full corpus."""
+    """Keep production abstentions and full-corpus positive regressions for quarantined records."""
     from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+
+    golden = json.loads((REPO_ROOT / "eval" / "golden_queries.json").read_text(encoding="utf-8"))
+    by_id = {case["id"]: case for case in golden["cases"]}
+    expected_pots = {
+        "L03_wandsworth_bridge_cycleways": "E09000032-POT-001",
+        "L04_wandsworth_tooting_hotspot_area": "E09000032-POT-005",
+        "L05_wandsworth_inferred_bike_hangars": "E09000032-POT-003",
+        "L06_city_new_bridge_hotspot_proximity": "E09000001-POT-020",
+        "L07_brent_grand_union_canal_bridge": "E09000005-POT-001",
+    }
+
+    production_db = tmp_path / "production-quarantine.db"
+    build_index(
+        REPO_ROOT / "parsed",
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        production_db,
+    )
+    production_engine = LCCRetrievalEngine(production_db)
+    try:
+        for case_id in expected_pots:
+            case = by_id[case_id]
+            result = production_engine.search(
+                query=case["query"],
+                borough=case.get("borough"),
+                funding_stream=case.get("funding_stream"),
+                status=case.get("status"),
+                max_hotspot_dist_m=150 if case_id == "L06_city_new_bridge_hotspot_proximity" else None,
+                top_k=5,
+            )
+            assert result["lpa_code"] == case["expected_lpa_code"], case_id
+            assert result["abstained"] and not result["results"], case_id
+    finally:
+        production_engine.close()
 
     fixture_parsed = tmp_path / "parsed"
     fixture_parsed.mkdir()
@@ -118,19 +152,11 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
         db_path,
     )
     engine = LCCRetrievalEngine(db_path)
-    golden = json.loads((REPO_ROOT / "eval" / "golden_queries.json").read_text(encoding="utf-8"))
-    by_id = {case["id"]: case for case in golden["cases"]}
-    expected_pots = {
-        "L03_wandsworth_bridge_cycleways": "E09000032-POT-001",
-        "L04_wandsworth_tooting_hotspot_area": "E09000032-POT-005",
-        "L05_wandsworth_inferred_bike_hangars": "E09000032-POT-003",
-        "L06_city_new_bridge_hotspot_proximity": "E09000001-POT-020",
-        "L07_brent_grand_union_canal_bridge": "E09000005-POT-001",
-    }
     try:
         for case_id, expected_pot in expected_pots.items():
             case = by_id[case_id]
             max_hotspot_dist_m = 150 if case_id == "L06_city_new_bridge_hotspot_proximity" else None
+            # Unverified flows require an explicit status filter in the review queue.
             status = "unverified" if case_id == "L07_brent_grand_union_canal_bridge" else case.get("status")
             result = engine.search(
                 query=case["query"],
