@@ -1056,8 +1056,8 @@ def _populate_index(
         flags_list = list(recon.get("flags") or [])
         has_auto_q = any(str(f).strip().upper().startswith("AUTO_QUARANTINED_FOR_VERIFICATION:") for f in flags_list)
         if source_flag is not None:
-            # Record why the authority is withheld so the API can explain the gap
-            # instead of silently returning nothing.
+            # Record why the authority is withheld so the API can surface it in
+            # reconciliation_flags instead of silently returning nothing.
             if source_flag not in flags_list:
                 flags_list.append(source_flag)
         needs_review = 1 if (recon.get("needs_human_review") or has_auto_q or source_flag is not None) else 0
@@ -1686,7 +1686,12 @@ def main() -> int:
     p_build.add_argument("--lpas", required=True, type=Path)
     p_build.add_argument("--hotspots", required=True, type=Path)
     p_build.add_argument("--db", required=True, type=Path)
-    p_build.add_argument("--raw-dir", default=None, type=Path, help="Optional raw/ directory to verify pots_verified_for_search records")
+    p_build.add_argument(
+        "--raw-dir",
+        default=None,
+        type=Path,
+        help="raw/ directory holding manifest.json and source bytes (defaults to the repo raw/)",
+    )
 
     p_query = sub.add_parser("query", help="Run an intelligent borough search query")
     p_query.add_argument("--db", required=True, type=Path)

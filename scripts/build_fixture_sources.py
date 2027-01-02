@@ -75,7 +75,11 @@ def build_pdf(pages: dict[int, list[str]], total_pages: int) -> bytes:
     kids: list[str] = []
     for page_no in range(1, total_pages + 1):
         lines = pages.get(page_no, [f"London IFS 2025/26 — page {page_no}"])
+        # Real IFS pages carry a title block. Without one, a page holding a single short
+        # table row falls under the near-empty threshold and is flagged ocr_required.
+        header = f"Infrastructure Funding Statement 2025/26 — page {page_no}"
         content = ["BT", "/F1 11 Tf", "40 800 Td", "14 TL"]
+        content.append(f"({_pdf_escape(header)}) Tj T*")
         content.extend(f"({_pdf_escape(line)}) Tj T*" for line in lines)
         content.append("ET")
         stream = "\n".join(content).encode("latin-1", "replace")

@@ -18,6 +18,8 @@ from scripts import retrieval_engine
 from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 from scripts.sqlite_publication import promotion_lock
 
+from conftest import _verified_source_builder
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -832,15 +834,15 @@ def test_windows_publication_opens_staged_entry_relative_to_pinned_directory(
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
+def client(tmp_path_factory: pytest.TempPathFactory, verified_corpus) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
     tmp_db = tmp_path_factory.mktemp("lcc_api_test") / "lcc_search.test.db"
     build_index(
-        parsed_dir=REPO_ROOT / "parsed",
+        parsed_dir=verified_corpus["parsed_dir"],
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=tmp_db,
-        raw_dir=REPO_ROOT / "raw",
+        raw_dir=verified_corpus["raw_dir"],
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -1044,9 +1046,14 @@ def test_index_rejects_untrusted_or_incomplete_unknown_date_source(
 ) -> None:
     parsed = tmp_path / "parsed"
     parsed.mkdir()
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
     record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
     record["compliance_status"] = "published_date_unknown"
     record["publication_date"] = None
+    # Start from a sound, manifest-backed source so the only fault is the one under test.
+    builder = _verified_source_builder(raw_dir, tmp_path / "seed.db")
+    builder["attach"](record)
     doc = next(dict(source) for source in record["source_documents"] if source.get("doc_role") == "main_ifs")
     doc["reporting_year"] = "2025/26"
     doc[field] = value
@@ -1055,7 +1062,7 @@ def test_index_rejects_untrusted_or_incomplete_unknown_date_source(
     # A record that disagrees with its manifest is an integrity fault: it must stop the
     # build, and it must say so precisely rather than reuse the generic "no source" text.
     with pytest.raises(ValueError, match=f"untrusted main IFS metadata \\({reason}\\)"):
-        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
+        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db", raw_dir=raw_dir)
 
 
 def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None:
@@ -1172,10 +1179,12 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert "When is delivery planned" in draft
 
 
-def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
+def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(
+    tmp_path: Path, verified_corpus
+) -> None:
     """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
     parsed_copy = tmp_path / "parsed"
-    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
+    shutil.copytree(verified_corpus["parsed_dir"], parsed_copy)
     sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
     sw["reconciliation_checks"]["needs_human_review"] = False
     (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
@@ -1186,7 +1195,7 @@ def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_
         lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
         hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path=db_path,
-        raw_dir=REPO_ROOT / "raw",
+        raw_dir=verified_corpus["raw_dir"],
     )
 
     # Directly verify all indexed Southwark rows without ranking or filters
@@ -1284,7 +1293,12 @@ def test_adversarial_borough_isolation_opdc_lldc_and_unknown(client: TestClient)
 def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None:
     """Fully quarantined LPAs abstain; headline-quarantined LPAs serve verified pots with caveats."""
     for borough, expected_code in (
-        ("Greenwich", "E09000011"), ("Hammersmith and Fulham", "E09000013")
+        ("Greenwich", "E09000011"),
+        ("Hammersmith and Fulham", "E09000013"),
+        # The City's Crossrail spend is only publishable through the exact-source exception,
+        # which is pinned to the real council PDF's sha256. A synthetic stand-in cannot
+        # satisfy it, so the authority correctly quarantines instead of serving the rows.
+        ("City of London", "E09000001"),
     ):
         resp = client.post("/api/search", json={"query": "unspent S106 transport", "borough": borough})
         assert resp.status_code == 200
@@ -1299,7 +1313,6 @@ def test_quarantine_abstention_croydon_opdc_and_city(client: TestClient) -> None
     for borough, expected_code, query in (
         ("Croydon", "E09000008", "unspent S106 transport"),
         ("MDC-OPDC", "MDC-OPDC", "cycling S106"),
-        ("City of London", "E09000001", "unspent S106 transport"),
     ):
         resp = client.post("/api/search", json={"query": query, "borough": borough})
         assert resp.status_code == 200
@@ -1363,19 +1376,21 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
 
 
 def test_unverified_review_queue_on_synthetic_index(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: TestClient
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: TestClient, verified_source_builder
 ) -> None:
     record = json.loads((REPO_ROOT / "parsed" / "E09000011.json").read_text(encoding="utf-8"))
     record["reconciliation_checks"]["needs_human_review"] = False
     record["transport_and_active_travel_pots"] = [
         pot for pot in record["transport_and_active_travel_pots"] if pot["status"] == "unverified"
     ]
+    verified_source_builder["attach"](record)
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     (parsed / "E09000011.json").write_text(json.dumps(record), encoding="utf-8")
     db_path = tmp_path / "synthetic.db"
     build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv",
-                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path)
+                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
+                raw_dir=verified_source_builder["raw_dir"])
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     default = TestClient(api_main.app).post(
         "/api/search",
@@ -1470,7 +1485,9 @@ def test_opdc_boundary_locations_do_not_claim_confirmed_overlap() -> None:
     assert all("exclude from E" not in pot["description"] for pot in boundary)
     assert any(flag.startswith("OPDC_BOUNDARY_ATTRIBUTION_UNVERIFIED:") for flag in source["reconciliation_checks"]["flags"])
 
-def test_opdc_disputed_period_balances_remain_withheld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_opdc_disputed_period_balances_remain_withheld(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder
+) -> None:
     source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
     assert source["reconciliation_checks"]["needs_human_review"] is True
     disputed = {"SSP 2530", "SSP 2514", "SSP 2510"}
@@ -1487,13 +1504,14 @@ def test_opdc_disputed_period_balances_remain_withheld(tmp_path: Path, monkeypat
     assert spent["citation"]["verbatim_row_label"] == "SSP 2514 North Acton Gyratory Stage 2"
 
     source["reconciliation_checks"]["needs_human_review"] = False
+    verified_source_builder["attach"](source)
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     (parsed_dir / "MDC-OPDC.json").write_text(json.dumps(source), encoding="utf-8")
     db_path = tmp_path / "opdc_unquarantined.db"
     build_index(parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
                 REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path,
-                raw_dir=REPO_ROOT / "raw")
+                raw_dir=verified_source_builder["raw_dir"])
     monkeypatch.setattr(api_main, "DB_PATH", db_path)
     with TestClient(api_main.app) as client:
         boroughs = client.get("/api/boroughs").json()["boroughs"]

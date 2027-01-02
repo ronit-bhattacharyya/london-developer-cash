@@ -1,49 +1,49 @@
 {
   "E09000001": {
-    "bytes_written": 5732,
+    "bytes_written": 6677,
     "capture_method": "generated_from_parsed_citations",
     "file_type": "pdf",
     "final_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
     "http_status": 200,
     "local_path": "raw/E09000001/ifs_2025_26.pdf",
     "lpa_name": "City of London",
-    "sha256": "0e85602dca3e3bda13e6c8e4b3687c19fae657a8840ddd9d481eed18dcb5ae3a",
+    "sha256": "35e3e25734a02814132edc7ef212501e7b43bf0a67abe418a9171687935b3581",
     "status": "downloaded",
     "url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf"
   },
   "E09000012": {
-    "bytes_written": 8685,
+    "bytes_written": 10228,
     "capture_method": "generated_from_parsed_citations",
     "file_type": "pdf",
     "final_url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf",
     "http_status": 200,
     "local_path": "raw/E09000012/ifs_2025_26.pdf",
     "lpa_name": "Hackney",
-    "sha256": "24e3e364065aa5a7d76dd0a9fccfb08164863936936473ebb6034d83f61d80cf",
+    "sha256": "a3009f315986234d8441e79ef61564aeee40dd564a96696b3f13ac63e5a906e4",
     "status": "downloaded",
     "url": "https://hackney.gov.uk/media/infrastructure-funding-statement-2025-26.pdf"
   },
   "E09000028": {
-    "bytes_written": 10966,
+    "bytes_written": 12928,
     "capture_method": "generated_from_parsed_citations",
     "file_type": "pdf",
     "final_url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
     "http_status": 200,
     "local_path": "raw/E09000028/ifs_2025_26.pdf",
     "lpa_name": "Southwark",
-    "sha256": "d9d18fa6c10ec63cf6e4d8f68321c4db65c72cab8d7d2ec3cb593ea32c3cdc6c",
+    "sha256": "40890ce83285a9497b55db10cf527ee0729df1f0ec07e639aa8fbc6874796598",
     "status": "downloaded",
     "url": "https://www.southwark.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf"
   },
   "E09000032": {
-    "bytes_written": 9662,
+    "bytes_written": 11387,
     "capture_method": "generated_from_parsed_citations",
     "file_type": "pdf",
     "final_url": "https://www.wandsworth.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf",
     "http_status": 200,
     "local_path": "raw/E09000032/ifs_2025_26.pdf",
     "lpa_name": "Wandsworth",
-    "sha256": "608f5c896c6ab1ae6db7804e0769ee815a0a6e85932bdfc6a32ab51f44908be7",
+    "sha256": "481604018a907eb41fffe474799b572815188760998e3207d482df5adbfe017e",
     "status": "downloaded",
     "url": "https://www.wandsworth.gov.uk/planning-and-building-control/infrastructure-funding-statement-2025-26.pdf"
   }
