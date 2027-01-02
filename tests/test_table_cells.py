@@ -410,6 +410,44 @@ def test_real_southwark_pdf_exposes_hash_pinned_unspent_cells() -> None:
         expected_reporting_year="2025/26",
     )[0]
 
+
+def test_real_opdc_pdf_exposes_hash_pinned_s106_expenditure_cells() -> None:
+    root = Path(__file__).resolve().parent.parent
+    parsed = json.loads((root / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    source = next(document for document in parsed["source_documents"] if document.get("doc_role") == "main_ifs")
+    # Trusted first-party CI hydrates the exact PDF from the read-only GCS
+    # artifact before pytest; a missing document intentionally fails this test.
+    pdf_path = root / source["local_path"]
+    assert hashlib.sha256(pdf_path.read_bytes()).hexdigest() == source["sha256"]
+
+    pots = [
+        pot for pot in parsed["transport_and_active_travel_pots"]
+        if pot["citation"].get("page_number") in {31, 32, 33}
+        and pot["citation"].get("table_ref") == "Table 3.5: S106 Expenditure in 2025/26"
+    ]
+    assert len(pots) == 7
+    cells_by_page = {
+        page: table_cells.extract_pdf_table_cells(pdf_path, pages=[page])
+        for page in {pot["citation"]["page_number"] for pot in pots}
+    }
+    assert set(cells_by_page) == {31, 32, 33}
+    for pot in pots:
+        citation = pot["citation"]
+        page = citation["page_number"]
+        assert table_cells.verify_cell_citation(
+            pot["amount_gbp"],
+            citation["verbatim_row_label"],
+            cells_by_page[page],
+            col_header=citation["col_header"],
+            table_id=citation["table_id"],
+            raw_cell_text=citation["raw_cell_text"],
+            page_numbers={page},
+            status=pot["status"],
+            source_table_type=pot["source_table_type"],
+            expected_funding_stream=pot["funding_stream"],
+            expected_reporting_year="2025/26",
+        )[0]
+
     caption = table_cells.extract_html_table_cells(
         "<table id='caption'><caption>Cycle Fund (£000s)</caption><tr><th>Project</th><th>Unspent</th></tr>"
         "<tr><th scope='row'>Cycleway</th><td>250.000</td></tr></table>"

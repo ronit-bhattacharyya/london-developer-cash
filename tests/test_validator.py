@@ -535,7 +535,7 @@ def _valid_base_record() -> dict[str, Any]:
                 "page_number": 1,
                 **{"table_id": "table1", "col_header": "Amount", "raw_cell_text": "£700,000.00"},
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Mayoral CIL excluded £700,000.00",
+                "verbatim_row_label": "Mayoral CIL excluded",
             },
             "total_unspent_borough_cil_gbp": 1_250_000.0,
             "total_unspent_borough_cil_gbp_citation": {
@@ -543,7 +543,7 @@ def _valid_base_record() -> dict[str, Any]:
                 "page_number": 1,
                 **{"table_id": "table1", "col_header": "Amount", "raw_cell_text": "£1,250,000.00"},
                 "table_ref": "Table 1",
-                "verbatim_row_label": "Total unspent Borough CIL £1,250,000.00",
+                "verbatim_row_label": "Total unspent Borough CIL",
             },
             "ncil_open_bidding_window": null_or_str(None),
         },
@@ -843,8 +843,8 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             if isinstance(value, dict):
                 citation = value.get("citation", value)
                 if isinstance(citation, dict) and citation.get("page_number") is not None:
-                    citation["page_number"] = "table1"
-    rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = "table4"
+                    citation["page_number"] = "page1"
+    rec["transport_and_active_travel_pots"][0]["citation"]["page_number"] = "page1"
     # Keep source bytes independent from the record so altered claims cannot rewrite the fixture.
     rows = [
         ("Demand notices", "£1,200,000.00"),
@@ -861,8 +861,8 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
         ("Retained strategic prior years", "£400,000.00"),
         ("Retained NCIL in-year", "£150,000.00"),
         ("Retained NCIL prior years", "£100,000.00"),
-        ("Mayoral CIL excluded £700,000.00", "£700,000.00"),
-        ("Total unspent Borough CIL £1,250,000.00", "£1,250,000.00"),
+        ("Mayoral CIL excluded", "£700,000.00"),
+        ("Total unspent Borough CIL", "£1,250,000.00"),
         ("Secured S106", "£2,000,000.00"),
         ("Received S106", "£900,000.00"),
         ("Prior unallocated S106", "£500,000.00"),
@@ -871,7 +871,11 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
         ("Total retained S106", "£2,000,000.00"),
     ]
     table = "<table id='table1'><tr><th>Row</th><th>Amount</th></tr>" + "".join(f"<tr><td>{label}</td><td>{amount}</td></tr>" for label, amount in rows) + "</table>"
-    html_content = "<html><body>" + table + "<table id='table4'><tr><th>Project</th><th>Unspent</th></tr><tr><td>High Road Segregated Cycleway</td><td>£250,000.00</td></tr></table></body></html>"
+    html_content = (
+        "<html><body><section id='page1'>" + table
+        + "<table id='table4'><tr><th>Project</th><th>Unspent</th></tr><tr><td>High Road Segregated Cycleway</td><td>£250,000.00</td></tr></table>"
+        + "</section></body></html>"
+    )
     html_file = lpa_raw / "ifs_2025_26.html"
     html_file.write_text(html_content, encoding="utf-8")
     sha = hashlib.sha256(html_file.read_bytes()).hexdigest()
@@ -925,9 +929,10 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
         for error in measure_errors
     ), measure_errors
     mayoral_html_content = (
-        "<html><body>"
+        "<html><body><section id='page1'>"
         + table.replace("<table id='table1'>", "<table id='table1'><caption>Mayoral CIL receipts (£)</caption>")
-        + "<table id='table4'><tr><th>Project</th><th>Unspent</th></tr><tr><td>High Road Segregated Cycleway</td><td>£250,000.00</td></tr></table></body></html>"
+        + "<table id='table4'><tr><th>Project</th><th>Unspent</th></tr><tr><td>High Road Segregated Cycleway</td><td>£250,000.00</td></tr></table>"
+        + "</section></body></html>"
     )
     html_file.write_text(mayoral_html_content, encoding="utf-8")
     mayoral_headline = copy.deepcopy(rec)
@@ -944,6 +949,28 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
         "cil.total_unspent_borough_cil_gbp" in error and "expected_funding_stream='Borough_CIL'" in error
         for error in mayoral_errors
     ), mayoral_errors
+    html_file.write_text(html_content, encoding="utf-8")
+    # A transport pot cannot be verified when its source table is labelled as
+    # MCIL2 or Crossrail, even when the project and amount match.
+    for competing_context in ("MCIL2 allocations", "Crossrail pass-through to TfL"):
+        competing_html = html_content.replace(
+            "<table id='table4'>",
+            f"<table id='table4'><caption>{competing_context}</caption>",
+        )
+        html_file.write_text(competing_html, encoding="utf-8")
+        competing_sha = hashlib.sha256(html_file.read_bytes()).hexdigest()
+        competing_record = copy.deepcopy(rec)
+        competing_record["source_documents"][0]["sha256"] = competing_sha
+        competing_manifest = copy.deepcopy(manifest)
+        competing_manifest["E09000033"]["sha256"] = competing_sha
+        ok_competing, competing_errors, _ = _validate_record(
+            competing_record, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=competing_manifest
+        )
+        assert not ok_competing
+        assert any(
+            "pot[0]" in error and "expected_funding_stream='S106'" in error
+            for error in competing_errors
+        ), competing_errors
     html_file.write_text(html_content, encoding="utf-8")
     wrong_status_column = copy.deepcopy(rec)
     wrong_status_pot = wrong_status_column["transport_and_active_travel_pots"][0]
@@ -983,7 +1010,7 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
     derived = copy.deepcopy(rec)
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["is_derived"] = True
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_note"] = (
-        "£1,200,000.00 - £700,000.00 = £500,000.00 (Borough CIL component less Mayoral CIL excluded £700,000.00)"
+        "£1,200,000.00 - £700,000.00 = £500,000.00 (Borough CIL component less Mayoral CIL excluded)"
     )
     source_url = derived["source_documents"][0]["url"]
     derived["cil_schedule_2_para_1"]["para_1f_allocated_not_spent"]["derivation_components"] = [
@@ -991,7 +1018,7 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             "amount_gbp": 1_200_000.0,
             "funding_stream": "Borough_CIL",
             "citation": {
-                "source_url": source_url, "page_number": "table1", "table_ref": "Table 1",
+                "source_url": source_url, "page_number": "page1", "table_ref": "Table 1",
                 "verbatim_row_label": "Borough CIL component", "table_id": "table1",
                 "col_header": "Amount", "raw_cell_text": "£1,200,000.00",
             },
@@ -1000,8 +1027,8 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             "amount_gbp": 700_000.0,
             "funding_stream": "Mayoral_CIL",
             "citation": {
-                "source_url": source_url, "page_number": "table1", "table_ref": "Table 1",
-                "verbatim_row_label": "Mayoral CIL excluded £700,000.00", "table_id": "table1",
+                "source_url": source_url, "page_number": "page1", "table_ref": "Table 1",
+                "verbatim_row_label": "Mayoral CIL excluded", "table_id": "table1",
                 "col_header": "Amount", "raw_cell_text": "£700,000.00",
             },
         },
@@ -1022,7 +1049,7 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             "amount_gbp": 375_000.0,
             "funding_stream": "Borough_CIL",
             "citation": {
-                "source_url": source_url, "page_number": "table1", "table_ref": "Table 1",
+                "source_url": source_url, "page_number": "page1", "table_ref": "Table 1",
                 "verbatim_row_label": "Borough CIL derived component", "table_id": "table1",
                 "col_header": "Amount", "raw_cell_text": "£375,000.00",
             },
@@ -1031,7 +1058,7 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             "amount_gbp": 125_000.0,
             "funding_stream": "Neighbourhood_CIL",
             "citation": {
-                "source_url": source_url, "page_number": "table1", "table_ref": "Table 1",
+                "source_url": source_url, "page_number": "page1", "table_ref": "Table 1",
                 "verbatim_row_label": "NCIL derived component", "table_id": "table1",
                 "col_header": "Amount", "raw_cell_text": "£125,000.00",
             },
@@ -1056,7 +1083,7 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             "amount_gbp": 500_000.0,
             "funding_stream": "Borough_CIL",
             "citation": {
-                "source_url": source_url, "page_number": "table1", "table_ref": "Table 1",
+                "source_url": source_url, "page_number": "page1", "table_ref": "Table 1",
                 "verbatim_row_label": "Borough CIL adjustment", "table_id": "table1",
                 "col_header": "Amount", "raw_cell_text": "£500,000.00",
             },
@@ -1065,7 +1092,7 @@ def test_raw_dir_rejects_amounts_missing_from_fixed_source_and_docx_table_breaks
             "amount_gbp": 500_000.0,
             "funding_stream": "Borough_CIL",
             "citation": {
-                "source_url": source_url, "page_number": "table1", "table_ref": "Table 1",
+                "source_url": source_url, "page_number": "page1", "table_ref": "Table 1",
                 "verbatim_row_label": "Borough CIL adjustment", "table_id": "table1",
                 "col_header": "Amount", "raw_cell_text": "£500,000.00",
             },
@@ -1267,8 +1294,8 @@ def test_complete_cell_citation_with_unknown_unit_scale_fails_non_strict_audit(t
     source_path = raw_dir / "E09000033" / "ifs_2025_26.html"
     source_path.parent.mkdir(parents=True, exist_ok=True)
     content = (
-        b"<html><body><table id='table1'><tr><th>Project</th><th>Amount</th></tr>"
-        b"<tr><td>Demand notices</td><td>1200000</td></tr></table></body></html>"
+        b"<html><body><section id='page1'><table id='table1'><tr><th>Project</th><th>Amount</th></tr>"
+        b"<tr><td>Demand notices</td><td>1200000</td></tr></table></section></body></html>"
     )
     source_path.write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
@@ -1283,7 +1310,7 @@ def test_complete_cell_citation_with_unknown_unit_scale_fails_non_strict_audit(t
     }
     target_citation = record["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]
     target_citation.update(
-        source_url=source["url"], page_number="table1", table_id="table1", col_header="Amount",
+        source_url=source["url"], page_number="page1", table_id="table1", col_header="Amount",
         raw_cell_text="1200000", verbatim_row_label="Demand notices",
     )
 
@@ -1302,6 +1329,6 @@ def test_complete_cell_citation_with_unknown_unit_scale_fails_non_strict_audit(t
     ok, errors, warnings = validator_module.validate_record(record, SCHEMA, raw_dir=raw_dir, manifest=manifest)
     assert not ok, (errors, warnings)
     assert any(
-        "para_1a_demand_notices_issued" in error and "no exact numeric cell matched" in error
+        "para_1a_demand_notices_issued" in error and "unit scale is unknown or conflicting" in error
         for error in errors
     ), errors
