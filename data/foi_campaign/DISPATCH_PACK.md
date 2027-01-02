@@ -1,21 +1,16 @@
 # London 2025/26 IFS FOI / EIR Campaign — Wave 1 Dispatch Pack
 
-> **Active Wave 1 targets:** 11 overdue 2025/26 London LPAs (`compliance_status: missing_2025_26`).  
-> **Registry scope:** `config/wdtk_authorities.json` covers all 34 current London LPAs from `config/london_lpas.csv` (32 London boroughs + City of London Corporation + `MDC-OPDC`). The 35th entry (`MDC-LLDC`) has `status: legacy_transition` following the 1 December 2024 return of planning powers.  
-> **Primary channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) (requests and applicant names are permanently public and attributable).  
-> **Worked clock example (FOIA s.10(1) & s.10(6) / EIR reg. 5(2)):** Under FOIA s.10(6), UK-wide bank holidays (including Scotland's 2nd January substitute on Mon 4 Jan 2027) are non-working days, and Day 0 is actual authority receipt. A request received **Sat 2 Jan – Mon 4 Jan 2027** starts Day 1 on **Tue 05 Jan 2027** → due **Mon 01 Feb 2027**; received **Tue 5 Jan 2027** → Day 1 **Wed 06 Jan 2027** → due **Tue 02 Feb 2027**. Log `--received-date` once acknowledged to switch `deadline_basis` from `indicative_from_submission` to `confirmed_from_receipt`.
+> **Active Wave 1 targets:** 11 overdue 2025/26 LPAs (`missing_2025_26`). Registry covers all 34 active LPAs in `config/london_lpas.csv` (`MDC-LLDC` is `legacy_transition`).  
+> **Worked clock example (FOIA s.10(1)/s.10(6), EIR reg. 5(2)):** UK-wide bank holidays (including Scotland's Mon 4 Jan 2027) are non-working days; Day 0 is authority receipt. Received **2–4 Jan 2027** → Day 1 **Tue 05 Jan 2027**, due **Mon 01 Feb 2027**; received **5 Jan 2027** → Day 1 **Wed 06 Jan 2027**, due **Tue 02 Feb 2027**. Verify live holidays at [gov.uk/bank-holidays](https://www.gov.uk/bank-holidays) and log `--received-date` on acknowledgement.
 
-## Pre-Flight Legal & Operational Checklist
+## Operational Checklist
 
-1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using your real name (or a real coordinator's name); your display name and correspondence will be permanently public. Run `python scripts/foi_campaign.py prefill --lpa <LPA_CODE>` for the full `default_letter` URL or stripped body text (without duplicate `Dear ...` / `Yours faithfully` lines).
-2. **Compact launch links (< 400 chars):** Every link in both this pack and `campaign_register.csv` (`wdtk_launch_url`) carries space-separated Alaveteli tags (`london_ifs_2025_26 lcc_foi wave1 lpa:<code>`) and validated titles (<= 180 chars).
-3. **Web-form pushback notice (Bexley & Hillingdon):** Both `E09000004` (Bexley) and `E09000017` (Hillingdon) are flagged in `config/wdtk_authorities.json` with `wdtk_webform_pushback_warning: true`; requests sent via WDTK email remain legally valid under FOIA s.8 per ICO guidance.
-4. **Rate pacing & public-repo privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Never paste private caseworker emails or personal details into `--notes` or `--ref` (the register CSV is public).
-5. **Log every sent request immediately:**
+1. **Real name & public permanence (FOIA s.8(1)(b)):** WhatDoTheyKnow publishes your name and correspondence permanently. Use `python scripts/foi_campaign.py prefill --lpa <CODE>` for the full `default_letter` URL or stripped body text.
+2. **Compact launch links (< 400 chars):** Links carry Alaveteli tags (`london_ifs_2025_26 lcc_foi wave1 lpa:<code>`) and titles <= 180 chars.
+3. **Web-form pushback (Bexley & Hillingdon):** Both are flagged in `config/wdtk_authorities.json` with verbatim WDTK excerpts; WDTK email requests remain valid under FOIA s.8.
+4. **Pacing & privacy:** Send 5–8/day; never log personal emails/PII in `--notes` or `--ref` (`campaign_register.csv` is public).
    ```bash
-   python scripts/foi_campaign.py prefill --lpa E09000009
    python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --received-date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/<slug>
-   python scripts/foi_campaign.py status
    python scripts/foi_campaign.py check-deadlines --as-of 2027-02-02
    ```
 

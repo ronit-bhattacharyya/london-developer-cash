@@ -32,14 +32,21 @@ REGISTER_CSV = CAMPAIGN_DIR / "campaign_register.csv"
 DISPATCH_PACK_MD = CAMPAIGN_DIR / "DISPATCH_PACK.md"
 
 WDTK_ORIGIN = "https://www.whatdotheyknow.com"
+WDTK_HOST = "www.whatdotheyknow.com"
 WDTK_SLUG_RE = re.compile(r"^[a-z0-9_]+$")
-EMAIL_RE = re.compile(r"(?:mailto:|[A-Za-z0-9._%+-]+\s*(?:@|\(at\)|\[at\])\s*[A-Za-z0-9.-]+\.[A-Za-z]{2,})", re.IGNORECASE)
+WDTK_TAG_RE = re.compile(r"^[a-z0-9:_-]+$")
+EMAIL_RE = re.compile(
+    r"(?:mailto:|[A-Za-z0-9._%+-]+\s*(?:@|\(at\)|\[at\])\s*[A-Za-z0-9.-]+\.[A-Za-z]{2,})",
+    re.IGNORECASE,
+)
 MAX_WDTK_TITLE_LEN = 180
 MAX_WDTK_SHORT_URL_LEN = 400
 WDTK_PREFILL_MAX_URL_LEN = 6000
 
 PUBLISHED_STATUSES = ("published_on_time", "published_late", "published_date_unknown")
 RETIRED_WAVE1_CODES = ("E09000010", "E09000017", "E09000027", "E09000030", "E09000033")
+
+PRESERVED_ARCHIVE_STATUSES = ("ico_complaint", "internal_review", "response_received", "closed_ingested")
 
 VALID_STATUSES = (
     "ready_to_send",
@@ -85,11 +92,38 @@ def load_wdtk_config(path: Path = CONFIG_WDTK_PATH) -> dict[str, Any]:
 
 
 def parse_bank_holidays(cfg: dict[str, Any]) -> tuple[set[dt.date], set[int]]:
-    holidays = {dt.date.fromisoformat(d) for d in cfg.get("uk_bank_holidays", [])}
+    holidays = {_parse_iso_date("uk_bank_holidays", d) for d in cfg.get("uk_bank_holidays", [])}
     years = {int(y) for y in cfg.get("covered_bank_holiday_years", [])}
     if not years:
         raise ValueError("covered_bank_holiday_years must not be empty")
     return holidays, years
+
+
+def _parse_iso_date(label: str, value: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"Invalid ISO date for {label}: {value!r} (expected YYYY-MM-DD)") from exc
+
+
+def _validate_https_url(label: str, url: str, *, allowed_host: str | None = None) -> str:
+    cleaned = url.strip()
+    parsed = urlsplit(cleaned)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError(f"Invalid {label} URL (must be https://): {url!r}")
+    if allowed_host and parsed.netloc != allowed_host:
+        raise ValueError(f"Invalid {label} host (expected {allowed_host}): {url!r}")
+    if any(ch in cleaned for ch in (" ", "\t", "\r", "\n", "(", ")", "[", "]")):
+        raise ValueError(f"Unsafe characters in {label} URL: {url!r}")
+    return cleaned
+
+
+def _md_cell(value: str) -> str:
+    """Escape characters that could break or inject links into a GFM Markdown table cell."""
+    cleaned = value.replace("\r", " ").replace("\n", " ").strip()
+    for ch in ("\\", "|", "`", "[", "]"):
+        cleaned = cleaned.replace(ch, f"\\{ch}")
+    return cleaned
 
 
 def is_uk_working_day(day: dt.date, bank_holidays: set[dt.date], covered_years: set[int]) -> bool:
@@ -172,6 +206,15 @@ def validate_wdtk_slug(slug: str) -> str:
     return slug
 
 
+def validate_wdtk_tags(tags: list[str]) -> list[str]:
+    if not tags:
+        raise ValueError("WDTK tags must not be empty")
+    for tag in tags:
+        if not isinstance(tag, str) or not WDTK_TAG_RE.fullmatch(tag):
+            raise ValueError(f"Invalid WhatDoTheyKnow tag: {tag!r}")
+    return tags
+
+
 def build_wdtk_url(
     wdtk_slug: str,
     subject: str,
@@ -180,13 +223,11 @@ def build_wdtk_url(
 ) -> str:
     """Build a host-validated Alaveteli/WhatDoTheyKnow new-request URL."""
     slug = validate_wdtk_slug(wdtk_slug)
-    base_url = f"{WDTK_ORIGIN}/new/{slug}"
-    parsed = urlsplit(base_url)
-    if parsed.scheme != "https" or parsed.netloc != "www.whatdotheyknow.com":
-        raise ValueError(f"Unexpected WhatDoTheyKnow host: {base_url!r}")
+    valid_tags = validate_wdtk_tags(tags)
+    base_url = _validate_https_url("wdtk_base", f"{WDTK_ORIGIN}/new/{slug}", allowed_host=WDTK_HOST)
 
     title = clean_wdtk_title(subject)
-    params: dict[str, str] = {"title": title, "tags": " ".join(tags)}
+    params: dict[str, str] = {"title": title, "tags": " ".join(valid_tags)}
     if body is not None:
         params["default_letter"] = body
     url = f"{base_url}?{urlencode(params)}"
@@ -221,7 +262,7 @@ def _load_existing_csv(register_csv_path: Path) -> dict[str, dict[str, str]]:
         reader = csv.DictReader(fh)
         if not reader.fieldnames or "lpa_code" not in reader.fieldnames:
             raise ValueError(f"Malformed campaign register CSV header in {register_csv_path}")
-        return {row["lpa_code"]: row for row in reader if row.get("lpa_code")}
+        return {row["lpa_code"].strip(): row for row in reader if (row.get("lpa_code") or "").strip()}
 
 
 def _compute_deadline_fields(
@@ -229,13 +270,16 @@ def _compute_deadline_fields(
     received_date: str,
     bank_holidays: set[dt.date],
     covered_years: set[int],
+    *,
+    context: str = "",
 ) -> tuple[str, str, str]:
     """Return (deadline_basis, first_working_day, statutory_due_date) preferring actual receipt date."""
-    sub_d = dt.date.fromisoformat(submitted_date) if submitted_date else None
-    rec_d = dt.date.fromisoformat(received_date) if received_date else None
+    prefix = f"{context} " if context else ""
+    sub_d = _parse_iso_date(f"{prefix}submitted_date", submitted_date) if submitted_date else None
+    rec_d = _parse_iso_date(f"{prefix}received_date", received_date) if received_date else None
     if sub_d and rec_d and rec_d < sub_d:
         raise ValueError(
-            f"received_date ({received_date}) cannot be earlier than submitted_date ({submitted_date})"
+            f"{prefix}received_date ({received_date}) cannot be earlier than submitted_date ({submitted_date})"
         )
     if rec_d:
         first_d, due_d = statutory_due_date(rec_d, bank_holidays, covered_years)
@@ -246,22 +290,81 @@ def _compute_deadline_fields(
     return "", "", ""
 
 
+def _build_row(
+    code: str,
+    name: str,
+    auth: dict[str, Any],
+    prev: dict[str, str],
+    bank_holidays: set[dt.date],
+    covered_years: set[int],
+    *,
+    archived: bool,
+    status: str,
+    draft_path: str = "",
+    subject: str = "",
+    wdtk_launch_url: str = "",
+    wdtk_prefill_url: str = "",
+    wdtk_body: str = "",
+) -> dict[str, Any]:
+    slug = validate_wdtk_slug(auth["wdtk_slug"])
+    portal = auth.get("direct_foi_portal") or ""
+    if portal:
+        portal = _validate_https_url(f"{code} direct_foi_portal", portal)
+    req_url = (prev.get("wdtk_request_url") or "").strip()
+    if req_url:
+        req_url = _validate_https_url(f"{code} wdtk_request_url", req_url, allowed_host=WDTK_HOST)
+    submitted_date = (prev.get("submitted_date") or "").strip()
+    received_date = (prev.get("received_date") or "").strip()
+    response_date = (prev.get("response_date") or "").strip()
+    if response_date:
+        _parse_iso_date(f"{code} response_date", response_date)
+    deadline_basis, first_day_str, due_day_str = _compute_deadline_fields(
+        submitted_date, received_date, bank_holidays, covered_years, context=code
+    )
+    return {
+        "priority": "P0",
+        "wave": "wave_1_overdue",
+        "lpa_code": code,
+        "lpa_name": name,
+        "status": status,
+        "submitted_date": submitted_date,
+        "received_date": received_date,
+        "deadline_basis": deadline_basis,
+        "first_working_day": first_day_str,
+        "statutory_due_date": due_day_str,
+        "wdtk_slug": slug,
+        "wdtk_launch_url": wdtk_launch_url,
+        "wdtk_prefill_url": wdtk_prefill_url,
+        "wdtk_body": wdtk_body,
+        "wdtk_request_url": req_url,
+        "council_ref": (prev.get("council_ref") or "").strip(),
+        "direct_foi_email": auth.get("direct_foi_email") or "",
+        "direct_foi_portal": portal,
+        "wdtk_webform_pushback_warning": bool(auth.get("wdtk_webform_pushback_warning")),
+        "draft_path": draft_path,
+        "response_date": response_date,
+        "notes": (prev.get("notes") or "").strip(),
+        "subject": subject,
+        "archived": archived,
+    }
+
+
 def build_campaign_rows(
     parsed_dir: Path = PARSED_DIR,
     wave1_dir: Path = WAVE1_DIR,
     wdtk_config_path: Path = CONFIG_WDTK_PATH,
     register_csv_path: Path = REGISTER_CSV,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
-    """Build active Wave 1 campaign rows plus retired/archived rows so historical FOI records are never lost."""
+    """Build active Wave 1 campaign rows plus validated archived rows so FOI/ICO records are never lost."""
     cfg = load_wdtk_config(wdtk_config_path)
     authorities = cfg["authorities"]
     bank_holidays, covered_years = parse_bank_holidays(cfg)
     existing_by_code = _load_existing_csv(register_csv_path)
 
-    parsed_by_code: dict[str, dict[str, Any]] = {}
-    for p in sorted(parsed_dir.glob("*.json")):
-        doc = json.loads(p.read_text(encoding="utf-8"))
-        parsed_by_code[doc["lpa_code"]] = doc
+    parsed_by_code = {
+        (doc := json.loads(p.read_text(encoding="utf-8")))["lpa_code"]: doc
+        for p in sorted(parsed_dir.glob("*.json"))
+    }
 
     active_codes: set[str] = set()
     rows: list[dict[str, Any]] = []
@@ -269,120 +372,70 @@ def build_campaign_rows(
         if doc.get("compliance_status") != "missing_2025_26":
             continue
         active_codes.add(code)
-        name = doc["lpa_name"]
         draft_file = wave1_dir / f"{code}_foi_draft.txt"
         if not draft_file.is_file():
-            raise FileNotFoundError(f"Missing Wave 1 FOI draft for {code} ({name}): {draft_file}")
-
+            raise FileNotFoundError(f"Missing Wave 1 FOI draft for {code} ({doc['lpa_name']}): {draft_file}")
         auth = authorities.get(code)
         if not auth:
             raise KeyError(f"Missing verified WDTK authority record for {code} in {wdtk_config_path}")
 
-        slug = validate_wdtk_slug(auth["wdtk_slug"])
-        draft_text = draft_file.read_text(encoding="utf-8")
-        subject, wdtk_body = extract_subject_and_wdtk_body(draft_text)
+        subject, wdtk_body = extract_subject_and_wdtk_body(draft_file.read_text(encoding="utf-8"))
         tags = ["london_ifs_2025_26", "lcc_foi", "wave1", f"lpa:{code.lower()}"]
-
-        short_launch_url = build_wdtk_url(slug, subject, tags, body=None)
-        prefill_url = build_wdtk_url(slug, subject, tags, body=wdtk_body)
-
         prev = existing_by_code.get(code, {})
-        submitted_date = (prev.get("submitted_date") or "").strip()
-        received_date = (prev.get("received_date") or "").strip()
-        deadline_basis, first_day_str, due_day_str = _compute_deadline_fields(
-            submitted_date, received_date, bank_holidays, covered_years
-        )
-
-        rel_draft = draft_file.relative_to(REPO_ROOT).as_posix()
         rows.append(
-            {
-                "priority": "P0",
-                "wave": "wave_1_overdue",
-                "lpa_code": code,
-                "lpa_name": name,
-                "status": (prev.get("status") or "ready_to_send").strip(),
-                "submitted_date": submitted_date,
-                "received_date": received_date,
-                "deadline_basis": deadline_basis,
-                "first_working_day": first_day_str,
-                "statutory_due_date": due_day_str,
-                "wdtk_slug": slug,
-                "wdtk_launch_url": short_launch_url,
-                "wdtk_prefill_url": prefill_url,
-                "wdtk_body": wdtk_body,
-                "wdtk_request_url": (prev.get("wdtk_request_url") or "").strip(),
-                "council_ref": (prev.get("council_ref") or "").strip(),
-                "direct_foi_email": auth.get("direct_foi_email") or "",
-                "direct_foi_portal": auth.get("direct_foi_portal") or "",
-                "wdtk_webform_pushback_warning": bool(auth.get("wdtk_webform_pushback_warning")),
-                "draft_path": rel_draft,
-                "response_date": (prev.get("response_date") or "").strip(),
-                "notes": (prev.get("notes") or "").strip(),
-                "subject": subject,
-            }
+            _build_row(
+                code, doc["lpa_name"], auth, prev, bank_holidays, covered_years,
+                archived=False,
+                status=(prev.get("status") or "ready_to_send").strip(),
+                draft_path=draft_file.relative_to(REPO_ROOT).as_posix(),
+                subject=subject,
+                wdtk_launch_url=build_wdtk_url(auth["wdtk_slug"], subject, tags, body=None),
+                wdtk_prefill_url=build_wdtk_url(auth["wdtk_slug"], subject, tags, body=wdtk_body),
+                wdtk_body=wdtk_body,
+            )
         )
 
-    # Preserve any previously logged register row whose LPA later published 2025/26 (no silent history loss).
     for code, prev in sorted(existing_by_code.items()):
         if code in active_codes:
             continue
-        has_history = any(
+        if code not in parsed_by_code or code not in authorities:
+            raise ValueError(f"Unknown LPA code {code!r} in {register_csv_path}; refusing to archive forged row.")
+        prev_status = (prev.get("status") or "ready_to_send").strip()
+        if prev_status not in VALID_STATUSES:
+            raise ValueError(f"Invalid status {prev_status!r} for {code} in {register_csv_path}")
+        has_history = prev_status != "ready_to_send" or any(
             (prev.get(k) or "").strip()
-            for k in ("submitted_date", "received_date", "wdtk_request_url", "council_ref", "response_date")
+            for k in ("submitted_date", "received_date", "wdtk_request_url", "council_ref", "response_date", "notes")
         )
         if not has_history:
             continue
-        submitted_date = (prev.get("submitted_date") or "").strip()
-        received_date = (prev.get("received_date") or "").strip()
-        deadline_basis, first_day_str, due_day_str = _compute_deadline_fields(
-            submitted_date, received_date, bank_holidays, covered_years
-        )
-        prev_status = (prev.get("status") or "").strip()
-        archived_status = prev_status if prev_status in ("response_received", "closed_ingested") else "closed_ingested"
+        archived_status = prev_status if prev_status in PRESERVED_ARCHIVE_STATUSES else "closed_ingested"
         rows.append(
-            {
-                "priority": prev.get("priority") or "P0",
-                "wave": prev.get("wave") or "wave_1_overdue",
-                "lpa_code": code,
-                "lpa_name": prev.get("lpa_name") or parsed_by_code.get(code, {}).get("lpa_name", code),
-                "status": archived_status,
-                "submitted_date": submitted_date,
-                "received_date": received_date,
-                "deadline_basis": deadline_basis,
-                "first_working_day": first_day_str,
-                "statutory_due_date": due_day_str,
-                "wdtk_slug": prev.get("wdtk_slug") or "",
-                "wdtk_launch_url": prev.get("wdtk_launch_url") or "",
-                "wdtk_prefill_url": "",
-                "wdtk_body": "",
-                "wdtk_request_url": (prev.get("wdtk_request_url") or "").strip(),
-                "council_ref": (prev.get("council_ref") or "").strip(),
-                "direct_foi_email": prev.get("direct_foi_email") or "",
-                "direct_foi_portal": prev.get("direct_foi_portal") or "",
-                "wdtk_webform_pushback_warning": prev.get("wdtk_webform_pushback_warning") == "true",
-                "draft_path": prev.get("draft_path") or "",
-                "response_date": (prev.get("response_date") or "").strip(),
-                "notes": (prev.get("notes") or "").strip(),
-                "subject": "",
-            }
+            _build_row(
+                code, parsed_by_code[code]["lpa_name"], authorities[code], prev,
+                bank_holidays, covered_years, archived=True, status=archived_status,
+            )
         )
 
     retired_published: list[dict[str, Any]] = []
     for code in RETIRED_WAVE1_CODES:
         doc = parsed_by_code.get(code)
         if not doc:
-            continue
+            raise ValueError(f"Retired LPA code {code} missing from {parsed_dir}")
         docs = doc.get("source_documents") or []
+        src_url = docs[0].get("url") if docs else ""
+        if not src_url:
+            raise ValueError(f"Retired LPA {code} has no source_documents[0].url in {parsed_dir}")
         retired_published.append(
             {
                 "lpa_code": code,
                 "lpa_name": doc.get("lpa_name", code),
                 "compliance_status": doc.get("compliance_status"),
-                "source_url": docs[0].get("url") if docs else "",
+                "source_url": _validate_https_url(f"{code} source_url", src_url),
             }
         )
 
-    rows.sort(key=lambda r: (0 if r["status"] != "closed_ingested" else 1, r["lpa_name"]))
+    rows.sort(key=lambda r: (1 if r["archived"] else 0, r["lpa_name"]))
     return rows, retired_published, cfg
 
 
@@ -407,27 +460,25 @@ def write_campaign_files(
     bank_holidays, covered_years = parse_bank_holidays(cfg)
     sat_day1, sat_due = statutory_due_date(dt.date(2027, 1, 2), bank_holidays, covered_years)
     tue_day1, tue_due = statutory_due_date(dt.date(2027, 1, 5), bank_holidays, covered_years)
-    active_rows = [r for r in rows if r["status"] != "closed_ingested"]
+    active_rows = [r for r in rows if not r.get("archived")]
+    archived_escalations = [
+        r for r in rows if r.get("archived") and r["status"] in ("ico_complaint", "internal_review")
+    ]
 
     md: list[str] = [
         "# London 2025/26 IFS FOI / EIR Campaign — Wave 1 Dispatch Pack",
         "",
-        f"> **Active Wave 1 targets:** {len(active_rows)} overdue 2025/26 London LPAs (`compliance_status: missing_2025_26`).  ",
-        "> **Registry scope:** `config/wdtk_authorities.json` covers all 34 current London LPAs from `config/london_lpas.csv` (32 London boroughs + City of London Corporation + `MDC-OPDC`). The 35th entry (`MDC-LLDC`) has `status: legacy_transition` following the 1 December 2024 return of planning powers.  ",
-        "> **Primary channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) (requests and applicant names are permanently public and attributable).  ",
-        f"> **Worked clock example (FOIA s.10(1) & s.10(6) / EIR reg. 5(2)):** Under FOIA s.10(6), UK-wide bank holidays (including Scotland's 2nd January substitute on Mon 4 Jan 2027) are non-working days, and Day 0 is actual authority receipt. A request received **Sat 2 Jan – Mon 4 Jan 2027** starts Day 1 on **{sat_day1.strftime('%a %d %b %Y')}** → due **{sat_due.strftime('%a %d %b %Y')}**; received **Tue 5 Jan 2027** → Day 1 **{tue_day1.strftime('%a %d %b %Y')}** → due **{tue_due.strftime('%a %d %b %Y')}**. Log `--received-date` once acknowledged to switch `deadline_basis` from `indicative_from_submission` to `confirmed_from_receipt`.",
+        f"> **Active Wave 1 targets:** {len(active_rows)} overdue 2025/26 LPAs (`missing_2025_26`). Registry covers all 34 active LPAs in `config/london_lpas.csv` (`MDC-LLDC` is `legacy_transition`).  ",
+        f"> **Worked clock example (FOIA s.10(1)/s.10(6), EIR reg. 5(2)):** UK-wide bank holidays (including Scotland's Mon 4 Jan 2027) are non-working days; Day 0 is authority receipt. Received **2–4 Jan 2027** → Day 1 **{sat_day1.strftime('%a %d %b %Y')}**, due **{sat_due.strftime('%a %d %b %Y')}**; received **5 Jan 2027** → Day 1 **{tue_day1.strftime('%a %d %b %Y')}**, due **{tue_due.strftime('%a %d %b %Y')}**. Verify live holidays at [gov.uk/bank-holidays](https://www.gov.uk/bank-holidays) and log `--received-date` on acknowledgement.",
         "",
-        "## Pre-Flight Legal & Operational Checklist",
+        "## Operational Checklist",
         "",
-        "1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using your real name (or a real coordinator's name); your display name and correspondence will be permanently public. Run `python scripts/foi_campaign.py prefill --lpa <LPA_CODE>` for the full `default_letter` URL or stripped body text (without duplicate `Dear ...` / `Yours faithfully` lines).",
-        "2. **Compact launch links (< 400 chars):** Every link in both this pack and `campaign_register.csv` (`wdtk_launch_url`) carries space-separated Alaveteli tags (`london_ifs_2025_26 lcc_foi wave1 lpa:<code>`) and validated titles (<= 180 chars).",
-        "3. **Web-form pushback notice (Bexley & Hillingdon):** Both `E09000004` (Bexley) and `E09000017` (Hillingdon) are flagged in `config/wdtk_authorities.json` with `wdtk_webform_pushback_warning: true`; requests sent via WDTK email remain legally valid under FOIA s.8 per ICO guidance.",
-        "4. **Rate pacing & public-repo privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Never paste private caseworker emails or personal details into `--notes` or `--ref` (the register CSV is public).",
-        "5. **Log every sent request immediately:**",
+        "1. **Real name & public permanence (FOIA s.8(1)(b)):** WhatDoTheyKnow publishes your name and correspondence permanently. Use `python scripts/foi_campaign.py prefill --lpa <CODE>` for the full `default_letter` URL or stripped body text.",
+        "2. **Compact launch links (< 400 chars):** Links carry Alaveteli tags (`london_ifs_2025_26 lcc_foi wave1 lpa:<code>`) and titles <= 180 chars.",
+        "3. **Web-form pushback (Bexley & Hillingdon):** Both are flagged in `config/wdtk_authorities.json` with verbatim WDTK excerpts; WDTK email requests remain valid under FOIA s.8.",
+        "4. **Pacing & privacy:** Send 5–8/day; never log personal emails/PII in `--notes` or `--ref` (`campaign_register.csv` is public).",
         "   ```bash",
-        "   python scripts/foi_campaign.py prefill --lpa E09000009",
         "   python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --received-date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/<slug>",
-        "   python scripts/foi_campaign.py status",
         "   python scripts/foi_campaign.py check-deadlines --as-of 2027-02-02",
         "   ```",
         "",
@@ -438,22 +489,40 @@ def write_campaign_files(
     ]
 
     for r in active_rows:
-        due = r["statutory_due_date"] or "—"
+        due = _md_cell(r["statutory_due_date"] or "—")
         launch = f"[Open on WDTK]({r['wdtk_launch_url']})"
-        draft_link = f"`{r['draft_path']}`"
+        draft_link = f"`{_md_cell(r['draft_path'])}`"
         notes_parts: list[str] = []
         if r["wdtk_webform_pushback_warning"]:
             notes_parts.append("WDTK web-form pushback note")
         if r["direct_foi_email"]:
-            notes_parts.append(f"`{r['direct_foi_email']}`")
+            notes_parts.append(f"`{_md_cell(r['direct_foi_email'])}`")
         elif r["direct_foi_portal"]:
             notes_parts.append(f"[Portal]({r['direct_foi_portal']})")
         if r["wdtk_request_url"]:
             notes_parts.append(f"[Live Request]({r['wdtk_request_url']})")
         fallback = "; ".join(notes_parts) or f"[WDTK Body]({WDTK_ORIGIN}/body/{r['wdtk_slug']})"
         md.append(
-            f"| {r['priority']} | **{r['lpa_name']}** (`{r['lpa_code']}`) | `{r['status']}` | {due} | {launch} | {draft_link} | {fallback} |"
+            f"| {_md_cell(r['priority'])} | **{_md_cell(r['lpa_name'])}** (`{_md_cell(r['lpa_code'])}`) | "
+            f"`{_md_cell(r['status'])}` | {due} | {launch} | {draft_link} | {fallback} |"
         )
+
+    if archived_escalations:
+        md.extend(
+            [
+                "",
+                "## Open Escalations (Archived Post-Publication)",
+                "",
+                "| LPA | Status | Statutory Due | Live WDTK Request |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for r in archived_escalations:
+            req_link = f"[Live Request]({r['wdtk_request_url']})" if r["wdtk_request_url"] else "—"
+            md.append(
+                f"| **{_md_cell(r['lpa_name'])}** (`{_md_cell(r['lpa_code'])}`) | "
+                f"`{_md_cell(r['status'])}` | {_md_cell(r['statutory_due_date'] or '—')} | {req_link} |"
+            )
 
     if retired_published:
         md.extend(
@@ -461,7 +530,7 @@ def write_campaign_files(
                 "",
                 "## Retired Wave 1 Overdue Drafts (2025/26 IFS Already Published)",
                 "",
-                "The following 5 legacy overdue drafts were retired from `data/foi_drafts/` because each authority's 2025/26 IFS is already recorded in `parsed/*.json`:",
+                f"The following {len(retired_published)} legacy overdue drafts were retired from `data/foi_drafts/` because each authority's 2025/26 IFS is already recorded in `parsed/*.json`:",
                 "",
                 "| LPA | Compliance Status in `parsed/*.json` | Published 2025/26 Source URL |",
                 "| --- | --- | --- |",
@@ -469,7 +538,8 @@ def write_campaign_files(
         )
         for item in retired_published:
             md.append(
-                f"| **{item['lpa_name']}** (`{item['lpa_code']}`) | `{item['compliance_status']}` | {item['source_url']} |"
+                f"| **{_md_cell(item['lpa_name'])}** (`{_md_cell(item['lpa_code'])}`) | "
+                f"`{_md_cell(str(item['compliance_status']))}` | {item['source_url']} |"
             )
 
     md.extend(
@@ -512,9 +582,9 @@ def cmd_build(_args: argparse.Namespace) -> int:
 
 def cmd_prefill(args: argparse.Namespace) -> int:
     rows, _retired, _cfg = build_campaign_rows()
-    target = next((r for r in rows if r["lpa_code"].upper() == args.lpa.upper()), None)
+    target = next((r for r in rows if not r.get("archived") and r["lpa_code"].upper() == args.lpa.upper()), None)
     if not target:
-        raise SystemExit(f"Unknown campaign LPA code: {args.lpa}")
+        raise SystemExit(f"Unknown active campaign LPA code: {args.lpa}")
     print(f"LPA: {target['lpa_code']} ({target['lpa_name']}) [{target['wave']}]")
     print(f"Title: {clean_wdtk_title(target['subject'])}")
     print(f"Short Launch URL ({len(target['wdtk_launch_url'])} chars): {target['wdtk_launch_url']}")
@@ -540,37 +610,42 @@ def cmd_log(args: argparse.Namespace) -> int:
     if not target:
         raise SystemExit(f"Unknown campaign LPA code: {args.lpa}")
 
-    target["status"] = args.status
-    if args.date:
-        target["submitted_date"] = dt.date.fromisoformat(args.date).isoformat()
-    if args.received_date:
-        rec_date = dt.date.fromisoformat(args.received_date)
-        today_utc = dt.datetime.now(dt.timezone.utc).date()
-        if rec_date > today_utc:
-            raise SystemExit(
-                f"Refusing future --received-date {rec_date.isoformat()} (UTC today is {today_utc.isoformat()})."
-            )
-        target["received_date"] = rec_date.isoformat()
-
+    today_utc = dt.datetime.now(dt.timezone.utc).date()
     try:
+        if args.date:
+            sub_date = _parse_iso_date("--date", args.date)
+            if sub_date > today_utc:
+                raise ValueError(
+                    f"Refusing future --date {sub_date.isoformat()} (UTC today is {today_utc.isoformat()})."
+                )
+            target["submitted_date"] = sub_date.isoformat()
+        if args.received_date:
+            rec_date = _parse_iso_date("--received-date", args.received_date)
+            if rec_date > today_utc:
+                raise ValueError(
+                    f"Refusing future --received-date {rec_date.isoformat()} (UTC today is {today_utc.isoformat()})."
+                )
+            target["received_date"] = rec_date.isoformat()
+        if args.response_date:
+            resp_date = _parse_iso_date("--response-date", args.response_date)
+            target["response_date"] = resp_date.isoformat()
+        if args.wdtk_url:
+            target["wdtk_request_url"] = _validate_https_url(
+                "--wdtk-url", args.wdtk_url, allowed_host=WDTK_HOST
+            )
+
         basis, first_d, due_d = _compute_deadline_fields(
             target["submitted_date"], target["received_date"], bank_holidays, covered_years
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
+
+    target["status"] = args.status
     target["deadline_basis"] = basis
     target["first_working_day"] = first_d
     target["statutory_due_date"] = due_d
-
-    if args.wdtk_url:
-        parsed = urlsplit(args.wdtk_url.strip())
-        if parsed.scheme != "https" or parsed.netloc != "www.whatdotheyknow.com":
-            raise SystemExit(f"Expected a https://www.whatdotheyknow.com/... URL, got: {args.wdtk_url!r}")
-        target["wdtk_request_url"] = args.wdtk_url.strip()
     if args.ref:
         target["council_ref"] = args.ref.strip()
-    if args.response_date:
-        target["response_date"] = dt.date.fromisoformat(args.response_date).isoformat()
     if args.notes is not None:
         target["notes"] = args.notes.strip()
 
@@ -602,7 +677,7 @@ def find_deadlines(
         due_str = r.get("statutory_due_date")
         if not due_str or r["status"] in ("response_received", "closed_ingested"):
             continue
-        due = dt.date.fromisoformat(due_str)
+        due = _parse_iso_date(f"{r['lpa_code']} statutory_due_date", due_str)
         delta = (due - as_of).days
         if delta < 0:
             overdue.append(r)
@@ -613,11 +688,14 @@ def find_deadlines(
 
 def cmd_check_deadlines(args: argparse.Namespace) -> int:
     rows, _retired, _cfg = build_campaign_rows()
-    as_of = (
-        dt.date.fromisoformat(args.as_of)
-        if args.as_of
-        else dt.datetime.now(dt.timezone.utc).date()
-    )
+    try:
+        as_of = (
+            _parse_iso_date("--as-of", args.as_of)
+            if args.as_of
+            else dt.datetime.now(dt.timezone.utc).date()
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     overdue, upcoming = find_deadlines(rows, as_of)
     print(f"Deadline check as of {as_of.isoformat()} (UTC): {len(overdue)} overdue, {len(upcoming)} due within 5 days")
     for r in overdue:

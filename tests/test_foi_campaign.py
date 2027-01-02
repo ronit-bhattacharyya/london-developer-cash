@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,6 +18,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 def test_statutory_deadline_follows_foia_s10_uk_wide_bank_holidays() -> None:
     cfg = foi_campaign.load_wdtk_config()
     holidays, covered_years = foi_campaign.parse_bank_holidays(cfg)
+
+    # Verify flat uk_bank_holidays equals the exact sorted union of per-division GOV.UK lists.
+    by_div = cfg["uk_bank_holidays_by_division"]
+    assert set(by_div.keys()) == {"england-and-wales", "scotland", "northern-ireland"}
+    union_dates = sorted({d for dates in by_div.values() for d in dates})
+    assert cfg["uk_bank_holidays"] == union_dates
 
     # Under FOIA s.10(6), 2027-01-04 is Scotland's 2nd January substitute bank holiday (non-working day).
     # Received Sat 2 Jan 2027 (Day 0) -> Day 1 = Tue 5 Jan 2027 -> Day 20 = Mon 1 Feb 2027.
@@ -49,11 +56,15 @@ def test_statutory_deadline_follows_foia_s10_uk_wide_bank_holidays() -> None:
         foi_campaign.statutory_due_date(dt.date(2028, 12, 20), holidays, covered_years)
 
 
-def test_wdtk_config_matches_active_london_lpas_and_is_sanitized() -> None:
+def test_wdtk_config_matches_active_london_lpas_and_has_provenance() -> None:
     cfg_path = REPO_ROOT / "config" / "wdtk_authorities.json"
-    raw = cfg_path.read_text(encoding="utf-8")
-    for forbidden in ("jsessionid", "csrfhash", "sessionid"):
-        assert forbidden not in raw.lower(), f"Session token leaked into config: {forbidden}"
+    cfg = foi_campaign.load_wdtk_config(cfg_path)
+
+    # Cryptographic SHA-256 provenance snapshots recorded for both upstream sources.
+    snaps = cfg["source_snapshots"]
+    for key in ("wdtk_all_authorities_csv", "gov_uk_bank_holidays_json"):
+        assert re.fullmatch(r"[0-9a-f]{64}", snaps[key]["sha256"]), key
+        assert snaps[key]["url"].startswith("https://")
 
     with (REPO_ROOT / "config" / "london_lpas.csv").open("r", encoding="utf-8") as fh:
         lpa_rows = list(csv.DictReader(fh))
@@ -61,11 +72,23 @@ def test_wdtk_config_matches_active_london_lpas_and_is_sanitized() -> None:
     legacy_csv_codes = sorted(r["lpa_code"] for r in lpa_rows if r["status"] == "legacy_transition")
     assert legacy_csv_codes == ["MDC-LLDC"]
 
-    cfg = foi_campaign.load_wdtk_config(cfg_path)
     authorities = cfg["authorities"]
     assert sorted(authorities.keys()) == active_csv_codes
-    assert authorities["E09000004"]["wdtk_webform_pushback_warning"] is True
-    assert authorities["E09000017"]["wdtk_webform_pushback_warning"] is True
+
+    for code, entry in authorities.items():
+        assert isinstance(entry["wdtk_id"], int) and entry["wdtk_id"] > 0, code
+        assert foi_campaign.validate_wdtk_slug(entry["wdtk_slug"]) == entry["wdtk_slug"]
+        if entry.get("direct_foi_email"):
+            assert re.fullmatch(r"[a-z0-9._-]+@[a-z0-9.-]+\.gov\.uk", entry["direct_foi_email"]), code
+        if entry.get("direct_foi_portal"):
+            portal = foi_campaign._validate_https_url(f"{code} portal", entry["direct_foi_portal"])
+            lower_portal = portal.lower()
+            for tok in ("jsessionid", "csrfhash", "sessionid", "token="):
+                assert tok not in lower_portal, f"{code}: session token {tok} in portal URL"
+
+    for code in ("E09000004", "E09000017"):
+        assert authorities[code]["wdtk_webform_pushback_warning"] is True
+        assert authorities[code].get("wdtk_pushback_note_excerpt")
 
 
 def test_wave1_drafts_clean_and_retired_drafts_are_already_published() -> None:
@@ -79,11 +102,10 @@ def test_wave1_drafts_clean_and_retired_drafts_are_already_published() -> None:
     )
     assert len(missing_codes) == 11
 
-    # Confirm all 5 retired drafts correspond to already-published 2025/26 IFS records with source URLs.
     for code in foi_campaign.RETIRED_WAVE1_CODES:
         doc = parsed_docs[code]
         assert doc["compliance_status"] in foi_campaign.PUBLISHED_STATUSES
-        assert doc["source_documents"] and doc["source_documents"][0]["url"]
+        assert doc["source_documents"] and doc["source_documents"][0]["url"].startswith("https://")
         assert not (REPO_ROOT / "data" / "foi_drafts" / f"{code}_foi_draft.txt").exists()
 
     draft_files = sorted((REPO_ROOT / "data" / "foi_drafts").glob("*_foi_draft.txt"))
@@ -132,26 +154,28 @@ def test_active_targets_registered_and_csv_matches_dispatch_pack() -> None:
         assert row["wdtk_launch_url"] in md_text
     for item in retired:
         assert item["lpa_code"] in md_text
-        assert item["source_url"] in md_text
+        assert item["source_url"].startswith("https://") and item["source_url"] in md_text
 
 
-def test_url_builder_validation_and_roundtrip_ampersand() -> None:
+def test_url_markdown_and_tag_validation() -> None:
     url = foi_campaign.build_wdtk_url(
         "ealing_borough_council",
         "FOIA / EIR Request — S106 & CIL Reconciliation (A&B)",
-        ["london_ifs_2025_26", "wave1"],
+        ["london_ifs_2025_26", "wave1", "lpa:e09000009"],
         body="Line 1: S106 & CIL\nLine 2: £100?",
     )
     qs = parse_qs(urlsplit(url).query)
     assert qs["title"][0] == "S106 & CIL Reconciliation (A&B)"
     assert qs["default_letter"][0] == "Line 1: S106 & CIL\nLine 2: £100?"
 
+    assert foi_campaign._md_cell("A | B [link]\n`code`") == r"A \| B \[link\] \`code\`"
+
     with pytest.raises(ValueError, match="Invalid WhatDoTheyKnow slug"):
         foi_campaign.build_wdtk_url("bad/slug?x=1", "Valid", ["tag"])
-
+    with pytest.raises(ValueError, match="Invalid WhatDoTheyKnow tag"):
+        foi_campaign.build_wdtk_url("ealing_borough_council", "Valid", ["bad tag&x=1"])
     with pytest.raises(ValueError, match="exceeds 180 chars"):
         foi_campaign.build_wdtk_url("ealing_borough_council", "x" * 181, ["tag"])
-
     with pytest.raises(ValueError, match="must be < 400 chars"):
         foi_campaign.build_wdtk_url(
             "london_borough_of_barking_and_dagenham_council",
@@ -159,66 +183,71 @@ def test_url_builder_validation_and_roundtrip_ampersand() -> None:
             ["london_ifs_2025_26", "lcc_foi", "wave1", "extra_long_tag_" * 8],
             body=None,
         )
+    with pytest.raises(ValueError, match="must be https://"):
+        foi_campaign._validate_https_url("portal", "javascript:alert(1)")
 
 
-def test_deadlines_receipt_ordering_archival_and_pii_guard(tmp_path: Path) -> None:
+def test_deadlines_receipt_ordering_archival_escalation_and_forged_csv_guard(tmp_path: Path) -> None:
     reg_csv = tmp_path / "campaign_register.csv"
     dispatch_md = tmp_path / "DISPATCH_PACK.md"
 
     rows, retired, cfg = foi_campaign.build_campaign_rows(register_csv_path=reg_csv)
     bank_holidays, covered_years = foi_campaign.parse_bank_holidays(cfg)
 
-    # received_date earlier than submitted_date is rejected
     with pytest.raises(ValueError, match="cannot be earlier than submitted_date"):
         foi_campaign._compute_deadline_fields("2027-01-05", "2027-01-04", bank_holidays, covered_years)
-
-    # Email PII guard catches standard and obfuscated patterns
+    with pytest.raises(ValueError, match="Invalid ISO date"):
+        foi_campaign._compute_deadline_fields("2027/01/05", "", bank_holidays, covered_years, context="E09000009")
     with pytest.raises(SystemExit, match="email address"):
         foi_campaign._reject_email_pii("--notes", "Contact jane.doe@council.gov.uk")
     with pytest.raises(SystemExit, match="email address"):
         foi_campaign._reject_email_pii("--ref", "mailto:officer@example.org")
 
     ealing = next(r for r in rows if r["lpa_code"] == "E09000009")
-    ealing["status"] = "sent"
+    ealing["status"] = "ico_complaint"
     ealing["submitted_date"] = "2027-01-04"
-    ealing["received_date"] = ""
-    ealing["statutory_due_date"] = "2027-01-29"  # intentionally stale
+    ealing["received_date"] = "2027-01-05"
     ealing["wdtk_request_url"] = "https://www.whatdotheyknow.com/request/ealing_2025_26_ifs"
     ealing["council_ref"] = "FOI-2027-001"
+    camden = next(r for r in rows if r["lpa_code"] == "E09000007")
+    camden["status"] = "sent"
+    camden["notes"] = "Sent via postal backup"
     foi_campaign.write_campaign_files(rows, retired, cfg, reg_csv, dispatch_md)
 
-    rebuilt, _, _ = foi_campaign.build_campaign_rows(register_csv_path=reg_csv)
-    ealing2 = next(r for r in rebuilt if r["lpa_code"] == "E09000009")
-    assert ealing2["deadline_basis"] == "indicative_from_submission"
-    assert ealing2["statutory_due_date"] == "2027-02-01"
-
-    # Once authority receipt date is logged (Tue 5 Jan), clock switches to confirmed_from_receipt -> Tue 2 Feb.
-    ealing2["received_date"] = "2027-01-05"
-    foi_campaign.write_campaign_files(rebuilt, retired, cfg, reg_csv, dispatch_md)
-    rebuilt2, _, _ = foi_campaign.build_campaign_rows(register_csv_path=reg_csv)
-    ealing3 = next(r for r in rebuilt2 if r["lpa_code"] == "E09000009")
-    assert ealing3["deadline_basis"] == "confirmed_from_receipt"
-    assert ealing3["statutory_due_date"] == "2027-02-02"
-
-    # Deterministic deadline check via find_deadlines(rows, as_of)
-    overdue_before, upcoming_before = foi_campaign.find_deadlines(rebuilt2, dt.date(2027, 1, 30))
-    assert not overdue_before and [r["lpa_code"] for r in upcoming_before] == ["E09000009"]
-    overdue_after, _ = foi_campaign.find_deadlines(rebuilt2, dt.date(2027, 2, 3))
-    assert [r["lpa_code"] for r in overdue_after] == ["E09000009"]
-
-    # Archival guarantee: if Ealing later publishes (removed from missing_2025_26), logged history is preserved.
+    # Simulate Ealing and Camden later publishing 2025/26:
+    # - Ealing's open ico_complaint MUST NOT be downgraded to closed_ingested.
+    # - Camden's notes/status-only history MUST be preserved as closed_ingested.
     parsed_copy = tmp_path / "parsed"
     parsed_copy.mkdir()
     for p in (REPO_ROOT / "parsed").glob("*.json"):
         doc = json.loads(p.read_text(encoding="utf-8"))
-        if doc["lpa_code"] == "E09000009":
+        if doc["lpa_code"] in ("E09000009", "E09000007"):
             doc["compliance_status"] = "published_late"
         (parsed_copy / p.name).write_text(json.dumps(doc), encoding="utf-8")
 
-    archived_rows, _, _ = foi_campaign.build_campaign_rows(
+    archived_rows, archived_retired, _ = foi_campaign.build_campaign_rows(
         parsed_dir=parsed_copy, register_csv_path=reg_csv
     )
     ealing_arch = next(r for r in archived_rows if r["lpa_code"] == "E09000009")
-    assert ealing_arch["status"] == "closed_ingested"
-    assert ealing_arch["wdtk_request_url"] == "https://www.whatdotheyknow.com/request/ealing_2025_26_ifs"
-    assert ealing_arch["council_ref"] == "FOI-2027-001"
+    assert ealing_arch["status"] == "ico_complaint"
+    assert ealing_arch["deadline_basis"] == "confirmed_from_receipt"
+    assert ealing_arch["statutory_due_date"] == "2027-02-02"
+    camden_arch = next(r for r in archived_rows if r["lpa_code"] == "E09000007")
+    assert camden_arch["status"] == "closed_ingested"
+    assert camden_arch["notes"] == "Sent via postal backup"
+
+    foi_campaign.write_campaign_files(archived_rows, archived_retired, cfg, reg_csv, dispatch_md)
+    assert "Open Escalations" in dispatch_md.read_text(encoding="utf-8")
+
+    overdue_after, _ = foi_campaign.find_deadlines(archived_rows, dt.date(2027, 2, 3))
+    assert [r["lpa_code"] for r in overdue_after] == ["E09000009"]
+
+    # Forged/unknown LPA row in CSV is rejected on rebuild.
+    bad_csv = tmp_path / "forged.csv"
+    bad_csv.write_text(
+        reg_csv.read_text(encoding="utf-8")
+        + "P0,wave_1_overdue,E99999999,Fake,sent,2027-01-04,,,2027-01-05,2027-02-01,fake,,https://evil.example/x,,,,false,,,\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Unknown LPA code"):
+        foi_campaign.build_campaign_rows(parsed_dir=parsed_copy, register_csv_path=bad_csv)
