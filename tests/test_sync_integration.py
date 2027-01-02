@@ -91,3 +91,89 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
     assert not any(Path(str(db) + suffix).exists() for suffix in ("-wal", "-shm", "-journal"))
     with closing(sqlite3.connect(db)) as connection:
         assert connection.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+
+
+def test_quarantined_lpas_keep_positive_queries_in_isolated_fixtures(tmp_path: Path) -> None:
+    """Keep positive regressions for live-quarantined records without unquarantining production."""
+    from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+
+    fixture_parsed = tmp_path / "parsed"
+    fixture_parsed.mkdir()
+    for code in ("E09000001", "E09000005", "E09000032"):
+        record = json.loads((REPO_ROOT / "parsed" / f"{code}.json").read_text(encoding="utf-8"))
+        # The live golden suite separately asserts abstention. This isolated index exercises
+        # retrieval on the same source-backed records before their production quarantine.
+        record["reconciliation_checks"]["needs_human_review"] = False
+        (fixture_parsed / f"{code}.json").write_text(
+            json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
+    db_path = tmp_path / "isolated-retrieval.db"
+    build_index(
+        fixture_parsed,
+        REPO_ROOT / "config" / "london_lpas.csv",
+        REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path,
+    )
+    engine = LCCRetrievalEngine(db_path)
+    cases = (
+        (
+            "L03_wandsworth_bridge_cycleways",
+            "Wandsworth Bridge Cycleways funding",
+            "Wandsworth",
+            None,
+            "E09000032",
+            "E09000032-POT-001",
+            None,
+        ),
+        (
+            "L04_wandsworth_tooting_hotspot_area",
+            "Totterdown Street pedestrianisation Tooting Triangle",
+            "Wandsworth",
+            None,
+            "E09000032",
+            "E09000032-POT-005",
+            None,
+        ),
+        (
+            "L05_wandsworth_inferred_bike_hangars",
+            "Show me Wandsworth WESS Bike Hangars CIL funding",
+            None,
+            None,
+            "E09000032",
+            "E09000032-POT-003",
+            None,
+        ),
+        (
+            "L06_city_new_bridge_hotspot_proximity",
+            "New Bridge Street Fleet House cycling parking near hotspot",
+            "City of London",
+            150,
+            "E09000001",
+            "E09000001-POT-020",
+            None,
+        ),
+        (
+            "L07_brent_grand_union_canal_bridge",
+            "Grand Union Canal Bridge Alperton SCIL",
+            "Brent",
+            None,
+            "E09000005",
+            "E09000005-POT-001",
+            "unverified",
+        ),
+    )
+    try:
+        for case_id, query, borough, max_hotspot_dist_m, expected_lpa, expected_pot, status in cases:
+            result = engine.search(
+                query=query,
+                borough=borough,
+                max_hotspot_dist_m=max_hotspot_dist_m,
+                status=status,
+                top_k=5,
+            )
+            assert result["lpa_code"] == expected_lpa, case_id
+            assert not result["abstained"], case_id
+            assert expected_pot in {hit["pot_id"] for hit in result["results"]}, case_id
+    finally:
+        engine.close()
