@@ -104,9 +104,9 @@
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 6789000.0,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.5",
@@ -257,9 +257,9 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
       "HTML_IFS_2025_26",
@@ -269,8 +269,9 @@
       "PARA_1F_OMITTED_BY_COUNCIL: HTML IFS does not report Reg 121A Sch 2 para 1(f) cumulative CIL allocated but not spent.",
       "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL: HTML IFS omits S106 para 3(c), 3(e), and 3(i) balances.",
       "S106_HIGHWAYS_37000_FLOW_ONLY_REMOVED: Section 3.1.1 reports £0.037m (£37,000) Highways S106 receipts received in 2025/26 (with '-' spent in Section 3.3.1); because Redbridge omits S106 allocation status and retained balances, this single-year flow is removed from unallocated spendable pots.",
-      "ROUNDING_NOTE: Sections 2.3.2, 2.4.1, 3.1.1, and 3.3.1 report figures rounded to £0.001m (Section 3.1.1 2025/26 rows sum to £1.508m vs printed Total £1.509m).",
-      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Sections 2.4.4-2.4.7 report retained components of £1.026m, £6.789m, £0.200m, and £1.187m, each rounded to £0.001m. Their displayed sum is £9.202m, but the IFS does not publish a penny-precise total; total_unspent_borough_cil_gbp is null."
+      "ROUNDING_NOTE: Sections 2.3.2, 2.4.1, 3.1.1, and 3.3.1 report some figures rounded to £0.001m; no penny-precise reconciliation difference is stored.",
+      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Section 2.4.4 reports £1.026m of current-year retained CIL excluding NCIL and administration; section 2.4.5 reports £6.789m retained from prior years but does not say whether NCIL is excluded; sections 2.4.6 and 2.4.7 separately report current-year and prior-year NCIL. The scope of the prior-year £6.789m is unresolved, so the figures are not summed and no complete total is stored.",
+      "PRIOR_RETAINED_CIL_CATEGORY_UNCLEAR: Section 2.4.5 reports prior-year CIL retained but does not establish whether the figure excludes NCIL; para_1l_ii remains null/not_reported because section 2.4.7 separately reports prior-year NCIL."
     ]
   }
 }

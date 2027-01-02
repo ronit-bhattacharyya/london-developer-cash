@@ -20,7 +20,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/bexley-cil-income-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Bexley CIL income 2025 to 2026 (prose below Table 1)",
         "table_ref": "Bexley CIL income 2025 to 2026 (prose below Table 1)",
         "verbatim_row_label": "The total value of CIL set out in all demand notices issued in 2025/2026 = £2,284,390."
@@ -31,7 +31,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/bexley-cil-income-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 1",
         "table_ref": "Table 1: Bexley CIL income for 2025/2026",
         "verbatim_row_label": "2025/26 Total — Total CIL Collected"
@@ -53,7 +53,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/retained-cil-receipts-and-future-cil-expenditure-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Retained CIL",
         "table_ref": "Retained CIL receipts",
         "verbatim_row_label": "collected before the reported year and allocated to projects within the reported year = £1,590,000"
@@ -64,7 +64,7 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 8",
         "table_ref": "Table 8: Bexley CIL expenditure 2025/2026",
         "verbatim_row_label": "Capital + Revenue"
@@ -75,7 +75,7 @@
       "reporting_basis": "cumulative",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 9",
         "table_ref": "Table 9: Bexley CIL allocation not spent",
         "verbatim_row_label": "Total — CIL Unspent Allocation 2025/2026"
@@ -86,7 +86,7 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/bexley-cil-income-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 1",
         "table_ref": "Table 1: Bexley CIL income for 2025/2026",
         "verbatim_row_label": "2025/26 Total — CIL Admin (5%)"
@@ -97,7 +97,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/retained-cil-receipts-and-future-cil-expenditure-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Retained CIL",
         "table_ref": "Retained CIL receipts",
         "verbatim_row_label": "£726,050 of which is BCIL"
@@ -119,7 +119,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/retained-cil-receipts-and-future-cil-expenditure-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Retained CIL",
         "table_ref": "Retained CIL receipts",
         "verbatim_row_label": "and £137,702 is NCIL"
@@ -138,7 +138,19 @@
     },
     "mayoral_cil_excluded_gbp": 930886.0,
     "total_unspent_borough_cil_gbp": 2656119.0,
-    "ncil_open_bidding_window": null
+    "ncil_open_bidding_window": null,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
+      "page_number": "Mayoral CIL",
+      "table_ref": "Mayoral CIL income 2025/2026",
+      "verbatim_row_label": "The total Mayoral CIL received in 2025/2026 = £930,886"
+    },
+    "total_unspent_borough_cil_gbp_citation": {
+      "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
+      "page_number": "Retained CIL receipts",
+      "table_ref": "Retained CIL receipts and future CIL expenditure 2025 to 2026",
+      "verbatim_row_label": "The value of retained CIL receipts at the end of 2025/2026 = £2,656,119"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -146,7 +158,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 11",
         "table_ref": "Table 11: Total s106 signed for 2025/2026",
         "verbatim_row_label": "Total"
@@ -157,7 +169,7 @@
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 12",
         "table_ref": "Table 12: Total s106 receipts for 2025/2026",
         "verbatim_row_label": "Total"
@@ -168,7 +180,7 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
         "table_ref": "Table 15: Future s106 allocations as at March 2026",
         "verbatim_row_label": "Total"
@@ -179,7 +191,7 @@
       "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
         "table_ref": "Table 15: Future s106 allocations as at March 2026",
         "verbatim_row_label": "Total — Allocated"
@@ -190,7 +202,7 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 14",
         "table_ref": "Table 14: S106 expenditure for 2025/2026",
         "verbatim_row_label": "Total"
@@ -201,7 +213,7 @@
       "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
         "table_ref": "Table 15: Future s106 allocations as at March 2026",
         "verbatim_row_label": "Total — Balance as at end of 2025/26"
@@ -223,7 +235,7 @@
       "clawback_expiry_date": null,
       "description": "Allocated unspent S106 balance for Transport.",
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
         "table_ref": "Table 15: Future s106 allocations",
         "verbatim_row_label": "Transport — Allocated"
@@ -243,7 +255,7 @@
       "clawback_expiry_date": null,
       "description": "Unallocated S106 balance for Transport.",
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
         "table_ref": "Table 15: Future s106 allocations",
         "verbatim_row_label": "Transport — Unallocated"
@@ -263,7 +275,7 @@
       "clawback_expiry_date": null,
       "description": "Allocated unspent S106 balance for Public Realm.",
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 15",
         "table_ref": "Table 15: Future s106 allocations",
         "verbatim_row_label": "Public Realm — Allocated"
@@ -283,7 +295,7 @@
       "clawback_expiry_date": null,
       "description": "NCIL revenue expenditure on Traffic Sensors (Vivacity Labs) — network of traffic count sensors at key junctions and routes to collect mode split data and monitor journey times/delays.",
       "citation": {
-        "source_url": "https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026",
+        "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
         "page_number": "Table 8",
         "table_ref": "Table 8: Bexley CIL expenditure 2025/2026",
         "verbatim_row_label": "Traffic Sensors (Vivacity Labs)"
@@ -299,13 +311,13 @@
       "HTML_MULTI_PAGE_IFS_2025_26",
       "MCIL_STRIPPED_930886: Table 7 £893,245 + £37,641 admin",
       "PRIOR_RETAINED_BCIL_NCIL_NOT_SPLIT",
-      "S106_3C_PRIOR_UNALLOCATED_NOT_SEPARATED_TABLE15: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026 | Table 15 ('Future s106 allocations as at March 2026') reports all-years unallocated S106 'Total' £1,521,013; category rows sum to £1,521,012, an unexplained £1 difference. The total may include 2025/26 receipts (Table 12); prior-year-only paragraph 3(c) is not separately stated, so para_3c remains null/not_reported.",
-      "CIL_1E_TOTAL_NOT_REPORTED: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Table 8 row 'Capital + Revenue' reports £781,109 in project expenditure (£476,602 BCIL + £304,507 NCIL). source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/bexley-cil-income-2025-2026 | Table 1 row '2025/26 Total — CIL Admin (5%)' reports £45,771 as a share of receipts, not evidence of admin expenditure. Actual Borough CIL admin expenditure is not separately established; complete para 1(e) and 1(g)(iii) amounts remain null/not_reported.",
-      "S106_3F_TOTAL_NOT_REPORTED: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026/section-106-agreements-signed-2025-2026 | Table 14 row 'Total' reports £279,597. The prose immediately below Table 14 states 'The total amount of money during 2025/26 that was spent in respect to monitoring = £99,954'. The source does not explicitly establish whether the monitoring amount is outside the Table 14 total, so para 3(f) remains null/not_reported rather than adding a possibly overlapping amount.",
-      "TABLE9_UNSPLIT_BCIL_NCIL_NOTE: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Table 9 ('Bexley CIL allocation not spent') rows ('Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000) do not split BCIL vs NCIL.",
-      "CIL_TABLE10_VS_RETAINED_PROSE_39700: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Retained CIL prose reports £2,656,119 and 'All but £344,619' allocated (implied £2,311,500); Table 10 totals are £2,351,200. The £39,700 arithmetic gap matches the Table 10 'Traffic Sensors' row printed as '39,700'; the source does not explain the relationship, and no cause is inferred.",
-      "TABLE9_UNSPLIT_CIL_EXCLUDED_FROM_POTS_399655: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Table 9 ('Bexley CIL allocation not spent') lists 4 unsplit rows (computed total £399,655: 'Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000). This PR removes the 2 Table 9 rows that were previously indexed ('Traffic and Road Safety Improvement Schemes' £50,000 and 'Townley Road Improvements' £50,000 = £100,000); the other 2 Table 9 rows were already absent.",
-      "ERITH_REGENERATION_TRANSPORT_SCOPE_UNVERIFIED: source_url=https://www.bexley.gov.uk/services/planning-and-building-control-cloned/bexley-infrastructure-funding-statement-2025-2026/cil-expenditure-2025-2026 | Table 8 row 'Erith Regeneration Programme' reports a whole-programme amount but does not identify the accessible-route component. The programme is omitted from transport-specific pots pending a sourced transport share."
+      "S106_3C_PRIOR_UNALLOCATED_NOT_SEPARATED_TABLE15: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 15 ('Future s106 allocations as at March 2026') reports all-years unallocated S106 'Total' £1,521,013; category rows sum to £1,521,012, an unexplained £1 difference. The total may include 2025/26 receipts (Table 12); prior-year-only paragraph 3(c) is not separately stated, so para_3c remains null/not_reported.",
+      "CIL_1E_TOTAL_NOT_REPORTED: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 8 row 'Capital + Revenue' reports £781,109 in project expenditure (£476,602 BCIL + £304,507 NCIL). source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 1 row '2025/26 Total — CIL Admin (5%)' reports £45,771 as a share of receipts, not evidence of admin expenditure. Actual Borough CIL admin expenditure is not separately established; complete para 1(e) and 1(g)(iii) amounts remain null/not_reported.",
+      "S106_3F_TOTAL_NOT_REPORTED: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 14 row 'Total' reports £279,597. The prose immediately below Table 14 states 'The total amount of money during 2025/26 that was spent in respect to monitoring = £99,954'. The source does not explicitly establish whether the monitoring amount is outside the Table 14 total, so para 3(f) remains null/not_reported rather than adding a possibly overlapping amount.",
+      "TABLE9_UNSPLIT_BCIL_NCIL_NOTE: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 9 ('Bexley CIL allocation not spent') rows ('Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000) do not split BCIL vs NCIL.",
+      "CIL_TABLE10_VS_RETAINED_PROSE_39700: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Retained CIL prose reports £2,656,119 and 'All but £344,619' allocated (implied £2,311,500); Table 10 totals are £2,351,200. The £39,700 arithmetic gap matches the Table 10 'Traffic Sensors' row printed as '39,700'; the source does not explain the relationship, and no cause is inferred.",
+      "TABLE9_UNSPLIT_CIL_EXCLUDED_FROM_POTS_399655: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 9 ('Bexley CIL allocation not spent') lists 4 unsplit rows (computed total £399,655: 'Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000). This PR removes the 2 Table 9 rows that were previously indexed ('Traffic and Road Safety Improvement Schemes' £50,000 and 'Townley Road Improvements' £50,000 = £100,000); the other 2 Table 9 rows were already absent.",
+      "ERITH_REGENERATION_TRANSPORT_SCOPE_UNVERIFIED: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 8 row 'Erith Regeneration Programme' reports a whole-programme amount but does not identify the accessible-route component. The programme is omitted from transport-specific pots pending a sourced transport share."
     ]
   }
 }
