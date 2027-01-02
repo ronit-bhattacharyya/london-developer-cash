@@ -83,7 +83,7 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|contributions?\s+from|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
+    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|contributions?\s+from|(?:collected|received|remitted|paid)\s+for\s+(?:the\s+)?(?:mayor|tfl)|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
@@ -108,9 +108,19 @@ _MCIL_RELATIVE_INCLUSION_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_CROSS_CLAUSE_INCLUSION_RE = re.compile(
-    r";\s*(?:it|that|mcil\d?|mayoral\s+cil)\s+(?:(?:is|are|remains?|still)\s+)?included\s+in\s+this\s+total\b",
+    r";\s*(?:it|that|(?:its|their)\s+(?:receipts?|funds?|amounts?)|mcil\d?|mayoral\s+cil)\s+(?:(?:is|are|remains?|still)\s+)?included\s+in\s+this\s+total\b",
     re.IGNORECASE,
 )
+
+
+def _exclusion_contradiction_positions(text: str, offset: int = 0) -> list[int]:
+    positions = [offset + match.start() for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(text)]
+    positions.extend(
+        offset + match.start()
+        for match in _MCIL_RELATIVE_INCLUSION_RE.finditer(text)
+        if not re.search(r"\binterest\s*$", text[max(0, match.start() - 24) : match.start()], re.IGNORECASE)
+    )
+    return sorted(positions)
 
 
 def _is_unambiguously_excluded(
@@ -155,20 +165,7 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
             continue
         if boundary_index not in contradiction_contexts:
             clause_text = norm[clause_start:clause_end]
-            contradiction_contexts[boundary_index] = [
-                clause_start + match.start()
-                for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(clause_text)
-            ]
-            contradiction_contexts[boundary_index].extend(
-                clause_start + match.start()
-                for match in _MCIL_RELATIVE_INCLUSION_RE.finditer(clause_text)
-                if not re.search(
-                    r"\binterest\s*$",
-                    clause_text[max(0, match.start() - 24) : match.start()],
-                    re.IGNORECASE,
-                )
-            )
-            contradiction_contexts[boundary_index].sort()
+            contradiction_contexts[boundary_index] = _exclusion_contradiction_positions(clause_text, clause_start)
         if not _is_unambiguously_excluded(
             norm, m.start(), m.end(), clause_end, contradiction_contexts[boundary_index]
         ):
@@ -815,9 +812,7 @@ def validate_record(
             field_text = desc_norm if in_description else lbl_norm
             field_offset = 0 if in_description else field_boundary
             if field_text not in tfl_contradiction_contexts:
-                tfl_contradiction_contexts[field_text] = [
-                    match.start() for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(field_text)
-                ]
+                tfl_contradiction_contexts[field_text] = _exclusion_contradiction_positions(field_text)
             if not _is_unambiguously_excluded(
                 field_text,
                 m_tfl.start() - field_offset,

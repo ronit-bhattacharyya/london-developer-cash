@@ -114,6 +114,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("TfL cycleway", "Total Borough CIL excluding MCIL; interest included in the total"),
         ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest included in the total"),
         ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest which is included in the total"),
+        ("TfL pass-through excluded, with interest which is included in the total", "Total Borough CIL excluding MCIL"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
@@ -138,6 +139,8 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Contributions from Crossrail station are included in Borough CIL total",
         "Total Borough CIL excluding MCIL, but also included in this total",
         "Total excluding MCIL; it is included in this total",
+        "Total Borough CIL excluding MCIL; its receipts are included in this total",
+        "Total Borough CIL including Crossrail station £1,000 collected for the Mayor",
         "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
         "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "Total Borough CIL excluding MCIL2 " + ("supporting schedule detail " * 5) + "which is included in the reported total",
@@ -167,6 +170,12 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
     split_tfl_phrase["transport_and_active_travel_pots"][0]["description"] = "TfL"
     split_tfl_phrase["transport_and_active_travel_pots"][0]["citation"]["verbatim_row_label"] = "pass-through receipts"
     ok, errs, _ = validate_record(split_tfl_phrase, audit_strict=True)
+    assert not ok and any("tfl pass-through" in e for e in errs)
+    relative_tfl_inclusion = _rec()
+    relative_tfl_inclusion["transport_and_active_travel_pots"][0]["description"] = (
+        "TfL pass-through excluded, which is included in this pot"
+    )
+    ok, errs, _ = validate_record(relative_tfl_inclusion, audit_strict=True)
     assert not ok and any("tfl pass-through" in e for e in errs)
 
 
