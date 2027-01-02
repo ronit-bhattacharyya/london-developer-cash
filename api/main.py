@@ -18,6 +18,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional
@@ -239,7 +240,7 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
             and bool(parsed_source_url.hostname)
             and isinstance(source_url, str)
             and not any(character.isspace() for character in source_url)
-            and not any(ord(character) < 32 or ord(character) == 127 for character in source_url)
+            and not any(unicodedata.category(character) == "Cc" for character in source_url)
             and valid_page
             and isinstance(row_label, str)
             and bool(row_label.strip())
