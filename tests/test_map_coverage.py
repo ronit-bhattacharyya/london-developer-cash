@@ -162,6 +162,12 @@ ctx.updateMapView(false);
 assert.strictEqual(potsGeo.features.length, 1);
 assert.strictEqual(potsGeo.features[0].properties.pot_id, 'P1');
 assert.strictEqual(potsGeo.features[0].properties.status, 'allocated_unspent');
+// Verify popup citation fields (page_number, verbatim_row_label, source_url) are preserved in GeoJSON feature properties & rendered HTML
+const popupHtml = ctx.buildPotPopupHtml(potsGeo.features[0].properties);
+assert.match(popupHtml, /p\.5/);
+assert.match(popupHtml, /Wandsworth Bridge Cycleways/);
+assert.match(popupHtml, /https:\/\/wandsworth\.gov\.uk\/ifs\.pdf/);
+assert.match(popupHtml, /openstreetmap\.org\/\?mlat=51\.464859&amp;mlon=-0\.187707/);
 // 2. Unmapped table lists P4 (£23.4M) and P3 (£11.1M), sorted descending, with OSM link on named site P4 but not Borough-wide P3
 assert.match(get('mapUnmappedBody').innerHTML, /Wandsworth Town Centre[\s\S]*Borough-wide NCIL Unallocated Pool/);
 assert.match(get('mapUnmappedBody').innerHTML, /openstreetmap\.org\/search\?query=Wandsworth%20Town%20Centre/);

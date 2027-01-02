@@ -996,6 +996,15 @@
       return `<span class="pill">${esc(b.compliance_status)}</span>`;
     };
 
+    const potStatusPill = (st) => {
+      if (st === "unallocated") return '<span class="pill green">Unallocated</span>';
+      if (st === "allocated_unspent") return '<span class="pill amber">Allocated but unspent</span>';
+      if (st === "secured_not_received") return '<span class="pill indigo">Secured, not received</span>';
+      if (st === "spent_in_year") return '<span class="pill">Spent in year</span>';
+      if (st === "unverified") return '<span class="pill red">Unverified figure</span>';
+      return `<span class="pill">${esc((st || "unknown").replace(/_/g, " "))}</span>`;
+    };
+
     async function copyText(text, btn) {
       try {
         await navigator.clipboard.writeText(text);
@@ -1551,15 +1560,6 @@
         .join("");
       if (prev) sel.value = prev;
     }
-
-    const potStatusPill = (st) => {
-      if (st === "unallocated") return '<span class="pill green">Unallocated</span>';
-      if (st === "allocated_unspent") return '<span class="pill amber">Allocated but unspent</span>';
-      if (st === "secured_not_received") return '<span class="pill indigo">Secured, not received</span>';
-      if (st === "spent_in_year") return '<span class="pill">Spent in year</span>';
-      if (st === "unverified") return '<span class="pill red">Unverified figure</span>';
-      return `<span class="pill">${esc((st || "unknown").replace(/_/g, " "))}</span>`;
-    };
 
     function matchesMapStatus(potStatus, filterVal) {
       const f = filterVal || "unspent";

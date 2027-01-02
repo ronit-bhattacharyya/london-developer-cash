@@ -322,6 +322,14 @@ def _lookup_postcode(pc: str, cache: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+# Strict road-name suffix allowlist for explicit junction extraction (excludes neighbourhood/park/area names)
+JUNCTION_ROAD_HINT_RE = re.compile(
+    r"\b(road|rd|street|st|lane|avenue|ave|way|drive|grove|close|place|terrace|hill|row|walk|broadway|crescent|high\s+street|parkway)\b",
+    re.IGNORECASE,
+)
+SAFE_OVERPASS_ROAD_RE = re.compile(r"^[A-Za-z0-9 '&.\-]+$")
+
+
 def _extract_junction_roads(pot: dict[str, Any]) -> list[str] | None:
     """Extract >=2 named roads from an explicit road junction label (e.g. 'Willesden Lane / Cavendish Road junction, NW6')."""
     site = (pot.get("site_address") or "").strip()
@@ -340,11 +348,15 @@ def _extract_junction_roads(pot: dict[str, Any]) -> list[str] | None:
         cleaned,
         flags=re.IGNORECASE,
     )
-    parts = [re.sub(r"[(),:;\"–—]+", " ", p) for p in cleaned.split("/")]
+    parts = [re.sub(r"[(),:;\"–—\[\]{}|]+", " ", p) for p in cleaned.split("/")]
     roads: list[str] = []
     for part in parts:
         rd = re.sub(r"\s+", " ", part).strip(" -.,")
-        if len(rd) >= 3 and (SPATIAL_HINT_RE.search(rd) or re.fullmatch(r"[AB]\d{1,4}", rd, re.IGNORECASE)):
+        if (
+            len(rd) >= 3
+            and SAFE_OVERPASS_ROAD_RE.fullmatch(rd)
+            and (JUNCTION_ROAD_HINT_RE.search(rd) or re.fullmatch(r"[AB]\d{1,4}", rd, re.IGNORECASE))
+        ):
             if rd not in roads:
                 roads.append(rd)
     return roads if len(roads) >= 2 else None
@@ -354,25 +366,29 @@ def _reverse_check_borough(lat: float, lon: float, cache: dict[str, Any]) -> dic
     key = f"rev:{lat:.4f},{lon:.4f}"
     if key in cache:
         return cache[key]
+    had_ok_response = False
     for url in (
         f"https://api.postcodes.io/postcodes?lon={lon}&lat={lat}&limit=1",
         f"https://api.postcodes.io/postcodes?lon={lon}&lat={lat}&radius=300&limit=1",
     ):
         try:
             data = _http_get_json(url)
-            res = data.get("result") if isinstance(data, dict) and data.get("status") == 200 else None
-            if res and isinstance(res, list) and res[0]:
-                r = res[0]
-                val = {
-                    "admin_district": r.get("admin_district"),
-                    "ward": r.get("admin_ward"),
-                    "postcode": r.get("postcode"),
-                }
-                cache[key] = val
-                return val
+            if isinstance(data, dict) and data.get("status") == 200:
+                had_ok_response = True
+                res = data.get("result")
+                if res and isinstance(res, list) and res[0]:
+                    r = res[0]
+                    val = {
+                        "admin_district": r.get("admin_district"),
+                        "ward": r.get("admin_ward"),
+                        "postcode": r.get("postcode"),
+                    }
+                    cache[key] = val
+                    return val
         except Exception:
-            break
-    cache[key] = None
+            continue
+    if had_ok_response:
+        cache[key] = None
     return None
 
 
@@ -553,8 +569,10 @@ def _lookup_overpass_junction(
     if sleep_seconds > 0:
         time.sleep(sleep_seconds)
     bbox = f"{LONDON_LAT_MIN},{LONDON_LON_MIN},{LONDON_LAT_MAX},{LONDON_LON_MAX}"
-    r0 = norm_roads[0].replace('"', "").replace("\\", "")
-    r1 = norm_roads[1].replace('"', "").replace("\\", "")
+    r0 = norm_roads[0]
+    r1 = norm_roads[1]
+    if not (SAFE_OVERPASS_ROAD_RE.fullmatch(r0) and SAFE_OVERPASS_ROAD_RE.fullmatch(r1)):
+        return None
     ql = (
         f'[out:json][timeout:15];'
         f'way["highway"]["name"="{r0}"]({bbox})->.w0;'
@@ -691,7 +709,15 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
                 if j_roads:
                     ovp_key = f"ovp:{lpa_code}:{'|'.join(r.lower() for r in j_roads[:3])}"
                     ovp_val = cache.get(ovp_key)
-                    if isinstance(ovp_val, dict) and not ovp_val.get("rejected"):
+                    if (
+                        isinstance(ovp_val, dict)
+                        and not ovp_val.get("rejected")
+                        and ovp_val.get("validation_rules_version") == 2
+                        and ovp_val.get("lat") is not None
+                        and ovp_val.get("lon") is not None
+                        and LONDON_LAT_MIN <= float(ovp_val["lat"]) <= LONDON_LAT_MAX
+                        and LONDON_LON_MIN <= float(ovp_val["lon"]) <= LONDON_LON_MAX
+                    ):
                         matched_entries.append((ovp_key, ovp_val))
 
             if not matched_entries:
