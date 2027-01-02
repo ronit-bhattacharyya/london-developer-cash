@@ -18,6 +18,7 @@ import math
 import os
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
@@ -223,6 +224,8 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
         row_label = citation.get("verbatim_row_label")
         try:
             parsed_source_url = urlsplit(source_url.strip()) if isinstance(source_url, str) else None
+            if parsed_source_url is not None:
+                _ = parsed_source_url.port
         except ValueError:
             parsed_source_url = None
         page_text = str(page_number).strip() if isinstance(page_number, (str, int)) and not isinstance(page_number, bool) else ""
@@ -233,7 +236,7 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
         valid_citation = (
             parsed_source_url is not None
             and parsed_source_url.scheme in ("http", "https")
-            and bool(parsed_source_url.netloc)
+            and bool(parsed_source_url.hostname)
             and valid_page
             and isinstance(row_label, str)
             and bool(row_label.strip())
@@ -261,7 +264,7 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     row_label = citation["verbatim_row_label"].strip()
     stream = str(target.get("funding_stream") or "").replace("_", " ")
     amount = target.get("amount_gbp")
-    amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
+    amount_text = f"£{Decimal(str(amount)).normalize():,f} in " if amount is not None else ""
     funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
     expiry = target.get("clawback_expiry_date")
     deadline_note = f"The record lists a clawback expiry date of {expiry}. " if expiry else ""

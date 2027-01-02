@@ -32,6 +32,8 @@ def test_missing_citation_does_not_create_a_draft() -> None:
     {"source_url": "   ", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": 12, "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "not-a-url", "page_number": "4", "verbatim_row_label": "Row"},
+    {"source_url": "https://:443/source", "page_number": "4", "verbatim_row_label": "Row"},
+    {"source_url": "https://example.test:99999/source", "page_number": "4", "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": "  ", "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": [], "verbatim_row_label": "Row"},
     {"source_url": "https://example.test/source", "page_number": -1, "verbatim_row_label": "Row"},
@@ -50,6 +52,15 @@ def test_malformed_result_does_not_create_a_draft(status: object, amount: object
         "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Row"},
     }
     assert build_councillor_question_draft([record]) is None
+
+
+def test_draft_preserves_the_cited_gbp_precision() -> None:
+    record = {
+        "lpa_name": "Southwark", "status": "unallocated", "amount_gbp": 12.345,
+        "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Row"},
+    }
+    draft = build_councillor_question_draft([record])
+    assert draft is not None and "£12.345" in draft and "£12.35" not in draft
 
 
 def test_top_level_draft_skips_uncited_preferred_record() -> None:
