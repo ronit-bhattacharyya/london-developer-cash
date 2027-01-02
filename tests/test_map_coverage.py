@@ -93,15 +93,35 @@ def test_map_returns_unmapped_records_and_explicit_review_queue(
     assert by_code["E09000028"]["map_category"] == "missing_ifs"
     assert by_code["E09000032"]["map_category"] == "legacy"
     assert by_code["E09000022"]["map_category"] == "published"
-    assert guarded["records"][0]["location_precision"] == "exact_site"
+    assert guarded["records"][0]["location_scope"] == "point"
+
+    # Malformed reconciliation_flags_json or unknown compliance_status must fail closed to quarantined.
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE lpas SET reconciliation_flags_json = '{bad-json' WHERE lpa_code = 'E09000022'")
+    corrupted = client.get("/api/map").json()
+    corrupted_by_code = {b["lpa_code"]: b for b in corrupted["boroughs"]}
+    assert corrupted_by_code["E09000022"]["map_category"] == "quarantined"
+    assert corrupted_by_code["E09000022"]["quarantined"] is True
 
     bnd = client.get("/api/map/boundaries")
     assert bnd.status_code == 200
     bnd_json = bnd.json()
     assert bnd_json["type"] == "FeatureCollection"
+    meta = bnd_json["metadata"]
+    assert meta["crs"] == "EPSG:4326"
+    assert meta["borough_count"] == 33 and meta["mdc_overlay_count"] == 1
+    assert meta["ons_vintage"] and meta["ons_source_url"].startswith("https://")
+    assert meta["opdc_source_url"].startswith("https://")
     codes = {f["properties"]["lpa_code"] for f in bnd_json["features"]}
     assert len(codes) == 34
-    assert {"E09000001", "E09000028", "E09000032", "MDC-OPDC"}.issubset(codes)
+    opdc_feat = next(f for f in bnd_json["features"] if f["properties"]["lpa_code"] == "MDC-OPDC")
+    assert opdc_feat["properties"]["overlay_only"] is True
+    for feat in bnd_json["features"]:
+        geom = feat["geometry"]
+        polys = [geom["coordinates"]] if geom["type"] == "Polygon" else geom["coordinates"]
+        for poly in polys:
+            for ring in poly:
+                assert len(ring) >= 4 and len({(p[0], p[1]) for p in ring}) >= 3
 
 
 def test_map_ui_defaults_to_unspent_status_colors_and_unmapped_table() -> None:

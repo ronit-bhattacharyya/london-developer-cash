@@ -52,7 +52,7 @@ _FOI_CHECK_RE = re.compile(
 )
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 BOUNDARIES_PATH = REPO_ROOT / "config" / "london_lpa_boundaries.geojson"
-AREA_PRECISION_RE = re.compile(
+AREA_HINT_RE = re.compile(
     r"\b(area|corridor|town\s+centre|neighbourhood|leamouth|seething\s+wells|peninsula)\b",
     re.IGNORECASE,
 )
@@ -844,8 +844,8 @@ def map_data(include_unverified: bool = False):
                 continue
             has_coords = r["lat"] is not None and r["lon"] is not None
             loc_text = f"{r['site_address'] or ''} {r['verbatim_row_label'] or ''}"
-            location_precision = (
-                "unmapped" if not has_coords else ("area_centre" if AREA_PRECISION_RE.search(loc_text) else "exact_site")
+            location_scope = (
+                "unmapped" if not has_coords else ("area_hint" if AREA_HINT_RE.search(loc_text) else "point")
             )
             record: dict[str, Any] = {
                 "pot_id": r["pot_id"],
@@ -861,7 +861,7 @@ def map_data(include_unverified: bool = False):
                 "postcode": r["postcode"],
                 "lat": r["lat"],
                 "lon": r["lon"],
-                "location_precision": location_precision,
+                "location_scope": location_scope,
                 "clawback_expiry_date": r["clawback_expiry_date"],
                 "clawback_months_left": r["clawback_months_left"],
                 "nearest_hotspot_id": r["nearest_hotspot_id"],
@@ -894,28 +894,45 @@ def map_data(include_unverified: bool = False):
         ).fetchall()
         hotspots = [dict(r) for r in hs_rows]
 
+        lpa_select_cols = [
+            "lpa_code", "lpa_name", "authority_type", "compliance_status",
+            "needs_human_review", "reconciliation_flags_json", "source_url",
+        ]
+        for opt_col in ("headline_needs_review", "pots_verified_for_search"):
+            if opt_col in lpa_cols:
+                lpa_select_cols.append(opt_col)
         boroughs_meta = []
-        for lpa_row in eng.conn.execute("SELECT * FROM lpas ORDER BY lpa_name").fetchall():
+        for lpa_row in eng.conn.execute(
+            f"SELECT {', '.join(lpa_select_cols)} FROM lpas ORDER BY lpa_name"
+        ).fetchall():
             lpa = dict(lpa_row)
             raw_flags = lpa.get("reconciliation_flags_json")
             flags: list[str] = []
+            malformed_flags = False
             if isinstance(raw_flags, str) and raw_flags.strip():
                 try:
                     parsed_flags = json.loads(raw_flags)
                     if isinstance(parsed_flags, list):
                         flags = [str(f) for f in parsed_flags]
+                    else:
+                        malformed_flags = True
                 except json.JSONDecodeError:
-                    pass
-            pots_verified = bool(lpa.get("pots_verified_for_search"))
-            quarantined = bool(lpa.get("needs_human_review")) and not pots_verified
-            headline_q = bool(lpa.get("headline_needs_review") or lpa.get("needs_human_review"))
+                    malformed_flags = True
+            if malformed_flags:
+                flags.append("MALFORMED_RECONCILIATION_FLAGS_JSON")
+            pots_verified = bool(lpa.get("pots_verified_for_search")) and not malformed_flags
+            quarantined = malformed_flags or (bool(lpa.get("needs_human_review")) and not pots_verified)
+            headline_q = malformed_flags or bool(lpa.get("headline_needs_review") or lpa.get("needs_human_review"))
             comp = str(lpa.get("compliance_status") or "")
-            map_cat = (
-                "missing_ifs" if comp == "missing_2025_26"
-                else "legacy" if comp == "legacy_transition"
-                else "quarantined" if quarantined
-                else "published"
-            )
+            # Explicit precedence: missing/legacy reflect statutory status; unknown statuses fail closed to quarantined.
+            if comp == "missing_2025_26":
+                map_cat = "missing_ifs"
+            elif comp == "legacy_transition":
+                map_cat = "legacy"
+            elif quarantined or comp not in PUBLISHED_STATUSES:
+                map_cat = "quarantined"
+            else:
+                map_cat = "published"
             open_meta = _borough_open_data_metadata(lpa, flags)
             boroughs_meta.append({
                 "lpa_code": lpa["lpa_code"],
