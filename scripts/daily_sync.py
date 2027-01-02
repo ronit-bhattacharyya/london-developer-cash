@@ -33,9 +33,9 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .atomic_generation import open_generation, publish_generation
+    from .atomic_generation import publish_generation
 else:
-    from atomic_generation import open_generation, publish_generation
+    from atomic_generation import publish_generation
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -402,7 +402,6 @@ def main() -> int:
     else:
         staging_out_dir = data_dir
     staging_artifact = staging_out_dir / "lcc_search.staging.db"
-    prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
 
     if not args.no_promote:
@@ -469,12 +468,6 @@ def main() -> int:
         captured_digest = snapshot_digest(inputs, snapshot)
         staging_db = snapshot / "lcc_search.db"
         staging_report = snapshot / "eval_report.json"
-        old_snap: dict[str, Any] = {}
-        history: list[dict[str, Any]] = []
-        if not args.no_promote:
-            with open_generation(prod_db, changelog_path) as (active_db, active_changelog, _):
-                old_snap = snapshot_db_summary(active_db)
-                history = json.loads(active_changelog.read_text(encoding="utf-8")) if active_changelog.exists() else []
 
         for cmd, label in build_stage2_validation_commands(
             snapshot_parsed, snapshot_raw, snapshot_cache,
@@ -570,20 +563,32 @@ def main() -> int:
             return 0
 
         new_snap = snapshot_db_summary(staging_db)
-        diff = compute_diff(old_snap, new_snap)
-        history.insert(
-            0,
-            {
-                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-                "gates_passed": True,
-                "remote_events": remote_events,
-                "diff": diff,
-            },
-        )
         staged_changelog = snapshot / "changelog.json"
-        staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-        gen_manifest = publish_generation(data_dir, staging_db, staged_changelog, staging_report)
+
+        def _prepare_changelog(prev_db: Path, prev_cl: Path, _prev_gen_id: str | None) -> Path:
+            diff = compute_diff(snapshot_db_summary(prev_db), new_snap)
+            history = json.loads(prev_cl.read_text(encoding="utf-8")) if prev_cl.exists() else []
+            history.insert(
+                0,
+                {
+                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                    "gates_passed": True,
+                    "remote_events": remote_events,
+                    "diff": diff,
+                },
+            )
+            staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+            return staged_changelog
+
+        gen_manifest = publish_generation(
+            data_dir,
+            staging_db,
+            None,
+            staging_report,
+            legacy_changelog_path=changelog_path,
+            prepare_changelog=_prepare_changelog,
+        )
         print(f"\nSUCCESS: Atomically published generation {gen_manifest['generation_id']}. Changelog updated.")
     return 0
 

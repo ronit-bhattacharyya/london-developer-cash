@@ -1,7 +1,8 @@
-"""Tests for multi-artifact immutable generation publication, reader leases, pinning, and rollback."""
+"""Tests for multi-artifact immutable generation publication, OS leases, pinning, and rollback."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 from pathlib import Path
@@ -22,19 +23,23 @@ def _build_fixture_db(db_path: Path) -> None:
         REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         db_path,
     )
-    with sqlite3.connect(db_path) as conn:
+    with contextlib.closing(sqlite3.connect(db_path)) as conn:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         conn.execute("PRAGMA journal_mode=DELETE")
 
 
-def test_uninitialized_fallback_preserves_external_changelog(
+def test_uninitialized_fallback_and_external_changelog_sync(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     data_dir = tmp_path / "data"
     data_dir.mkdir()
+    staging_db = tmp_path / "staging.db"
     _build_fixture_db(data_dir / "lcc_search.db")
+    _build_fixture_db(staging_db)
     ext_cl = tmp_path / "external_changelog.json"
     ext_cl.write_text('[{"legacy": true}]', encoding="utf-8")
+    report = tmp_path / "report.json"
+    report.write_text('{"all_gates_passed": true}', encoding="utf-8")
 
     monkeypatch.setattr(api_main, "DB_PATH", data_dir / "lcc_search.db")
     monkeypatch.setattr(api_main, "CHANGELOG_PATH", ext_cl)
@@ -44,6 +49,12 @@ def test_uninitialized_fallback_preserves_external_changelog(
     assert resp.status_code == 200
     assert resp.json()["active_generation_id"] is None
     assert resp.json()["runs"] == [{"legacy": True}]
+
+    new_cl = tmp_path / "new_cl.json"
+    new_cl.write_text('[{"published": 1}]', encoding="utf-8")
+    ag.publish_generation(data_dir, staging_db, new_cl, report, legacy_changelog_path=ext_cl)
+    assert json.loads(ext_cl.read_text(encoding="utf-8")) == [{"published": 1}]
+    assert json.loads((data_dir / "daily_changelog.json").read_text(encoding="utf-8")) == [{"published": 1}]
 
 
 def test_reader_lease_protects_pruned_generation_and_api_pinning(
@@ -87,9 +98,7 @@ def test_reader_lease_protects_pruned_generation_and_api_pinning(
         assert boroughs.status_code == 200 and boroughs.json()["active_generation_id"] == g0
         assert search.status_code == 200 and search.json()["active_generation_id"] == g0
         assert changes.status_code == 200 and changes.json()["runs"] == [{"run": 0}]
-
-        conflict = client.get("/api/changes?generation_id=other-gen", headers=headers)
-        assert conflict.status_code == 409
+        assert client.get("/api/changes?generation_id=other-gen", headers=headers).status_code == 409
 
     cl3 = tmp_path / "cl3.json"
     cl3.write_text('[{"run": 3}]', encoding="utf-8")
@@ -106,48 +115,61 @@ def test_reader_lease_protects_pruned_generation_and_api_pinning(
     assert client.get("/api/health").status_code == 503
 
 
-def test_publish_lock_and_legacy_rollback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_empty_staged_artifact_rejected_before_activation(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    staging_db = tmp_path / "staging.db"
+    _build_fixture_db(staging_db)
+    empty_cl = tmp_path / "empty.json"
+    empty_cl.write_bytes(b"")
+    report = tmp_path / "rep.json"
+    report.write_text('{"ok": true}', encoding="utf-8")
+
+    with pytest.raises(ag.GenerationError, match="empty"):
+        ag.publish_generation(data_dir, staging_db, empty_cl, report)
+    assert not (data_dir / "active_generation.json").exists()
+
+
+def test_prepare_changelog_runs_under_publish_lock_and_stale_file_does_not_block(
+    tmp_path: Path,
+) -> None:
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     staging_db = tmp_path / "staging.db"
     _build_fixture_db(staging_db)
     report = tmp_path / "rep.json"
     report.write_text('{"ok": true}', encoding="utf-8")
+
+    # Leftover un-locked .lcc-publish.lock file must NOT permanently block future publishes.
+    (data_dir / ".lcc-publish.lock").write_text("stale", encoding="utf-8")
     cl1 = tmp_path / "cl1.json"
     cl1.write_text('[{"run": 1}]', encoding="utf-8")
-    cl2 = tmp_path / "cl2.json"
-    cl2.write_text('[{"run": 2}]', encoding="utf-8")
-
     first = ag.publish_generation(data_dir, staging_db, cl1, report)
 
-    lock = data_dir / ".lcc-publish.lock"
-    lock.mkdir()
-    with pytest.raises(ag.GenerationError, match="lock"):
-        ag.publish_generation(data_dir, staging_db, cl2, report)
-    lock.rmdir()
+    seen_prev: list[str | None] = []
 
-    real_replace = ag._replace_retry
+    def build_cl(_prev_db: Path, prev_cl: Path, prev_id: str | None) -> Path:
+        seen_prev.append(prev_id)
+        hist = json.loads(prev_cl.read_text(encoding="utf-8"))
+        hist.insert(0, {"run": 2})
+        out = tmp_path / "cl2.json"
+        out.write_text(json.dumps(hist), encoding="utf-8")
+        return out
 
-    def fail_changelog(src: Path, dst: Path) -> None:
-        if dst == data_dir / "daily_changelog.json":
-            raise OSError("simulated changelog failure")
-        real_replace(src, dst)
+    ag.publish_generation(data_dir, staging_db, None, report, prepare_changelog=build_cl)
+    assert seen_prev == [first["generation_id"]]
+    assert json.loads((data_dir / "daily_changelog.json").read_text(encoding="utf-8")) == [
+        {"run": 2},
+        {"run": 1},
+    ]
 
-    monkeypatch.setattr(ag, "_replace_retry", fail_changelog)
-    with pytest.raises(OSError, match="simulated changelog failure"):
-        ag.publish_generation(data_dir, staging_db, cl2, report)
-
-    with ag.open_generation(data_dir / "lcc_search.db", data_dir / "daily_changelog.json") as (
-        _,
-        cl_path,
-        active_id,
-    ):
-        assert active_id == first["generation_id"]
-        assert json.loads(cl_path.read_text(encoding="utf-8")) == [{"run": 1}]
-    assert json.loads((data_dir / "daily_changelog.json").read_text(encoding="utf-8")) == [{"run": 1}]
+    with ag._acquire_lock(data_dir / ".lcc-publish.lock", exclusive=True, blocking=False) as held:
+        assert held is True
+        with pytest.raises(ag.GenerationError, match="lock"):
+            ag.publish_generation(data_dir, staging_db, cl1, report)
 
 
-def test_pointer_rollback_failure_keeps_referenced_generation(
+def test_legacy_and_pointer_rollback_safety(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     data_dir = tmp_path / "data"
@@ -161,13 +183,30 @@ def test_pointer_rollback_failure_keeps_referenced_generation(
     cl2 = tmp_path / "cl2.json"
     cl2.write_text('[{"run": 2}]', encoding="utf-8")
 
-    ag.publish_generation(data_dir, staging_db, cl1, report)
+    first = ag.publish_generation(data_dir, staging_db, cl1, report)
+    real_replace = ag._replace_retry
 
-    real_atomic_write = ag._atomic_write_file
+    def fail_changelog(src: Path, dst: Path) -> None:
+        if dst == data_dir / "daily_changelog.json":
+            raise OSError("simulated changelog failure")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(ag, "_replace_retry", fail_changelog)
+    with pytest.raises(OSError, match="simulated changelog failure"):
+        ag.publish_generation(data_dir, staging_db, cl2, report)
+    with ag.open_generation(data_dir / "lcc_search.db", data_dir / "daily_changelog.json") as (
+        _,
+        cl_path,
+        active_id,
+    ):
+        assert active_id == first["generation_id"]
+        assert json.loads(cl_path.read_text(encoding="utf-8")) == [{"run": 1}]
+
     pointer = data_dir / "active_generation.json"
+    real_atomic_write = ag._atomic_write_file
     pointer_writes = 0
 
-    def fail_second_pointer_write(parent_dir: Path, dst: Path, payload_bytes: bytes) -> None:
+    def fail_second_pointer(parent_dir: Path, dst: Path, payload_bytes: bytes) -> None:
         nonlocal pointer_writes
         if dst == pointer:
             pointer_writes += 1
@@ -178,9 +217,8 @@ def test_pointer_rollback_failure_keeps_referenced_generation(
     def fail_legacy(_pairs: list[tuple[Path, Path]], _data_dir: Path) -> None:
         raise OSError("simulated legacy sync failure")
 
-    monkeypatch.setattr(ag, "_atomic_write_file", fail_second_pointer_write)
+    monkeypatch.setattr(ag, "_atomic_write_file", fail_second_pointer)
     monkeypatch.setattr(ag, "_sync_legacy_files", fail_legacy)
-
     with pytest.raises(ag.GenerationError, match="pointer rollback failed"):
         ag.publish_generation(data_dir, staging_db, cl2, report)
 
