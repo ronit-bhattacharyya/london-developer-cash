@@ -304,7 +304,7 @@ Yours faithfully,
 
 
 @app.get("/api/map")
-def map_data():
+def map_data(include_unverified: bool = False):
     eng = _get_engine()
     try:
         pot_rows = eng.conn.execute(
@@ -312,17 +312,20 @@ def map_data():
             SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
                    p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
-                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label
+                   p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
+                   l.compliance_status
             FROM pots AS p
             JOIN lpas AS l ON l.lpa_code = p.lpa_code
-            WHERE p.lat IS NOT NULL AND p.lon IS NOT NULL
-              AND l.needs_human_review = 0
-              AND p.status != 'unverified'
+            WHERE l.needs_human_review = 0
+              AND l.compliance_status NOT IN ('missing_2025_26', 'legacy_transition')
             ORDER BY p.amount_gbp DESC
             """
         ).fetchall()
-        pots = [
-            {
+        records = []
+        for r in pot_rows:
+            if r["status"] in ("unverified", "allocation_reported") and not include_unverified:
+                continue
+            record: dict[str, Any] = {
                 "pot_id": r["pot_id"],
                 "lpa_code": r["lpa_code"],
                 "lpa_name": r["lpa_name"],
@@ -346,8 +349,13 @@ def map_data():
                     "verbatim_row_label": r["verbatim_row_label"],
                 },
             }
-            for r in pot_rows
-        ]
+            if r["status"] in ("unverified", "allocation_reported"):
+                record["data_quality_caveat"] = (
+                    "This record's remaining balance or eligibility has not been established; "
+                    "verify against the official council source before citing."
+                )
+            records.append(record)
+        pots = [rec for rec in records if rec["lat"] is not None and rec["lon"] is not None]
         hs_rows = eng.conn.execute(
             """
             SELECT id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period
@@ -357,8 +365,14 @@ def map_data():
         ).fetchall()
         hotspots = [dict(r) for r in hs_rows]
         return {
-            "counts": {"geocoded_pots": len(pots), "hotspots": len(hotspots)},
+            "counts": {
+                "records": len(records),
+                "geocoded_pots": len(pots),
+                "unmapped_records": len(records) - len(pots),
+                "hotspots": len(hotspots),
+            },
             "pots": pots,
+            "records": records,
             "hotspots": hotspots,
         }
     finally:
