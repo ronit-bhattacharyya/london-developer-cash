@@ -136,6 +136,40 @@ def test_lbbd_retry_uses_browser_headers_and_still_pins_bytes(monkeypatch: pytes
     assert result.sha256 == hashlib.sha256(body).hexdigest()
 
 
+def test_lbbd_alias_retry_still_requires_exact_manifest_bytes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    body = b"pinned LBBD AMR/IFS bytes"
+    calls: list[tuple[str, dict[str, str] | None]] = []
+
+    def fake_fetch(
+        url: str, target: Path, *, max_bytes: int, request_headers: dict[str, str] | None = None
+    ) -> SimpleNamespace:
+        calls.append((url, request_headers))
+        if url in {fetch_module.LBBD_IFS_URL, fetch_module.LBBD_IFS_ALIAS_URL}:
+            if request_headers is None or url == fetch_module.LBBD_IFS_URL:
+                raise urllib.error.HTTPError(url, 403, "forbidden", {}, None)
+            target.write_bytes(body)
+            return _provenance(body)
+        raise AssertionError(f"unexpected fetch URL {url}")
+
+    monkeypatch.setattr(fetch_module, "fetch_with_fallback", fake_fetch)
+    target = tmp_path / "raw" / "E09000002" / "ifs.pdf"
+
+    result = fetch_module._fetch_pinned_source(
+        fetch_module.LBBD_IFS_URL,
+        target,
+        hashlib.sha256(body).hexdigest(),
+        len(body),
+    )
+
+    assert calls == [
+        (fetch_module.LBBD_IFS_URL, None),
+        (fetch_module.LBBD_IFS_URL, fetch_module.SOURCE_FETCH_RETRY_HEADERS[fetch_module.LBBD_IFS_URL]),
+        (fetch_module.LBBD_IFS_ALIAS_URL, fetch_module.SOURCE_FETCH_RETRY_HEADERS[fetch_module.LBBD_IFS_URL]),
+    ]
+    assert target.read_bytes() == body
+    assert result.sha256 == hashlib.sha256(body).hexdigest()
+
+
 def test_html_bundle_fetches_and_pins_every_canonical_page(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     root_url = "https://example.gov.uk/ifs"
     intro_url = f"{root_url}/introduction"

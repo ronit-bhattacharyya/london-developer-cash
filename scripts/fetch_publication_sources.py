@@ -24,8 +24,10 @@ else:
 PUBLISHED_STATUSES = {"published_on_time", "published_late", "published_date_unknown"}
 CITY_IFS_URL = "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf"
 LBBD_IFS_URL = "https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf"
+LBBD_IFS_ALIAS_URL = "https://lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf"
 SOURCE_FETCH_MIRRORS = {
     CITY_IFS_URL: "https://live-cityoflondon.cloud.contensis.com/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+    LBBD_IFS_URL: LBBD_IFS_ALIAS_URL,
 }
 SOURCE_FETCH_RETRY_HEADERS = {
     LBBD_IFS_URL: {
@@ -142,11 +144,11 @@ def _fetch_pinned_source(
                 provenance = fetch_with_fallback(url, staged_target, max_bytes=MAX_FETCH_BYTES)
             except urllib.error.HTTPError as error:
                 mirror_url = SOURCE_FETCH_MIRRORS.get(url)
-                if error.code != 403 or mirror_url is None:
-                    retry_headers = SOURCE_FETCH_RETRY_HEADERS.get(url)
-                    if error.code != 403 or retry_headers is None:
-                        error.add_note(f"pinned_source_url={url}")
-                        raise
+                retry_headers = SOURCE_FETCH_RETRY_HEADERS.get(url)
+                if error.code != 403:
+                    error.add_note(f"pinned_source_url={url}")
+                    raise
+                if retry_headers is not None:
                     try:
                         provenance = fetch_with_fallback(
                             url,
@@ -157,8 +159,24 @@ def _fetch_pinned_source(
                     except urllib.error.HTTPError as retry_error:
                         retry_error.add_note(f"primary_source_url={url}")
                         retry_error.add_note(f"retry_user_agent={retry_headers.get('User-Agent', '')}")
-                        raise
+                        if retry_error.code != 403 or mirror_url is None:
+                            raise
+                        try:
+                            provenance = fetch_with_fallback(
+                                mirror_url,
+                                staged_target,
+                                max_bytes=MAX_FETCH_BYTES,
+                                request_headers=retry_headers,
+                            )
+                        except urllib.error.HTTPError as mirror_error:
+                            mirror_error.add_note(f"primary_source_url={url}")
+                            mirror_error.add_note(f"retry_source_url={mirror_url}")
+                            mirror_error.add_note(f"retry_user_agent={retry_headers.get('User-Agent', '')}")
+                            raise
                 else:
+                    if mirror_url is None:
+                        error.add_note(f"pinned_source_url={url}")
+                        raise
                     try:
                         provenance = fetch_with_fallback(mirror_url, staged_target, max_bytes=MAX_FETCH_BYTES)
                     except urllib.error.HTTPError as retry_error:
