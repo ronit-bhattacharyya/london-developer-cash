@@ -28,19 +28,13 @@ jobs:
 
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         run: |
-          python scripts/daily_sync.py --parsed-dir parsed
-          python eval/eval_retrieval.py \
-            --db data/lcc_search.db \
-            --golden eval/golden_queries.json \
-            --enforce-gates \
-            --report-out data/last_eval_report.json
+          python scripts/daily_sync.py --parsed-dir parsed --no-promote
 
-      - name: Upload Evaluation & Changelog Artifacts
-        if: always()
+      - name: Upload Evaluated Staging Artifacts
+        if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: lcc-daily-tracker-artifacts
+          name: lcc-offline-staging-artifacts
           path: |
-            data/lcc_search.db
-            data/last_eval_report.json
-            data/daily_changelog.json
+            data/lcc_search.staging.db
+            data/staging_eval_report.json
