@@ -1226,6 +1226,48 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert resp.headers.get("permissions-policy") is not None
 
 
+def test_blank_query_browse_all_and_single_borough_sorted_by_pot_size(client: TestClient) -> None:
+    resp = client.post("/api/search", json={"query": "", "borough": None, "top_k": 50})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["abstained"] is False
+    assert data["sort_by"] == "amount_desc"
+    assert data["total_matches"] >= len(data["results"]) > 0
+    assert all(r["status"] != "unverified" for r in data["results"])
+    amounts = [r["amount_gbp"] for r in data["results"]]
+    assert amounts == sorted(amounts, reverse=True)
+
+    # Whitespace-only query behaves identically to blank browse mode
+    ws = client.post("/api/search", json={"query": "   ", "borough": None, "top_k": 50})
+    assert ws.status_code == 200
+    assert [r["pot_id"] for r in ws.json()["results"]] == [r["pot_id"] for r in data["results"]]
+
+    asc = client.post("/api/search", json={"query": "", "borough": None, "sort_by": "amount_asc", "top_k": 50}).json()
+    assert asc["sort_by"] == "amount_asc"
+    asc_amounts = [r["amount_gbp"] for r in asc["results"]]
+    assert asc_amounts == sorted(asc_amounts)
+
+    dl = client.post("/api/search", json={"query": "", "borough": None, "sort_by": "deadline_asc", "top_k": 50})
+    assert dl.status_code == 200 and dl.json()["sort_by"] == "deadline_asc"
+    assert client.post("/api/search", json={"query": "", "sort_by": "invalid_sort"}).status_code == 422
+
+    # Single borough browse with blank query preserves strict borough isolation
+    target_borough = data["results"][0]["lpa_name"]
+    scoped = client.post("/api/search", json={"query": "", "borough": target_borough, "top_k": 50})
+    assert scoped.status_code == 200
+    scoped_data = scoped.json()
+    assert len(scoped_data["results"]) > 0
+    assert all(r["lpa_name"] == target_borough for r in scoped_data["results"])
+    scoped_amounts = [r["amount_gbp"] for r in scoped_data["results"]]
+    assert scoped_amounts == sorted(scoped_amounts, reverse=True)
+
+    # Missing borough still abstains safely on blank query
+    missing = client.post("/api/search", json={"query": "", "borough": "Ealing"})
+    assert missing.status_code == 200
+    assert missing.json()["abstained"] is True
+    assert missing.json()["results"] == []
+
+
 def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
     root = Path(__file__).resolve().parent.parent
     standalone = (root / "web" / "standalone.html").read_text(encoding="utf-8")

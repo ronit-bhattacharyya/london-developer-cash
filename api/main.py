@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FastAPI Backend for London IFS Tracker (londonifs.org.uk).
+FastAPI Backend for London IFS Tracker (ifs-tracker.org.uk).
 
 Endpoints:
   GET  /api/health                  -> Index freshness, last daily sync, LPA compliance counts
@@ -77,7 +77,7 @@ FAVICON_SVG = (
 app = FastAPI(
     title="London IFS Tracker API",
     version="1.0.0",
-    description="Search API for indexed records from published London 2025/26 Infrastructure Funding Statements (londonifs.org.uk). The coverage register includes current authorities and a legacy LLDC transition entry; only a subset has published data, and the indexed categories currently focus on cycling and transport. Borough coverage statuses are returned by /api/boroughs.",
+    description="Search API for indexed records from published London 2025/26 Infrastructure Funding Statements (ifs-tracker.org.uk). The coverage register includes current authorities and a legacy LLDC transition entry; only a subset has published data, and the indexed categories currently focus on cycling and transport. Borough coverage statuses are returned by /api/boroughs.",
 )
 
 app.add_middleware(
@@ -234,14 +234,22 @@ def _get_engine() -> LCCRetrievalEngine:
 
 
 class SearchRequest(BaseModel):
-    query: str = Field(..., min_length=1, description="Natural language query for a borough or across London")
+    query: str = Field(
+        "",
+        description="Optional natural language query for a borough or across London; leave blank to browse matching records sorted by funding amount",
+    )
     borough: Optional[str] = Field(None, description="Borough name or GSS code (e.g. 'Southwark' or 'E09000028')")
     funding_stream: Optional[str] = Field(None, description="S106 | Borough_CIL | Neighbourhood_CIL | S278")
     category: Optional[str] = None
     status: Optional[str] = Field(None, description="unallocated | allocated_unspent | secured_not_received | spent_in_year")
     max_clawback_months: Optional[float] = Field(None, ge=0)
     max_hotspot_dist_m: Optional[float] = Field(None, ge=0)
-    top_k: int = Field(8, ge=1, le=25)
+    sort_by: Optional[str] = Field(
+        None,
+        pattern="^(relevance|amount_desc|amount_asc|deadline_asc)$",
+        description="Optional sort order: relevance (default for text queries), amount_desc (default when browsing without a query), amount_asc, or deadline_asc",
+    )
+    top_k: int = Field(25, ge=1, le=250)
 
 
 @app.get("/", include_in_schema=False)
@@ -662,6 +670,7 @@ def search_pots(req: SearchRequest):
             max_clawback_months=req.max_clawback_months,
             max_hotspot_dist_m=req.max_hotspot_dist_m,
             top_k=req.top_k,
+            sort_by=req.sort_by,
         )
         for result in out["results"]:
             _decorate_finding(result)
