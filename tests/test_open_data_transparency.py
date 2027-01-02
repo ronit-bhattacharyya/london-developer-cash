@@ -121,6 +121,16 @@ def test_extract_foi_check_info_handles_abbreviations_multiline_and_all_drafts(
         "relevant pages (e.g. St. Paul's planning page and CIL downloads) stop at the 2024/25 IFS",
     )
 
+    (foi_dir / "E09000098_foi_draft.txt").write_text(
+        "Based on our check of the Council's public webpages on 2 January 2027, "
+        "planning and CIL pages, etc.\nPlease provide the 2025/26 edition.\n",
+        encoding="utf-8",
+    )
+    assert api_main._extract_foi_check_info("E09000098") == (
+        "2 January 2027",
+        "planning and CIL pages, etc",
+    )
+
     real_dir = REPO_ROOT / "data" / "foi_drafts"
     checked_drafts = [
         p for p in sorted(real_dir.glob("*_foi_draft.txt"))
