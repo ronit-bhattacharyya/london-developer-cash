@@ -100,3 +100,34 @@ def test_search_hits_include_report_issue_url_and_traversal_is_safe(
     qs = parse_qs(parsed.query)
     assert hit["pot_id"] in qs["title"][0]
     assert hit["citation"]["source_url"] in qs["body"][0]
+
+
+def test_extract_foi_check_info_handles_abbreviations_multiline_and_all_drafts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    foi_dir = tmp_path / "foi_drafts"
+    foi_dir.mkdir()
+    (foi_dir / "E09000099_foi_draft.txt").write_text(
+        "Based on our check of the Council's public webpages on 2 January 2027, "
+        "relevant pages\n(e.g. Planning and CIL downloads) stop at the 2024/25 IFS. "
+        "Please provide the 2025/26 edition.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(api_main, "FOI_DRAFTS_DIR", foi_dir)
+    assert api_main._extract_foi_check_info("E09000099") == (
+        "2 January 2027",
+        "relevant pages (e.g. Planning and CIL downloads) stop at the 2024/25 IFS",
+    )
+
+    real_dir = REPO_ROOT / "data" / "foi_drafts"
+    checked_drafts = [
+        p for p in sorted(real_dir.glob("*_foi_draft.txt"))
+        if "check of the Council's public webpages on" in p.read_text(encoding="utf-8")
+    ]
+    assert len(checked_drafts) == 11
+    monkeypatch.setattr(api_main, "FOI_DRAFTS_DIR", real_dir)
+    for draft in checked_drafts:
+        code = draft.name.removesuffix("_foi_draft.txt")
+        date, detail = api_main._extract_foi_check_info(code)
+        assert date == "2 January 2027", draft.name
+        assert detail and "\n" not in detail and len(detail) > 20, draft.name

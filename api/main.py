@@ -42,7 +42,9 @@ CHANGELOG_PATH = REPO_ROOT / "data" / "daily_changelog.json"
 FOI_DRAFTS_DIR = REPO_ROOT / "data" / "foi_drafts"
 GITHUB_ISSUES_NEW_URL = "https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/new"
 _FOI_CHECK_RE = re.compile(
-    r"check of the Council's public webpages on (?P<date>\d{1,2} [A-Z][a-z]+ \d{4}), (?P<detail>.+?)\.(?:\s|$)"
+    r"check of the Council's public webpages on (?P<date>\d{1,2} [A-Z][a-z]+ \d{4}), "
+    r"(?P<detail>.+?)(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)\.(?:\s*\n|\s*$|\s+(?=[A-Z]))",
+    re.DOTALL,
 )
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
 CORS_ORIGINS = [
@@ -302,7 +304,7 @@ def _extract_foi_check_info(code: str) -> tuple[str | None, str | None]:
             text = draft_path.read_text(encoding="utf-8")
             match = _FOI_CHECK_RE.search(text)
             if match:
-                return match.group("date"), match.group("detail").strip()
+                return match.group("date"), " ".join(match.group("detail").split())
     return None, None
 
 

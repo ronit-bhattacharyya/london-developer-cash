@@ -251,6 +251,13 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
     with pytest.raises(RuntimeError, match="Zero LPAs passed strict audit"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+
+    # A valid all-null published record with arithmetic_passed=True IS clean and allows isolating discrepant LPAs.
+    empty_pub["reconciliation_checks"]["arithmetic_passed"] = True
+    (parsed_dir / "E09000016.json").write_text(json.dumps(empty_pub), encoding="utf-8")
+    (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
+    isolated = daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+    assert isolated == 1
     for name in ("E09000033.json", "E09000015.json", "E09000016.json"):
         (parsed_dir / name).unlink()
 

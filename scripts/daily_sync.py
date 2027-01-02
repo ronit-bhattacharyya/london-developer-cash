@@ -591,7 +591,7 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
                 status in ("published_on_time", "published_late")
                 and not recon.get("needs_human_review")
                 and not is_auto_quarantined
-                and not _all_monetary_fields_withheld(rec)
+                and recon.get("arithmetic_passed") is True
             ):
                 clean_count += 1
             continue
