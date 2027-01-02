@@ -800,9 +800,13 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
+        bundle_root_urls: set[str] = set()
 
         def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]]) -> None:
             if not source_url:
+                return
+            if source_url in bundle_root_urls:
+                emit_audit(f"[H1.2] bundle root URL cannot be used as citation evidence: {source_url}")
                 return
             if source_url in pages_by_url:
                 emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
@@ -842,28 +846,30 @@ def validate_record(
                     f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch: raw={actual_sha} vs parsed={expected_sha}"
                 )
 
-            if isinstance(manifest, dict) and lpa_code in manifest:
-                m_entry = manifest.get(lpa_code)
-                if isinstance(m_entry, dict):
-                    m_sha = m_entry.get("sha256")
-                    m_lp = m_entry.get("local_path")
-                    m_url = str(m_entry.get("url") or "")
-                    if m_sha and (not m_lp or Path(str(m_lp)).name == resolved.name):
-                        if actual_sha.lower() != str(m_sha).lower():
-                            emit_audit(
-                                f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch vs raw/manifest.json: raw={actual_sha} vs manifest={m_sha}"
-                            )
-                    if m_url == doc_url and m_lp:
-                        try:
-                            m_resolved = _resolve_raw_path(str(m_lp), raw_dir)
-                        except ValueError as exc:
-                            emit_audit(f"[H1.2] raw/manifest.json: {exc}")
+            m_entry_value = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+            m_entry = m_entry_value if isinstance(m_entry_value, dict) else None
+            manifest_matches_document = False
+            if m_entry is not None:
+                m_sha = m_entry.get("sha256")
+                m_lp = m_entry.get("local_path")
+                m_url = str(m_entry.get("url") or "")
+                if m_sha and (not m_lp or Path(str(m_lp)).name == resolved.name):
+                    if actual_sha.lower() != str(m_sha).lower():
+                        emit_audit(
+                            f"[H1.2] source_documents[{doc_idx}] SHA-256 mismatch vs raw/manifest.json: raw={actual_sha} vs manifest={m_sha}"
+                        )
+                if m_url == doc_url and m_lp:
+                    try:
+                        m_resolved = _resolve_raw_path(str(m_lp), raw_dir)
+                    except ValueError as exc:
+                        emit_audit(f"[H1.2] raw/manifest.json: {exc}")
+                        continue
+                    if m_resolved == resolved:
+                        manifest_matches_document = True
+                        m_file_type = str(m_entry.get("file_type") or "").lower()
+                        if m_file_type != file_type.lower():
+                            emit_audit(f"[H1.2] source_documents[{doc_idx}]: file_type does not match raw/manifest.json")
                             continue
-                        if m_resolved == resolved:
-                            m_file_type = str(m_entry.get("file_type") or "").lower()
-                            if m_file_type != file_type.lower():
-                                emit_audit(f"[H1.2] source_documents[{doc_idx}]: file_type does not match raw/manifest.json")
-                                continue
 
             try:
                 extracted_pages = _extract_document_pages(resolved, file_type)
@@ -875,7 +881,7 @@ def validate_record(
             if file_type.lower() == "html":
                 try:
                     bundled_pages = _html_bundle_pages(extracted_pages.get("html", ""), doc_url)
-                    bundle_manifest = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+                    bundle_manifest = m_entry if manifest_matches_document else None
                     expected_subpages = bundle_manifest.get("subpage_urls") if isinstance(bundle_manifest, dict) else None
                     if expected_subpages is not None:
                         if (
@@ -900,6 +906,12 @@ def validate_record(
                             or _resolve_raw_path(str(bundle_manifest.get("local_path") or ""), raw_dir) != resolved
                         ):
                             raise ValueError("HTML bundle requires matching source and manifest provenance")
+                        if doc_url in pages_by_url:
+                            pages_by_url.pop(doc_url, None)
+                            raise ValueError("HTML bundle root URL collides with another source")
+                        if doc_url in bundle_root_urls:
+                            raise ValueError("HTML bundle root URL collides with another source")
+                        bundle_root_urls.add(doc_url)
                     else:
                         _register_source_url(doc_url, entry)
                     if any(page_url in pages_by_url for page_url in bundled_pages):
