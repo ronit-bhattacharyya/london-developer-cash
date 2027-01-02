@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-EMAIL_RE = re.compile(r"^[a-z0-9._-]+@[a-z0-9.-]+\.gov\.uk$")
+EMAIL_RE = re.compile(r"^[a-z0-9._-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.gov\.uk$")
 
 
 def _missing_2025_26_codes() -> list[str]:

@@ -36,7 +36,7 @@ I am writing to request an internal review of [Authority Name]'s handling of my 
 
 Under Section 10(1) of the Freedom of Information Act 2000 and Regulation 5(2) of the Environmental Information Regulations 2004, the authority should have responded promptly and within 20 working days. No substantive response has been received.
 
-Please provide the requested information without further delay. If no response is received within 10 working days, I may refer the delay to the Information Commissioner's Office (ICO).
+Please complete the internal review and provide the requested information within 20 working days (in line with ICO Section 45 Code of Practice guidance), after which I may refer the matter to the Information Commissioner's Office (ICO).
 
 Yours faithfully,
 [Applicant Name]
