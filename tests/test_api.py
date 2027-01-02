@@ -1287,11 +1287,14 @@ def test_blank_query_browse_sort_pagination_and_isolation(
     ws = tc.post("/api/search", json={"query": "   ", "top_k": 50}).json()
     assert [r["pot_id"] for r in ws["results"]] == [r["pot_id"] for r in data["results"]]
 
-    # Bounded offset pagination slices the exact same ordered list
+    # Bounded offset pagination slices the exact same ordered list; total_matches exceeds page size
     p1 = tc.post("/api/search", json={"query": "", "top_k": 2, "offset": 0}).json()
     p2 = tc.post("/api/search", json={"query": "", "top_k": 2, "offset": 2}).json()
-    assert p1["total_matches"] == data["total_matches"]
+    assert len(p1["results"]) == 2
+    assert p1["total_matches"] == data["total_matches"] > len(p1["results"])
     assert p2["offset"] == 2
+    assert "headline_quarantined" not in p1
+    assert all("headline_quarantined" not in r for r in p1["results"])
     assert [r["pot_id"] for r in p1["results"] + p2["results"]] == [
         r["pot_id"] for r in data["results"][:4]
     ]
@@ -1307,12 +1310,23 @@ def test_blank_query_browse_sort_pagination_and_isolation(
         "Upcoming soon", "Upcoming later", "Expired earlier", "Undated largest",
     ]
 
-    # total_matches reflects post-deadline-window count while invalid sort_by / top_k > 50 fail validation
+    # total_matches reflects post-deadline-window count while deadline_coverage stays pre-window
     sw_window = tc.post("/api/search", json={"query": "", "borough": "Southwark", "max_clawback_months": 12}).json()
     assert sw_window["total_matches"] == 1
+    assert sw_window["deadline_coverage"]["eligible_records"] == 4
     assert sw_window["results"][0]["site_address"] == "Upcoming soon"
     assert tc.post("/api/search", json={"query": "", "sort_by": "invalid_sort"}).status_code == 422
     assert tc.post("/api/search", json={"query": "", "top_k": 51}).status_code == 422
+
+    # Engine validates sort_by/offset directly and still requires explicit query argument
+    eng = LCCRetrievalEngine(db_path)
+    try:
+        with pytest.raises(ValueError, match="Unsupported sort_by"):
+            eng.search("", sort_by="bogus")
+        with pytest.raises(ValueError, match="offset"):
+            eng.search("", offset=-1)
+    finally:
+        eng.close()
 
     # Unpublished authority still abstains safely on blank query (discovered dynamically)
     missing_lpa = next(b for b in tc.get("/api/boroughs").json()["boroughs"] if b["compliance_status"] == "missing_2025_26")

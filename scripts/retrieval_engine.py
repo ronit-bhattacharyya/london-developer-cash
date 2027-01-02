@@ -1417,9 +1417,11 @@ class LCCRetrievalEngine:
                 pass
         return []
 
+    VALID_SORT_MODES = frozenset({"relevance", "amount_desc", "amount_asc", "deadline_asc"})
+
     def search(
         self,
-        query: str = "",
+        query: str,
         borough: str | None = None,
         funding_stream: str | None = None,
         category: str | None = None,
@@ -1432,20 +1434,24 @@ class LCCRetrievalEngine:
     ) -> dict[str, Any]:
         """Search or browse verified public transport funding pots.
 
-        When ``query`` is blank, enters browse mode: skips FTS5/TF-IDF scoring,
-        enforces the same SQL authority/quarantine/status filters, and defaults
-        to ``sort_by="amount_desc"``. ``deadline_asc`` orders upcoming expiry
-        dates soonest first, then past deadlines, then records without a
-        recorded deadline (breaking ties by ``amount_gbp`` descending).
+        ``query`` is a required argument; passing an explicit empty string
+        (``""``) enters browse mode, which skips FTS5/TF-IDF scoring, enforces
+        the same SQL authority/quarantine/status filters, and defaults to
+        ``sort_by="amount_desc"``. ``deadline_asc`` orders upcoming expiry
+        dates soonest first, then past expiry dates, then undated records
+        (tie-breaking by ``amount_gbp`` descending).
 
-        ``total_matches`` counts records remaining after all active filters
-        (including ``max_clawback_months``) and before ``offset``/``top_k``
-        pagination, whereas ``deadline_coverage`` measures the full ranked scope
-        before the ``max_clawback_months`` filter.
+        ``deadline_coverage`` is computed over the ranked scope before the
+        ``max_clawback_months`` filter. ``total_matches`` is the post-filter
+        count after applying ``max_clawback_months`` and before applying
+        ``offset``/``top_k`` pagination.
         """
         t0 = time.perf_counter()
         today = dt.date.today()
-        offset = max(0, int(offset))
+        if sort_by is not None and sort_by not in self.VALID_SORT_MODES:
+            raise ValueError(f"Unsupported sort_by value: {sort_by!r}")
+        if offset < 0:
+            raise ValueError("offset must be >= 0")
         query_clean = (query or "").strip()
         is_browse = not bool(query_clean)
 
