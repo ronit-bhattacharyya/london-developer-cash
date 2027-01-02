@@ -17,10 +17,25 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def _ignore_transient_sync_artifacts(directory: str, names: list[str]) -> set[str]:
+    """Keep local staging snapshots out of synthetic test fixtures."""
+    if Path(directory).name != "data":
+        return set()
+    return {
+        name
+        for name in names
+        if name.startswith(".lcc-stage-") or name == ".lcc-promotion.lock"
+    }
+
+
 def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
     """Use all 35 authorities and the real canonical retrieval suite, never live sources."""
     for name in ("scripts", "config", "eval", "parsed", "data", "sample_data"):
-        shutil.copytree(REPO_ROOT / name, tmp_path / name)
+        shutil.copytree(
+            REPO_ROOT / name,
+            tmp_path / name,
+            ignore=_ignore_transient_sync_artifacts,
+        )
     raw_dir = tmp_path / "raw"
     raw_dir.mkdir()
     manifest = {}
@@ -123,10 +138,10 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
 
     tampered_parsed = tmp_path / "tampered-parsed"
     shutil.copytree(REPO_ROOT / "parsed", tampered_parsed)
-    hounslow = tampered_parsed / "E09000018.json"
-    hounslow_record = json.loads(hounslow.read_text(encoding="utf-8"))
-    hounslow_record["reconciliation_checks"]["flags"].append("fixture-only snapshot change")
-    hounslow.write_text(json.dumps(hounslow_record), encoding="utf-8")
+    wandsworth = tampered_parsed / "E09000032.json"
+    wandsworth_record = json.loads(wandsworth.read_text(encoding="utf-8"))
+    wandsworth_record["transport_and_active_travel_pots"][0]["description"] += " fixture-only snapshot change"
+    wandsworth.write_text(json.dumps(wandsworth_record), encoding="utf-8")
     try:
         evaluate(
             db,
@@ -135,7 +150,7 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
             require_quarantine_references=True,
         )
     except ValueError as exc:
-        assert "production index does not match the exact parsed snapshot" in str(exc)
+        assert "production index content differs from parsed snapshot in table parsed_snapshot_records" in str(exc)
     else:
         raise AssertionError("candidate index/parsed snapshot mismatch was not rejected")
 

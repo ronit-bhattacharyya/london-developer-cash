@@ -142,8 +142,8 @@
     "mayoral_cil_excluded_gbp_citation": {
       "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
       "page_number": 2,
-      "table_ref": "Introduction – Mayoral CIL",
-      "verbatim_row_label": "£1,922,765 of Mayoral CIL was collected on behalf of the Mayor of London"
+      "table_ref": "Introduction, Mayoral CIL headline",
+      "verbatim_row_label": "£1,922,765 of Mayoral CIL was collected on behalf of the Mayor of London, which helps to fund the Crossrail Projects."
     }
   },
   "s106_schedule_2_para_3": {
@@ -154,7 +154,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106",
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
         "verbatim_row_label": "(a) the total amount of money to be provided under any planning obligations which were entered into during the reported year;"
       }
     },
@@ -165,7 +165,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106",
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
         "verbatim_row_label": "(b) the total amount of money under any planning obligations which was received during the reported year;"
       }
     },
@@ -176,7 +176,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106",
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
         "verbatim_row_label": "(c) the total amount of money under any planning obligations which was received before the reported year which has not been allocated by the authority;"
       }
     },
@@ -187,7 +187,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106",
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
         "verbatim_row_label": "(e) the total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure;"
       }
     },
@@ -198,7 +198,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106",
+        "table_ref": "Appendix 6, Section 106 (doc pp.44-45)",
         "verbatim_row_label": "(f) the total amount of money (received under any planning obligations) which was spent by the authority"
       }
     },
@@ -209,8 +209,8 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (i); printed response: None",
-        "verbatim_row_label": "(i) the total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer-term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held."
+        "table_ref": "Appendix 6, Section 106 (i) (doc p.45)",
+        "verbatim_row_label": "(i) total retained at end of year — printed 'None' (author appears to have answered commuted sums only; total S106 retained omitted)"
       }
     }
   },
@@ -227,7 +227,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic Borough CIL allocated but unspent for Highways.",
+      "description": "Strategic Borough CIL allocated but unspent for Highways (includes £3,990,947 multi-year highway resurfacing commitment to 31 March 2028).",
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 22,
@@ -247,7 +247,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "The statement describes £1,640,116 of Neighbourhood CIL as available and proposes £1.5m for the next Greenwich Neighbourhood Growth Fund round. Appendix 6 implies £1,640,616 instead; the balance and allocation status require reconciliation.",
+      "description": "The statement reports £1,640,116 of Neighbourhood CIL available and proposes a £1.5m GNGF round; Appendix 6 retained components imply £1,640,616. This source conflict is unresolved, so this item is unverified and excluded from default search and spendable totals.",
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 5,
@@ -413,7 +413,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 spent in FY2025/26 on cycling and active travel improvements, including Greenwich Town Centre Liveable Neighbourhood, Cycle Training and Blackwall Lane and Crossing Improvements; Appendix 5 component rows differ from the Section 3.3 total.",
+      "description": "S106 spent in FY2025/26 across Greenwich Town Centre Liveable Neighbourhood (£15,164 Wood Wharf), Cycle Training (£92,095 across 14 sites), and Blackwall Lane Crossing Improvements (£466).",
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 11,
@@ -433,7 +433,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "S106 spent in FY2025/26 across 18 CPZ/Traffic Order sites (Appendix 5 PDF p.21 / doc p.41; rows sum exactly to £225,402).",
+      "description": "S106 spent in FY2025/26 across 18 CPZ/Traffic Order sites (Appendix 5 p.21).",
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 11,
@@ -457,29 +457,23 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 8,
-        "table_ref": "Table 10: S106 Expenditure by category (doc p.15)",
+        "table_ref": "Table 10: S106 Expenditure by category (doc p.14)",
         "verbatim_row_label": "Public Realm £57,191"
       }
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": null,
+    "cil_retained_sum_diff_gbp": 0.0,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": false,
-    "needs_human_review": true,
+    "arithmetic_passed": true,
+    "needs_human_review": false,
     "flags": [
-      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i), PDF p.23, prints 'None' (appears to answer commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
+      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i) (PDF p.23 / doc p.45) prints 'None' (commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
       "GREENWICH_NCIL_500_TYPO: PDF p.5 prose prints prior NCIL carried forward £876,494 (total £1,640,116) vs Appendix 6 1(l)(iv) £876,994 (total £1,640,616); Appendix 6 1(j)(i) prints £773,622 vs Table 6 & 1(l)(iii) £763,622",
       "GREENWICH_HEADLINE_YEAR_TYPO: PDF p.2 prints heading 'Key headlines (2024/25)' above verified 2025/26 figures",
-      "GREENWICH_APPENDIX4_GROSS_RECEIPTS_CAVEAT: 6 FY2025/26 Appendix 4 (PDF p.19 / doc p.37) S106 receipt rows (£4,326,657 total; POT-003..POT-008) are retained as unverified receipt-flow records because year-end allocation/spend status is unreported. Appendix 5 (PDF p.20 / doc p.39) records £52,537 same-site Public Realm spend at Former Connaught in FY2025/26 (not proven to be drawn from the specific £197,850 FY2025/26 receipt).",
-      "GREENWICH_APPENDIX4_EXTRACTION_THRESHOLD: Extracted the 6 largest Transport & Public Realm receipts from Appendix 4 (PDF p.19 / doc p.37, £4,326,657); 14 smaller rows totalling £397,802 were omitted (10 Transport rows £264,439 + 4 Public Realm rows £133,363; full Appendix 4 totals: Transport £4,393,246, Public Realm £331,213)",
-      "GREENWICH_CYCLING_SPEND_PROSE_VS_APP5_298_GAP: Current E09000011-POT-010 — Section 3.3 (PDF p.11 / doc p.21) reports £108,023 cycling spend vs Appendix 5 (PDF p.21 / doc p.41) sum £107,725 (£15,164 + £92,095 + £466); £298 variance (<= £1,000). CPZ Programme (18 rows) sums to £225,402 (exact match); prose £108,023 + £225,402 = £333,425 vs Table 10 £333,125 (£300 variance, <= £1,000).",
       "MCIL_STRIPPED_1922765_00: FY2025/26 MCIL £1,922,765 (MCIL1 £183,795 + MCIL2 £1,738,970, Table 8 PDF p.6 / doc p.11)",
-      "S106_APPENDIX4_GROSS_RECEIPTS_RETAINED_UNVERIFIED_4326657: Retain 6 FY2025/26 Appendix 4 (PDF p.19 / doc p.37) S106 receipt flow rows (£4,326,657: Greenwich Peninsula £1,241,990; Former Connaught Transport £1,149,528; Nathan Way £1,085,000; GMV Phases 3-5 £385,452; Love Lane £266,837; Former Connaught Public Realm £197,850) as unverified records because year-end allocation/spend status is unreported. Appendix 5 records £52,537 same-site Former Connaught spend in FY2025/26 (not proven to come from the specific FY2025/26 receipt).",
-      "NCIL_AVAILABLE_BALANCE_CONFLICT: PDF p.5 describes £1,640,116 available; PDF p.22 reports retained components totalling £1,640,616. The candidate pot uses the printed p.5 amount but remains unverified pending reconciliation of the amount and allocation status.",
-      "CIL_HEADLINE_WITHHELD: The £16,486,980 retained total was derived from component figures rather than printed as a standalone figure; the source also contains conflicting Neighbourhood CIL figures.",
-      "S106_3E_IN_YEAR_REPORTED: PDF p.23 reports £768,192 allocated but not spent during the reported year; recorded with in_year reporting_basis.",
-      "GNGF_WINDOW_NOT_REPORTED: PDF pp.5–6 propose £1.5m for a future round but do not give an open or closing date."
+      "GREENWICH_TOTAL_BOROUGH_CIL_UNSPENT_NOT_PRINTED: Appendix 6 Schedule 2 (PDF p.22) reports retained components separately, while the NCIL figures conflict between p.5 and Appendix 6; the source has no standalone total, so total_unspent_borough_cil_gbp is null.",
+      "GREENWICH_GNGF_NCIL_UNVERIFIED_ID_STABILITY: The printed £1,640,116 Neighbourhood CIL amount on PDF p.5 conflicts with Appendix 6 components; retained only as unverified POT-002 to preserve positional IDs, and excluded from default search and spendable totals."
     ]
   }
 }

@@ -387,6 +387,16 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert default["quarantined"] is True
     assert default["results"] == []
     assert all(result["status"] != "unverified" for result in default["results"])
+    assert all(result["pot_id"] != "E09000011-POT-002" for result in default["results"])
+
+    waltham_forest = client.post(
+        "/api/search",
+        json={
+            "query": "Leyton Blackhorse walking and cycling S106 allocation",
+            "borough": "Waltham Forest",
+        },
+    ).json()
+    assert all(result["pot_id"] != "E09000031-POT-011" for result in waltham_forest["results"])
 
     explicit = client.post(
         "/api/search", json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"}
@@ -415,7 +425,26 @@ def test_unverified_review_queue_on_synthetic_index(tmp_path: Path, monkeypatch:
         json={"query": "Greenwich Neighbourhood Growth Fund", "borough": "Greenwich", "status": "unverified"},
     ).json()
     assert explicit["results"]
+    assert any(result["pot_id"] == "E09000011-POT-002" for result in explicit["results"])
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
+
+    inferred_default = client.post(
+        "/api/search",
+        json={
+            "query": "Greenwich S106 transport contribution from Former Connaught Morris Walk and Maryon Road Grove Estates received"
+        },
+    ).json()
+    assert inferred_default["lpa_code"] == "E09000011"
+    assert all(result["pot_id"] != "E09000011-POT-003" for result in inferred_default["results"])
+    inferred_review_queue = client.post(
+        "/api/search",
+        json={
+            "query": "Greenwich S106 transport contribution from Former Connaught Morris Walk and Maryon Road Grove Estates received",
+            "status": "unverified",
+        },
+    ).json()
+    assert inferred_review_queue["lpa_code"] == "E09000011"
+    assert any(result["pot_id"] == "E09000011-POT-003" for result in inferred_review_queue["results"])
 
 
 def test_opdc_s106_cross_authority_totals_are_withheld(client: TestClient) -> None:

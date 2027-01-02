@@ -211,6 +211,12 @@ def init_db(conn: sqlite3.Connection) -> None:
             source_url TEXT
         );
 
+        CREATE TABLE parsed_snapshot_records (
+            lpa_code TEXT PRIMARY KEY,
+            source_filename TEXT NOT NULL,
+            sha256 TEXT NOT NULL
+        );
+
         CREATE TABLE hotspots (
             id TEXT PRIMARY KEY,
             rank INTEGER NOT NULL,
@@ -344,8 +350,13 @@ def build_index(
     quarantined_lpas = 0
 
     for fpath in sorted(parsed_dir.glob("*.json")):
-        rec = json.loads(fpath.read_text(encoding="utf-8"))
+        parsed_bytes = fpath.read_bytes()
+        rec = json.loads(parsed_bytes)
         code = rec["lpa_code"]
+        conn.execute(
+            "INSERT INTO parsed_snapshot_records VALUES (?, ?, ?)",
+            (code, fpath.name, hashlib.sha256(parsed_bytes).hexdigest()),
+        )
         cil = rec.get("cil_schedule_2_para_1") or {}
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
