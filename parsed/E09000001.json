@@ -341,7 +341,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Pooled unspent S106 allocations for Local Community Environment and Transport Improvements (total allocated £94,402,716.79; unspent £21,695,693.33; Table 5 prints date typo '31/05/2026').",
+      "description": "Pooled unspent S106 allocations for Local Community Environment and Transport Improvements (total allocated £94,402,716.79; unspent £21,695,693.33; Table 5 title says “as at 31 March 2026” while the allocation column headings say “at 31/05/2026”; source date conflict unresolved).",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 25,
