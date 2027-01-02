@@ -31,8 +31,10 @@ from typing import Any
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
+    from .publication_provenance import is_verified_main_ifs_source, load_manifest, publication_timing_error
 else:
     from city_s106_exception import city_s106_exception_key
+    from publication_provenance import is_verified_main_ifs_source, load_manifest, publication_timing_error
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
@@ -328,6 +330,8 @@ def build_index(
     raw_pots: list[dict[str, Any]] = []
     skipped_mcil = 0
     quarantined_lpas = 0
+    raw_root = Path(__file__).resolve().parent.parent / "raw"
+    raw_manifest = load_manifest(raw_root)
 
     for fpath in sorted(parsed_dir.glob("*.json")):
         rec = json.loads(fpath.read_text(encoding="utf-8"))
@@ -336,7 +340,30 @@ def build_index(
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
         docs = rec.get("source_documents") or []
-        main_url = docs[0]["url"] if docs else None
+        timing_error = publication_timing_error(
+            rec.get("compliance_status"), rec.get("publication_date"), rec.get("reporting_year")
+        )
+        if timing_error:
+            raise ValueError(f"{code}: {timing_error}")
+        if rec.get("compliance_status") == "published_date_unknown":
+            domain = lpa_registry.get(code, {}).get("primary_domain") or ""
+            main_ifs = next(
+                (
+                    doc
+                    for doc in docs
+                    if is_verified_main_ifs_source(
+                        doc, code, domain, rec.get("reporting_year"), raw_manifest.get(code), raw_root
+                    )
+                ),
+                None,
+            )
+            if not main_ifs:
+                raise ValueError(
+                    f"{code}: published_date_unknown requires a 2025/26 main IFS matching the council source manifest"
+                )
+            main_url = main_ifs["url"]
+        else:
+            main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
         if needs_review:
