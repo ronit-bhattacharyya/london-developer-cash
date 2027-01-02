@@ -43,11 +43,12 @@ def _init_db(
 
 def test_valid_snapshot_with_late_publication_and_uri_chars(tmp_path: Path) -> None:
     db = tmp_path / "ok#1.db"
-    lpas_csv = _write_csv(tmp_path / "lpas.csv", ["E09000028", "E09000008", "E09000009", "E09000010", "MDC-LLDC"])
+    lpas_csv = _write_csv(tmp_path / "lpas.csv", ["E09000028", "E09000001", "E09000008", "E09000009", "E09000010", "MDC-LLDC"])
     _init_db(
         db,
         [
             ("E09000028", "Southwark", "published_on_time", 0),
+            ("E09000001", "City", "published_date_unknown", 1),
             ("E09000010", "Enfield", "published_late", 0),
             ("E09000008", "Croydon", "published_on_time", 1),
             ("E09000009", "Ealing", "missing_2025_26", 0),
@@ -58,10 +59,11 @@ def test_valid_snapshot_with_late_publication_and_uri_chars(tmp_path: Path) -> N
     )
     snap = summarize(db, lpas_csv=lpas_csv)
     assert snap["checks"]["valid_database_built_at_utc"] is True
-    assert snap["counts"]["published_authorities"] == 3
+    assert snap["counts"]["published_authorities"] == 4
     assert snap["counts"]["published_on_time_authorities"] == 2
     assert snap["counts"]["published_late_authorities"] == 1
-    assert snap["counts"]["published_but_quarantined"] == 1
+    assert snap["counts"]["published_date_unknown_authorities"] == 1
+    assert snap["counts"]["published_but_quarantined"] == 2
     assert snap["counts"]["published_not_quarantined"] == 2
     assert snap["counts"]["indexed_pot_rows"] == 2
     assert snap["counts"]["builder_reported_skipped_mcil"] is None

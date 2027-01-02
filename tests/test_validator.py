@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import scripts.extract_and_validate as validator_module
 from scripts.extract_and_validate import (
     _amount_appears_on_page,
     _amount_in_pound_million_cell,
@@ -19,9 +20,38 @@ from scripts.extract_and_validate import (
     extract_docx_pages_with_table_breaks,
     validate_record,
 )
+from scripts.publication_provenance import is_verified_main_ifs_source
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
+TEST_PUBLICATION_BYTES = b"Synthetic Westminster 2025/26 Infrastructure Funding Statement source."
+TEST_PUBLICATION_SHA256 = hashlib.sha256(TEST_PUBLICATION_BYTES).hexdigest()
+
+
+@pytest.fixture
+def publication_raw_dir(tmp_path: Path) -> Path:
+    raw_dir = tmp_path / "raw"
+    source_path = raw_dir / "E09000033" / "ifs_2025_26.html"
+    source_path.parent.mkdir(parents=True)
+    source_path.write_bytes(TEST_PUBLICATION_BYTES)
+    manifest = {
+        "E09000033": {
+            "status": "downloaded",
+            "bytes_written": len(TEST_PUBLICATION_BYTES),
+            "url": "https://www.westminster.gov.uk/ifs-2025-26.html",
+            "final_url": "https://www.westminster.gov.uk/ifs-2025-26.html",
+            "sha256": TEST_PUBLICATION_SHA256,
+            "local_path": "raw/E09000033/ifs_2025_26.html",
+            "file_type": "html",
+        }
+    }
+    (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return raw_dir
+
+
+@pytest.fixture(autouse=True)
+def use_synthetic_publication_sources(publication_raw_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(validator_module, "DEFAULT_RAW_DIR", publication_raw_dir)
 
 
 @pytest.mark.parametrize(
@@ -374,18 +404,19 @@ def _money(
 
 def _valid_base_record() -> dict[str, Any]:
     return {
-        "lpa_code": "E09000099",
-        "lpa_name": "Test Borough",
+        "lpa_code": "E09000033",
+        "lpa_name": "Westminster",
         "reporting_year": "2025/26",
         "compliance_status": "published_on_time",
         "publication_date": "2026-12-15",
         "source_documents": [
             {
-                "url": "https://example.gov.uk/ifs-2025-26.pdf",
+                "url": "https://www.westminster.gov.uk/ifs-2025-26.html",
                 "file_type": "html",
-                "sha256": "0" * 64,
-                "local_path": "raw/E09000099/ifs_2025_26.html",
+                "sha256": TEST_PUBLICATION_SHA256,
+                "local_path": "raw/E09000033/ifs_2025_26.html",
                 "doc_role": "main_ifs",
+                "reporting_year": "2025/26",
             }
         ],
         "cil_schedule_2_para_1": {
@@ -451,6 +482,13 @@ def _valid_base_record() -> dict[str, Any]:
     }
 
 
+def _unknown_date_record() -> dict[str, Any]:
+    record = _valid_base_record()
+    record["compliance_status"] = "published_date_unknown"
+    record["publication_date"] = None
+    return record
+
+
 def null_or_str(val: str | None) -> str | None:
     return val
 
@@ -464,6 +502,123 @@ def test_incomplete_pot_citation_fails_even_when_quarantined(quarantined: bool) 
     ok, errors, warnings = validate_record(rec, SCHEMA, audit_strict=True)
     assert not ok
     assert any("pot[0]: incomplete citation" in error for error in errors)
+
+def test_published_without_known_date_is_valid_but_cannot_assert_a_date() -> None:
+    rec = _unknown_date_record()
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert ok, errors
+
+    rec["publication_date"] = "2026-12-29"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("publication_date" in error for error in errors)
+
+    rec["publication_date"] = None
+    rec["source_documents"] = []
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("source_documents" in error for error in errors)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("url", ""), ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
+     ("local_path", "../outside.pdf"), ("local_path", "raw/borough/../../outside.pdf")],
+)
+def test_unknown_publication_date_requires_recorded_provenance(field: str, value: str) -> None:
+    rec = _unknown_date_record()
+    rec["source_documents"][0][field] = value
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("source_documents" in error for error in errors)
+
+
+def test_timed_publication_status_requires_date_and_matches_deadline() -> None:
+    rec = _valid_base_record()
+    rec["publication_date"] = None
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("published_on_time requires an ISO publication_date" in error for error in errors)
+
+    rec["publication_date"] = "2027-01-01"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("requires compliance_status published_late" in error for error in errors)
+
+    rec["compliance_status"] = "published_late"
+    rec["publication_date"] = "2026-12-31"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("requires compliance_status published_on_time" in error for error in errors)
+
+    rec["compliance_status"] = "published_on_time"
+    rec["publication_date"] = "2026-03-31"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok
+    assert any("before the end of reporting year" in error for error in errors)
+
+    rec["publication_date"] = "2026-04-01"
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert ok, errors
+
+
+def test_unknown_date_source_binds_manifest_record_to_local_bytes(tmp_path: Path) -> None:
+    payload = b"Westminster 2025/26 Infrastructure Funding Statement"
+    digest = hashlib.sha256(payload).hexdigest()
+    url = "https://www.westminster.gov.uk/ifs.pdf"
+    local_path = "raw/E09000033/ifs.pdf"
+    doc = {
+        "url": url,
+        "doc_role": "main_ifs",
+        "reporting_year": "2025/26",
+        "sha256": digest,
+        "local_path": local_path,
+        "file_type": "pdf",
+    }
+    manifest_entry = {
+        "status": "downloaded",
+        "bytes_written": len(payload),
+        "url": url,
+        "final_url": url,
+        "sha256": digest,
+        "local_path": local_path,
+        "file_type": "pdf",
+    }
+    source_file = tmp_path / "raw" / "E09000033" / "ifs.pdf"
+    source_file.parent.mkdir(parents=True, exist_ok=True)
+    source_file.write_bytes(payload)
+    assert is_verified_main_ifs_source(
+        doc, "E09000033", "westminster.gov.uk", "2025/26", manifest_entry, tmp_path / "raw"
+    )
+    yearless_doc = dict(doc)
+    yearless_doc.pop("reporting_year")
+    assert not is_verified_main_ifs_source(
+        yearless_doc, "E09000033", "westminster.gov.uk", "2025/26", manifest_entry, tmp_path / "raw"
+    )
+    source_file.write_bytes(b"tampered document")
+    assert not is_verified_main_ifs_source(
+        doc, "E09000033", "westminster.gov.uk", "2025/26", manifest_entry, tmp_path / "raw"
+    )
+    source_file.unlink()
+    assert not is_verified_main_ifs_source(
+        doc, "E09000033", "westminster.gov.uk", "2025/26", manifest_entry, tmp_path / "raw"
+    )
+
+
+@pytest.mark.parametrize("status", ["published_on_time", "published_late", "published_date_unknown"])
+def test_all_published_statuses_require_present_hash_matched_source_bytes(
+    status: str, publication_raw_dir: Path
+) -> None:
+    record = _valid_base_record()
+    record["compliance_status"] = status
+    record["publication_date"] = None if status == "published_date_unknown" else "2026-12-15"
+    source_path = publication_raw_dir / "E09000033" / "ifs_2025_26.html"
+    source_path.unlink()
+
+    ok, errors, _ = validate_record(record, SCHEMA, audit_strict=True, raw_dir=publication_raw_dir)
+
+    assert not ok
+    assert any("local source bytes" in error for error in errors)
 
 
 def test_clean_record_and_story_h2_schema_extensions() -> None:
@@ -567,8 +722,8 @@ def test_h1_1_statutory_invariants(mutator: Any, expected_substring: str) -> Non
 def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_breaks(tmp_path: Path) -> None:
     """#35 / #130: --raw-dir verifies SHA-256, verbatim amount presence, editorial brackets & DOCX <w:tbl> breaks."""
     raw_dir = tmp_path / "raw"
-    lpa_raw = raw_dir / "E09000099"
-    lpa_raw.mkdir(parents=True)
+    lpa_raw = raw_dir / "E09000033"
+    lpa_raw.mkdir(parents=True, exist_ok=True)
 
     html_content = (
         "<html><body>"
@@ -587,8 +742,37 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     sha = hashlib.sha256(html_file.read_bytes()).hexdigest()
 
     rec = _valid_base_record()
-    rec["source_documents"][0]["sha256"] = sha
-    manifest = {"E09000099": dict(rec["source_documents"][0])}
+    source_doc = rec["source_documents"][0]
+    source_doc.update(
+        url="https://www.westminster.gov.uk/ifs-2025-26.html",
+        file_type="html",
+        sha256=sha,
+        local_path="raw/E09000033/ifs_2025_26.html",
+    )
+
+    def replace_source_urls(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key == "source_url" and item:
+                    value[key] = source_doc["url"]
+                else:
+                    replace_source_urls(item)
+        elif isinstance(value, list):
+            for item in value:
+                replace_source_urls(item)
+
+    replace_source_urls(rec)
+    manifest = {
+        "E09000033": {
+            "status": "downloaded",
+            "bytes_written": html_file.stat().st_size,
+            "url": source_doc["url"],
+            "final_url": source_doc["url"],
+            "sha256": sha,
+            "local_path": source_doc["local_path"],
+            "file_type": "html",
+        }
+    }
 
     ok_clean, errs_clean, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_clean is True, errs_clean
@@ -626,7 +810,7 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     assert any("editorial commentary" in e for e in errs_ed)
 
     # 3. SHA-256 mismatch against manifest.json is caught
-    bad_manifest = {"E09000099": {"sha256": "f" * 64, "local_path": "raw/E09000099/ifs_2025_26.html"}}
+    bad_manifest = {"E09000033": {"sha256": "f" * 64, "local_path": "raw/E09000033/ifs_2025_26.html"}}
     ok_sha, errs_sha, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=bad_manifest)
     assert ok_sha is False
     assert any("SHA-256 mismatch vs raw/manifest.json" in e for e in errs_sha)

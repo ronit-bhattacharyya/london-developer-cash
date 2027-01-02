@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import html
 import json
@@ -39,6 +40,8 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
     raw_dir = tmp_path / "raw"
     raw_dir.mkdir()
     manifest = {}
+    with (tmp_path / "config/london_lpas.csv").open(encoding="utf-8", newline="") as fh:
+        primary_domains = {row["lpa_code"]: row["primary_domain"] for row in csv.DictReader(fh)}
     for path in sorted((tmp_path / "parsed").glob("*.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
         code = record["lpa_code"]
@@ -87,8 +90,15 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
         doc.write_bytes(content)
         sha = hashlib.sha256(content).hexdigest()
         local_path = f"raw/{code}/synthetic.html"
-        record["source_documents"] = [{"url": url, "file_type": "html", "sha256": sha, "local_path": local_path}]
-        manifest[code] = {"url": url, "sha256": sha, "local_path": local_path, "file_type": "html"}
+        record["source_documents"] = [{
+            "url": url, "file_type": "html", "sha256": sha, "local_path": local_path,
+            "doc_role": "main_ifs", "reporting_year": "2025/26",
+        }]
+        manifest[code] = {
+            "url": url, "sha256": sha, "local_path": local_path, "file_type": "html",
+            "status": "downloaded_manual", "bytes_written": len(content),
+            "source_page": f"https://{primary_domains[code]}/fixture",
+        }
         path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
     (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     db = tmp_path / "data/lcc_search.db"

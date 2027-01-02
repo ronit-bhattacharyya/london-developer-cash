@@ -23,6 +23,9 @@ jobs:
       - name: Install dependencies and QA tools
         run: pip install -r requirements.txt -r requirements-test.txt ruff mypy pytest httpx
 
+      - name: Fetch and verify published-status source documents
+        run: python scripts/fetch_publication_sources.py --parsed-dir parsed --raw-dir raw
+
       - name: Verify pinned property-test dependency
         run: python -c "import hypothesis; assert hypothesis.__version__ == '6.179.0'; print(f'Hypothesis {hypothesis.__version__} installed')"
 
@@ -81,7 +84,8 @@ jobs:
               try:
                   with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=3) as r:
                       health = json.loads(r.read().decode())
-                      assert r.status == 200 and health["pots_indexed"] > 0, health
+                  assert r.status == 200 and health["pots_indexed"] > 0, health
+                  assert health["lpa_compliance_breakdown"].get("published_date_unknown", 0) > 0, health
                   with urllib.request.urlopen("http://127.0.0.1:8000/api/map", timeout=3) as r:
                       m = json.loads(r.read().decode())
                       assert r.status == 200 and m["counts"]["hotspots"] == 10, m["counts"]

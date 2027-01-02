@@ -21,6 +21,7 @@ import calendar
 import csv
 import datetime as dt
 import hashlib
+import importlib
 import json
 import math
 import re
@@ -28,7 +29,21 @@ import sqlite3
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    is_verified_main_ifs_source: Callable[[Any, str, str, Any, Any, Path], bool]
+    load_manifest: Callable[..., dict[str, Any]]
+    publication_timing_error: Callable[[Any, Any, Any], str | None]
+else:
+    _provenance = importlib.import_module(
+        f"{__package__}.publication_provenance" if __package__ else "publication_provenance"
+    )
+    is_verified_main_ifs_source = _provenance.is_verified_main_ifs_source
+    load_manifest = _provenance.load_manifest
+    publication_timing_error = _provenance.publication_timing_error
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
@@ -302,6 +317,7 @@ def build_index(
     lpas_csv: Path,
     hotspots_json: Path,
     db_path: Path,
+    raw_dir: Path | None = None,
 ) -> dict[str, Any]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
@@ -348,6 +364,8 @@ def build_index(
     raw_pots: list[dict[str, Any]] = []
     skipped_mcil = 0
     quarantined_lpas = 0
+    raw_root = raw_dir or Path(__file__).resolve().parent.parent / "raw"
+    raw_manifest = load_manifest(raw_root)
 
     for fpath in sorted(parsed_dir.glob("*.json")):
         parsed_bytes = fpath.read_bytes()
@@ -361,7 +379,36 @@ def build_index(
         s106 = rec.get("s106_schedule_2_para_3") or {}
         recon = rec.get("reconciliation_checks") or {}
         docs = rec.get("source_documents") or []
-        main_url = docs[0]["url"] if docs else None
+        timing_error = publication_timing_error(
+            rec.get("compliance_status"), rec.get("publication_date"), rec.get("reporting_year")
+        )
+        if timing_error:
+            raise ValueError(f"{code}: {timing_error}")
+        status = rec.get("compliance_status")
+        if status in {"published_on_time", "published_late", "published_date_unknown"}:
+            domain = lpa_registry.get(code, {}).get("primary_domain") or ""
+            main_ifs = next(
+                (
+                    doc
+                    for doc in docs
+                    if is_verified_main_ifs_source(
+                        doc,
+                        code,
+                        domain,
+                        rec.get("reporting_year"),
+                        raw_manifest.get(code),
+                        raw_root,
+                    )
+                ),
+                None,
+            )
+            if not main_ifs:
+                raise ValueError(
+                    f"{code}: {status} requires a 2025/26 main IFS matching the council source manifest and local source bytes"
+                )
+            main_url = main_ifs["url"]
+        else:
+            main_url = docs[0]["url"] if docs else None
 
         needs_review = 1 if recon.get("needs_human_review") else 0
         if needs_review:

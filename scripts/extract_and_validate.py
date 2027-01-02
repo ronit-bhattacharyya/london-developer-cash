@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import re
 import sys
@@ -22,7 +23,7 @@ import zipfile
 from bisect import bisect_left, bisect_right
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlparse, urlsplit
 
 if __package__:
@@ -31,6 +32,24 @@ if __package__:
 else:
     from city_s106_exception import city_s106_exception_key
     from extraction.pagination import extract_html_sections_with_meta
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    DEFAULT_RAW_DIR: Path
+    is_verified_main_ifs_source: Callable[..., bool]
+    load_manifest: Callable[[Path], dict[str, Any]]
+    load_primary_domains: Callable[..., dict[str, str]]
+    publication_timing_error: Callable[[Any, Any, Any], str | None]
+else:
+    _provenance = importlib.import_module(
+        f"{__package__}.publication_provenance" if __package__ else "publication_provenance"
+    )
+    DEFAULT_RAW_DIR = _provenance.DEFAULT_RAW_DIR
+    is_verified_main_ifs_source = _provenance.is_verified_main_ifs_source
+    load_manifest = _provenance.load_manifest
+    load_primary_domains = _provenance.load_primary_domains
+    publication_timing_error = _provenance.publication_timing_error
 
 try:
     import jsonschema
@@ -617,8 +636,11 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
+                blank_balance_cells = bool(
+                    re.search(r"\boutstanding balance\s+-\s+-\s*$", compact_text[max(0, m.start() - 80) : m.start()])
+                ) and not re.match(r"^\s*[*†‡]", after)
                 if (
-                    left.endswith("-")
+                    (left.endswith("-") and not blank_balance_cells)
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
                     or re.match(r"^\s+-", after)
@@ -780,6 +802,7 @@ def validate_record(
     *,
     audit_strict: bool = False,
     raw_dir: Path | None = None,
+    provenance_raw_dir: Path | None = None,
     manifest: dict[str, Any] | None = None,
     ocr_backend: Any = None,
 ) -> tuple[bool, list[str], list[str]]:
@@ -805,6 +828,27 @@ def validate_record(
             errors.append(f"Schema error at {loc}: {err.message}")
 
     status = data.get("compliance_status")
+    timing_error = publication_timing_error(status, data.get("publication_date"), data.get("reporting_year"))
+    if timing_error:
+        errors.append(timing_error)
+    if status in {"published_on_time", "published_late", "published_date_unknown"}:
+        source_raw_dir = provenance_raw_dir or raw_dir or DEFAULT_RAW_DIR
+        source_manifest = manifest if isinstance(manifest, dict) else load_manifest(source_raw_dir)
+        try:
+            primary_domains = load_primary_domains()
+        except OSError:
+            primary_domains = {}
+        code = str(data.get("lpa_code") or "")
+        domain = primary_domains.get(code, "")
+        docs = data.get("source_documents") or []
+        if not any(
+            is_verified_main_ifs_source(
+                doc, code, domain, data.get("reporting_year"), source_manifest.get(code), source_raw_dir
+            )
+            for doc in docs
+        ):
+            errors.append(f"{status} requires a 2025/26 main IFS matching raw/manifest.json and local source bytes")
+
     if status == "missing_2025_26":
         if not isinstance(data.get("transport_and_active_travel_pots"), list) or data["transport_and_active_travel_pots"]:
             errors.append("missing_2025_26 LPA must not contain fabricated 2025/26 transport pots")

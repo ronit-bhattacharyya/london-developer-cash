@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
-def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verified_source_builder):
     source = json.loads((ROOT / "sample_data/parsed/E09000028.json").read_text(encoding="utf-8"))
     template = source["transport_and_active_travel_pots"][0]
     dates = ["2027-01-14", "2027-01-15", "2028-01-15", "2028-01-16", "2029-01-15", "2029-01-16", None]
@@ -28,6 +28,7 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         )
         pot["citation"]["verbatim_row_label"] = f"Fixture {index}"
         source["transport_and_active_travel_pots"].append(pot)
+    verified_source_builder["attach"](source)
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     (parsed / "E09000028.json").write_text(json.dumps(source), encoding="utf-8")
@@ -37,6 +38,7 @@ def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         ROOT / "config/london_lpas.csv",
         ROOT / "config/lcc_danger_hotspots_2026.json",
         db,
+        raw_dir=verified_source_builder["raw_dir"],
     )
     real_date = dt.date
 

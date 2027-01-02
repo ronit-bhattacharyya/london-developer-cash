@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_LPAS_CSV = Path(__file__).resolve().parent.parent / "config" / "london_lpas.csv"
-PUBLISHED_STATUSES = {"published_on_time", "published_late"}
+PUBLISHED_STATUSES = {"published_on_time", "published_late", "published_date_unknown"}
 ALLOWED_STATUSES = PUBLISHED_STATUSES | {"missing_2025_26", "legacy_transition"}
 LEGACY_ONLY_CODES = {"MDC-LLDC"}
 PRODUCTION_REGISTER_COUNT = 35
@@ -146,6 +146,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
                 "published_authorities": len(published_codes),
                 "published_on_time_authorities": statuses.get("published_on_time", 0),
                 "published_late_authorities": statuses.get("published_late", 0),
+                "published_date_unknown_authorities": statuses.get("published_date_unknown", 0),
                 "published_but_quarantined": len(quarantined_published),
                 "published_not_quarantined": len(eligible_published_codes),
                 "missing_current_authorities": len(missing),
@@ -159,7 +160,7 @@ def summarize(db: Path, lpas_csv: Path = DEFAULT_LPAS_CSV) -> dict[str, Any]:
             ],
             "checks": checks,
             "scope_note": (
-                "Manifest integrity (no blanks/duplicates), allowed statuses (including published_late), "
+                "Manifest integrity (no blanks/duplicates), allowed statuses (including unknown publication dates), "
                 "LLDC legacy classification, valid build timestamp, pot ownership against eligible published "
                 "non-quarantined entries, and absence from the pots table are checked. Search-path retrieval "
                 "exclusion, source classifications, and Mayoral CIL pass-through labels are not independently verified here."

@@ -3,7 +3,7 @@
   "lpa_name": "Richmond upon Thames",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2027-01-02T00:27:10Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "pdf",
       "sha256": "bb6ef05e24c115efb0a2f7118ec35aecfa3f0c27ca73a5fc6d2119b1175520ed",
       "local_path": "raw/E09000027/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {

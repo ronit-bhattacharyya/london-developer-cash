@@ -17,6 +17,11 @@ from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def _sample_parsed_dir(tmp_path: Path, verified_source_builder) -> Path:
+    source = REPO_ROOT / "sample_data" / "parsed"
+    return verified_source_builder["copy_parsed_dir"](source, tmp_path / "sample_parsed")
+
+
 @pytest.fixture(scope="module")
 def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""
@@ -57,7 +62,7 @@ def map_client(tmp_path: Path) -> TestClient:
 
 
 @pytest.fixture
-def status_client(tmp_path: Path) -> TestClient:
+def status_client(tmp_path: Path, verified_source_builder) -> TestClient:
     """Exercise status-specific drafts with synthetic pots, independent of live quarantine."""
     record = json.loads((REPO_ROOT / "sample_data" / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
     template = record["transport_and_active_travel_pots"][0]
@@ -71,6 +76,7 @@ def status_client(tmp_path: Path) -> TestClient:
         pot["citation"]["verbatim_row_label"] = label
         pots.append(pot)
     record["transport_and_active_travel_pots"] = pots
+    verified_source_builder["attach"](record)
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
     (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
@@ -78,6 +84,7 @@ def status_client(tmp_path: Path) -> TestClient:
     build_index(
         parsed_dir, REPO_ROOT / "config" / "london_lpas.csv",
         REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_db,
+        raw_dir=verified_source_builder["raw_dir"],
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
@@ -124,7 +131,7 @@ def test_legacy_transition_is_not_labeled_as_quarantined() -> None:
     assert 'borough.compliance_status !== "legacy_transition" &&' in next_page
     assert 'if (b.compliance_status === "legacy_transition") {' in standalone
     assert 'const needsHumanReview = (b) => Boolean(b.needs_human_review);' in standalone
-    assert 'const flagNote = needsHumanReview(b) &&' in standalone
+    assert 'const flagNote = isQuarantined(b) && Array.isArray(b.reconciliation_flags)' in standalone
     assert 'const caveat = isQuarantined(b)' in standalone
     assert 'isQuarantined(activeBoroughMeta) ? (' in next_page
     assert 'needsHumanReview(activeBoroughMeta)' in next_page
@@ -147,6 +154,87 @@ def test_health(client: TestClient) -> None:
     assert data["skipped_mcil"] == 0
     assert "quarantined_lpas" in data
     assert data["quarantined_lpas"] >= 2
+
+
+def test_unknown_publication_date_counts_as_published_and_can_be_quarantined(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_date_unknown"
+    record["publication_date"] = None
+    main_ifs = next(dict(doc) for doc in record["source_documents"] if doc.get("doc_role") == "main_ifs")
+    main_ifs["reporting_year"] = "2025/26"
+    record["source_documents"] = [main_ifs]
+    record["reconciliation_checks"]["needs_human_review"] = True
+    record["reconciliation_checks"]["flags"] = ["Source requires reconciliation"]
+    (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
+    db = tmp_path / "test.db"
+    build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    test_client = TestClient(api_main.app)
+
+    health = test_client.get("/api/health").json()
+    assert health["published_lpas"] == 1
+    assert health["lpa_compliance_breakdown"]["published_date_unknown"] == 1
+    boroughs = test_client.get("/api/boroughs").json()["boroughs"]
+    westminster = next(b for b in boroughs if b["lpa_code"] == "E09000033")
+    assert westminster["compliance_status"] == "published_date_unknown"
+    assert westminster["quarantined"] is True
+    result = test_client.post("/api/search", json={"query": "cycling", "borough": "Westminster"}).json()
+    assert result["quarantined"] is True
+    assert result["abstained"] is True
+    assert result["results"] == []
+
+
+@pytest.mark.parametrize(
+    ("status", "publication_date"),
+    [
+        ("published_on_time", "2026-12-15"),
+        ("published_late", "2027-01-01"),
+        ("published_date_unknown", None),
+    ],
+)
+def test_index_rejects_published_status_without_a_main_source(
+    tmp_path: Path, status: str, publication_date: str | None
+) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = status
+    record["publication_date"] = publication_date
+    record["source_documents"] = []
+    (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
+        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("url", "https://example.gov.uk/ifs.pdf"),
+     ("url", "https://westminster.gov.uk.example.org/ifs.pdf"),
+     ("url", "https://www.westminster.gov.uk\\@example.org/ifs.pdf"),
+     ("url", "https://user@www.westminster.gov.uk/ifs.pdf"),
+     ("url", "https://www.westminster.gov.uk:bad/ifs.pdf"),
+     ("sha256", ""), ("sha256", "g" * 64), ("local_path", ""),
+     ("local_path", "raw/borough/../../outside.pdf"),
+     ("local_path", "raw/E09000009/ifs.pdf"),
+     ("local_path", "raw/E09000033/invalid\u0000.pdf")],
+)
+def test_index_rejects_untrusted_or_incomplete_unknown_date_source(tmp_path: Path, field: str, value: str) -> None:
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    record = json.loads((REPO_ROOT / "parsed" / "E09000033.json").read_text(encoding="utf-8"))
+    record["compliance_status"] = "published_date_unknown"
+    record["publication_date"] = None
+    doc = next(dict(source) for source in record["source_documents"] if source.get("doc_role") == "main_ifs")
+    doc["reporting_year"] = "2025/26"
+    doc[field] = value
+    record["source_documents"] = [doc]
+    (parsed / "E09000033.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match="requires a 2025/26 main IFS matching the council source manifest"):
+        build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv", REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", tmp_path / "test.db")
 
 
 def test_boroughs_scorecard_and_reconciliation_flags(client: TestClient) -> None:
@@ -722,10 +810,10 @@ def test_index_with_non_numeric_scoring_metadata_returns_503(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("defect", ["missing_column", "non_fts", "unindexed_fts", "quoted_unindexed_fts", "contentless_fts", "external_content_fts", "empty_fts", "partial_fts", "stale_fts_content", "corrupt_fts_postings", "missing_idf", "null_idf", "empty_idf", "oversized_idf", "deep_idf"])
-def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
+def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect, verified_source_builder):
     db = tmp_path / "invalid.db"
-    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
-                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    build_index(_sample_parsed_dir(tmp_path, verified_source_builder), REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db, raw_dir=verified_source_builder["raw_dir"])
     conn = sqlite3.connect(db)
     try:
         if defect == "missing_column":
@@ -779,10 +867,10 @@ def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
     assert TestClient(api_main.app).get("/api/health").status_code == 503
 
 
-def test_fts_posting_integrity_is_checked_when_snapshot_signature_changes(tmp_path):
+def test_fts_posting_integrity_is_checked_when_snapshot_signature_changes(tmp_path, verified_source_builder):
     db = tmp_path / "raced-index.db"
-    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
-                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    build_index(_sample_parsed_dir(tmp_path, verified_source_builder), REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db, raw_dir=verified_source_builder["raw_dir"])
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE pots_fts_data SET block=zeroblob(length(block)) "
                      "WHERE id=(SELECT MIN(id) FROM pots_fts_data WHERE id > 10)")
@@ -793,10 +881,10 @@ def test_fts_posting_integrity_is_checked_when_snapshot_signature_changes(tmp_pa
         engine.close()
 
 
-def test_get_engine_closes_after_unexpected_validation_oserror(tmp_path, monkeypatch):
+def test_get_engine_closes_after_unexpected_validation_oserror(tmp_path, monkeypatch, verified_source_builder):
     db = tmp_path / "index.db"
-    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
-                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    build_index(_sample_parsed_dir(tmp_path, verified_source_builder), REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db, raw_dir=verified_source_builder["raw_dir"])
     monkeypatch.setattr(api_main, "DB_PATH", db)
     real_engine = api_main.LCCRetrievalEngine
     closed: list[bool] = []
@@ -838,10 +926,10 @@ def test_fts_external_content_option_detection_includes_quoted_names(option):
 
 
 @pytest.mark.parametrize("promotion_id", [None, "first-promotion"])
-def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypatch, promotion_id):
+def test_promoted_index_fts_validation_is_cached_per_snapshot(tmp_path, monkeypatch, promotion_id, verified_source_builder):
     db = tmp_path / "promoted.db"
-    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
-                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    build_index(_sample_parsed_dir(tmp_path, verified_source_builder), REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db, raw_dir=verified_source_builder["raw_dir"])
     if promotion_id is not None:
         with sqlite3.connect(db) as conn:
             conn.execute("INSERT INTO meta (key, value) VALUES ('sync_promotion_id', ?)", (promotion_id,))
