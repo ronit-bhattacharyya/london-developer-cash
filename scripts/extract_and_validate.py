@@ -273,6 +273,16 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
     return {}
 
 
+def _source_url_key(url: str) -> str:
+    try:
+        parts = urlsplit(url)
+        scheme = parts.scheme.casefold()
+        netloc = parts.netloc.rsplit("@", 1)[-1].casefold().removesuffix(":443" if scheme == "https" else "")
+        return parts._replace(scheme=scheme, netloc=netloc, fragment="").geturl()
+    except ValueError:
+        return url
+
+
 def _html_bundle_pages(raw_html: str, bundle_url: str) -> dict[str, str]:
     """Map marked, same-authority bundled pages to their own canonical HTML."""
     marker_prefixes = list(re.finditer(r"<!--\s*PAGE\b", raw_html, re.IGNORECASE))
@@ -800,24 +810,32 @@ def validate_record(
         lpa_code = str(data.get("lpa_code") or "")
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
-        bundle_root_urls: set[str] = set()
         manifest_entry_for_lpa = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+        bundle_root_url = str(manifest_entry_for_lpa.get("url") or "") if isinstance(manifest_entry_for_lpa, dict) else ""
+        manifest_root_urls = {_source_url_key(bundle_root_url)} if bundle_root_url else set()
         subpage_urls = manifest_entry_for_lpa.get("subpage_urls") if isinstance(manifest_entry_for_lpa, dict) else None
-        manifest_subpage_urls = {url for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
+        manifest_subpage_urls = {_source_url_key(url) for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
 
-        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], *, bundled_page: bool = False) -> None:
+        def _register_source_url(
+            source_url: str,
+            source_entry: tuple[str, dict[int | str, str]],
+            *,
+            bundled_page: bool = False,
+            manifest_source: bool = False,
+        ) -> None:
             if not source_url:
                 return
-            if source_url in bundle_root_urls:
-                emit_audit(f"[H1.2] bundle root URL cannot be used as citation evidence: {source_url}")
+            source_key = _source_url_key(source_url)
+            if source_key in manifest_root_urls and not manifest_source:
+                emit_audit(f"[H1.2] manifest source URL requires its matching manifest path and type: {source_url}")
                 return
-            if source_url in manifest_subpage_urls and not bundled_page:
+            if source_key in manifest_subpage_urls and not bundled_page:
                 emit_audit(f"[H1.2] manifest subpage URL must be registered from its verified bundle: {source_url}")
                 return
-            if source_url in pages_by_url:
+            if source_key in pages_by_url:
                 emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
                 return
-            pages_by_url[source_url] = source_entry
+            pages_by_url[source_key] = source_entry
 
         if not docs:
             emit_audit("[H1.2] --raw-dir was supplied but source_documents is empty")
@@ -912,15 +930,13 @@ def validate_record(
                             or _resolve_raw_path(str(bundle_manifest.get("local_path") or ""), raw_dir) != resolved
                         ):
                             raise ValueError("HTML bundle requires matching source and manifest provenance")
-                        if doc_url in pages_by_url:
-                            pages_by_url.pop(doc_url, None)
+                        bundle_root_key = _source_url_key(doc_url)
+                        if bundle_root_key in pages_by_url:
+                            pages_by_url.pop(bundle_root_key, None)
                             raise ValueError("HTML bundle root URL collides with another source")
-                        if doc_url in bundle_root_urls:
-                            raise ValueError("HTML bundle root URL collides with another source")
-                        bundle_root_urls.add(doc_url)
                     else:
-                        _register_source_url(doc_url, entry)
-                    if any(page_url in pages_by_url for page_url in bundled_pages):
+                        _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
+                    if any(_source_url_key(page_url) in pages_by_url for page_url in bundled_pages):
                         raise ValueError("HTML bundle page collides with another source URL")
                     for page_url, html in bundled_pages.items():
                         text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
@@ -928,7 +944,7 @@ def validate_record(
                 except ValueError as exc:
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
             else:
-                _register_source_url(doc_url, entry)
+                _register_source_url(doc_url, entry, manifest_source=manifest_matches_document)
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")
@@ -942,7 +958,7 @@ def validate_record(
             if not src_url or pnum in (None, "") or not lbl:
                 emit_audit(f"[H1.2] {path}: raw verification requires source_url, page_number, and verbatim_row_label")
                 return
-            doc_entry = pages_by_url.get(src_url)
+            doc_entry = pages_by_url.get(_source_url_key(src_url))
             if doc_entry is None:
                 emit_audit(f"[H1.2] {path}: citation source_url does not match a verified source document")
                 return

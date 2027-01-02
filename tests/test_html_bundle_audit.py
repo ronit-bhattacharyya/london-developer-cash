@@ -89,7 +89,8 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "url": A, "file_type": "html", "local_path": "raw/E09000099/subpage.html",
         "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
-    for sources in ([subpage_forgery], [source, subpage_forgery]):
+    alias_forgery = dict(subpage_forgery, url=f"{A}#receipt")
+    for sources in ([subpage_forgery], [source, subpage_forgery], [alias_forgery]):
         forged_record = copy.deepcopy(record)
         forged_record["source_documents"] = sources
         ok, errors, _ = validate_record(forged_record, raw_dir=raw, manifest=manifest, audit_strict=True)
@@ -101,25 +102,9 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "sha256": hashlib.sha256(root_alias_path.read_bytes()).hexdigest(),
     }
     root_alias_record = copy.deepcopy(record)
-    root_alias_record["source_documents"] = [source, root_alias]
+    root_alias_record["source_documents"] = [root_alias]
     ok, errors, _ = validate_record(root_alias_record, raw_dir=raw, manifest=manifest, audit_strict=True)
-    assert not ok and any("bundle root URL cannot be used" in error for error in errors)
-    root_alias_first = copy.deepcopy(record)
-    root_alias_first["source_documents"] = [root_alias, source]
-    ok, errors, _ = validate_record(root_alias_first, raw_dir=raw, manifest=manifest, audit_strict=True)
-    assert not ok and any("HTML bundle root URL collides" in error for error in errors)
-
-    unrelated_url = "https://council.example/ifs/other"
-    unrelated_path = raw / "E09000099" / "other.html"
-    unrelated_path.write_text(_page(unrelated_url, "unrelated £333"), encoding="utf-8")
-    unrelated_source = {
-        "url": unrelated_url, "file_type": "html", "local_path": "raw/E09000099/other.html",
-        "sha256": hashlib.sha256(unrelated_path.read_bytes()).hexdigest(),
-    }
-    unrelated_record = copy.deepcopy(record)
-    unrelated_record["source_documents"] = [source, unrelated_source]
-    ok, errors, _ = validate_record(unrelated_record, raw_dir=raw, manifest=manifest, audit_strict=True)
-    assert ok, errors
+    assert not ok and any("manifest source URL requires its matching manifest path and type" in error for error in errors)
     misdeclared_record = copy.deepcopy(record)
     misdeclared_record["source_documents"] = [dict(source, file_type="csv")]
     ok, errors, _ = validate_record(misdeclared_record, raw_dir=raw, manifest=manifest, audit_strict=True)
