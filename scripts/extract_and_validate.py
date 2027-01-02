@@ -290,9 +290,8 @@ def _source_url_key(url: str, *, include_query: bool = True) -> str:
     try:
         parts = urlsplit(url)
         scheme = parts.scheme.casefold()
-        netloc = parts.netloc.rsplit("@", 1)[-1].casefold()
-        if scheme == "https" and parts.port == 443:
-            netloc = netloc.rsplit(":", 1)[0]
+        host = (parts.hostname or "").casefold().removesuffix(".")
+        netloc = (f"[{host}]" if ":" in host else host) + (f":{parts.port}" if parts.port is not None and not (scheme == "https" and parts.port == 443) else "")
         path = _normalize_url_component(parts.path)
         if scheme and netloc and not path.startswith("//"):
             path = urlsplit(urljoin(f"{scheme}://{netloc}/", path)).path
