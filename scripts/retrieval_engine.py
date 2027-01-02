@@ -305,14 +305,7 @@ def build_index(
 ) -> dict[str, Any]:
     target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(target_path)
-
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
-        staged_path = Path(directory) / target_path.name
-        summary = _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, staged_path)
-        _replace_staged_index(staged_path, target_path)
-        summary["db_path"] = str(db_path)
-        return summary
+    return _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, target_path)
 
 
 def _normalized_db_path(path: Path) -> str:
@@ -324,7 +317,9 @@ def _normalized_db_path(path: Path) -> str:
 
 
 def _normalized_db_name(name: str) -> str:
-    normalized = os.path.normcase(name)
+    # A case-insensitive POSIX mount can alias a missing live file before
+    # samefile() has an inode to compare. Reject that alias on every platform.
+    normalized = name.casefold()
     return normalized.rstrip(" .") if os.name == "nt" else normalized
 
 
@@ -375,15 +370,37 @@ def _replace_staged_index(staged_path: Path, target_path: Path) -> None:
         return
     directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
     target_directory = os.open(target_path.parent, directory_flags)
-    source_directory = os.open(staged_path.parent, directory_flags)
     try:
-        # Recheck after opening the directory. A later path swap cannot redirect these dir-fd operations.
-        _reject_live_database_parent_target(target_path)
-        os.replace(staged_path.name, target_path.name,
-                   src_dir_fd=source_directory, dst_dir_fd=target_directory)
+        # Compare the opened directory itself with each live database directory.
+        # Checking the path again is insufficient: the parent can be swapped to
+        # a live directory while this fd is opened, then restored before a
+        # pathname check, leaving the rename pinned to the live directory.
+        _reject_live_database_directory_fd(target_path, target_directory)
+        source_directory = os.open(staged_path.parent, directory_flags)
+        try:
+            os.replace(staged_path.name, target_path.name,
+                       src_dir_fd=source_directory, dst_dir_fd=target_directory)
+        finally:
+            os.close(source_directory)
     finally:
-        os.close(source_directory)
         os.close(target_directory)
+
+
+def _reject_live_database_directory_fd(target_path: Path, target_directory: int) -> None:
+    target_identity = os.fstat(target_directory)
+    for live_path in _live_database_paths():
+        if _normalized_db_name(target_path.name) != _normalized_db_name(live_path.name):
+            continue
+        try:
+            live_directory = os.open(live_path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        try:
+            live_identity = os.fstat(live_directory)
+            if (target_identity.st_dev, target_identity.st_ino) == (live_identity.st_dev, live_identity.st_ino):
+                raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+        finally:
+            os.close(live_directory)
 
 
 def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -> None:
@@ -441,8 +458,12 @@ def _windows_replace_in_pinned_directory(staged_path: Path, target_path: Path) -
                               share_all, None, open_existing, file_flag_backup_semantics, None)
     if destination == invalid_handle:
         raise win_error(get_last_error())
-    source = create_file(str(staged_path), 0x10000 | file_read_attributes, share_all,
-                         None, open_existing, 0x80, None)
+    try:
+        source = create_file(str(staged_path), 0x10000 | file_read_attributes, share_all,
+                             None, open_existing, 0x80, None)
+    except BaseException:
+        close_handle(destination)
+        raise
     if source == invalid_handle:
         close_handle(destination)
         raise win_error(get_last_error())
@@ -497,7 +518,24 @@ def _build_index_at_path(
     hotspots_json: Path,
     db_path: Path,
 ) -> dict[str, Any]:
+    """Build privately, then publish through the guarded atomic replacement."""
+    target_path = db_path.parent.resolve() / db_path.name
     _reject_live_database_target(db_path)
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
+        staged_path = Path(directory) / target_path.name
+        summary = _populate_index_at_path(parsed_dir, lpas_csv, hotspots_json, staged_path)
+        _replace_staged_index(staged_path, target_path)
+        summary["db_path"] = str(db_path)
+        return summary
+
+
+def _populate_index_at_path(
+    parsed_dir: Path,
+    lpas_csv: Path,
+    hotspots_json: Path,
+    db_path: Path,
+) -> dict[str, Any]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
         db_path.unlink()

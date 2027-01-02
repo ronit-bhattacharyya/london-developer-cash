@@ -47,6 +47,19 @@ def test_build_index_rejects_missing_live_database_path(tmp_path: Path, monkeypa
     assert not live_db.exists()
 
 
+def test_build_index_rejects_case_alias_of_missing_live_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    alias = live_db.with_name("LCC_SEARCH.DB")
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
+
+    assert not live_db.exists()
+    assert not alias.exists()
+
+
 def test_build_index_rejects_missing_live_database_mount_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db = tmp_path / "data" / "lcc_search.db"
@@ -176,7 +189,7 @@ def test_build_index_atomically_replaces_a_target_symlink(tmp_path: Path, monkey
             pytest.skip("Creating symlinks is unavailable")
         return {"db_path": str(staged)}
 
-    monkeypatch.setattr(retrieval_engine, "_build_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
     retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert target.read_bytes() == b"replacement database" and live_db.read_bytes() == b"live database"
@@ -207,12 +220,54 @@ def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Pat
             target.parent.unlink()
             moved_parent.rename(target.parent)
 
-    monkeypatch.setattr(retrieval_engine, "_build_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "replace", replace_with_parent_swap)
     retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert target.read_bytes() == b"replacement database"
     assert live_db.read_bytes() == b"live database"
+
+
+def test_build_index_rejects_parent_swapped_to_live_while_destination_is_opened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows replacement validates the pinned destination handle")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path / "repo")
+    target = tmp_path / "data" / "lcc_search.db"
+    live_db = tmp_path / "live" / "lcc_search.db"
+    monkeypatch.setenv("LCC_DB_PATH", str(live_db))
+    target.parent.mkdir()
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+    moved_parent = tmp_path / "data-original"
+    real_open, swapped = os.open, False
+
+    def build_stub(_parsed: Path, _lpas: Path, _hotspots: Path, staged: Path) -> dict[str, str]:
+        staged.write_bytes(b"replacement database")
+        return {"db_path": str(staged)}
+
+    def open_with_parent_swap(path: str | os.PathLike[str], flags: int, *args: int, **kwargs: int) -> int:
+        nonlocal swapped
+        if Path(path) == target.parent and not swapped:
+            swapped = True
+            target.parent.rename(moved_parent)
+            target.parent.symlink_to(live_db.parent, target_is_directory=True)
+            try:
+                descriptor = real_open(path, flags, *args, **kwargs)
+            finally:
+                target.parent.unlink()
+                moved_parent.rename(target.parent)
+            return descriptor
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "open", open_with_parent_swap)
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert live_db.read_bytes() == b"live database"
+    assert not target.exists()
 
 
 @pytest.fixture(scope="module")
