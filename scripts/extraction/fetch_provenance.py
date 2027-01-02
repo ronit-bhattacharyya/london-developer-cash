@@ -124,22 +124,45 @@ def record_fetch_provenance(
 
 def extract_html_sections(html_text: str) -> dict[str, str]:
     """Extract HTML text keyed by 'all' plus stable anchor id and data-page attributes."""
-    try:
-        from bs4 import BeautifulSoup
-    except ImportError:
-        return {"all": re.sub(r"<[^>]+>", " ", html_text)}
+    from html.parser import HTMLParser
 
-    soup = BeautifulSoup(html_text, "html.parser")
-    sections: dict[str, str] = {"all": soup.get_text(" ", strip=True)}
-    for elem in soup.find_all(attrs={"data-page": True}):
-        key = str(elem.get("data-page") or "").strip()
-        if key:
-            sections[key] = elem.get_text(" ", strip=True)
-    for elem in soup.find_all(id=True):
-        key = str(elem.get("id") or "").strip()
-        if key and key not in sections:
-            sections[key] = elem.get_text(" ", strip=True)
-    return sections
+    void = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
+    stack: list[tuple[str, str, str]] = []
+    out: dict[str, list[str]] = {"all": []}
+    by_id: dict[str, list[str]] = {}
+
+    class _P(HTMLParser):
+        skip = 0
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            t = tag.lower()
+            self.skip += t in {"script", "style"}
+            if t not in void:
+                am = {k.lower(): (v or "").strip() for k, v in attrs}
+                stack.append((t, am.get("data-page", ""), am.get("id", "")))
+
+        def handle_endtag(self, tag: str) -> None:
+            t = tag.lower()
+            self.skip -= bool(self.skip and t in {"script", "style"})
+            for i in range(len(stack) - 1, -1, -1):
+                if stack[i][0] == t:
+                    del stack[i:]
+                    break
+
+        def handle_data(self, data: str) -> None:
+            txt = "" if self.skip else data.strip()
+            if txt:
+                out["all"].append(txt)
+                for dp in {s[1] for s in stack if s[1] and s[1] != "all"}:
+                    out.setdefault(dp, []).append(txt)
+                for el in {s[2] for s in stack if s[2] and s[2] != "all"}:
+                    by_id.setdefault(el, []).append(txt)
+
+    p = _P(convert_charrefs=True)
+    p.feed(html_text)
+    p.close()
+    res = {k: " ".join(v) for k, v in out.items()}
+    return {**{k: " ".join(v) for k, v in by_id.items()}, **res}
 
 
 def normalize_docx_pagination(
