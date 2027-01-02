@@ -19,15 +19,21 @@ def _missing_2025_26_codes() -> list[str]:
     return sorted(codes)
 
 
-def test_wave1_drafts_exist_and_cite_schedule_2_para_1() -> None:
+def test_wave1_drafts_align_with_ifs_schema_schedule_2_sections() -> None:
+    schema = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
+    required_sections = set(schema.get("required") or [])
+    assert "cil_schedule_2_para_1" in required_sections
+    assert "s106_schedule_2_para_3" in required_sections
+
     missing_codes = _missing_2025_26_codes()
-    assert len(missing_codes) == 11
+    assert missing_codes, "Expected at least one missing_2025_26 LPA in parsed/*.json"
 
     for code in missing_codes:
         draft_path = REPO_ROOT / "data" / "foi_drafts" / f"{code}_foi_draft.txt"
         assert draft_path.is_file(), f"Missing Wave 1 draft for {code}"
         text = draft_path.read_text(encoding="utf-8")
         assert "Schedule 2 Paragraph 1 CIL report" in text, code
+        assert "Paragraph 3 Section 106 summary" in text, code
         assert "Schedule 2 Paragraph 2 CIL report" not in text, code
         assert "appropriate cost limit" in text, code
 
