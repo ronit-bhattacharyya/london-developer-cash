@@ -186,7 +186,7 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
     assert not (tmp_path / "data/.lcc-promotion.lock").exists()
 
 
-@pytest.mark.parametrize("condition", ["raw", "cache", "golden", "golden_content", "parsed", "lock", "inventory"])
+@pytest.mark.parametrize("condition", ["raw", "cache", "golden", "golden_content", "parsed", "lock", "promotion_lock", "inventory"])
 def test_production_rejects_missing_or_untrusted_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, condition: str
 ) -> None:
@@ -205,8 +205,9 @@ def test_production_rejects_missing_or_untrusted_inputs(
         (tmp_path / "eval/golden_queries.json").write_text('{"changed":true}', encoding="utf-8")
     elif condition == "parsed":
         args += ["--parsed-dir", "sample_data/parsed"]
-    elif condition == "lock":
-            (tmp_path / "data/.daily_sync.lock").mkdir()
+    elif condition in {"lock", "promotion_lock"}:
+        lock_name = ".daily_sync.lock" if condition == "lock" else ".lcc-promotion.lock"
+        (tmp_path / "data" / lock_name).mkdir()
     else:
         (tmp_path / "config/london_lpas.csv").write_text("lpa_code\nE09000002\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", args)
