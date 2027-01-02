@@ -792,7 +792,7 @@
         <div class="filters" style="margin-top:0; margin-bottom:12px;">
           <label for="mapBoroughFilter" style="margin:0;">Borough:</label>
           <select id="mapBoroughFilter">
-            <option value="">All 34 London LPAs</option>
+            <option value="">All London planning authorities</option>
           </select>
           <label for="mapStatusFilter" style="margin:0;">Status:</label>
           <select id="mapStatusFilter">
@@ -951,7 +951,7 @@
   </dialog>
 
   <script>
-    const state = { boroughs: [], health: null, changelog: [], refreshStatus: null, mapData: null, mapBoundaries: null, map: null, mapInitialized: false, lastHits: [] };
+    const state = { boroughs: [], health: null, changelog: [], refreshStatus: null, mapData: null, mapBoundaries: null, mapBoundariesError: false, map: null, mapInitialized: false, lastHits: [] };
     let searchVersion = 0;
     let foiVersion = 0;
     let example = { borough: "Southwark", query: document.getElementById("queryInput").value };
@@ -1785,7 +1785,7 @@
       const sel = document.getElementById("mapBoroughFilter");
       if (!sel) return;
       const prev = sel.value;
-      sel.innerHTML = '<option value="">All 34 London LPAs</option>' + state.boroughs
+      sel.innerHTML = '<option value="">All London planning authorities</option>' + state.boroughs
         .filter((b) => b.compliance_status !== "legacy_transition")
         .map((b) => {
           const tag = b.compliance_status === "missing_2025_26" ? " (IFS Missing)" : isQuarantined(b) ? " (Under review)" : "";
@@ -1815,17 +1815,22 @@
     }
 
     async function fetchMapData() {
-      const [mapRes, bndRes] = await Promise.all([fetch("/api/map"), fetch("/api/map/boundaries").catch(() => null)]);
-      if (mapRes && mapRes.ok) state.mapData = await mapRes.json();
-      if (bndRes && bndRes.ok) { try { state.mapBoundaries = await bndRes.json(); } catch {} }
+      const [mapRes, bndRes] = await Promise.all([fetch("/api/map").catch(() => null), fetch("/api/map/boundaries").catch(() => null)]);
+      if (mapRes && mapRes.ok) {
+        try { const d = await mapRes.json(); if (d && typeof d === "object" && Array.isArray(d.records || d.pots)) state.mapData = d; } catch {}
+      }
+      state.mapBoundariesError = true;
+      if (bndRes && bndRes.ok) {
+        try { const b = await bndRes.json(); if (b && b.type === "FeatureCollection" && Array.isArray(b.features)) { state.mapBoundaries = b; state.mapBoundariesError = false; } } catch {}
+      }
       updateMapView(false);
     }
 
     function buildBoroughPopupHtml(b) {
-      const cat = b.map_category || "quarantined";
+      const cat = b.map_category === "published" ? "published" : b.map_category === "missing_ifs" ? "missing_ifs" : "quarantined";
       const badge = cat === "missing_ifs" ? '<span class="pill red">2025/26 IFS Missing</span>'
-        : cat === "quarantined" ? '<span class="pill amber">Under audit review</span>'
-        : '<span class="pill green">Published 2025/26</span>';
+        : cat === "published" ? '<span class="pill green">Published 2025/26</span>'
+        : '<span class="pill amber">Under audit review</span>';
       const srcUrl = safeHttpUrl(b.source_url), submitUrl = safeHttpUrl(b.submit_source_issue_url), validateUrl = safeHttpUrl(b.validate_issue_url);
       let bodyHtml = "";
       if (cat === "missing_ifs") {
@@ -1932,35 +1937,15 @@
       state.map = map;
 
       map.on("load", () => {
-        map.addSource("boroughs", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        map.addSource("opdc", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        map.addLayer({
-          id: "boroughs-fill", type: "fill", source: "boroughs",
-          paint: {
-            "fill-color": ["match", ["get", "fill_tier"], "tier4", "#0f766e", "tier3", "#14b8a6", "tier2", "#5eead4", "tier1", "#ccfbf1", "quarantined", "#f43f5e", "missing_ifs", "#94a3b8", "#e2e8f0"],
-            "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.72, ["match", ["get", "fill_tier"], "tier4", 0.66, "tier3", 0.56, "tier2", 0.50, "tier1", 0.44, "quarantined", 0.22, "missing_ifs", 0.22, 0.12]]
-          }
-        });
-        map.addLayer({
-          id: "boroughs-line", type: "line", source: "boroughs",
-          filter: ["!", ["in", ["get", "fill_tier"], ["literal", ["missing_ifs", "quarantined"]]]],
-          paint: { "line-color": ["case", ["==", ["get", "selected"], 1], "#0f172a", "#334155"], "line-width": ["case", ["==", ["get", "selected"], 1], 3, 1.1], "line-opacity": 0.85 }
-        });
-        map.addLayer({
-          id: "boroughs-dashed-line", type: "line", source: "boroughs",
-          filter: ["in", ["get", "fill_tier"], ["literal", ["missing_ifs", "quarantined"]]],
-          paint: { "line-color": ["match", ["get", "fill_tier"], "quarantined", "#be123c", "#475569"], "line-width": ["case", ["==", ["get", "selected"], 1], 3, 1.4], "line-dasharray": [3, 2], "line-opacity": 0.9 }
-        });
-        map.addLayer({
-          id: "opdc-line", type: "line", source: "opdc",
-          paint: { "line-color": "#4f46e5", "line-width": ["case", ["==", ["get", "selected"], 1], 3, 2], "line-dasharray": [4, 2], "line-opacity": 0.95 }
-        });
-        map.addSource("pots", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        map.addLayer({
-          id: "pots-area-ring", type: "circle", source: "pots",
-          filter: ["==", ["get", "location_scope"], "area_hint"],
-          paint: { "circle-color": "transparent", "circle-radius": ["interpolate", ["linear"], ["get", "amount_gbp"], 10000, 11, 100000, 14, 500000, 18, 2000000, 22, 10000000, 28], "circle-stroke-width": 2, "circle-stroke-color": "#b45309", "circle-stroke-opacity": 0.75 }
-        });
+        const emptyGeo = { type: "geojson", data: { type: "FeatureCollection", features: [] } };
+        map.addSource("boroughs", emptyGeo);
+        map.addSource("opdc", emptyGeo);
+        map.addLayer({ id: "boroughs-fill", type: "fill", source: "boroughs", paint: { "fill-color": ["match", ["get", "fill_tier"], "tier4", "#0f766e", "tier3", "#14b8a6", "tier2", "#5eead4", "tier1", "#ccfbf1", "quarantined", "#f43f5e", "missing_ifs", "#94a3b8", "#e2e8f0"], "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.72, ["match", ["get", "fill_tier"], "tier4", 0.66, "tier3", 0.56, "tier2", 0.50, "tier1", 0.44, "quarantined", 0.22, "missing_ifs", 0.22, 0.12]] } });
+        map.addLayer({ id: "boroughs-line", type: "line", source: "boroughs", filter: ["!", ["in", ["get", "fill_tier"], ["literal", ["missing_ifs", "quarantined"]]]], paint: { "line-color": ["case", ["==", ["get", "selected"], 1], "#0f172a", "#334155"], "line-width": ["case", ["==", ["get", "selected"], 1], 3, 1.1], "line-opacity": 0.85 } });
+        map.addLayer({ id: "boroughs-dashed-line", type: "line", source: "boroughs", filter: ["in", ["get", "fill_tier"], ["literal", ["missing_ifs", "quarantined"]]], paint: { "line-color": ["match", ["get", "fill_tier"], "quarantined", "#be123c", "#475569"], "line-width": ["case", ["==", ["get", "selected"], 1], 3, 1.4], "line-dasharray": [3, 2], "line-opacity": 0.9 } });
+        map.addLayer({ id: "opdc-line", type: "line", source: "opdc", paint: { "line-color": "#4f46e5", "line-width": ["case", ["==", ["get", "selected"], 1], 3, 2], "line-dasharray": [4, 2], "line-opacity": 0.95 } });
+        map.addSource("pots", emptyGeo);
+        map.addLayer({ id: "pots-area-ring", type: "circle", source: "pots", filter: ["==", ["get", "location_scope"], "area_hint"], paint: { "circle-color": "transparent", "circle-radius": ["interpolate", ["linear"], ["get", "amount_gbp"], 10000, 11, 100000, 14, 500000, 18, 2000000, 22, 10000000, 28], "circle-stroke-width": 2, "circle-stroke-color": "#b45309", "circle-stroke-opacity": 0.75 } });
         map.addLayer({
           id: "pots-circles",
           type: "circle",
@@ -2138,7 +2123,8 @@
     }
 
     function _choroplethTier(mapCategory, totalGbp) {
-      if (mapCategory === "missing_ifs" || mapCategory === "quarantined") return mapCategory;
+      if (mapCategory === "missing_ifs") return "missing_ifs";
+      if (mapCategory !== "published") return "quarantined";
       if (totalGbp >= 10000000) return "tier4";
       if (totalGbp >= 2000000) return "tier3";
       if (totalGbp >= 500000) return "tier2";
@@ -2164,19 +2150,20 @@
       const showChoropleth = !showChoroEl || showChoroEl.checked !== false;
       const showPins = !showPinsEl || showPinsEl.checked !== false;
 
-      const londonMatching = (state.mapData.records || state.mapData.pots || []).filter((p) => {
-        if (sFilter && p.funding_stream !== sFilter) return false;
-        return matchesMapStatus(p.status, stFilter);
-      });
+      const mapBoroughMeta = Array.isArray(state.mapData.boroughs) ? state.mapData.boroughs : [];
+      const metaByCode = Object.fromEntries(mapBoroughMeta.map((bm) => [bm.lpa_code, bm]));
+      const londonMatching = (state.mapData.records || state.mapData.pots || []).filter((p) =>
+        (!sFilter || p.funding_stream === sFilter) && matchesMapStatus(p.status, stFilter) && (!mapBoroughMeta.length || (metaByCode[p.lpa_code] && metaByCode[p.lpa_code].map_category === "published"))
+      );
       const statsByLpa = {};
       for (const rec of londonMatching) {
         const st = (statsByLpa[rec.lpa_code] ||= { total_gbp: 0, mapped_gbp: 0, unmapped_gbp: 0, mapped_count: 0, unmapped_count: 0 });
         const amt = parseMoney(rec.amount_gbp) || 0;
         st.total_gbp += amt;
-        if (rec.lat != null && rec.lon != null) { st.mapped_gbp += amt; st.mapped_count += 1; }
-        else { st.unmapped_gbp += amt; st.unmapped_count += 1; }
+        if (rec.lat != null && rec.lon != null) { st.mapped_gbp += amt; st.mapped_count += 1; } else { st.unmapped_gbp += amt; st.unmapped_count += 1; }
       }
-      const allRecords = bFilter ? londonMatching.filter((p) => p.lpa_code === bFilter) : londonMatching;
+      // Exclude MDC-OPDC from London-wide totals unless explicitly selected (prevents overlap double-counting).
+      const allRecords = bFilter ? londonMatching.filter((p) => p.lpa_code === bFilter) : londonMatching.filter((p) => p.lpa_code !== "MDC-OPDC");
       const filteredPots = allRecords.filter((p) => p.lat != null && p.lon != null);
       const unmappedRecords = allRecords.filter((p) => p.lat == null || p.lon == null);
       const filteredHs = (state.mapData.hotspots || []).filter((h) => !bFilter || h.lpa_code === bFilter);
@@ -2184,12 +2171,12 @@
       const mappedSum = filteredPots.reduce((acc, p) => acc + (parseMoney(p.amount_gbp) || 0), 0);
       const unmappedSum = unmappedRecords.reduce((acc, p) => acc + (parseMoney(p.amount_gbp) || 0), 0);
       const fundedLpas = new Set(allRecords.map((r) => r.lpa_code)).size;
-      const mapBoroughMeta = state.mapData.boroughs || [];
       const missingCnt = mapBoroughMeta.filter((b) => b.map_category === "missing_ifs").length;
       const qCnt = mapBoroughMeta.filter((b) => b.map_category === "quarantined").length;
-      const covNote = !bFilter && (missingCnt || qCnt) ? ` • ${missingCnt} IFS missing • ${qCnt} under review` : "";
+      const bndWarn = state.mapBoundariesError ? " • borough boundaries unavailable" : "";
+      const covNote = (!bFilter && (missingCnt || qCnt) ? ` • ${missingCnt} IFS missing • ${qCnt} under review` : "") + bndWarn;
       document.getElementById("mapSummary").textContent =
-        `${gbp(mappedSum + unmappedSum)} total across ${fundedLpas} LPA${fundedLpas === 1 ? "" : "s"} (${filteredPots.length} mapped pin${filteredPots.length === 1 ? "" : "s"} ${gbp(mappedSum)} • ${unmappedRecords.length} wide/unmapped ${gbp(unmappedSum)} • ${filteredHs.length} Hotspots${covNote})`;
+        `${gbp(mappedSum + unmappedSum)} matching filter across ${fundedLpas} LPA${fundedLpas === 1 ? "" : "s"} (${filteredPots.length} mapped pin${filteredPots.length === 1 ? "" : "s"} ${gbp(mappedSum)} • ${unmappedRecords.length} wide/unmapped ${gbp(unmappedSum)} • ${filteredHs.length} Hotspots${covNote})`;
 
       renderMapUnmappedTable(filteredPots, unmappedRecords);
       if (!state.map) return;
@@ -2198,7 +2185,6 @@
       const opdcSrc = typeof state.map.getSource === "function" ? state.map.getSource("opdc") : null;
       let selectedBoundaryGeom = null;
       if (bndSrc && state.mapBoundaries && Array.isArray(state.mapBoundaries.features)) {
-        const metaByCode = Object.fromEntries(mapBoroughMeta.map((bm) => [bm.lpa_code, bm]));
         const bFeats = [], opdcFeats = [];
         for (const feat of state.mapBoundaries.features) {
           const code = feat.properties && feat.properties.lpa_code;

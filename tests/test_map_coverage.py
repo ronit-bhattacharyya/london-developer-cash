@@ -198,14 +198,17 @@ vm.runInContext(`
   state.mapData = {
     boroughs: [
       { lpa_code: 'E09000032', lpa_name: 'Wandsworth', map_category: 'published' }, { lpa_code: 'E09000005', lpa_name: 'Brent', map_category: 'published' },
-      { lpa_code: 'E09000007', lpa_name: 'Camden', map_category: 'missing_ifs', status_caveat: 'Last checked 2026-12-30.' }, { lpa_code: 'MDC-OPDC', lpa_name: 'OPDC', map_category: 'published' }
+      { lpa_code: 'E09000007', lpa_name: 'Camden', map_category: 'missing_ifs', status_caveat: 'Last checked 2026-12-30.' },
+      { lpa_code: 'E09000011', lpa_name: 'Greenwich', map_category: 'quarantined' }, { lpa_code: 'MDC-OPDC', lpa_name: 'OPDC', map_category: 'published' }
     ],
     hotspots: [{ id: 'HS1', lpa_code: 'E09000032', lat: 51.43, lon: -0.16 }],
     records: [
       { pot_id: 'P1', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'Borough_CIL', status: 'allocated_unspent', amount_gbp: 908000, site_address: 'Wandsworth Bridge', lat: 51.464859, lon: -0.187707, location_scope: 'point', description: 'Cycleways', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 5, verbatim_row_label: 'Wandsworth Bridge Cycleways' } },
       { pot_id: 'P2', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'S106', status: 'spent_in_year', amount_gbp: 1071905, site_address: 'Burntwood Lane', lat: 51.4422, lon: -0.170583, location_scope: 'point', description: 'Spent corridor', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 9, verbatim_row_label: 'Burntwood Lane' } },
       { pot_id: 'P3', lpa_code: 'E09000005', lpa_name: 'Brent', funding_stream: 'Neighbourhood_CIL', status: 'unallocated', amount_gbp: 11139587, site_address: 'Borough-wide NCIL Unallocated Pool', lat: null, lon: null, location_scope: 'unmapped', description: 'NCIL pool', citation: { source_url: 'https://brent.gov.uk/ifs.pdf', page_number: 20, verbatim_row_label: 'Unallocated' } },
-      { pot_id: 'P4', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'Borough_CIL', status: 'allocated_unspent', amount_gbp: 23437000, site_address: 'Wandsworth Town Centre', lat: null, lon: null, location_scope: 'unmapped', description: 'Town centre', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 5, verbatim_row_label: 'Wandsworth Town Centre' } }
+      { pot_id: 'P4', lpa_code: 'E09000032', lpa_name: 'Wandsworth', funding_stream: 'Borough_CIL', status: 'allocated_unspent', amount_gbp: 23437000, site_address: 'Wandsworth Town Centre', lat: null, lon: null, location_scope: 'unmapped', description: 'Town centre', citation: { source_url: 'https://wandsworth.gov.uk/ifs.pdf', page_number: 5, verbatim_row_label: 'Wandsworth Town Centre' } },
+      { pot_id: 'P5', lpa_code: 'E09000011', lpa_name: 'Greenwich', funding_stream: 'S106', status: 'unallocated', amount_gbp: 500000, site_address: 'Quarantined Site', lat: 51.49, lon: 0.01, location_scope: 'point', description: 'Quarantined', citation: { source_url: 'https://greenwich.gov.uk/ifs.pdf', page_number: 1, verbatim_row_label: 'Q' } },
+      { pot_id: 'P6', lpa_code: 'MDC-OPDC', lpa_name: 'OPDC', funding_stream: 'S106', status: 'unallocated', amount_gbp: 750000, site_address: 'Old Oak Lane', lat: 51.53, lon: -0.25, location_scope: 'point', description: 'OPDC overlap', citation: { source_url: 'https://london.gov.uk/opdc.pdf', page_number: 4, verbatim_row_label: 'OPDC' } }
     ]
   };
 `, Object.assign(ctx, { __map: fakeMap }));
@@ -230,6 +233,12 @@ assert.strictEqual(vis['pots-circles'], 'none'); assert.strictEqual(vis['borough
 get('mapShowPins').checked = true; ctx.updateMapView(false);
 assert.strictEqual(vis['pots-circles'], 'visible');
 assert.match(ctx.buildPotPopupHtml({ ...potsGeo.features[0].properties, location_scope: 'area_hint' }), /Approximate area \/ corridor marker/);
+// Quarantined P5 and overlap MDC-OPDC P6 excluded from London-wide pins/totals; unknown category fails closed
+assert.strictEqual(ctx._choroplethTier('unexpected_status', 999999), 'quarantined');
+assert.match(ctx.buildBoroughPopupHtml({ lpa_code: 'X', lpa_name: 'Unknown', map_category: 'unexpected' }), /Under audit review/);
+get('mapBoroughFilter').value = 'MDC-OPDC'; ctx.updateMapView(false);
+assert.strictEqual(potsGeo.features.length, 1); assert.strictEqual(potsGeo.features[0].properties.pot_id, 'P6');
+get('mapBoroughFilter').value = ''; ctx.updateMapView(false);
 // Verify popup citation fields (page_number, verbatim_row_label, source_url) are preserved in GeoJSON feature properties & rendered HTML
 const popupHtml = ctx.buildPotPopupHtml(potsGeo.features[0].properties);
 assert.match(popupHtml, /p\.5/);
