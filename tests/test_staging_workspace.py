@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
 import scripts.staging_workspace as staging_workspace
@@ -89,6 +90,28 @@ def test_lock_rejects_symlink_target(tmp_path):
     except OSError:
         pytest.skip("Creating symlinks is unavailable")
     with pytest.raises(RuntimeError, match="symlink"):
+        with staging_workspace._file_lock(lock):
+            pass
+    assert target.read_bytes() == b""
+
+
+def test_lock_rejects_symlink_replaced_during_open(tmp_path, monkeypatch):
+    target, lock = tmp_path / "target", tmp_path / ".daily_sync.lock"
+    target.write_bytes(b"")
+    lock.write_bytes(b"")
+    real_open = staging_workspace.os.open
+
+    def replace_then_open(path, flags, mode=0o777):
+        if Path(path) == lock:
+            lock.unlink()
+            try:
+                lock.symlink_to(target)
+            except OSError:
+                pytest.skip("Creating symlinks is unavailable")
+        return real_open(path, flags, mode)
+
+    monkeypatch.setattr(staging_workspace.os, "open", replace_then_open)
+    with pytest.raises(RuntimeError, match="lock"):
         with staging_workspace._file_lock(lock):
             pass
     assert target.read_bytes() == b""

@@ -33,7 +33,9 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
     try:
         fd = os.open(path, flags, 0o600)
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        path_info = path.lstat()
+        same_file = (path_info.st_dev, path_info.st_ino) == (info.st_dev, info.st_ino)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not stat.S_ISREG(path_info.st_mode) or not same_file:
             raise OSError("refresh lock is not a unique regular file")
         handle = os.fdopen(fd, "a+b")
         fd = None
