@@ -502,3 +502,7 @@ def test_api_fails_closed_during_promotion_or_manifest_mismatch(
     )
     resp = tc.get("/api/changes")
     assert resp.status_code == 503 and "consistency" in resp.json()["detail"].lower()
+
+    calls = iter([("gen-1", ()), ("gen-1", ()), ("gen-2", ())])
+    monkeypatch.setattr(api_main, "_check_generation_consistency", lambda *_a: next(calls))
+    assert tc.get("/api/changes").status_code == 503

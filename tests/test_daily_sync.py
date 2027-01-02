@@ -305,3 +305,26 @@ def test_manifest_swap_failure_rolls_back_all_outputs(
     assert (tmp_path / "data/last_eval_report.json").read_text(encoding="utf-8") == '{"old":true}'
     assert (tmp_path / "data/generation.json").read_text(encoding="utf-8") == '{"old":true}'
     assert not (tmp_path / "data/.lcc-promotion.in-progress").exists()
+
+
+def test_preswap_failure_leaves_no_promotion_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _promotion_repo(tmp_path)
+    (tmp_path / "data/daily_changelog.json").write_text("not-json", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(daily_sync, "EXPECTED_LPAS", {"E09000001"})
+    monkeypatch.setattr(daily_sync, "GOLDEN_SHA256", hashlib.sha256(b"{}").hexdigest())
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    monkeypatch.setattr(daily_sync, "snapshot_db_summary", lambda _path: {"pots": {}, "compliance": {}})
+    def fake_step(cmd: list[str], label: str) -> None:
+        if "Build" in label:
+            with closing(sqlite3.connect(Path(cmd[cmd.index("--db") + 1]))) as conn:
+                conn.execute("CREATE TABLE marker (value TEXT)")
+                conn.commit()
+        if "Retrieval" in label:
+            Path(cmd[cmd.index("--report-out") + 1]).write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(daily_sync, "run_step", fake_step)
+    with pytest.raises(json.JSONDecodeError):
+        daily_sync.main()
+    assert not (tmp_path / "data/.lcc-promotion.in-progress").exists()

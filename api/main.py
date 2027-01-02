@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -68,7 +68,21 @@ app.add_middleware(
 
 @app.middleware("http")
 async def add_security_and_cache_headers(request: Request, call_next):
+    check_gen = request.url.path.startswith("/api/")
+    before = None
+    if check_gen:
+        try:
+            before = _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     response = await call_next(request)
+    if check_gen:
+        try:
+            after = _check_generation_consistency(DB_PATH, CHANGELOG_PATH)
+            if after != before:
+                return JSONResponse(status_code=503, content={"detail": "Generation changed during request; retry shortly."})
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -78,50 +92,45 @@ async def add_security_and_cache_headers(request: Request, call_next):
     return response
 
 
-_GENERATION_CACHE: dict[tuple[str, ...], tuple[tuple[int, int], ...]] = {}
+_GENERATION_CACHE: dict[tuple[str, ...], tuple[tuple[tuple[int, int], ...], str]] = {}
 
 
-def _check_generation_consistency(db_path: Path, changelog_path: Path | None = None) -> None:
+def _check_generation_consistency(db_path: Path, changelog_path: Path | None = None) -> tuple[str, tuple[tuple[int, int], ...]] | None:
     """Fail closed while promotion is in progress or when generation digests mismatch."""
     data_dir = db_path.parent
-    marker = data_dir / ".lcc-promotion.in-progress"
-    if marker.exists():
-        raise HTTPException(
-            status_code=503,
-            detail="Index promotion in progress; retry shortly.",
-        )
+    if (data_dir / ".lcc-promotion.in-progress").exists():
+        raise HTTPException(status_code=503, detail="Index promotion in progress; retry shortly.")
     manifest_path = data_dir / "generation.json"
     if not manifest_path.exists():
-        return
+        return None
     try:
-        manifest_stat = manifest_path.stat()
+        mst = manifest_path.stat()
         targets: list[tuple[str, Path]] = [("db", db_path)]
         if changelog_path is not None and changelog_path.parent == data_dir:
             targets.append(("changelog", changelog_path))
-        stats: list[tuple[int, int]] = [(manifest_stat.st_mtime_ns, manifest_stat.st_size)]
+        stats = [(mst.st_mtime_ns, mst.st_size)]
         for _name, target in targets:
             if not target.exists():
                 raise HTTPException(status_code=503, detail="Generation consistency check failed.")
             st = target.stat()
             stats.append((st.st_mtime_ns, st.st_size))
-        cache_key = (str(manifest_path), *(str(t) for _, t in targets))
-        sig = tuple(stats)
-        if _GENERATION_CACHE.get(cache_key) == sig:
-            return
+        cache_key, sig = (str(manifest_path), *(str(t) for _, t in targets)), tuple(stats)
+        cached = _GENERATION_CACHE.get(cache_key)
+        if cached and cached[0] == sig:
+            return cached[1], sig
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        artifacts = manifest.get("artifacts")
-        if not isinstance(artifacts, dict):
+        gen_id, artifacts = str(manifest.get("generation_id") or ""), manifest.get("artifacts")
+        if not gen_id or not isinstance(artifacts, dict):
             raise HTTPException(status_code=503, detail="Generation consistency check failed.")
         for name, target in targets:
-            entry = artifacts.get(name)
-            expected = entry.get("sha256") if isinstance(entry, dict) else None
+            expected = (artifacts.get(name) or {}).get("sha256")
             if not isinstance(expected, str) or not expected:
                 raise HTTPException(status_code=503, detail="Generation consistency check failed.")
             with target.open("rb") as handle:
-                actual = hashlib.file_digest(handle, "sha256").hexdigest()
-            if actual != expected:
-                raise HTTPException(status_code=503, detail="Generation consistency check failed.")
-        _GENERATION_CACHE[cache_key] = sig
+                if hashlib.file_digest(handle, "sha256").hexdigest() != expected:
+                    raise HTTPException(status_code=503, detail="Generation consistency check failed.")
+        _GENERATION_CACHE[cache_key] = (sig, gen_id)
+        return gen_id, sig
     except HTTPException:
         raise
     except Exception as exc:

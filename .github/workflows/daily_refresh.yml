@@ -32,9 +32,7 @@ jobs:
 
       - name: Verify Staging Artifact Pair Exists
         run: |
-          test -s data/lcc_search.staging.db
-          test -s data/staging_eval_report.json
-          test -s data/staging_generation.json
+          python -c "import hashlib,json,pathlib; m=json.loads(pathlib.Path('data/staging_generation.json').read_text()); pairs=[('db','data/lcc_search.staging.db'),('eval_report','data/staging_eval_report.json')]; [(_ for _ in ()).throw(AssertionError(p)) for k,p in pairs if not pathlib.Path(p).stat().st_size or hashlib.file_digest(open(p,'rb'),'sha256').hexdigest()!=m['artifacts'][k]['sha256']]; print('OK', m['generation_id'])"
 
       - name: Upload Evaluated Staging Artifacts
         if: success()

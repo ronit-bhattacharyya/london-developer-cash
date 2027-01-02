@@ -262,7 +262,7 @@ def stage_generation_manifest(
     """Hash staged files and write the manifest before any destination swap."""
     now = dt.datetime.now(dt.timezone.utc)
     manifest = {
-        "generation_id": now.strftime("%Y%m%dT%H%M%SZ"),
+        "generation_id": now.strftime("%Y%m%dT%H%M%S.%fZ"),
         "published_at_utc": now.isoformat(),
         "artifacts": {
             name: {"filename": published_name, "sha256": _sha256_file(src_path)}
@@ -511,60 +511,49 @@ def main() -> int:
             return 0
 
         in_progress_marker = data_dir / ".lcc-promotion.in-progress"
+        if in_progress_marker.exists():
+            raise RuntimeError(f"Interrupted or concurrent promotion marker exists: {in_progress_marker}")
+        old_snap = snapshot_db_summary(prod_db)
+        new_snap = snapshot_db_summary(staging_db)
+        diff = compute_diff(old_snap, new_snap)
+        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+        history.insert(0, {
+            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+            "gates_passed": True,
+            "remote_events": remote_events,
+            "diff": diff,
+        })
+        staged_changelog = snapshot / "changelog.json"
+        staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+        reject_destination_sidecars(prod_db)
+        report_dst = data_dir / "last_eval_report.json"
+        manifest_dst = data_dir / "generation.json"
+        staged_manifest = snapshot / "generation.json"
+        stage_generation_manifest(staged_manifest, {
+            "db": (prod_db.name, staging_db),
+            "changelog": (changelog_path.name, staged_changelog),
+            "eval_report": (report_dst.name, staging_report),
+        })
         try:
             fd = os.open(in_progress_marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError as exc:
-            raise RuntimeError(
-                f"Interrupted or concurrent promotion marker exists: {in_progress_marker}; verify generation consistency before clearing"
-            ) from exc
-        clean_rollback = False
+            raise RuntimeError(f"Interrupted or concurrent promotion marker exists: {in_progress_marker}") from exc
+        keep_marker = False
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as marker_file:
                 marker_file.write(dt.datetime.now(dt.timezone.utc).isoformat())
-            new_snap = snapshot_db_summary(staging_db)
-            diff = compute_diff(old_snap, new_snap)
-            history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-            history.insert(
-                0,
-                {
-                    "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                    "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-                    "gates_passed": True,
-                    "remote_events": remote_events,
-                    "diff": diff,
-                },
-            )
-            staged_changelog = snapshot / "changelog.json"
-            staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-            reject_destination_sidecars(prod_db)
-            report_dst = data_dir / "last_eval_report.json"
-            manifest_dst = data_dir / "generation.json"
-            staged_manifest = snapshot / "generation.json"
-            stage_generation_manifest(
-                staged_manifest,
-                {
-                    "db": (prod_db.name, staging_db),
-                    "changelog": (changelog_path.name, staged_changelog),
-                    "eval_report": (report_dst.name, staging_report),
-                },
-            )
-            try:
-                replace_with_rollback(
-                    [
-                        (staging_db, prod_db),
-                        (staged_changelog, changelog_path),
-                        (staging_report, report_dst),
-                        (staged_manifest, manifest_dst),
-                    ],
-                    snapshot,
-                )
-            except Exception as exc:
-                if "rollback also had errors" not in str(exc):
-                    clean_rollback = True
-                raise
-            clean_rollback = True
+            replace_with_rollback([
+                (staging_db, prod_db),
+                (staged_changelog, changelog_path),
+                (staging_report, report_dst),
+                (staged_manifest, manifest_dst),
+            ], snapshot)
+        except Exception as exc:
+            keep_marker = "rollback also had errors" in str(exc)
+            raise
         finally:
-            if clean_rollback:
+            if not keep_marker:
                 in_progress_marker.unlink(missing_ok=True)
         print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
