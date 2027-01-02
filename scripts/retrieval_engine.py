@@ -621,13 +621,6 @@ def _windows_replace_in_pinned_directory(
             raise win_error(get_last_error())
         staged_native_identity = (source_info.dwVolumeSerialNumber,
                                  source_info.nFileIndexHigh, source_info.nFileIndexLow)
-        expected_native_identity = (
-            staged_file_identity[0],
-            (staged_file_identity[1] >> 32) & 0xFFFFFFFF,
-            staged_file_identity[1] & 0xFFFFFFFF,
-        )
-        if staged_native_identity != expected_native_identity:
-            raise ValueError("Staged index file changed before publication.")
         verified_source = create_file(str(staged_path), file_read_attributes, share_all,
                                       None, open_existing, 0x80, None)
         if verified_source == invalid_handle:
