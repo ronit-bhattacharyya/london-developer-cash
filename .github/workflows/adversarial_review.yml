@@ -49,9 +49,9 @@ jobs:
           def status(sha, state, desc):
               gh(f"{API}/statuses/{sha}", "POST", {"state": state, "context": "adversarial-review", "target_url": RUN_URL, "description": desc[:140]})
           def is_sens(p):
-              n = p.replace("\\", "/").lstrip("/")
-              while n.startswith("./"): n = n[2:]
-              return n.lower().startswith(SENS)
+              raw = p.replace("\\", "/").split("/")
+              if ".." in raw: return True
+              return "/".join(s for s in raw if s and s != ".").lower().startswith(SENS)
           pr = gh(f"{API}/pulls/{PR_NUM}")
           base_sha, head_sha = pr["base"]["sha"], pr["head"]["sha"]
           assert pr["base"]["ref"] == "main", f"Unexpected base ref: {pr['base']['ref']}"
@@ -73,9 +73,8 @@ jobs:
               try:
                   diff_text, diff_trunc = gh(f"{API}/pulls/{PR_NUM}", accept="application/vnd.github.v3.diff"), False
               except urllib.error.HTTPError as e:
-                  if e.code in (406, 422): diff_text, diff_trunc = "", True
+                  if e.code in (406, 422): diff_text, diff_trunc = "# Diff unavailable from GitHub API", True
                   else: raise
-              if len(diff_text) > 200000: diff_text, diff_trunc = diff_text[:200000], True
               diff_trunc = diff_trunc or files_trunc
               deadline, latest = time.monotonic() + 360, {}
               while True:
@@ -122,7 +121,10 @@ jobs:
                   event = "COMMENT"
                   notes.append("Truncated diff/files or CI/review-agent path change; downgraded to COMMENT.")
               if gh(f"{API}/pulls/{PR_NUM}")["head"]["sha"] != head_sha: raise RuntimeError("PR head changed during review.")
-              hdr = f"### Adversarial Review (`{res['model']}`, reasoning=`{res['reasoning_effort']}`, verdict=`{verdict}`, action=`{event}`)\n_Commit `{head_sha[:7]}` | Trusted pull_request_target (no PR checkout) | Never commits fixes_\n\n"
+              effs = res.get("model_efforts") or [{"model": res["model"], "reasoning_effort": res["reasoning_effort"]}]
+              model_desc = ", ".join(f"`{m['model']}` (`{m['reasoning_effort']}`)" for m in effs if isinstance(m, dict) and m.get("model"))
+              chunk_desc = f" | Chunks `{res.get('chunks_reviewed')}/{res.get('chunks_total')}`" if (res.get("chunks_total") or 0) > 1 else ""
+              hdr = f"### Adversarial Review ({model_desc}, verdict=`{verdict}`, action=`{event}`)\n_Commit `{head_sha[:7]}`{chunk_desc} | Trusted pull_request_target (no PR checkout) | Never commits fixes_\n\n"
               n_md = ("**Policy guardrails applied:**\n" + "\n".join(f"- {n}" for n in notes) + "\n\n") if notes else ""
               def post_rev(ev, body):
                   return gh(f"{API}/pulls/{PR_NUM}/reviews", "POST", {"commit_id": head_sha, "body": body, "event": ev})

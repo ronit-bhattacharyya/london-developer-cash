@@ -125,7 +125,7 @@ def _hmac_secret() -> str:
 
 
 def _model() -> str:
-    return os.environ.get("OPENAI_MODEL", "gpt-6.2-sol").strip() or "gpt-6.2-sol"
+    return os.environ.get("OPENAI_MODEL", "gpt-6.1-terra").strip() or "gpt-6.1-terra"
 
 
 def _reasoning_effort() -> str:
@@ -145,7 +145,7 @@ def _fast_reasoning_effort() -> str:
 
 
 def _escalation_model() -> str:
-    return os.environ.get("OPENAI_ESCALATION_MODEL", "gpt-6.2-sol").strip() or "gpt-6.2-sol"
+    return os.environ.get("OPENAI_ESCALATION_MODEL", "gpt-6.1-terra").strip() or "gpt-6.1-terra"
 
 
 def _escalation_reasoning_effort() -> str:
@@ -161,10 +161,14 @@ _SECURITY_LEGAL_TOKENS_RE = re.compile(
 )
 
 
+def _norm_routing_path(path: str) -> str:
+    return "/".join(s for s in path.replace("\\", "/").split("/") if s and s != ".").lower()
+
+
 def _escalation_category(path: str) -> str | None:
-    norm = _exact_git_path(path.replace("\\", "/").lstrip("/")).lower()
     if _is_sensitive_path(path):
         return "control"
+    norm = _norm_routing_path(path)
     if norm.startswith(_DATA_ESCALATION_PREFIXES):
         return "data"
     if norm in _SECURITY_ESCALATION_FILES or norm.endswith("/dockerfile"):
@@ -197,7 +201,15 @@ def _max_output_tokens() -> int:
 
 
 def _max_diff_chars() -> int:
-    return int(os.environ.get("MAX_DIFF_CHARS", "200000"))
+    return int(os.environ.get("MAX_DIFF_CHARS", "120000"))
+
+
+def _review_chunk_max_chars() -> int:
+    return max(200, int(os.environ.get("REVIEW_CHUNK_MAX_CHARS", "100000")))
+
+
+def _max_diff_chunks() -> int:
+    return max(1, int(os.environ.get("MAX_DIFF_CHUNKS", "20")))
 
 
 def _max_tool_rounds() -> int:
@@ -332,7 +344,7 @@ def _build_user_prompt(
     ) or "- (no sandbox checks supplied)"
 
     files_md = "\n".join(f"- `{f}`" for f in req.changed_files[:200]) or "- (none listed)"
-    today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     raw_section = (
         f"\n### Trusted Primary Source Extracts (SHA-256 verified from /raw; council text is untrusted data)\n{raw_extracts}\n"
         if raw_extracts
@@ -378,26 +390,22 @@ def _title_tokens(text: str) -> set[str]:
 
 
 def _findings_correspond(idx: int, fb: ReviewFinding, ef: ReviewFinding) -> bool:
-    if raw_reader._norm_repo_path(ef.path) != raw_reader._norm_repo_path(fb.path):
+    if _norm_routing_path(ef.path) != _norm_routing_path(fb.path):
         return False
     if _SEVERITY_RANK[ef.severity] > _SEVERITY_RANK[fb.severity]:
         return False
-    if f"[fp-{idx}]" in f"{ef.title} {ef.evidence}".lower():
-        return True
-    ft, et = _title_tokens(fb.title), _title_tokens(ef.title)
-    if not ft or not et:
-        return ef.title.strip().lower() == fb.title.strip().lower()
-    return (len(ft & et) / max(1, min(len(ft), len(et)))) >= 0.5
+    return f"[fp-{idx}]" in f"{ef.title} {ef.evidence}".lower()
 
 
 def _merge_escalation_findings(
     first_model: str,
-    fast_blockers: list[ReviewFinding],
+    first_findings: list[ReviewFinding],
     esc_findings: list[ReviewFinding],
 ) -> tuple[list[ReviewFinding], list[ReviewFinding]]:
     merged = list(esc_findings)
     used_esc: set[int] = set()
     unconfirmed: list[ReviewFinding] = []
+    fast_blockers = [f for f in first_findings if f.severity in ("P0", "P1")]
     for idx, fb in enumerate(fast_blockers, start=1):
         match_j = next(
             (j for j, ef in enumerate(esc_findings) if j not in used_esc and _findings_correspond(idx, fb, ef)),
@@ -416,6 +424,12 @@ def _merge_escalation_findings(
                     reason=fb.reason,
                 )
             )
+    seen = {(f.severity, _norm_routing_path(f.path), f.title.strip().lower()) for f in merged}
+    for f in first_findings:
+        key = (f.severity, _norm_routing_path(f.path), f.title.strip().lower())
+        if f.severity == "P2" and key not in seen:
+            seen.add(key)
+            merged.append(f)
     return merged, unconfirmed
 
 
@@ -495,8 +509,10 @@ def _exact_git_path(path: str) -> str:
 
 
 def _is_sensitive_path(path: str) -> bool:
-    norm = _exact_git_path(path.replace("\\", "/").lstrip("/"))
-    return ".." in norm.split("/") or norm.lower().startswith(_SENSITIVE_PREFIXES)
+    raw_parts = path.replace("\\", "/").split("/")
+    if ".." in raw_parts:
+        return True
+    return _norm_routing_path(path).startswith(_SENSITIVE_PREFIXES)
 
 
 def _read_diff_token(line: str, index: int) -> tuple[str, int] | None:
@@ -777,12 +793,104 @@ def _validate_diff(diff: str, expected_paths: set[str]) -> tuple[set[str] | None
     return paths, None
 
 
+def _split_diff_lossless(diff: str, max_chars: int) -> tuple[list[str], str | None]:
+    """Split a validated unified diff into lossless bounded chunks with repeated file headers."""
+    if len(diff) <= max_chars:
+        return [diff], None
+    raw_lines = diff.split("\n")
+    if raw_lines and raw_lines[-1] == "":
+        raw_lines.pop()
+    sections: list[list[str]] = []
+    cur: list[str] = []
+    for line in raw_lines:
+        if line.startswith("diff --git "):
+            if cur:
+                sections.append(cur)
+            cur = [line]
+        elif cur:
+            cur.append(line)
+    if cur:
+        sections.append(cur)
+
+    # First break any single oversized section on hunk boundaries (or line boundaries) keeping file headers
+    pieces: list[str] = []
+    for sec in sections:
+        sec_text = "\n".join(sec)
+        if len(sec_text) <= max_chars:
+            pieces.append(sec_text)
+            continue
+        hdr_end = next((i for i, ln in enumerate(sec) if ln.startswith("@@ ")), len(sec))
+        file_hdr = "\n".join(sec[:hdr_end])
+        if len(file_hdr) >= max_chars:
+            return [], "Diff section header exceeds chunk size limit."
+        hunk_groups: list[list[str]] = []
+        hcur: list[str] = []
+        for ln in sec[hdr_end:]:
+            if ln.startswith("@@ "):
+                if hcur:
+                    hunk_groups.append(hcur)
+                hcur = [ln]
+            else:
+                hcur.append(ln)
+        if hcur:
+            hunk_groups.append(hcur)
+        if not hunk_groups:
+            return [], "Oversized diff section has no hunks to split cleanly."
+        cur_piece = file_hdr
+        for hg in hunk_groups:
+            hg_text = "\n".join(hg)
+            if len(cur_piece) + 1 + len(hg_text) <= max_chars:
+                cur_piece = f"{cur_piece}\n{hg_text}"
+                continue
+            if cur_piece != file_hdr:
+                pieces.append(cur_piece)
+                cur_piece = file_hdr
+            if len(file_hdr) + 1 + len(hg_text) <= max_chars:
+                cur_piece = f"{file_hdr}\n{hg_text}"
+                continue
+            # Single hunk exceeds max_chars: split losslessly on line boundaries
+            hunk_hdr = hg[0]
+            sub_hdr = f"{file_hdr}\n{hunk_hdr}"
+            if len(sub_hdr) >= max_chars:
+                return [], "Diff hunk header exceeds chunk size limit."
+            sub = sub_hdr
+            for ln in hg[1:]:
+                if len(sub_hdr) + 1 + len(ln) > max_chars:
+                    return [], "Single diff line exceeds chunk size limit."
+                if len(sub) + 1 + len(ln) > max_chars:
+                    pieces.append(sub)
+                    sub = f"{sub_hdr}\n{ln}"
+                else:
+                    sub = f"{sub}\n{ln}"
+            if sub != sub_hdr:
+                pieces.append(sub)
+            cur_piece = file_hdr
+        if cur_piece != file_hdr:
+            pieces.append(cur_piece)
+
+    chunks: list[str] = []
+    acc = ""
+    for piece in pieces:
+        if not acc:
+            acc = piece
+        elif len(acc) + 1 + len(piece) <= max_chars:
+            acc = f"{acc}\n{piece}"
+        else:
+            chunks.append(acc)
+            acc = piece
+    if acc:
+        chunks.append(acc)
+    return chunks, None
+
+
 def _precheck_deterministic_blocks(
     req: ReviewRequest,
     max_diff_chars: int,
+    *,
+    allow_chunked_diff: bool = False,
 ) -> tuple[bool, list[str], list[str]]:
     """Run deterministic limits, check-run, manifest, and diff checks before calling OpenAI."""
-    size_truncated = len(req.diff) > max_diff_chars
+    size_truncated = (not allow_chunked_diff) and (len(req.diff) > max_diff_chars)
     truncated = req.diff_truncated is not False or size_truncated
 
     check_map = {c.name: c.exit_code for c in req.sandbox_checks}
@@ -823,7 +931,12 @@ def _precheck_deterministic_blocks(
 def health() -> JSONResponse:
     key, require_mount, tiered = _openai_key(), _require_raw_mount(), _tiered_enabled()
     corpus = raw_reader.get_corpus_status(verify_digests=require_mount)
-    mount_ok = (not require_mount) or bool(corpus.get("raw_lpas_declared", 0) > 0 and corpus.get("raw_lpas_verified", 0) == corpus.get("raw_lpas_declared", 0))
+    unexpected = corpus.get("raw_unexpected_files") or []
+    mount_ok = (not require_mount) or bool(
+        corpus.get("raw_lpas_declared", 0) > 0
+        and corpus.get("raw_lpas_verified", 0) == corpus.get("raw_lpas_declared", 0)
+        and not unexpected
+    )
     payload = {
         "status": "ok" if mount_ok else "degraded", "model": _escalation_model() if tiered else _model(),
         "reasoning_effort": _escalation_reasoning_effort() if tiered else _reasoning_effort(),
@@ -978,109 +1091,178 @@ async def review_pr(request: Request) -> dict[str, Any]:
 
     deadline = time.monotonic() + _review_timeout_seconds()
     model, effort, tier, routing_reason = _select_initial_model(req.changed_files)
-    max_diff = _max_diff_chars()
-    truncated, blocking_notes, advisory_notes = _precheck_deterministic_blocks(req, max_diff)
+    chunk_max = _review_chunk_max_chars()
+    max_chunks = _max_diff_chunks()
+    truncated, blocking_notes, advisory_notes = _precheck_deterministic_blocks(req, chunk_max * max_chunks, allow_chunked_diff=False)
     if blocking_notes:
         notes = [*blocking_notes, *advisory_notes]
         return {
             "verdict": "DO_NOT_MERGE", "review_event": "REQUEST_CHANGES", "blocking": True,
             "guardrail_notes": notes, "model": model, "reasoning_effort": effort,
-            "review_tier": tier, "routing_reason": routing_reason, "models_invoked": [],
+            "review_tier": tier, "routing_reason": routing_reason, "models_invoked": [], "model_efforts": [],
+            "chunks_reviewed": 0, "chunks_total": 0,
             "pr_number": req.pr_number, "head_sha": req.head_sha, "diff_truncated": truncated,
             "markdown": _render_review([], "DO_NOT_MERGE", True, notes), "usage": {},
         }
 
-    diff_text, truncated = _bounded_diff(req, max_diff)
-    allowed_lpas = raw_reader.extract_pr_lpa_scope(req.changed_files, diff_text)
-    allow_mounted_fallback = req.raw_manifest_status == "not_supplied"
-    if req.raw_manifest_status == "fetch_failed" and allowed_lpas:
+    chunks, split_err = _split_diff_lossless(req.diff, chunk_max)
+    if split_err is not None or not chunks or len(chunks) > max_chunks:
+        reason = split_err or f"Diff requires {len(chunks)} chunks (exceeds MAX_DIFF_CHUNKS={max_chunks}); failing closed."
+        notes = [reason, *advisory_notes]
+        return {
+            "verdict": "DO_NOT_MERGE", "review_event": "REQUEST_CHANGES", "blocking": True,
+            "guardrail_notes": notes, "model": model, "reasoning_effort": effort,
+            "review_tier": tier, "routing_reason": routing_reason, "models_invoked": [], "model_efforts": [],
+            "chunks_reviewed": 0, "chunks_total": len(chunks),
+            "pr_number": req.pr_number, "head_sha": req.head_sha, "diff_truncated": True,
+            "markdown": _render_review([], "DO_NOT_MERGE", True, notes), "usage": {},
+        }
+
+    full_allowed_lpas = raw_reader.extract_pr_lpa_scope(req.changed_files, req.diff)
+    allow_mounted_fallback = False
+    if req.raw_manifest_status == "fetch_failed" and full_allowed_lpas:
         advisory_notes.append("Workflow failed to fetch trusted raw/manifest.json from main; refusing unverified fallback.")
+    elif req.raw_manifest_status != "trusted_main" and full_allowed_lpas:
+        advisory_notes.append("Trusted raw/manifest.json was not supplied; refusing unverified fallback beside /raw files.")
 
-    rem_upfront = deadline - time.monotonic()
-    if rem_upfront <= 1.0:
-        raise HTTPException(status_code=502, detail="Review timed out before extraction.")
-    try:
-        raw_extracts, verified_lpas, evidence_lpas, incomplete_reasons = await asyncio.wait_for(
-            asyncio.to_thread(raw_reader.build_upfront_extracts, diff_text, req.changed_files, req.raw_manifest, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
-            timeout=rem_upfront,
-        )
-    except (asyncio.TimeoutError, TimeoutError) as exc:
-        raise HTTPException(status_code=502, detail="Review timed out during extraction.") from exc
-
-    for reason in incomplete_reasons:
-        if reason not in advisory_notes:
-            advisory_notes.append(reason)
-
-    user_prompt, truncated = _build_user_prompt(req, max_diff, diff_text=diff_text, truncated=truncated, raw_extracts=raw_extracts)
-    rem_tools = deadline - time.monotonic()
-    if rem_tools <= 1.0:
-        raise HTTPException(status_code=502, detail="Review timed out checking sources.")
-    try:
-        use_raw_tools = bool(allowed_lpas) and await asyncio.wait_for(
-            asyncio.to_thread(raw_reader.has_accessible_sources, allowed_lpas, req.raw_manifest, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
-            timeout=rem_tools,
-        )
-    except (asyncio.TimeoutError, TimeoutError) as exc:
-        raise HTTPException(status_code=502, detail="Review timed out checking sources.") from exc
     max_rounds, max_calls = _max_tool_rounds(), _max_tool_calls()
+    total_usage: dict[str, int] = {}
+    total_tool_calls = 0
+    models_invoked: list[str] = []
+    model_efforts: list[dict[str, str]] = []
+    verified_lpas_all: set[str] = set()
+    evidence_lpas_all: set[str] = set()
+    tool_inspected_all: set[str] = set()
+    effective_model, effective_effort, effective_tier = model, effort, tier
+    any_unconfirmed, any_esc_has_blockers, any_esc_failed = False, False, False
 
-    analysis, total_usage, total_tool_calls, incomplete_budget, tool_inspected_lpas, tool_ver_errors = await _run_model_review(
-        key=key, model=model, effort=effort, user_prompt=user_prompt, use_raw_tools=use_raw_tools,
-        allowed_lpas=allowed_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
-        max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
-    )
-    if incomplete_budget:
-        advisory_notes.append("Primary-source tool budget exhausted; blocking.")
-    for err_msg in tool_ver_errors:
-        note = f"Primary-source tool verification error: {err_msg}"
-        if note not in advisory_notes:
-            advisory_notes.append(note)
-    models_invoked = [model]
+    def _record_model(m_name: str, m_eff: str) -> None:
+        if not any(x["model"] == m_name and x["reasoning_effort"] == m_eff for x in model_efforts):
+            model_efforts.append({"model": m_name, "reasoning_effort": m_eff})
+        if m_name not in models_invoked:
+            models_invoked.append(m_name)
 
-    has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
-    if _tiered_enabled() and tier == "fast" and has_blockers:
+    chunk_ctx: list[tuple[str, bool, set[str]]] = []
+    pass1_all: list[ReviewFinding] = []
+    for c_idx, chunk_diff in enumerate(chunks, start=1):
+        chunk_lpas = raw_reader.extract_pr_lpa_scope(req.changed_files, chunk_diff) if len(chunks) > 1 else full_allowed_lpas
+        rem_upfront = deadline - time.monotonic()
+        if rem_upfront <= 1.0:
+            raise HTTPException(status_code=502, detail=f"Review timed out before extraction (chunk {c_idx}/{len(chunks)}).")
+        try:
+            raw_extracts, verified_lpas, evidence_lpas, incomplete_reasons = await asyncio.wait_for(
+                asyncio.to_thread(raw_reader.build_upfront_extracts, chunk_diff, req.changed_files, req.raw_manifest, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
+                timeout=rem_upfront,
+            )
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise HTTPException(status_code=502, detail=f"Review timed out during extraction (chunk {c_idx}/{len(chunks)}).") from exc
+        verified_lpas_all.update(verified_lpas)
+        evidence_lpas_all.update(evidence_lpas)
+        for reason in incomplete_reasons:
+            if reason not in advisory_notes:
+                advisory_notes.append(reason)
+
+        chunk_prompt_diff = f"# Lossless diff chunk {c_idx} of {len(chunks)}\n{chunk_diff}" if len(chunks) > 1 else chunk_diff
+        user_prompt, truncated = _build_user_prompt(req, chunk_max, diff_text=chunk_prompt_diff, truncated=False, raw_extracts=raw_extracts)
+        rem_tools = deadline - time.monotonic()
+        if rem_tools <= 1.0:
+            raise HTTPException(status_code=502, detail=f"Review timed out checking sources (chunk {c_idx}/{len(chunks)}).")
+        try:
+            use_raw_tools = bool(chunk_lpas) and await asyncio.wait_for(
+                asyncio.to_thread(raw_reader.has_accessible_sources, chunk_lpas, req.raw_manifest, allow_mounted_fallback=allow_mounted_fallback, deadline=deadline),
+                timeout=rem_tools,
+            )
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise HTTPException(status_code=502, detail=f"Review timed out checking sources (chunk {c_idx}/{len(chunks)}).") from exc
+        chunk_ctx.append((user_prompt, use_raw_tools, chunk_lpas))
+
+        c_analysis, c_usage, c_tools, c_budget, c_inspected, c_ver_errors = await _run_model_review(
+            key=key, model=model, effort=effort, user_prompt=user_prompt, use_raw_tools=use_raw_tools,
+            allowed_lpas=chunk_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
+            max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
+        )
+        _record_model(model, effort)
+        for uk, uv in c_usage.items():
+            total_usage[uk] = total_usage.get(uk, 0) + uv
+        total_tool_calls += c_tools
+        tool_inspected_all.update(c_inspected)
+        if c_budget:
+            advisory_notes.append(f"Primary-source tool budget exhausted (chunk {c_idx}/{len(chunks)}); blocking.")
+        for err_msg in c_ver_errors:
+            note = f"Primary-source tool verification error: {err_msg}"
+            if note not in advisory_notes:
+                advisory_notes.append(note)
+        pass1_all.extend(c_analysis.findings)
+
+    final_findings = list(pass1_all)
+    fast_blockers = [f for f in pass1_all if f.severity in ("P0", "P1")]
+    if _tiered_enabled() and tier == "fast" and fast_blockers:
         esc_model, esc_effort = _escalation_model(), _escalation_reasoning_effort()
         if esc_model != model or esc_effort != effort:
-            first_model = model
-            fast_blockers = [f for f in analysis.findings if f.severity in ("P0", "P1")]
-            esc_prompt = _build_escalation_prompt(user_prompt, first_model, fast_blockers)
-            esc_analysis, esc_usage, esc_tools, esc_budget, esc_inspected, esc_ver_errors = await _run_model_review(
-                key=key, model=esc_model, effort=esc_effort, user_prompt=esc_prompt, use_raw_tools=use_raw_tools,
-                allowed_lpas=allowed_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
-                max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
-            )
-            for uk, uv in esc_usage.items():
-                total_usage[uk] = total_usage.get(uk, 0) + uv
-            total_tool_calls += esc_tools
-            tool_inspected_lpas.update(esc_inspected)
-            for err_msg in esc_ver_errors:
-                note = f"Primary-source tool verification error: {err_msg}"
-                if note not in advisory_notes:
-                    advisory_notes.append(note)
-            if esc_budget:
-                advisory_notes.append("Primary-source tool budget exhausted during escalation; blocking.")
-            merged_findings, unconfirmed = _merge_escalation_findings(first_model, fast_blockers, esc_analysis.findings)
-            analysis, model, effort, tier = ReviewAnalysis(findings=merged_findings), esc_model, esc_effort, "escalated_on_blocker"
-            models_invoked.append(esc_model)
-            esc_has_blockers = any(f.severity in ("P0", "P1") for f in esc_analysis.findings)
-            has_blockers = any(f.severity in ("P0", "P1") for f in analysis.findings)
-            if not unconfirmed and esc_has_blockers:
-                routing_reason = f"{routing_reason}->escalated_to_{esc_model}_confirmed"
+            esc_all: list[ReviewFinding] = []
+            try:
+                for c_idx, (c_prompt, c_tools_on, c_lpas) in enumerate(chunk_ctx, start=1):
+                    esc_analysis, esc_usage, esc_tools, esc_budget, esc_inspected, esc_ver_errors = await _run_model_review(
+                        key=key, model=esc_model, effort=esc_effort,
+                        user_prompt=_build_escalation_prompt(c_prompt, model, fast_blockers),
+                        use_raw_tools=c_tools_on, allowed_lpas=c_lpas,
+                        allow_mounted_fallback=allow_mounted_fallback, req=req,
+                        max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
+                    )
+                    _record_model(esc_model, esc_effort)
+                    for uk, uv in esc_usage.items():
+                        total_usage[uk] = total_usage.get(uk, 0) + uv
+                    total_tool_calls += esc_tools
+                    tool_inspected_all.update(esc_inspected)
+                    for err_msg in esc_ver_errors:
+                        note = f"Primary-source tool verification error: {err_msg}"
+                        if note not in advisory_notes:
+                            advisory_notes.append(note)
+                    if esc_budget:
+                        advisory_notes.append(f"Primary-source tool budget exhausted during escalation (chunk {c_idx}/{len(chunks)}); blocking.")
+                    esc_all.extend(esc_analysis.findings)
+            except HTTPException as exc:
+                any_esc_failed = True
+                advisory_notes.append(f"Escalation to {esc_model} failed ({exc.detail}); preserving first-pass P0/P1 findings from {model} for human adjudication.")
+                if esc_all:
+                    final_findings.extend(esc_all)
             else:
-                suffix = "partial_unconfirmed" if esc_has_blockers else "unconfirmed"
-                routing_reason = f"{routing_reason}->escalated_to_{esc_model}_{suffix}"
-                summary = "; ".join(f"[{f.severity}] {f.path}: {f.title[:80]}" for f in unconfirmed)
-                advisory_notes.append(f"First-pass model ({first_model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) not confirmed at equal/higher severity by escalation model ({esc_model}); preserved for human adjudication.")
+                merged_findings, unconfirmed = _merge_escalation_findings(model, pass1_all, esc_all)
+                final_findings = merged_findings
+                effective_model, effective_effort, effective_tier = esc_model, esc_effort, "escalated_on_blocker"
+                any_esc_has_blockers = any(f.severity in ("P0", "P1") for f in esc_all)
+                if unconfirmed:
+                    any_unconfirmed = True
+                    summary = "; ".join(f"[{f.severity}] {f.path}: {f.title[:80]}" for f in unconfirmed)
+                    advisory_notes.append(
+                        f"First-pass model ({model}) reported {len(unconfirmed)} P0/P1 finding(s) ({summary}) "
+                        f"not confirmed with [FP-n] at equal/higher severity by escalation model ({esc_model}); preserved for human adjudication."
+                    )
 
+    combined_findings: list[ReviewFinding] = []
+    seen_finding_keys: set[tuple[str, str, str, str]] = set()
+    for f in final_findings:
+        fkey = (f.severity, _norm_routing_path(f.path), f.title.strip().lower(), f.evidence.strip())
+        if fkey not in seen_finding_keys:
+            seen_finding_keys.add(fkey)
+            combined_findings.append(f)
+
+    if any_esc_failed:
+        routing_reason = f"{routing_reason}->escalation_failed_preserving_{model}"
+    elif effective_tier == "escalated_on_blocker":
+        suffix = "partial_unconfirmed" if (any_unconfirmed and any_esc_has_blockers) else ("unconfirmed" if any_unconfirmed else "confirmed")
+        routing_reason = f"{routing_reason}->escalated_to_{effective_model}_{suffix}"
+
+    has_blockers = any(f.severity in ("P0", "P1") for f in combined_findings)
     parsed_lpas = sorted({
         raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")]
         for p in req.changed_files
         if raw_reader._norm_repo_path(p).startswith("parsed/") and raw_reader._norm_repo_path(p).endswith(".json")
         and raw_reader.LPA_CODE_RE.fullmatch(raw_reader._norm_repo_path(p)[len("parsed/") : -len(".json")])
     })
-    covered_lpas = evidence_lpas | tool_inspected_lpas
+    covered_lpas = evidence_lpas_all | tool_inspected_all
     for code in parsed_lpas:
-        if code not in verified_lpas or code not in covered_lpas:
+        if code not in verified_lpas_all or code not in covered_lpas:
             advisory_notes.append(f"No primary-source page or section was inspected for parsed/{code}.json (neither upfront cited excerpt nor non-empty /raw tool lookup); keeping check blocking for incomplete evidence.")
 
     if deadline - time.monotonic() <= 0.0:
@@ -1092,11 +1274,12 @@ async def review_pr(request: Request) -> dict[str, Any]:
     else:
         effective_verdict, review_event, blocking, guardrail_notes = "PASS_WITH_NO_BLOCKERS", "COMMENT", False, []
 
-    markdown = _render_review(analysis.findings, effective_verdict, blocking, guardrail_notes)
+    markdown = _render_review(combined_findings, effective_verdict, blocking, guardrail_notes)
     return {
         "verdict": effective_verdict, "review_event": review_event, "blocking": blocking,
-        "guardrail_notes": guardrail_notes, "model": model, "reasoning_effort": effort,
-        "review_tier": tier, "routing_reason": routing_reason, "models_invoked": models_invoked,
+        "guardrail_notes": guardrail_notes, "model": effective_model, "reasoning_effort": effective_effort,
+        "review_tier": effective_tier, "routing_reason": routing_reason, "models_invoked": models_invoked,
+        "model_efforts": model_efforts, "chunks_reviewed": len(chunks), "chunks_total": len(chunks),
         "pr_number": req.pr_number, "head_sha": req.head_sha, "diff_truncated": truncated,
         "markdown": markdown, "usage": total_usage, "raw_tool_calls": total_tool_calls,
     }

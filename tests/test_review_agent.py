@@ -214,11 +214,11 @@ def test_health_unconfigured_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resp.headers.get("x-content-type-options") == "nosniff"
     assert resp.headers.get("cache-control") == "no-store"
     data = resp.json()
-    assert data["model"] == "gpt-6.2-sol"
+    assert data["model"] == "gpt-6.1-terra"
     assert data["reasoning_effort"] == "medium"
     assert data["tiered_review_enabled"] is True
     assert data["fast_model"] == "gpt-6-luna"
-    assert data["escalation_model"] == "gpt-6.2-sol"
+    assert data["escalation_model"] == "gpt-6.1-terra"
     assert data["verdict_policy"] == "block_on_findings_or_incomplete_evidence"
     assert data["never_commits_fixes"] is True
     assert data["required_checks"] == list(review_app.REQUIRED_CHECKS)
@@ -255,7 +255,7 @@ def test_review_returns_503_when_key_is_placeholder(monkeypatch: pytest.MonkeyPa
     ("overrides", "max_diff", "expected_note"),
     [
         ({"diff_truncated": True}, 500, "incomplete"),
-        ({"diff": "x" * 200}, 120, "incomplete"),
+        ({"diff": "x" * 200}, 120, "Unexpected content"),
         ({"sandbox_checks": []}, 500, "Missing required checks"),
         ({"diff": "diff --git a/img.png b/img.png\nBinary files a/img.png and b/img.png differ\n", "changed_files": ["img.png"]}, 500, "binary"),
     ],
@@ -294,7 +294,7 @@ def test_review_calls_openai_with_strict_schema_on_valid_request(monkeypatch: py
     data = resp.json()
     assert len(calls) == 1
     assert calls[0]["url"] == review_app.OPENAI_RESPONSES_URL
-    assert calls[0]["json"]["model"] == "gpt-6.2-sol"
+    assert calls[0]["json"]["model"] == "gpt-6.1-terra"
     assert calls[0]["json"]["store"] is False
     assert calls[0]["json"]["reasoning"] == {"effort": "medium"}
     assert calls[0]["timeout"] is not None and 1.0 <= calls[0]["timeout"] <= 100.0
@@ -683,12 +683,12 @@ def test_tiered_routing_luna_sol(monkeypatch: pytest.MonkeyPatch) -> None:
     # 2. Escalate unconfirmed
     seq_calls = _mock_openai_seq(monkeypatch, [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "docs/notes.md")]})), _responses_envelope(CLEAN_ANALYSIS)])
     esc_data = _post_review(docs_payload).json()
-    assert esc_data["model"] == "gpt-6.2-sol" and esc_data["review_tier"] == "escalated_on_blocker" and esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert esc_data["model"] == "gpt-6.1-terra" and esc_data["review_tier"] == "escalated_on_blocker" and esc_data["models_invoked"] == ["gpt-6-luna", "gpt-6.1-terra"]
     assert esc_data["blocking"] is True and "unconfirmed" in esc_data["routing_reason"]
     assert any("human adjudication" in n for n in esc_data["guardrail_notes"])
     assert "First-Pass Review Findings To Adjudicate" in seq_calls[1]["json"]["input"][1]["content"]
     assert "[Unconfirmed fast-pass (gpt-6-luna)]" in esc_data["markdown"]
-    assert [c["json"]["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.2-sol"]
+    assert [c["json"]["model"] for c in seq_calls] == ["gpt-6-luna", "gpt-6.1-terra"]
     assert [c["json"]["reasoning"] for c in seq_calls] == [{"effort": "high"}, {"effort": "medium"}]
 
     # 2b. Same-file partial unconfirmed
@@ -704,13 +704,167 @@ def test_tiered_routing_luna_sol(monkeypatch: pytest.MonkeyPatch) -> None:
     for hs_path in ("parsed/E09000028.json", "data/foi_drafts/E09000007_foi_draft.txt", "SECURITY.md", "docs/privacy-policy.md", "api/main.py"):
         calls3 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
         dir_data = _post_review({**SAMPLE_PAYLOAD, "changed_files": [hs_path], "diff": _git_modified(hs_path)}).json()
-        assert dir_data["review_tier"] == "escalated_direct" and dir_data["models_invoked"] == ["gpt-6.2-sol"]
-        assert [c["json"]["model"] for c in calls3] == ["gpt-6.2-sol"] and [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
+        assert dir_data["review_tier"] == "escalated_direct" and dir_data["models_invoked"] == ["gpt-6.1-terra"]
+        assert [c["json"]["model"] for c in calls3] == ["gpt-6.1-terra"] and [c["json"]["reasoning"] for c in calls3] == [{"effort": "medium"}]
 
     # 4. Tiered disabled
     monkeypatch.setenv("TIERED_REVIEW_ENABLED", "false")
-    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.2-sol")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-6.1-terra")
     monkeypatch.setenv("OPENAI_REASONING_EFFORT", "high")
     calls4 = _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
     assert _post_review(docs_payload).json()["review_tier"] == "single"
-    assert calls4[0]["json"]["model"] == "gpt-6.2-sol" and calls4[0]["json"]["reasoning"] == {"effort": "high"}
+    assert calls4[0]["json"]["model"] == "gpt-6.1-terra" and calls4[0]["json"]["reasoning"] == {"effort": "high"}
+
+
+def test_routing_normalization_and_utc_iso_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:
+    import re
+    monkeypatch.setenv("TIERED_REVIEW_ENABLED", "true")
+    for path in (
+        r"PARSED\E09000028.json", "./DATA/summary.csv", "docs/../parsed/E09000001.json",
+        "web/FOI_template.md", "docs/Privacy-Notice.md", "docs/Terms.md", "AGENTS.md",
+        "services/Dockerfile", "api/auth_utils.py", "api/crypto_helpers.py",
+    ):
+        model, effort, tier, _ = review_app._select_initial_model([path])
+        assert (model, effort, tier) == ("gpt-6.1-terra", "medium", "escalated_direct"), path
+    prompt, _ = review_app._build_user_prompt(
+        review_app.ReviewRequest(**{**SAMPLE_PAYLOAD, "changed_files": ["docs/notes.md"], "diff": _git_modified("docs/notes.md")}),
+        100_000, raw_extracts="",
+    )
+    assert re.search(r"Review UTC Date: `\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`", prompt)
+
+
+def test_unexpected_file_untrusted_manifest_and_html_locator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from review_agent import raw_reader
+    raw_reader.clear_cache()
+    html_dir = tmp_path / "E09000006"
+    html_dir.mkdir()
+    html_file = html_dir / "ifs.html"
+    html_bytes = b"<html><body><main><h1>CIL Summary</h1><p>Receipts \xc2\xa3100,000</p></main></body></html>"
+    html_file.write_bytes(html_bytes)
+    sha = hashlib.sha256(html_bytes).hexdigest()
+    manifest = {"E09000006": {"lpa_name": "Bromley", "url": "https://example.org/ifs", "status": "downloaded", "file_type": "html", "sha256": sha, "local_path": "raw/E09000006/ifs.html"}}
+    (tmp_path / "manifest.json").write_text(jsonlib.dumps(manifest), encoding="utf-8")
+    monkeypatch.setenv("RAW_DIR", str(tmp_path))
+    monkeypatch.setenv("RAW_REQUIRE_MOUNT", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-123")
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+
+    # list_raw_manifest verifies digest even before read_raw_page
+    m_res = raw_reader.list_raw_manifest_tool("E09000006", manifest, allowed_lpas={"E09000006"})
+    assert m_res["ok"] and m_res["entries"][0]["sha256_verified"] is True
+
+    # HTML read/extract uses unpaginated section locator + filename + digest
+    p_res = raw_reader.read_raw_page_tool("E09000006", 1, manifest, allowed_lpas={"E09000006"})
+    assert p_res["ok"] and p_res["paginated"] is False and p_res["locator_type"] == "html_section"
+    assert p_res["filename"] == "raw/E09000006/ifs.html" and p_res["sha256"] == sha
+    diff_html = _git_modified("parsed/E09000006.json", '"page_number": 1', '"page_number": 1, "source_url": "https://example.org/ifs"')
+    ext, _, _, reasons = raw_reader.build_upfront_extracts(diff_html, ["parsed/E09000006.json"], manifest, allow_mounted_fallback=False)
+    assert "unpaginated" in ext and "raw/E09000006/ifs.html" in ext and "p.1/" not in ext and not reasons
+
+    # not_supplied must NOT fall back to unverified mounted manifest.json
+    _mock_openai(monkeypatch, 200, _responses_envelope(CLEAN_ANALYSIS))
+    ns_resp = _post_review({**SAMPLE_PAYLOAD, "changed_files": ["parsed/E09000006.json"], "diff": diff_html, "raw_manifest": None, "raw_manifest_status": "not_supplied"}).json()
+    assert ns_resp["blocking"] is True and any("unverified fallback" in n for n in ns_resp["guardrail_notes"])
+
+    # Unexpected file in /raw fails closed on /health (503) and blocks extract verification
+    (html_dir / "rogue.pdf").write_bytes(b"unexpected")
+    client = TestClient(review_app.app)
+    health_resp = client.get("/health")
+    assert health_resp.status_code == 503 and "E09000006/rogue.pdf" in health_resp.json()["raw_unexpected_files"]
+    ext2, _, _, reasons2 = raw_reader.build_upfront_extracts(diff_html, ["parsed/E09000006.json"], manifest, allow_mounted_fallback=False)
+    assert any("Unexpected file(s)" in r for r in reasons2) and "UNEXPECTED_FILES_IN_RAW" in ext2
+
+
+def test_lossless_diff_chunking_merges_and_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-123")
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("TIERED_REVIEW_ENABLED", "true")
+    monkeypatch.setenv("REVIEW_CHUNK_MAX_CHARS", "350")
+    monkeypatch.setenv("MAX_DIFF_CHUNKS", "10")
+    d1 = _git_modified("docs/a.md", "alpha " * 20, "alpha_new " * 20)
+    d2 = _git_modified("docs/b.md", "beta " * 20, "beta_new " * 20)
+    full_diff = d1 + d2
+    chunks, err = review_app._split_diff_lossless(full_diff, 450)
+    assert err is None and len(chunks) == 2
+    assert all(len(c) <= 450 for c in chunks)
+    joined = "\n".join(chunks)
+    assert "alpha_new" in joined and "beta_new" in joined
+
+    # Chunk 1 clean (Luna), Chunk 2 P1 (Luna -> Sol runs across ALL chunks), findings preserved & model_efforts reported
+    monkeypatch.setenv("REVIEW_CHUNK_MAX_CHARS", "450")
+    _mock_openai_seq(monkeypatch, [
+        _responses_envelope(CLEAN_ANALYSIS),
+        _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/b.md", "title": "Misleading claim in chunk 2", "evidence": "beta_new", "reason": "unverified"}]})),
+        _responses_envelope(CLEAN_ANALYSIS),
+        _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/b.md", "title": "[FP-1] Misleading claim in chunk 2", "evidence": "beta_new", "reason": "confirmed"}]})),
+    ])
+    payload = {**SAMPLE_PAYLOAD, "changed_files": ["docs/a.md", "docs/b.md"], "diff": full_diff, "diff_truncated": False}
+    data = _post_review(payload).json()
+    assert data["chunks_total"] == 2 and data["chunks_reviewed"] == 2 and data["blocking"] is True
+    assert data["model_efforts"] == [{"model": "gpt-6-luna", "reasoning_effort": "high"}, {"model": "gpt-6.1-terra", "reasoning_effort": "medium"}]
+    assert "Misleading claim in chunk 2" in data["markdown"]
+
+    # Failed escalation (HTTP 500 from Sol) preserves Luna P1 blockers in blocking structured review
+    docs_1 = {**SAMPLE_PAYLOAD, "changed_files": ["docs/a.md"], "diff": d1, "diff_truncated": False}
+    monkeypatch.setattr(httpx.AsyncClient, "post", _seq_with_status_body([(200, _responses_envelope(jsonlib.dumps({"findings": [{"severity": "P1", "path": "docs/a.md", "title": "Luna blocker kept", "evidence": "alpha_new", "reason": "bad"}]}))), (500, {"error": "boom"})]))
+    esc_fail = _post_review(docs_1)
+    assert esc_fail.status_code == 200 and esc_fail.json()["blocking"] is True
+    assert "Luna blocker kept" in esc_fail.json()["markdown"] and any("Escalation to gpt-6.1-terra failed" in n for n in esc_fail.json()["guardrail_notes"])
+
+    # If chunk 2 primary review fails (HTTP 500), entire review fails closed (HTTP 502)
+    monkeypatch.setattr(httpx.AsyncClient, "post", _seq_with_status(200, 500))
+    assert _post_review(payload).status_code == 502
+
+
+def _seq_with_status_body(items: list[tuple[int, dict[str, Any]]]) -> Any:
+    it = iter(items)
+    async def _fake_post(self: Any, url: str, **kwargs: Any) -> httpx.Response:
+        code, body = next(it)
+        return httpx.Response(code, json=body, request=httpx.Request("POST", url))
+    return _fake_post
+
+
+def _seq_with_status(first_code: int, second_code: int) -> Any:
+    codes = iter([first_code, second_code])
+    async def _fake_post(self: Any, url: str, **kwargs: Any) -> httpx.Response:
+        code = next(codes)
+        body = _responses_envelope(CLEAN_ANALYSIS) if code == 200 else {"error": "boom"}
+        return httpx.Response(code, json=body, request=httpx.Request("POST", url))
+    return _fake_post
+
+
+def test_pdf_limit_reached_falls_back_to_pdfplumber(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import pdfplumber
+    import pypdf
+    from pypdf.errors import LimitReachedError
+    from review_agent import raw_reader
+
+    class FakePyPdfPage:
+        def extract_text(self) -> str:
+            raise LimitReachedError("Reached maximum number of tokens per stream.")
+
+    class FakePyPdfReader:
+        def __init__(self, _stream: Any) -> None:
+            self.pages = [FakePyPdfPage()]
+
+    class FakePlumberPage:
+        def extract_text(self) -> str:
+            return "Fallback map page text 2186 chars"
+
+    class FakePlumberPdf:
+        pages = [FakePlumberPage()]
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(pypdf, "PdfReader", FakePyPdfReader)
+    monkeypatch.setattr(pdfplumber, "open", lambda _s: FakePlumberPdf())
+    pages, trunc = raw_reader._pdf_pages(b"%PDF-fake")
+    assert pages == ["Fallback map page text 2186 chars"] and trunc is False
+
+
+def test_workflow_does_not_truncate_diff_at_200k() -> None:
+    wf_text = (REPO_ROOT / ".github" / "workflows" / "adversarial_review.yml").read_text(encoding="utf-8")
+    assert "if len(diff_text) > 200000:" not in wf_text
+    assert "if len(diff_text) > 120000:" not in wf_text
+    assert "model_efforts" in wf_text and "chunks_reviewed" in wf_text
