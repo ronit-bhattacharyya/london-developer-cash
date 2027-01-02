@@ -27,7 +27,7 @@ def publication_timing_error(
     publication_date: Any,
     reporting_year: Any,
     *,
-    require_date: bool = False,
+    require_date: bool = True,
 ) -> str | None:
     """Validate publication_date consistency against status and Reg 121A deadline."""
     if status == "published_date_unknown":

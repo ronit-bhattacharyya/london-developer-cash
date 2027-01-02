@@ -177,6 +177,10 @@ def test_unknown_date_rejects_bad_or_cross_lpa_provenance(field: str, value: str
 
 def test_timed_publication_status_matches_deadline_when_date_present() -> None:
     rec = _valid_base_record()
+    rec["publication_date"] = None
+    ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
+    assert not ok and any("published_on_time requires an ISO publication_date" in e for e in errors)
+
     rec["publication_date"] = "2027-01-01"
     ok, errors, _ = validate_record(rec, SCHEMA, audit_strict=True)
     assert not ok and any("requires compliance_status published_late" in e for e in errors)

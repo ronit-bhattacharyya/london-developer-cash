@@ -3,7 +3,7 @@
   "lpa_name": "Greenwich",
   "reporting_year": "2025/26",
   "extracted_at_utc": "2026-12-30T18:10:00Z",
-  "compliance_status": "published_on_time",
+  "compliance_status": "published_date_unknown",
   "publication_date": null,
   "source_documents": [
     {
@@ -11,7 +11,8 @@
       "file_type": "pdf",
       "sha256": "ac5767c91b0773b6ee0b80499ba73fe4c01230790fb6cdfa01e0e7f6d72b8e7f",
       "local_path": "raw/E09000011/ifs_2025_26.pdf",
-      "doc_role": "main_ifs"
+      "doc_role": "main_ifs",
+      "reporting_year": "2025/26"
     }
   ],
   "cil_schedule_2_para_1": {

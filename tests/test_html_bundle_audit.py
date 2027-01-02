@@ -41,6 +41,7 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     source = {"url": ROOT, "sha256": digest, "file_type": "html", "local_path": "raw/E09000099/bundle.html"}
     record = {
         "lpa_code": "E09000099", "reporting_year": "2025/26", "compliance_status": "published_on_time",
+        "publication_date": "2026-12-15",
         "source_documents": [source], "reconciliation_checks": {}, "s106_schedule_2_para_3": {},
         "cil_schedule_2_para_1": {"para_1a_demand_notices_issued": {
             "amount_gbp": 111, "reporting_basis": "in_year", "excludes_mayoral_cil": True,
