@@ -583,16 +583,20 @@ def _lookup_overpass_junction(
     key = f"ovp:{lpa_code}:{'|'.join(r.lower() for r in norm_roads[:3])}"
     if key in cache:
         cached = cache[key]
-        if cached is None or (isinstance(cached, dict) and cached.get("rejected")):
-            return None
-        if isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
+        if cached is None:
+            if not refresh_negative:
+                return None
+        elif isinstance(cached, dict) and cached.get("rejected"):
+            if not (refresh_negative and cached.get("validation_rules_version") != 2):
+                return None
+        elif isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
             in_bounds = (
                 LONDON_LAT_MIN <= float(cached.get("lat", 0)) <= LONDON_LAT_MAX
                 and LONDON_LON_MIN <= float(cached.get("lon", 0)) <= LONDON_LON_MAX
             )
             if in_bounds and _district_matches(lpa_code, lpa_name, cached.get("admin_district")):
                 return cached
-            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules"}
+            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules", "validation_rules_version": 2}
             return None
 
     if sleep_seconds > 0:
