@@ -130,10 +130,12 @@ jobs:
             --parsed-dir parsed \
             --lpas config/london_lpas.csv \
             --hotspots config/lcc_danger_hotspots_2026.json \
+            --raw-dir raw \
             --db /tmp/lcc_live.db
           python eval/eval_retrieval.py \
             --db /tmp/lcc_live.db \
             --golden eval/golden_queries.json \
+            --raw-dir raw \
             --enforce-gates
 
   docker-build:
