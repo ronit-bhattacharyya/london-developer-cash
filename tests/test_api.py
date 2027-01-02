@@ -287,12 +287,17 @@ def test_build_index_does_not_overwrite_target_created_after_final_check(
     target.parent.mkdir()
     real_link = os.link
 
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
     def create_target_then_link(
         source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
     ) -> None:
         target.write_bytes(b"concurrent database")
         real_link(source, destination, **kwargs)
 
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", create_target_then_link)
     with pytest.raises(FileExistsError):
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
@@ -310,6 +315,10 @@ def test_build_index_does_not_publish_replaced_staged_name(
     target.parent.mkdir()
     real_link, real_rename = os.link, os.rename
 
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
     def replace_staged_name(
         source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
     ) -> None:
@@ -318,6 +327,7 @@ def test_build_index_does_not_publish_replaced_staged_name(
         os.symlink("attacker-controlled.db", source, dir_fd=source_dir)
         real_link(source, destination, **kwargs)
 
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", replace_staged_name)
     with pytest.raises(ValueError, match="Staged index file changed during publication"):
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
