@@ -215,26 +215,6 @@
     }
   },
   "transport_and_active_travel_pots": [
-    {
-      "funding_stream": "Borough_CIL",
-      "category": "healthy_streets_public_realm",
-      "status": "spent_in_year",
-      "amount_gbp": 107000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Redbridge CIL expenditure in 2025/26 on Ilford Arrival.",
-      "citation": {
-        "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
-        "page_number": "Section 2.4.1",
-        "table_ref": "Section 2.4.1 Expenditure",
-        "verbatim_row_label": "Ilford Arrival"
-      }
-    }
   ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
@@ -253,7 +233,8 @@
       "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Section 2.4.4 reports £1.026m of current-year retained CIL excluding NCIL and administration; section 2.4.5 reports £6.789m retained from prior years but does not say whether NCIL is excluded; sections 2.4.6 and 2.4.7 separately report current-year and prior-year NCIL. The scope of the prior-year £6.789m is unresolved, so the figures are not summed and no complete total is stored.",
       "PRIOR_RETAINED_CIL_CATEGORY_UNCLEAR: Section 2.4.5 reports prior-year CIL retained but does not establish whether the figure excludes NCIL; para_1l_ii remains null/not_reported because section 2.4.7 separately reports prior-year NCIL.",
       "GOODMAYES_MIXED_ACTIVITY_PROGRAM_OMITTED: Section 2.5.4 reports the Active at Goodmayes grant for a programme spanning multiple sports, fitness, mentoring, and Learn to Cycle; it states no transport share, so the whole programme is omitted from transport pots.",
-      "NCIL_BIDDING_WINDOW_NOT_REPORTED: Sections 2.4.6 and 2.4.7 report retained NCIL balances only; the verified IFS does not state an open application or bidding period, so ncil_open_bidding_window is null."
+      "NCIL_BIDDING_WINDOW_NOT_REPORTED: Sections 2.4.6 and 2.4.7 report retained NCIL balances only; the verified IFS does not state an open application or bidding period, so ncil_open_bidding_window is null.",
+      "ILFORD_ARRIVAL_SCOPE_UNVERIFIED: Section 2.4.1 lists Ilford Arrival CIL expenditure but provides no description establishing a transport share; omitted from transport pots."
     ]
   }
 }
