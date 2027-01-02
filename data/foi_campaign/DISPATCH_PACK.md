@@ -16,13 +16,13 @@
 | **Barnet** | `E09000003` | [Open on WDTK](https://www.whatdotheyknow.com/new/barnet_borough_council) | `data/foi_drafts/E09000003_foi_draft.txt` | `foi@barnet.gov.uk` |
 | **Camden** | `E09000007` | [Open on WDTK](https://www.whatdotheyknow.com/new/camden_borough_council) | `data/foi_drafts/E09000007_foi_draft.txt` | `foi@camden.gov.uk` |
 | **Ealing** | `E09000009` | [Open on WDTK](https://www.whatdotheyknow.com/new/ealing_borough_council) | `data/foi_drafts/E09000009_foi_draft.txt` | `foirequests@ealing.gov.uk` |
-| **Haringey** | `E09000014` | [Open on WDTK](https://www.whatdotheyknow.com/new/haringey_borough_council) | `data/foi_drafts/E09000014_foi_draft.txt` | [Haringey Council](https://www.haringey.gov.uk/) |
+| **Haringey** | `E09000014` | [Open on WDTK](https://www.whatdotheyknow.com/new/haringey_borough_council) | `data/foi_drafts/E09000014_foi_draft.txt` | `foi@haringey.gov.uk` |
 | **Harrow** | `E09000015` | [Open on WDTK](https://www.whatdotheyknow.com/new/harrow_borough_council) | `data/foi_drafts/E09000015_foi_draft.txt` | [Harrow FOI](https://www.harrow.gov.uk/council/freedom-information) |
 | **Islington** | `E09000019` | [Open on WDTK](https://www.whatdotheyknow.com/new/islington_borough_council) | `data/foi_drafts/E09000019_foi_draft.txt` | `foia@islington.gov.uk` |
 | **Lambeth** | `E09000022` | [Open on WDTK](https://www.whatdotheyknow.com/new/lambeth_borough_council) | `data/foi_drafts/E09000022_foi_draft.txt` | `foi@lambeth.gov.uk` |
 | **Lewisham** | `E09000023` | [Open on WDTK](https://www.whatdotheyknow.com/new/lewisham_borough_council) | `data/foi_drafts/E09000023_foi_draft.txt` | `foi@lewisham.gov.uk` |
 | **Merton** | `E09000024` | [Open on WDTK](https://www.whatdotheyknow.com/new/merton_borough_council) | `data/foi_drafts/E09000024_foi_draft.txt` | [Merton FOI](https://www.merton.gov.uk/council-and-local-democracy/freedom-of-information/make-a-freedom-of-information-request) |
-| **Newham** | `E09000025` | [Open on WDTK](https://www.whatdotheyknow.com/new/newham_council) | `data/foi_drafts/E09000025_foi_draft.txt` | [Newham Council](https://www.newham.gov.uk/) |
+| **Newham** | `E09000025` | [Open on WDTK](https://www.whatdotheyknow.com/new/newham_council) | `data/foi_drafts/E09000025_foi_draft.txt` | Use WhatDoTheyKnow |
 | **Sutton** | `E09000029` | [Open on WDTK](https://www.whatdotheyknow.com/new/sutton_borough_council) | `data/foi_drafts/E09000029_foi_draft.txt` | `foi@sutton.gov.uk` |
 
 ## Overdue Internal Review Template (Day 21+)
