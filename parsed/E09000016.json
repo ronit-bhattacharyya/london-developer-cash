@@ -23,7 +23,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (a)",
-        "verbatim_row_label": "(a) total value of CIL set out in all demand notices"
+        "verbatim_row_label": "(a)the total value of CIL set out in all demand notices issued in the reported year;"
       }
     },
     "para_1b_receipts_in_year": {
@@ -34,7 +34,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (b)",
-        "verbatim_row_label": "(b) total amount of CIL receipts for the reported year"
+        "verbatim_row_label": "(b)the total amount of CIL receipts for the reported year;"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -45,7 +45,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (c)",
-        "verbatim_row_label": "(c) prior receipts which have not been allocated"
+        "verbatim_row_label": "(c)the total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year but which have not been allocated;"
       }
     },
     "para_1d_prior_receipts_allocated_in_year": {
@@ -56,7 +56,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (d)",
-        "verbatim_row_label": "(d) prior receipts allocated in the reported year"
+        "verbatim_row_label": "(d)the total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year and which have been allocated in the reported year;"
       }
     },
     "para_1e_expenditure_in_year": {
@@ -67,7 +67,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (e)",
-        "verbatim_row_label": "(e) total amount of CIL expenditure for the reported year"
+        "verbatim_row_label": "(e)the total amount of CIL expenditure for the reported year;"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -78,7 +78,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (f)",
-        "verbatim_row_label": "(f) allocated but not spent during the reported year"
+        "verbatim_row_label": "(f)the total amount of CIL receipts, whenever collected, which were allocated but not spent during the reported year;"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -89,7 +89,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 20,
         "table_ref": "Schedule 2 CIL (g)(iii)",
-        "verbatim_row_label": "(iii) administrative expenses pursuant to regulation 61"
+        "verbatim_row_label": "(iii)the amount of CIL spent on administrative expenses pursuant to regulation 61, and that amount expressed as a percentage of CIL collected in that year in accordance with that regulation;"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -100,18 +100,18 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
         "table_ref": "Schedule 2 CIL (l)(i)",
-        "verbatim_row_label": "(i) CIL receipts for the reported year retained"
+        "verbatim_row_label": "(i) CIL receipts for the reported year retained at the end of the reported year other than those to which regulation 59E or 59F applied;"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 6818702.46,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
         "table_ref": "Schedule 2 CIL (l)(ii)",
-        "verbatim_row_label": "£7,424,710.14 cumulative printed as 'previous years' (p.21); derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)"
+        "verbatim_row_label": "(ii) CIL receipts from previous years retained at the end of the reported year other than those to which regulation 59E or 59F applied;"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -122,7 +122,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
         "table_ref": "Schedule 2 CIL (l)(iii)",
-        "verbatim_row_label": "(iii) Reg 59E/59F in-year retained — £0.00"
+        "verbatim_row_label": "(iii) CIL receipts for the reported year to which regulation 59E or 59F applied retained at the end of the reported year;"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -133,12 +133,18 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 21,
         "table_ref": "Schedule 2 CIL (l)(iv)",
-        "verbatim_row_label": "(iv) Reg 59E/59F prior retained — £0.00"
+        "verbatim_row_label": "(iv) CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year."
       }
     },
     "mayoral_cil_excluded_gbp": 430208.98,
-    "total_unspent_borough_cil_gbp": 7424710.14,
-    "ncil_open_bidding_window": null
+    "total_unspent_borough_cil_gbp": null,
+    "ncil_open_bidding_window": null,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
+      "page_number": 22,
+      "table_ref": "Mayoral CIL paragraph (b)",
+      "verbatim_row_label": "(b)the total amount of CIL receipts for the reported year"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -149,7 +155,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 17,
         "table_ref": "Schedule 2 S106 (a)",
-        "verbatim_row_label": "(a) total amount of money to be provided under any planning obligations"
+        "verbatim_row_label": "(a)the total amount of money to be provided under any planning obligations which were entered into during the reported year;"
       }
     },
     "para_3b_received_in_year": {
@@ -160,7 +166,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 17,
         "table_ref": "Schedule 2 S106 (b)",
-        "verbatim_row_label": "(b) total amount of money received during the reported year"
+        "verbatim_row_label": "(b)the total amount of money under any planning obligations which was received during the reported year;"
       }
     },
     "para_3c_prior_received_unallocated": {
@@ -171,18 +177,18 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 17,
         "table_ref": "Schedule 2 S106 (c)",
-        "verbatim_row_label": "(c) received before the reported year not allocated"
+        "verbatim_row_label": "(c)the total amount of money under any planning obligations which was received before the reported year which has not been allocated by the authority;"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 10276687.12,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 17,
         "table_ref": "Schedule 2 S106 (e)",
-        "verbatim_row_label": "(e) allocated but not spent during the reported year"
+        "verbatim_row_label": "(e)the total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure;"
       }
     },
     "para_3f_spent_in_year": {
@@ -193,7 +199,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 17,
         "table_ref": "Schedule 2 S106 (f)",
-        "verbatim_row_label": "(f) spent by the authority"
+        "verbatim_row_label": "(f)the total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend);"
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -204,7 +210,7 @@
         "source_url": "https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026",
         "page_number": 19,
         "table_ref": "Schedule 2 S106 (i)",
-        "verbatim_row_label": "(i) retained at the end of the reported year"
+        "verbatim_row_label": "(i)the total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held."
       }
     }
   },
@@ -315,11 +321,11 @@
       "status": "allocated_unspent",
       "amount_gbp": 15480.15,
       "planning_ref": null,
-      "site_address": null,
+      "site_address": "North Street Romford",
       "postcode": null,
-      "ward": "St Andrew's",
-      "lat": 51.565096,
-      "lon": 0.220137,
+      "ward": "St Edward's",
+      "lat": 51.579137,
+      "lon": 0.179862,
       "clawback_expiry_date": null,
       "description": "Allocated unspent S106 funding for North Street Cycle Parking.",
       "citation": {
@@ -371,13 +377,19 @@
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
-    "s106_retained_sum_diff_gbp": 0.0,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "cil_retained_sum_diff_gbp": null,
+    "s106_retained_sum_diff_gbp": null,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
-      "HAVERING_1L_II_PRINTED_CUMULATIVE_DERIVED_PRIOR_ONLY: p.21 prints £7,424,710.14 cumulative as 'previous years'; derived prior-only = £7,424,710.14 - £606,007.68 = £6,818,702.46 (matches p.6 24/25 HCIL Retained £6,818,702)",
-      "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)"
+      "HAVERING_1L_II_CONFLICT: PDF p.21 labels £7,424,710.14 as prior-years retained, while p.5 identifies that same amount as the total HCIL retained at year end. The previous £6,818,702.46 value subtracted current-year retained from that total and matched the opening balance rounded in p.6; it does not establish the prior-vintage balance at year end. The structured field remains unreported pending clarification.",
+      "HAVERING_1C_PLUS_1F_COMPARISON: PDF p.20 reports £3,474,591.10 prior unallocated and £4,461,106.51 allocated not spent, summing to £7,935,697.61. PDF p.5 reports £7,424,710.14 HCIL retained, a £510,987.47 difference; the source does not establish whether the categories have directly comparable scopes.",
+      "HAVERING_1L_I_DIFFERENCE_0_01: 1(b) £1,693,136.08 - 1(g)(iii) £84,656.80 - 1(e) £748,501.18 - 1(j)(i) £253,970.41 = £606,007.69 vs printed 1(l)(i) £606,007.68 (£0.01 difference; cause not established)",
+      "MCIL_STRIPPED_430208_98: p.22 (£17,208.35 4% admin fee)",
+      "POT_006_GEOCODE_CORRECTED_ROMFORD_RM1: Re-geocoded 'North Street Cycle Parking' from Hornchurch RM11 1SS (51.565096, 0.220137, St Andrew's) to Romford North Street reference postcode RM1 1BH via postcodes.io (51.579137, 0.179862, St Edward's; 3191 m shift) to align with Romford Ring Road / North Street Roundabout schemes (pp.13, 18, 21). postcode left null because PDF prints no postcode",
+      "HAVERING_TOTAL_BOROUGH_CIL_WITHHELD: PDF p.5 reports £7,424,710.14 HCIL retained; p.6 says that HCIL balance deducts Neighbourhood CIL, so it is not established as a complete borough-plus-neighbourhood total.",
+      "HAVERING_S106_3E_ALLOCATION_COHORT_UNCLEAR: PDF p.17 reports £10,276,687.12 allocated but not spent during the year without identifying when the funds were allocated; structured amount withheld.",
+      "HAVERING_S106_RETAINED_SUM_NOT_CHECKED: a zero variance was stored without independently cited comparable inputs; variance withheld."
     ]
   }
 }
