@@ -56,8 +56,11 @@ import importlib
 
 try:
     _ocr = importlib.import_module("scripts.extraction.ocr_pages")
+    _sl = importlib.import_module("scripts.extraction.semantic_linter")
 except ImportError:
     _ocr = importlib.import_module("extraction.ocr_pages")
+    _sl = importlib.import_module("extraction.semantic_linter")
+lint_record_anomalies = _sl.lint_record_anomalies
 
 MCIL_FORBIDDEN_KEYWORDS = (
     "mayoral cil",
@@ -1320,6 +1323,9 @@ def validate_record(
                     f"cil.{amount_key}",
                     is_derived=False,
                 )
+
+    for anomaly in lint_record_anomalies(data):
+        emit_audit(f"[H1.5] {anomaly}")
 
     if recon.get("needs_human_review"):
         warnings.append("Flagged needs_human_review=true (quarantined from auto-promotion)")
