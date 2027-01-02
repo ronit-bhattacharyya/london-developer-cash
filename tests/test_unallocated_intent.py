@@ -68,6 +68,7 @@ def test_unallocated_never_includes_a_committed_allocation(engine) -> None:
     "cycling funds not yet unallocated",
     "cycling is not unallocated",
     "cycling funds are not unallocated",
+    "cycling isn’t unallocated",
     "cycling isn't unallocated",
     "cycling funds aren't unallocated",
 ])
@@ -80,6 +81,7 @@ def test_negated_unallocated_intent_excludes_unallocated_records(engine, query: 
 
 @pytest.mark.parametrize("query", [
     "cycling funds that are not unspent",
+    "cycling funds aren’t unspent",
     "cycling funds aren't unspent",
 ])
 def test_negated_unspent_intent_excludes_unspent_records(engine, query: str) -> None:
