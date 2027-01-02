@@ -2,10 +2,17 @@
   "lpa_code": "MDC-LLDC",
   "lpa_name": "London Legacy Development Corporation",
   "reporting_year": "2025/26",
-  "extracted_at_utc": "2026-12-30T15:34:30Z",
+  "extracted_at_utc": "2027-01-01T22:40:04Z",
   "compliance_status": "legacy_transition",
   "publication_date": null,
-  "source_documents": [],
+  "source_documents": [
+    {
+      "url": "https://www.queenelizabetholympicpark.co.uk/transfer-planning-powers",
+      "file_type": "html",
+      "sha256": "1672de70005a81b399d9a7b2d41c790eeb545c56482dfe84528662fa4b1961b1",
+      "local_path": "raw/MDC-LLDC/planning_powers_transfer.html"
+    }
+  ],
   "cil_schedule_2_para_1": {
     "para_1a_demand_notices_issued": {
       "amount_gbp": null,
@@ -183,11 +190,11 @@
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": true,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
-      "LLDC_PLANNING_POWERS_RETURNED_1_DEC_2024",
-      "REVERTED_TO_HACKNEY_NEWHAM_TOWER_HAMLETS_WALTHAM_FOREST",
-      "ZERO_DOUBLE_COUNTING"
+      "LLDC_PLANNING_POWERS_RETURNED_1_DEC_2024: LLDC says its local planning authority functions ceased on 1 December 2024. Source: https://www.queenelizabetholympicpark.co.uk/transfer-planning-powers",
+      "REVERTED_TO_HACKNEY_NEWHAM_TOWER_HAMLETS_WALTHAM_FOREST: LLDC identifies the four successor boroughs and links their statutory transfer schemes. Source: https://www.queenelizabetholympicpark.co.uk/transfer-planning-powers",
+      "RESIDUAL_BALANCES_UNVERIFIED: The transition source does not establish a 2025/26 residual balance; all monetary fields remain unreported."
     ]
   }
 }
