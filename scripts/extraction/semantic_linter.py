@@ -13,7 +13,7 @@ _MCIL_RE = re.compile(
     rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?\s+to\s+{_TFL}|monies|pass\s*-?\s*through)|"
     rf"{_TFL}(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
     rf"pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+{_TFL}|"
-    rf"cil\s+(?:remitted|remittance|paid|passed)\s+to\s+{_TFL})\b",
+    rf"cil\s+(?:remitted|remittance|paid|payments?|passed)\s+to\s+{_TFL})\b",
     re.IGNORECASE,
 )
 _EXCL_BEFORE_RE = re.compile(
@@ -137,7 +137,10 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             issues.extend(f"{sec_name}.{key}: malformed year {yr} in citation" for yr in detect_malformed_years(f"{row_label} {col_hdr} {table_ref}"))
             sem = classify_row_semantics(row_label, col_hdr, table_ref)
             expected_flow = "receipts" if key in ("para_1b_receipts_in_year", "para_3b_received_in_year") else "spend" if key in ("para_1e_expenditure_in_year", "para_3f_spent_in_year") else None
-            flow_src = _detect_src_type(col_hdr, sem["reporting_basis"]) or _detect_src_type(table_ref, sem["reporting_basis"]) or _detect_src_type(row_label, sem["reporting_basis"], is_row=True)
+            periods = re.findall(_FY, _DASH_RE.sub("-", f"{col_hdr} {table_ref} {row_label}"))
+            if expected_flow and periods and data.get("reporting_year") and not any(period[:4] == str(data["reporting_year"])[:4] for period in periods):
+                issues.append(f"{sec_name}.{key}: citation periods {periods} differ from reporting_year '{data['reporting_year']}'")
+            flow_src = _detect_src_type(col_hdr, sem["reporting_basis"]) or _detect_src_type(table_ref, sem["reporting_basis"]) or _detect_src_type(row_label, sem["reporting_basis"], is_row=True) or _detect_src_type(col_hdr, "in_year") or _detect_src_type(table_ref, "in_year") or _detect_src_type(row_label, "in_year", is_row=True)
             if expected_flow and obj.get("amount_gbp") is not None and flow_src in ("in_year_receipts", "in_year_spend", "cumulative_receipts", "cumulative_spend", "remaining_balance") and flow_src != f"in_year_{expected_flow}":
                 issues.append(f"{sec_name}.{key}: field expects {expected_flow} but citation infers '{flow_src}'")
             if obj.get("amount_gbp") is not None and (sem["is_mcil_or_tfl_passthrough"] or (sec_name == "cil" and obj.get("excludes_mayoral_cil") is False)):

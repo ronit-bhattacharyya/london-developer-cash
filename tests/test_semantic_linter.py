@@ -31,7 +31,7 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert s2["reporting_basis"] == "cumulative" and s2["source_table_type"] == "remaining_balance"
     assert classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")["is_reg61_admin"] is True
     assert classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")["is_mcil_or_tfl_passthrough"] is True
-    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding", "Crossrail payment to TfL", "Elizabeth Line payments to TfL"))
+    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding", "Crossrail payment to TfL", "Elizabeth Line payments to TfL", "CIL payment to TfL", "CIL payments to Transport for London"))
     assert all(not classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Total CIL receipts excluding Mayoral CIL", "Mayoral CIL is excluded from Borough CIL totals"))
     assert not classify_row_semantics("Total CIL excluding Mayoral CIL and MCIL2")["is_mcil_or_tfl_passthrough"]
     assert not classify_row_semantics("Total receipts including non-Mayoral CIL")["is_mcil_or_tfl_passthrough"]
@@ -94,7 +94,7 @@ def test_validate_record_emits_h15_anomalies() -> None:
     assert any("[H1.5]" in e and "2278" in e for e in errs), errs
 
 def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
-    record = {
+    record = {"reporting_year": "2025/26",
         "cil_schedule_2_para_1": {
             "para_1a_demand_notices_issued": {
                 "amount_gbp": 100.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False,
@@ -112,10 +112,10 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
                 "amount_gbp": 250.0, "reporting_basis": "in_year", "citation": {"table_ref": "Cumulative table", "verbatim_row_label": "Allocated"},
             },
             "para_1e_expenditure_in_year": {
-                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"table_ref": "In-year receipts 2025/26", "col_header": "Total", "verbatim_row_label": "CIL"},
+                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"table_ref": "In-year receipts 2023/24", "col_header": "Total", "verbatim_row_label": "CIL"},
             },
         },
-        "s106_schedule_2_para_3": {"para_3b_received_in_year": {"amount_gbp": 100.0, "reporting_basis": "in_year", "citation": {"verbatim_row_label": "Unspent receipts in-year"}}, "para_3f_spent_in_year": {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"col_header": "Cumulative expenditure"}}},
+        "s106_schedule_2_para_3": {"para_3b_received_in_year": {"amount_gbp": 100.0, "reporting_basis": "in_year", "citation": {"verbatim_row_label": "Expenditure"}}, "para_3f_spent_in_year": {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"col_header": "Cumulative expenditure"}}},
         "transport_and_active_travel_pots": [
             {"clawback_deadline": "2055-03-31", "description": "Transport for London pass-through cycling fund", "citation": {"verbatim_row_label": "Scheme A"}},
             {"funding_stream": "MCIL2", "citation": {"verbatim_row_label": "Crossrail levy"}}, "not-a-dict",
@@ -127,15 +127,12 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
     }
     issues = lint_record_anomalies(record)
     assert not any("2055" in i or "para_1a_demand_notices_issued" in i or "para_1c_applied" in i for i in issues)
-    assert any("cil.para_1b_receipts_in_year" in i and "MCIL" in i for i in issues), issues
-    assert any("cil.para_1b_receipts_in_year" in i and "cumulative_receipts" in i for i in issues), issues
-    assert any("cil.para_1b_receipts_in_year" in i and "cumulative figures" in i for i in issues), issues
+    assert any("cil.para_1b_receipts_in_year" in i and "MCIL" in i for i in issues) and any("pot[0]" in i and "MCIL" in i for i in issues) and any("pot[1]" in i and "MCIL" in i for i in issues), issues
+    assert any("cil.para_1b_receipts_in_year" in i and "cumulative_receipts" in i for i in issues) and any("cil.para_1b_receipts_in_year" in i and "cumulative figures" in i for i in issues), issues
     assert any("cil.para_1d_prior_receipts_allocated_in_year" in i and "-> 'cumulative'" in i for i in issues), issues
-    assert any("cil.para_1e_expenditure_in_year" in i and "expects spend" in i and "in_year_receipts" in i for i in issues), issues
-    assert any("s106.para_3b_received_in_year" in i and "remaining_balance" in i for i in issues), issues
+    assert any("cil.para_1e_expenditure_in_year" in i and "expects spend" in i and "in_year_receipts" in i for i in issues) and any("cil.para_1e_expenditure_in_year" in i and "reporting_year" in i for i in issues), issues
+    assert any("s106.para_3b_received_in_year" in i and "in_year_spend" in i for i in issues), issues
     assert any("cil.para_1e_expenditure_in_year" in i and "MCIL" in i for i in issues), issues
-    assert any("pot[0]" in i and "MCIL" in i for i in issues), issues
-    assert any("pot[1]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[3]" in i and "cumulative_spend" in i for i in issues), issues
     assert any("pot[4]" in i and "cumulative_receipts" in i for i in issues) and not any("s106.para_3f_spent_in_year" in i for i in issues), issues
     assert any("pot[5]" in i and "Reg 61" in i for i in issues) and any("pot[6]" in i and "Reg 61" in i for i in issues), issues
