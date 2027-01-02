@@ -1,0 +1,134 @@
+"""Read snapshots, transactionally publish SQLite indexes, and recover changelog writes."""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import sqlite3
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Iterator
+
+
+@contextlib.contextmanager
+def open_read_snapshot(path: Path) -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+    try:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        yield conn
+    finally:
+        conn.close()
+
+
+@contextlib.contextmanager
+def locked_live_target(path: Path, *, timeout: float = 30) -> Iterator[sqlite3.Connection]:
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        candidate = Path(str(path) + suffix)
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            continue
+        if candidate.is_symlink() or not candidate.is_file() or info.st_nlink != 1:
+            raise RuntimeError(f"Live SQLite file {candidate.name} is linked or not regular")
+    conn = sqlite3.connect(str(path), timeout=timeout)
+    try:
+        conn.execute("PRAGMA synchronous=FULL")
+        mode = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        conn.execute("BEGIN IMMEDIATE" if mode == "wal" else "BEGIN EXCLUSIVE")
+        yield conn
+    finally:
+        if conn.in_transaction:
+            conn.rollback()
+        conn.close()
+
+
+def snapshot_summary(conn: sqlite3.Connection) -> dict[str, Any]:
+    conn.row_factory = sqlite3.Row
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"pots", "lpas"}.issubset(tables):
+        return {"pots": {}, "compliance": {}, "lpas": {}, "available": False}
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(pots)")}
+    fields = ("pot_id", "lpa_code", "reporting_year", "funding_stream", "category", "status", "amount_gbp",
+              "planning_ref", "site_address", "description", "source_url", "page_number", "table_ref",
+              "verbatim_row_label", "reporting_basis")
+    selected = [field for field in fields if field in columns]
+    pots = {row["pot_id"]: dict(row) for row in conn.execute(f"SELECT {', '.join(selected)} FROM pots")}
+    lpas = {row["lpa_code"]: dict(row) for row in conn.execute("SELECT * FROM lpas")}
+    return {"pots": pots, "lpas": lpas,
+            "compliance": {code: row.get("compliance_status") for code, row in lpas.items()}, "available": bool(lpas)}
+
+
+def stamp_promotion_id(path: Path, run_id: str) -> None:
+    with contextlib.closing(sqlite3.connect(str(path))) as conn:
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('sync_promotion_id', ?)", (run_id,))
+        conn.commit()
+
+
+def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, timeout: float = 30) -> None:
+    if str(target.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal":
+        source_page = int(source.execute("PRAGMA page_size").fetchone()[0])
+        target_page = int(target.execute("PRAGMA page_size").fetchone()[0])
+        if source_page != target_page:
+            raise RuntimeError("WAL target and staged database page sizes differ")
+    deadline = time.monotonic() + timeout
+
+    def progress(status: int, _remaining: int, _total: int) -> None:
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= deadline:
+            raise TimeoutError("Live database stayed locked during publication")
+
+    source.backup(target, pages=128, progress=progress, sleep=0.1)
+    target.commit()
+
+
+def _promotion_id(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    with contextlib.closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as conn:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone():
+            return None
+        row = conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()
+        return str(row[0]) if row else None
+
+
+def atomic_write_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(value, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def append_run(path: Path, entry: dict[str, Any]) -> None:
+    history = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    if not isinstance(history, list) or any(not isinstance(row, dict) for row in history):
+        raise ValueError("Changelog must contain a list of sync runs")
+    if any(row.get("sync_run_id") == entry.get("sync_run_id") for row in history):
+        return
+    atomic_write_json(path, [entry, *history][:90])
+
+
+def recover_pending_changelog(production: Path, changelog: Path, pending: Path) -> None:
+    if not pending.exists():
+        return
+    journal = json.loads(pending.read_text(encoding="utf-8"))
+    entry = journal.get("entry") if isinstance(journal, dict) else None
+    if not isinstance(entry, dict) or not isinstance(journal.get("promotion_id"), str):
+        raise ValueError("Pending changelog journal is invalid")
+    if _promotion_id(production) == journal["promotion_id"]:
+        append_run(changelog, entry)
+    else:
+        failed = {**entry, "outcome": "interrupted", "production_promoted": False,
+                  "diff": {"new_pots_count": None, "new_pot_ids": [], "removed_pots_count": None,
+                           "record_counts_complete": False, "baseline_available": None, "events": []}}
+        append_run(changelog, failed)
+    pending.unlink(missing_ok=True)

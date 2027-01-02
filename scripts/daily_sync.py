@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,28 @@ workspace_module = importlib.import_module(
     "staging_workspace" if __package__ in (None, "") else f"{__package__}.staging_workspace"
 )
 refresh_workspace = workspace_module.refresh_workspace
+try:
+    from .sqlite_publication import (
+        append_run,
+        atomic_write_json,
+        backup_snapshot,
+        locked_live_target,
+        open_read_snapshot,
+        recover_pending_changelog,
+        snapshot_summary,
+        stamp_promotion_id,
+    )
+except ImportError:
+    from sqlite_publication import (
+        append_run,
+        atomic_write_json,
+        backup_snapshot,
+        locked_live_target,
+        open_read_snapshot,
+        recover_pending_changelog,
+        snapshot_summary,
+        stamp_promotion_id,
+    )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
@@ -405,6 +428,7 @@ def main() -> int:
     staging_artifact = staging_out_dir / "lcc_search.staging.db"
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
+    pending_changelog_path = data_dir / ".daily_changelog.pending.json"
 
     if not args.no_promote:
         if parsed_dir.resolve() != (REPO_ROOT / "parsed").resolve() or is_fixture_run:
@@ -432,6 +456,7 @@ def main() -> int:
 
     remote_events = []
     with promotion_lock(data_dir), refresh_workspace(data_dir) as temp_dir:
+        recover_pending_changelog(prod_db, changelog_path, pending_changelog_path)
         if args.check_remote:
             remote_events = check_remote_headers(REPO_ROOT / "config" / "london_lpas.csv", raw_dir / "manifest.json")
         snapshot = Path(temp_dir)
@@ -470,7 +495,7 @@ def main() -> int:
         captured_digest = snapshot_digest(inputs, snapshot)
         staging_db = snapshot / "lcc_search.db"
         staging_report = snapshot / "eval_report.json"
-        old_snap = snapshot_db_summary(prod_db) if not args.no_promote else {}
+        promotion_id = uuid.uuid4().hex
 
         for cmd, label in build_stage2_validation_commands(
             snapshot_parsed, snapshot_raw, snapshot_cache,
@@ -491,6 +516,9 @@ def main() -> int:
         if snapshot_digest(inputs, snapshot) != captured_digest:
             raise RuntimeError("Captured inputs changed during index construction")
         finalize_sqlite(staging_db)
+        if not args.no_promote:
+            stamp_promotion_id(staging_db, promotion_id)
+            verify_closed_sqlite(staging_db)
         with staging_db.open("rb") as staged_file:
             staged_digest = hashlib.file_digest(staged_file, "sha256").hexdigest()
         run_step(
@@ -565,30 +593,27 @@ def main() -> int:
             print(f"\nSUCCESS: Evaluated staging index at {staging_artifact}; production unchanged.")
             return 0
 
-        new_snap = snapshot_db_summary(staging_db)
-        diff = compute_diff(old_snap, new_snap)
-        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-        history.insert(
-            0,
-            {
-                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-                "gates_passed": True,
-                "remote_events": remote_events,
-                "diff": diff,
-            },
-        )
-        staged_changelog = snapshot / "changelog.json"
-        staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-        reject_destination_sidecars(prod_db)
-        replace_with_rollback(
-            [
-                (staging_db, prod_db),
-                (staged_changelog, changelog_path),
-                (staging_report, data_dir / "last_eval_report.json"),
-            ],
-            snapshot,
-        )
+        entry = {
+            "sync_run_id": promotion_id,
+            "event_schema_version": 2,
+            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+            "gates_passed": True,
+            "outcome": "completed",
+            "remote_events": remote_events,
+            "diff": {},
+        }
+        with locked_live_target(prod_db) as live_target:
+            old_snap = snapshot_summary(live_target)
+            live_target.commit()
+            with open_read_snapshot(staging_db) as staged_snapshot:
+                new_snap = snapshot_summary(staged_snapshot)
+                entry["diff"] = compute_diff(old_snap, new_snap)
+                atomic_write_json(pending_changelog_path, {"promotion_id": promotion_id, "entry": entry})
+                backup_snapshot(staged_snapshot, live_target)
+        replace_with_rollback([(staging_report, data_dir / "last_eval_report.json")], snapshot)
+        append_run(changelog_path, entry)
+        pending_changelog_path.unlink(missing_ok=True)
         print(f"\nSUCCESS: Promoted {staging_db.name} -> {prod_db.name}. Changelog updated.")
     return 0
 
