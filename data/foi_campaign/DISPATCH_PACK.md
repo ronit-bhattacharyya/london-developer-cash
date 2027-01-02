@@ -1,11 +1,11 @@
 # London 2025/26 IFS FOI / EIR Campaign — Wave 1 Dispatch Pack
 
-> **Scope:** London boroughs with `compliance_status: missing_2025_26` in `parsed/*.json` (Story #103), enforcing CIL Regulations 2010 Reg 121A & Schedule 2 (Paragraph 1 CIL report; Paragraph 3 S106 report, inserted by SI 2019/1103 and matched to `config/ifs_schema.json`).  
+> **Scope:** London boroughs with `compliance_status: missing_2025_26` in `parsed/*.json` (Story #103), covering the statutory 2025/26 Infrastructure Funding Statement under Regulation 121A and Schedule 2 of the CIL Regulations 2010 (as amended).  
 > **Channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) — publishes requests and responses under permanent public URLs and tracks the statutory 20-working-day FOIA s.10(1) / EIR reg. 5(2) clock automatically.
 
 ## Pre-Flight Checklist
 
-1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using a real applicant name. WhatDoTheyKnow automatically adds the authority salutation and your sign-off, so copy the body between `Dear ...` and `Yours faithfully,` from each draft file below.
+1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using a real applicant name, paste the request text from each draft file below (replacing the `[Local LCC Borough Group Coordinator — ...]` placeholder with your real name if not auto-filled), and verify your full name appears in the WhatDoTheyKnow preview before submitting.
 2. **Rate pacing & privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Do not record personal emails or private caseworker details in `campaign_register.csv` (the file is public).
 3. **Track submissions:** Update `status`, `submitted_date`, and `wdtk_request_url` in `data/foi_campaign/campaign_register.csv` as each request is filed.
 
