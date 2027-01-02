@@ -175,6 +175,25 @@ def test_population_helper_rejects_live_database_connection(tmp_path: Path, monk
         conn.close()
 
 
+def test_population_helper_rejects_attached_live_database_from_memory_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    with sqlite3.connect(live_db):
+        pass
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.execute("ATTACH DATABASE ? AS attached", (str(live_db),))
+        with pytest.raises(ValueError, match="Direct writes to the live database"):
+            retrieval_engine._populate_index(
+                conn, tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json"
+            )
+    finally:
+        conn.close()
+
+
 def test_staging_build_with_live_database_name_requires_promotion_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -335,6 +354,36 @@ def test_build_index_does_not_publish_replaced_staged_name(
     assert not target.exists()
 
 
+def test_build_index_rejects_sidecar_created_after_final_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows validates and rolls back sidecars through the pinned native handle")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "late-sidecar.db"
+    sidecar = Path(f"{target}-wal")
+    target.parent.mkdir()
+    real_link = os.link
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def create_sidecar_then_link(
+        source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
+    ) -> None:
+        sidecar.write_bytes(b"late stale WAL")
+        real_link(source, destination, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", create_sidecar_then_link)
+    with pytest.raises(ValueError, match="sidecar appeared during index publication"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert not target.exists()
+    assert sidecar.read_bytes() == b"late stale WAL"
+
+
 def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     if os.name == "nt":
         pytest.skip("Windows rename is pinned through a native directory handle")
@@ -345,23 +394,23 @@ def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Pat
     live_db.parent.mkdir()
     live_db.write_bytes(b"live database")
     moved_parent = tmp_path / "data-original"
-    real_replace = os.replace
+    real_link = os.link
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
         conn.execute("INSERT INTO meta VALUES ('fixture', 'replacement database')")
         return {}
 
-    def replace_with_parent_swap(source: str, destination: str, **kwargs: int) -> None:
+    def link_with_parent_swap(source: str, destination: str, **kwargs: object) -> None:
         target.parent.rename(moved_parent)
         target.parent.symlink_to(live_db.parent, target_is_directory=True)
         try:
-            real_replace(source, destination, **kwargs)
+            real_link(source, destination, **kwargs)
         finally:
             target.parent.unlink()
             moved_parent.rename(target.parent)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
-    monkeypatch.setattr(retrieval_engine.os, "replace", replace_with_parent_swap)
+    monkeypatch.setattr(retrieval_engine.os, "link", link_with_parent_swap)
     retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     with sqlite3.connect(target) as conn:
@@ -408,6 +457,52 @@ def test_build_index_rejects_parent_swapped_to_live_while_destination_is_opened(
     with promotion_lock(tmp_path / "repo" / "data"):
         with pytest.raises(ValueError, match="promotion lock"):
             retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert live_db.read_bytes() == b"live database"
+    assert not target.exists()
+
+
+def test_build_index_detects_live_parent_moved_onto_pinned_destination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows validates the pinned destination before and after publication")
+    repo_root = tmp_path / "repo"
+    live_dir = repo_root / "data"
+    live_dir.mkdir(parents=True)
+    live_db = live_dir / "lcc_search.db"
+    live_db.write_bytes(b"live database")
+    target_dir = tmp_path / "staging"
+    target_dir.mkdir()
+    target = target_dir / "lcc_search.db"
+    moved_live = tmp_path / "live-original"
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", repo_root)
+    real_link = os.link
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
+        return {}
+
+    def move_live_parent_then_link(
+        source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
+    ) -> None:
+        live_dir.rename(moved_live)
+        target_dir.rename(live_dir)
+        real_link(source, destination, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    monkeypatch.setattr(retrieval_engine.os, "link", move_live_parent_then_link)
+    with promotion_lock(live_dir):
+        try:
+            with pytest.raises(ValueError, match="Direct writes to the live database"):
+                retrieval_engine.build_index(
+                    tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target
+                )
+        finally:
+            if live_dir.exists() and not target_dir.exists():
+                live_dir.rename(target_dir)
+            if moved_live.exists():
+                moved_live.rename(live_dir)
 
     assert live_db.read_bytes() == b"live database"
     assert not target.exists()
