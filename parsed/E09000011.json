@@ -154,7 +154,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (doc p.44)",
+        "table_ref": "Appendix 6, Section 106",
         "verbatim_row_label": "(a) the total amount of money to be provided under any planning obligations which were entered into during the reported year;"
       }
     },
@@ -165,7 +165,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (doc p.44)",
+        "table_ref": "Appendix 6, Section 106",
         "verbatim_row_label": "(b) the total amount of money under any planning obligations which was received during the reported year;"
       }
     },
@@ -176,18 +176,18 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (doc p.44)",
+        "table_ref": "Appendix 6, Section 106",
         "verbatim_row_label": "(c) the total amount of money under any planning obligations which was received before the reported year which has not been allocated by the authority;"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 768192.0,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (doc p.44)",
+        "table_ref": "Appendix 6, Section 106",
         "verbatim_row_label": "(e) the total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure;"
       }
     },
@@ -198,7 +198,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (doc p.44)",
+        "table_ref": "Appendix 6, Section 106",
         "verbatim_row_label": "(f) the total amount of money (received under any planning obligations) which was spent by the authority"
       }
     },
@@ -209,7 +209,7 @@
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 23,
-        "table_ref": "Appendix 6, Section 106 (i) (doc p.44)",
+        "table_ref": "Appendix 6, Section 106 (i)",
         "verbatim_row_label": "None"
       }
     }
@@ -227,7 +227,7 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Strategic Borough CIL allocated but unspent for Highways (includes remaining £2,295,011 balance of the £3,990,947 multi-year highway resurfacing commitment to 31 March 2028 after £1,695,936 spent in FY2025/26; PDF p.2 / doc p.3).",
+      "description": "Strategic Borough CIL allocated but unspent for Highways.",
       "citation": {
         "source_url": "https://committees.royalgreenwich.gov.uk/documents/s21962/Appendix%201%20Infrastructure%20Funding%20Statement%20202526%20Erratum.pdf",
         "page_number": 22,
@@ -342,7 +342,7 @@
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i) (PDF p.23 / doc p.44; doc p.45 is blank) prints 'None' (appears to answer commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
+      "GREENWICH_S106_3I_PRINTED_NONE_OMITTED: Appendix 6 Section 106 (i), PDF p.23, prints 'None' (appears to answer commuted sums only) despite £13.34m received in-year and £11.29m prior unallocated — recorded null/not_reported without estimating",
       "GREENWICH_NCIL_500_TYPO: PDF p.5 prose prints prior NCIL carried forward £876,494 (total £1,640,116) vs Appendix 6 1(l)(iv) £876,994 (total £1,640,616); Appendix 6 1(j)(i) prints £773,622 vs Table 6 & 1(l)(iii) £763,622",
       "GREENWICH_HEADLINE_YEAR_TYPO: PDF p.2 prints heading 'Key headlines (2024/25)' above verified 2025/26 figures",
       "GREENWICH_APPENDIX4_GROSS_RECEIPTS_CAVEAT: 6 FY2025/26 Appendix 4 (PDF p.19 / doc p.37) S106 receipt rows (£4,326,657 total; historical pre-remediation IDs POT-003..POT-008, now excluded from pots) have unreported year-end allocation/spend status. Appendix 5 (PDF p.20 / doc p.39) records £52,537 same-site Public Realm spend at Former Connaught in FY2025/26 (not proven to be drawn from the specific £197,850 FY2025/26 receipt).",
@@ -352,7 +352,7 @@
       "S106_APPENDIX4_GROSS_RECEIPTS_EXCLUDED_FROM_POTS_4326657: Removed 6 FY2025/26 Appendix 4 (PDF p.19 / doc p.37) S106 receipt flow rows (£4,326,657: Greenwich Peninsula £1,241,990; Former Connaught Transport £1,149,528; Nathan Way £1,085,000; GMV Phases 3-5 £385,452; Love Lane £266,837; Former Connaught Public Realm £197,850) from transport_and_active_travel_pots because year-end allocation/spend status is unreported. Appendix 5 records £52,537 same-site Former Connaught spend in FY2025/26 (not proven to come from the specific FY2025/26 receipt).",
       "NCIL_AVAILABLE_BALANCE_CONFLICT: PDF p.5 describes £1,640,116 available; PDF p.22 reports retained components totalling £1,640,616. The candidate pot uses the printed p.5 amount but remains unverified pending reconciliation of the amount and allocation status.",
       "CIL_HEADLINE_WITHHELD: The £16,486,980 retained total was derived from component figures rather than printed as a standalone figure; the source also contains conflicting Neighbourhood CIL figures.",
-      "S106_3E_BASIS_UNCLEAR: PDF p.23 reports £768,192 allocated but not spent during the year without clearly establishing when allocated; the structured amount and basis are withheld pending clarification.",
+      "S106_3E_IN_YEAR_REPORTED: PDF p.23 reports £768,192 allocated but not spent during the reported year; recorded with in_year reporting_basis.",
       "GNGF_WINDOW_NOT_REPORTED: PDF pp.5–6 propose £1.5m for a future round but do not give an open or closing date."
     ]
   }
