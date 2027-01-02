@@ -19,12 +19,26 @@ def test_status_question_includes_the_same_record_evidence(status: str, phrase: 
               "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Second row"}}
     draft = build_councillor_question_draft([record])
     assert draft is not None and phrase in draft
-    assert all(value in draft for value in ("Southwark", "2025/26", "Second project", "https://example.test/source", "page 4", "Second row"))
+    assert all(value in draft for value in ("Southwark", "2025/26", "https://example.test/source", "page 4", "Second row"))
+    assert "Second project" not in draft
     assert "currently" not in draft and "March capital budget" not in draft and "LTN" not in draft
 
 
 def test_missing_citation_does_not_create_a_draft() -> None:
     assert build_councillor_question_draft([{"lpa_name": "Southwark", "status": "unallocated"}]) is None
+
+
+@pytest.mark.parametrize("citation", [
+    {"source_url": "   ", "page_number": "4", "verbatim_row_label": "Row"},
+    {"source_url": 12, "page_number": "4", "verbatim_row_label": "Row"},
+    {"source_url": "https://example.test/source", "page_number": "  ", "verbatim_row_label": "Row"},
+    {"source_url": "https://example.test/source", "page_number": [], "verbatim_row_label": "Row"},
+    {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "   "},
+    {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": 12},
+])
+def test_malformed_citation_does_not_create_a_draft(citation: dict) -> None:
+    record = {"lpa_name": "Southwark", "status": "unallocated", "citation": citation}
+    assert build_councillor_question_draft([record]) is None
 
 
 def test_top_level_draft_skips_uncited_preferred_record() -> None:
@@ -39,7 +53,8 @@ def test_top_level_draft_skips_uncited_preferred_record() -> None:
         },
     ]
     draft = build_councillor_question_draft(results)
-    assert draft is not None and "Cited project" in draft and "What was delivered" in draft
+    assert draft is not None and "Cited row" in draft and "What was delivered" in draft
+    assert "Cited project" not in draft
 
 
 def test_top_level_draft_skips_unsupported_status_and_includes_clawback_date() -> None:
@@ -55,7 +70,8 @@ def test_top_level_draft_skips_unsupported_status_and_includes_clawback_date() -
         },
     ]
     draft = build_councillor_question_draft(results)
-    assert draft is not None and "Cited project" in draft and "2028-03-31" in draft
+    assert draft is not None and "Cited row" in draft and "2028-03-31" in draft
+    assert "Cited project" not in draft
 
 def test_api_attaches_a_question_to_each_result(monkeypatch: pytest.MonkeyPatch) -> None:
     import api.main as api_main

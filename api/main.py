@@ -213,9 +213,21 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     eligible = []
     for result in results:
         citation = result.get("citation") or {}
-        if result.get("lpa_name") and result.get("status") in questions and all(
-            citation.get(key) not in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
-        ):
+        if not isinstance(citation, dict):
+            continue
+        source_url = citation.get("source_url")
+        page_number = citation.get("page_number")
+        row_label = citation.get("verbatim_row_label")
+        valid_citation = (
+            isinstance(source_url, str)
+            and bool(source_url.strip())
+            and isinstance(page_number, (str, int))
+            and not isinstance(page_number, bool)
+            and bool(str(page_number).strip())
+            and isinstance(row_label, str)
+            and bool(row_label.strip())
+        )
+        if isinstance(result.get("lpa_name"), str) and result["lpa_name"].strip() and result.get("status") in questions and valid_citation:
             eligible.append(result)
     if not eligible:
         return None
@@ -227,7 +239,9 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
 
     year = target.get("reporting_year")
     year_text = f" for {year}" if year else ""
-    project = target.get("site_address") or target.get("ward") or citation["verbatim_row_label"]
+    source_url = citation["source_url"].strip()
+    page_number = citation["page_number"].strip() if isinstance(citation["page_number"], str) else citation["page_number"]
+    row_label = citation["verbatim_row_label"].strip()
     stream = str(target.get("funding_stream") or "").replace("_", " ")
     amount = target.get("amount_gbp")
     amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
@@ -249,11 +263,10 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     )
     return (
         f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
-        f"{funding} for {project} {status_text[0]} {status_text[1]} "
+        f"{funding} recorded in row '{row_label}' {status_text[0]} {status_text[1]} "
         f"{deadline_note}"
         f"{hotspot_note}"
-        f"Source: {citation['source_url']}; page {citation['page_number']}; "
-        f"row: {citation['verbatim_row_label']}."
+        f"Source: {source_url}; page {page_number}; row: {row_label}."
     )
 
 
