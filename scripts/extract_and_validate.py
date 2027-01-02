@@ -283,13 +283,21 @@ def _html_bundle_pages(raw_html: str, bundle_url: str) -> dict[str, str]:
     if not matches or raw_html[:matches[0].start()].strip():
         raise ValueError("HTML bundle markers are invalid")
     origin = urlsplit(bundle_url)
-    if origin.scheme.lower() != "https" or not origin.hostname:
+    if origin.scheme.lower() != "https" or not origin.hostname or origin.username or origin.password:
         raise ValueError("HTML bundle source must be HTTPS")
     pages: dict[str, str] = {}
     for index, match in enumerate(matches):
         url = match.group(1)
         parsed = urlsplit(url)
-        if parsed.scheme.lower() != "https" or parsed.hostname != origin.hostname or url in pages:
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.hostname
+            or parsed.hostname.casefold() != origin.hostname.casefold()
+            or parsed.port != origin.port
+            or parsed.username is not None
+            or parsed.password is not None
+            or url in pages
+        ):
             raise ValueError("HTML bundle contains a duplicate or cross-authority page")
         segment = raw_html[match.end():matches[index + 1].start() if index + 1 < len(matches) else len(raw_html)]
         soup = BeautifulSoup(segment, "html.parser")
@@ -818,13 +826,20 @@ def validate_record(
                 continue
 
             entry = (file_type.lower(), extracted_pages)
-            if doc_url:
-                pages_by_url[doc_url] = entry
             if file_type.lower() == "html":
                 try:
                     bundled_pages = _html_bundle_pages(extracted_pages.get("html", ""), doc_url)
+                    bundle_manifest = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+                    expected_subpages = bundle_manifest.get("subpage_urls") if isinstance(bundle_manifest, dict) else None
+                    if expected_subpages is not None:
+                        if (
+                            not isinstance(expected_subpages, list)
+                            or not all(isinstance(page_url, str) for page_url in expected_subpages)
+                            or len(expected_subpages) != len(set(expected_subpages))
+                            or set(bundled_pages) != set(expected_subpages)
+                        ):
+                            raise ValueError("HTML bundle pages do not match manifest subpages")
                     if bundled_pages:
-                        bundle_manifest = manifest.get(lpa_code) if isinstance(manifest, dict) else None
                         if (
                             not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha)
                             or actual_sha.lower() != expected_sha.lower()
@@ -834,13 +849,18 @@ def validate_record(
                             or _resolve_raw_path(str(bundle_manifest.get("local_path") or ""), raw_dir) != resolved
                         ):
                             raise ValueError("HTML bundle requires matching source and manifest provenance")
+                    else:
+                        if doc_url:
+                            pages_by_url[doc_url] = entry
+                    if any(page_url in pages_by_url for page_url in bundled_pages):
+                        raise ValueError("HTML bundle page collides with another source URL")
                     for page_url, html in bundled_pages.items():
-                        if page_url in pages_by_url:
-                            raise ValueError("HTML bundle page collides with another source URL")
                         text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
                         pages_by_url[page_url] = ("html", {"all": text, "html": html})
                 except ValueError as exc:
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
+            elif doc_url:
+                pages_by_url[doc_url] = entry
 
         def _verify_against_raw(obj: dict[str, Any], path: str, is_derived: bool = False) -> None:
             amt = obj.get("amount_gbp")

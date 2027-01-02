@@ -33,6 +33,7 @@ def test_bundle_returns_only_the_page_for_each_url() -> None:
     _bundle().replace(f'href="{A}"', f'href="{B}"', 1),
     _bundle().replace(f"retained ({B})", f"retained ({A})"),
     _bundle().replace(B, "https://other.example/ifs/retained"),
+    _bundle().replace(B, "https://council.example:444/ifs/retained"),
     _bundle().replace(f'href="{A}"', f'href="{A}" /><link rel="canonical" href="{A}"', 1),
 ])
 def test_bundle_rejects_wrong_canonical_duplicate_or_other_authority(broken: str) -> None:
@@ -55,13 +56,26 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
             "citation": {"source_url": A, "page_number": "income", "verbatim_row_label": "income"},
         }}, "transport_and_active_travel_pots": [],
     }
-    manifest = {"E09000099": dict(source)}
+    manifest = {"E09000099": dict(source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(record, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert ok, errors
+    bundle_url_citation = copy.deepcopy(record)
+    bundle_url_citation["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = ROOT
+    ok, errors, _ = validate_record(bundle_url_citation, raw_dir=raw, manifest=manifest, audit_strict=True)
+    assert not ok and any("citation source_url does not match" in error for error in errors)
     wrong_page = copy.deepcopy(record)
     wrong_page["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = B
     ok, errors, _ = validate_record(wrong_page, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("not found verbatim" in error for error in errors)
+    unmarked = raw / "E09000099" / "unmarked.html"
+    unmarked.write_text(_page(ROOT, "income £111"), encoding="utf-8")
+    unmarked_source = dict(source, local_path="raw/E09000099/unmarked.html")
+    unmarked_source["sha256"] = hashlib.sha256(unmarked.read_bytes()).hexdigest()
+    unmarked_record = copy.deepcopy(record)
+    unmarked_record["source_documents"] = [unmarked_source]
+    unmarked_manifest = {"E09000099": dict(unmarked_source, subpage_urls=[A, B])}
+    ok, errors, _ = validate_record(unmarked_record, raw_dir=raw, manifest=unmarked_manifest, audit_strict=True)
+    assert not ok and any("HTML bundle pages do not match manifest subpages" in error for error in errors)
     for bad_manifest in (None, {"E09000099": dict(source, sha256="0" * 64)}):
         ok, errors, _ = validate_record(record, raw_dir=raw, manifest=bad_manifest, audit_strict=True)
         assert not ok and any("HTML bundle requires matching source and manifest provenance" in error for error in errors)
