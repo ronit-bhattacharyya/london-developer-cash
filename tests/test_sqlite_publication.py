@@ -84,15 +84,33 @@ def test_pending_recovery_requires_active_promotion_lock(tmp_path):
 
 
 def test_promotion_lock_is_visible_to_supported_child_writers(tmp_path):
+    lock_dir = tmp_path / f"lock{';' if os.name == 'nt' else ':'}child"
+    lock_dir.mkdir()
+    code = (
+        "from pathlib import Path; "
+        "from scripts.sqlite_publication import _require_promotion_lock; "
+        f"_require_promotion_lock(Path({str(lock_dir)!r}))"
+    )
+    with promotion_lock(lock_dir):
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_child_cannot_impersonate_an_active_promotion_lock(tmp_path):
     code = (
         "from pathlib import Path; "
         "from scripts.sqlite_publication import _require_promotion_lock; "
         f"_require_promotion_lock(Path({str(tmp_path)!r}))"
     )
     with promotion_lock(tmp_path):
-        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        child_env = os.environ.copy()
+        child_env[publication._PROMOTION_LOCK_ENV] = json.dumps({str(tmp_path.resolve()): "wrong-token"})
+        result = subprocess.run([sys.executable, "-c", code], env=child_env,
+                                capture_output=True, text=True, check=False)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode != 0
+    assert "active promotion_lock" in result.stderr
 
 
 @pytest.mark.parametrize("link_type", ["hardlink", "symlink"])

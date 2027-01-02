@@ -159,18 +159,20 @@ def test_low_level_index_builder_rejects_live_database_write(tmp_path: Path, mon
     assert live_db.read_bytes() == b"existing database"
 
 
-def test_population_helper_rejects_live_database_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_population_helper_rejects_live_database_connection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db = tmp_path / "data" / "lcc_search.db"
     live_db.parent.mkdir()
-    live_db.write_bytes(b"existing database")
-
-    with pytest.raises(ValueError, match="promotion lock"):
-        retrieval_engine._populate_index_at_path(
-            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", live_db
-        )
-
-    assert live_db.read_bytes() == b"existing database"
+    with sqlite3.connect(live_db) as conn:
+        conn.execute("CREATE TABLE existing (value TEXT)")
+    conn = sqlite3.connect(live_db)
+    try:
+        with pytest.raises(ValueError, match="promotion lock"):
+            retrieval_engine._populate_index(
+                conn, tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json"
+            )
+    finally:
+        conn.close()
 
 
 def test_staging_build_with_live_database_name_requires_promotion_lock(
@@ -215,18 +217,20 @@ def test_build_index_atomically_replaces_a_target_symlink(tmp_path: Path, monkey
     live_db.parent.mkdir()
     live_db.write_bytes(b"live database")
 
-    def build_stub(_parsed: Path, _lpas: Path, _hotspots: Path, staged: Path) -> dict[str, str]:
-        staged.write_bytes(b"replacement database")
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'replacement database')")
         try:
             target.symlink_to(live_db)
         except OSError:
             pytest.skip("Creating symlinks is unavailable")
-        return {"db_path": str(staged)}
+        return {}
 
-    monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
-    assert target.read_bytes() == b"replacement database" and live_db.read_bytes() == b"live database"
+    assert target.is_file() and not target.is_symlink() and live_db.read_bytes() == b"live database"
+    with sqlite3.connect(target) as conn:
+        assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "replacement database"
 
 
 def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -241,9 +245,9 @@ def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Pat
     moved_parent = tmp_path / "data-original"
     real_replace = os.replace
 
-    def build_stub(_parsed: Path, _lpas: Path, _hotspots: Path, staged: Path) -> dict[str, str]:
-        staged.write_bytes(b"replacement database")
-        return {"db_path": str(staged)}
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'replacement database')")
+        return {}
 
     def replace_with_parent_swap(source: str, destination: str, **kwargs: int) -> None:
         target.parent.rename(moved_parent)
@@ -254,11 +258,12 @@ def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Pat
             target.parent.unlink()
             moved_parent.rename(target.parent)
 
-    monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "replace", replace_with_parent_swap)
     retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
-    assert target.read_bytes() == b"replacement database"
+    with sqlite3.connect(target) as conn:
+        assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "replacement database"
     assert live_db.read_bytes() == b"live database"
 
 
@@ -277,9 +282,9 @@ def test_build_index_rejects_parent_swapped_to_live_while_destination_is_opened(
     moved_parent = tmp_path / "data-original"
     real_open, swapped = os.open, False
 
-    def build_stub(_parsed: Path, _lpas: Path, _hotspots: Path, staged: Path) -> dict[str, str]:
-        staged.write_bytes(b"replacement database")
-        return {"db_path": str(staged)}
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'replacement database')")
+        return {}
 
     def open_with_parent_swap(path: str | os.PathLike[str], flags: int, *args: int, **kwargs: int) -> int:
         nonlocal swapped
@@ -295,10 +300,10 @@ def test_build_index_rejects_parent_swapped_to_live_while_destination_is_opened(
             return descriptor
         return real_open(path, flags, *args, **kwargs)
 
-    monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "open", open_with_parent_swap)
     (tmp_path / "repo" / "data").mkdir(parents=True)
-    with promotion_lock(tmp_path / "repo" / "data"), promotion_lock(live_db.parent):
+    with promotion_lock(tmp_path / "repo" / "data"):
         with pytest.raises(ValueError, match="promotion lock"):
             retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 

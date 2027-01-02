@@ -27,11 +27,25 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
         lock.mkdir()
     except FileExistsError as exc:
         raise RuntimeError(f"Promotion lock exists: {lock}; confirm no run is active before removing it") from exc
+    owner_file = lock / "owner-token"
+    owner_token = uuid.uuid4().hex
+    try:
+        owner_fd = os.open(owner_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(owner_fd, "w", encoding="ascii") as handle:
+            handle.write(owner_token)
+    except BaseException:
+        lock.rmdir()
+        raise
     active = _ACTIVE_PROMOTION_LOCKS.get()
     active = active | {data_dir.resolve()}
     token = _ACTIVE_PROMOTION_LOCKS.set(active)
     previous_env = os.environ.get(_PROMOTION_LOCK_ENV)
-    os.environ[_PROMOTION_LOCK_ENV] = os.pathsep.join(str(path) for path in sorted(active, key=str))
+    try:
+        inherited_tokens = json.loads(previous_env) if previous_env else {}
+    except (TypeError, json.JSONDecodeError):
+        inherited_tokens = {}
+    inherited_tokens[str(data_dir.resolve())] = owner_token
+    os.environ[_PROMOTION_LOCK_ENV] = json.dumps(inherited_tokens, sort_keys=True)
     try:
         yield
     finally:
@@ -40,6 +54,7 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
             os.environ.pop(_PROMOTION_LOCK_ENV, None)
         else:
             os.environ[_PROMOTION_LOCK_ENV] = previous_env
+        owner_file.unlink(missing_ok=True)
         lock.rmdir()
 
 
@@ -47,12 +62,19 @@ def _require_promotion_lock(data_dir: Path) -> None:
     expected = data_dir.resolve()
     if expected in _ACTIVE_PROMOTION_LOCKS.get():
         return
-    for value in os.environ.get(_PROMOTION_LOCK_ENV, "").split(os.pathsep):
-        if not value:
-            continue
-        inherited = Path(value).resolve()
-        if inherited == expected and (inherited / ".lcc-promotion.lock").is_dir():
-            return
+    try:
+        inherited_tokens = json.loads(os.environ.get(_PROMOTION_LOCK_ENV, "{}"))
+    except (TypeError, json.JSONDecodeError):
+        inherited_tokens = {}
+    if isinstance(inherited_tokens, dict):
+        owner_token = inherited_tokens.get(str(expected))
+        if isinstance(owner_token, str):
+            try:
+                active_token = (expected / ".lcc-promotion.lock" / "owner-token").read_text(encoding="ascii")
+            except OSError:
+                active_token = ""
+            if owner_token and owner_token == active_token:
+                return
     raise RuntimeError("Live database writes require the active promotion_lock")
 
 
