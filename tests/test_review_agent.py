@@ -868,3 +868,189 @@ def test_workflow_does_not_truncate_diff_at_200k() -> None:
     assert "if len(diff_text) > 200000:" not in wf_text
     assert "if len(diff_text) > 120000:" not in wf_text
     assert "model_efforts" in wf_text and "chunks_reviewed" in wf_text
+
+
+def _chat_completion_envelope(text: str, **extra: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": text, "reasoning_content": "checked diff"},
+            }
+        ],
+        "usage": {
+            "prompt_tokens": 120,
+            "completion_tokens": 30,
+            "total_tokens": 150,
+            "prompt_tokens_details": {"cached_tokens": 80},
+        },
+    }
+    payload.update(extra)
+    return payload
+
+
+def _mock_vertex_seq(
+    monkeypatch: pytest.MonkeyPatch,
+    bodies: list[dict[str, Any]],
+    *,
+    status_code: int = 200,
+    metadata_token: str = "gcp-test-token",
+) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    review_app._VERTEX_TOKEN_CACHE["token"] = ""
+    review_app._VERTEX_TOKEN_CACHE["expires_at"] = 0.0
+
+    class _VertexAsyncClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> _VertexAsyncClient:
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def get(self, url: str, headers: dict[str, str], **kwargs: Any) -> httpx.Response:
+            calls.append({"method": "GET", "url": url, "headers": headers})
+            return httpx.Response(200, json={"access_token": metadata_token, "expires_in": 3600})
+
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
+            calls.append({"method": "POST", "url": url, "headers": headers, "json": json})
+            post_idx = sum(1 for c in calls if c["method"] == "POST") - 1
+            return httpx.Response(status_code, json=bodies[min(post_idx, len(bodies) - 1)])
+
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _VertexAsyncClient)
+    return calls
+
+
+def test_vertex_maas_health_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
+    monkeypatch.setenv("VERTEX_LOCATION", "global")
+    monkeypatch.delenv("VERTEX_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    resp = TestClient(review_app.app).get("/health")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["provider"] == "vertex_maas"
+    assert data["model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
+    assert data["vertex_project_configured"] is True
+    assert data["vertex_location"] == "global"
+
+    # Invalid project ID fails closed with 503
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "BAD_PROJECT/../oops")
+    r_bad = _post_review(SAMPLE_PAYLOAD)
+    assert r_bad.status_code == 503
+
+
+def test_vertex_maas_review_clean_and_metadata_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
+    monkeypatch.setenv("VERTEX_LOCATION", "global")
+    monkeypatch.setenv("VERTEX_REASONING_EFFORT", "medium")
+    monkeypatch.delenv("VERTEX_ACCESS_TOKEN", raising=False)
+
+    calls = _mock_vertex_seq(monkeypatch, [_chat_completion_envelope(CLEAN_ANALYSIS)])
+    code_payload = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["scripts/helper.py"],
+        "diff": _git_modified("scripts/helper.py", "x = 1", "x = 2"),
+    }
+    resp = _post_review(code_payload)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["verdict"] == "PASS_WITH_NO_BLOCKERS"
+    assert body["blocking"] is False
+    assert body["model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
+    assert body["usage"]["prompt_tokens"] == 120
+    assert body["usage"]["cached_tokens"] == 80
+
+    get_calls = [c for c in calls if c["method"] == "GET"]
+    post_calls = [c for c in calls if c["method"] == "POST"]
+    assert len(get_calls) == 1
+    assert get_calls[0]["headers"]["Metadata-Flavor"] == "Google"
+    assert len(post_calls) == 1
+    assert post_calls[0]["url"] == (
+        "https://aiplatform.googleapis.com/v1/projects/london-ifs-tracker-prod"
+        "/locations/global/endpoints/openapi/chat/completions"
+    )
+    assert post_calls[0]["headers"]["Authorization"] == "Bearer gcp-test-token"
+    sent = post_calls[0]["json"]
+    assert sent["model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
+    assert sent["reasoning_effort"] == "medium"
+    assert sent["response_format"]["type"] == "json_schema"
+    assert sent["response_format"]["json_schema"]["strict"] is True
+
+
+def test_vertex_maas_tool_call_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000028", "<html><body><h2>Section 1</h2><p>Mandela Way 249900</p></body></html>")
+    monkeypatch.setenv("RAW_DIR", str(raw_root))
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
+    monkeypatch.setenv("VERTEX_ACCESS_TOKEN", "static-token")
+
+    tool_turn = {
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "read_raw_page",
+                                "arguments": jsonlib.dumps({"lpa_code": "E09000028", "page": 1}),
+                            },
+                        }
+                    ],
+                },
+            }
+        ],
+        "usage": {"prompt_tokens": 50, "completion_tokens": 15, "total_tokens": 65},
+    }
+    final_turn = _chat_completion_envelope(CLEAN_ANALYSIS)
+    calls = _mock_vertex_seq(monkeypatch, [tool_turn, final_turn])
+
+    payload = {**SAMPLE_PAYLOAD, "raw_manifest": manifest, "raw_manifest_status": "trusted_main"}
+    resp = _post_review(payload)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["verdict"] == "PASS_WITH_NO_BLOCKERS"
+    assert body["raw_tool_calls"] == 1
+    post_calls = [c for c in calls if c["method"] == "POST"]
+    assert len(post_calls) == 2
+    assert post_calls[1]["json"]["messages"][-1]["role"] == "tool"
+    assert post_calls[1]["json"]["messages"][-1]["tool_call_id"] == "call_1"
+
+
+@pytest.mark.parametrize(
+    "bad_envelope",
+    [
+        {"choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": CLEAN_ANALYSIS}}]},
+        {"error": {"message": "boom"}, "choices": []},
+        {"choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "tool_calls": []}}]},
+    ],
+)
+def test_vertex_maas_rejects_bad_envelopes(monkeypatch: pytest.MonkeyPatch, bad_envelope: dict[str, Any]) -> None:
+    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
+    monkeypatch.setenv("VERTEX_ACCESS_TOKEN", "static-token")
+    _mock_vertex_seq(monkeypatch, [bad_envelope])
+
+    code_payload = {
+        **SAMPLE_PAYLOAD,
+        "changed_files": ["scripts/helper.py"],
+        "diff": _git_modified("scripts/helper.py", "x = 1", "x = 2"),
+    }
+    resp = _post_review(code_payload)
+    assert resp.status_code == 502
