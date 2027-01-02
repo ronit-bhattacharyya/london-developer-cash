@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import api.main as api_main
 import pytest
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import build_index
+from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -196,6 +197,63 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     ).json()
     assert explicit["results"]
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
+
+
+def test_opdc_period_disputed_allocations_are_review_only(tmp_path: Path) -> None:
+    """The seven rows under a 2024/25 Table 3.5 heading stay out of default 2025/26 retrieval."""
+    expected_refs = {"SSP 2510", "SSP 2514", "SSP 2515", "SSP 2518", "SSP 2526", "SSP 2527", "SSP 2530"}
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    for source_path in (REPO_ROOT / "parsed").glob("*.json"):
+        (parsed_dir / source_path.name).write_bytes(source_path.read_bytes())
+    opdc_path = parsed_dir / "MDC-OPDC.json"
+    opdc = json.loads(opdc_path.read_text(encoding="utf-8"))
+    opdc["reconciliation_checks"]["needs_human_review"] = False
+    opdc_path.write_text(json.dumps(opdc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    db_path = tmp_path / "lcc_search.opdc_review_test.db"
+    build_index(
+        parsed_dir=parsed_dir,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    engine = LCCRetrievalEngine(db_path)
+    try:
+        default = engine.search(query="", borough="MDC-OPDC", top_k=100)
+        review_queue = engine.search(query="", borough="MDC-OPDC", status="unverified", top_k=100)
+        assert not any(
+            r["planning_ref"] in expected_refs and r["status"] == "unverified"
+            for r in default["results"]
+        )
+        review_refs = {r["planning_ref"] for r in review_queue["results"]}
+        assert expected_refs <= review_refs
+        assert all(r["status"] == "unverified" for r in review_queue["results"])
+    finally:
+        engine.close()
+
+
+def test_opdc_s106_aggregate_custody_scope_is_machine_readable(client: TestClient) -> None:
+    """OPDC area totals carry an explicit custody split and are not borough transport-pot totals."""
+    source = json.loads((REPO_ROOT / "parsed" / "MDC-OPDC.json").read_text(encoding="utf-8"))
+    fields = {
+        "para_3a_secured_in_year": (5_238_547.12, 5_225_707.12, 12_840.00),
+        "para_3b_received_in_year": (13_431_619.20, 10_997_949.63, 2_433_669.57),
+        "para_3c_prior_received_unallocated": (19_835_782.59, 12_741_132.15, 7_094_650.44),
+        "para_3e_allocated_not_spent": (2_053_063.55, 682_902.44, 1_370_161.11),
+        "para_3f_spent_in_year": (8_675_561.06, 7_644_692.82, 1_030_868.24),
+    }
+    for field, (reported, opdc_held, host_held) in fields.items():
+        money = source["s106_schedule_2_para_3"][field]
+        scope = json.loads(money["derivation_note"])
+        assert money["amount_gbp"] == reported
+        assert scope["geographic_scope"] == "OPDC_area"
+        assert scope["additive_across_authorities"] is False
+        assert scope["reported_total_gbp"] == reported
+        assert scope["custody_gbp"] == {"OPDC": opdc_held, "host_boroughs": host_held}
+
+    boroughs = client.get("/api/boroughs").json()["boroughs"]
+    opdc = next(b for b in boroughs if b["lpa_code"] == "MDC-OPDC")
+    assert opdc["indexed_unspent_transport_gbp"] == 0.0
 
 
 def test_councillor_question_draft_spent_secured_and_distance_rounding(client: TestClient) -> None:

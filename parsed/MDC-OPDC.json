@@ -148,9 +148,10 @@
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Secured in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Secured in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":5238547.12,\"custody_gbp\":{\"OPDC\":5225707.12,\"host_boroughs\":12840.0},\"source_table\":\"Table 3.1\"}"
     },
     "para_3b_received_in_year": {
       "amount_gbp": 13431619.2,
@@ -159,9 +160,10 @@
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Received in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Received in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":13431619.2,\"custody_gbp\":{\"OPDC\":10997949.63,\"host_boroughs\":2433669.57},\"source_table\":\"Table 3.1\"}"
     },
     "para_3c_prior_received_unallocated": {
       "amount_gbp": 19835782.59,
@@ -170,9 +172,10 @@
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.2: S106 Summary (prior to reporting year 2025/26)",
-        "verbatim_row_label": "Received prior to 2025/26, remaining unallocated — Total S106 funds"
-      }
+        "table_ref": "Table 3.2: S106 Summary (prior to reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Received prior to 2025/26, remaining unallocated"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":19835782.59,\"custody_gbp\":{\"OPDC\":12741132.15,\"host_boroughs\":7094650.44},\"source_table\":\"Table 3.2\"}"
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 2053063.55,
@@ -181,10 +184,10 @@
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Allocated (Unspent) in 2025/26 — Total S106 funds"
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Allocated (Unspent) in 2025/26"
       },
-      "derivation_note": "Table 3.1 reports this OPDC-area total as £2,053,063.55, comprising £682,902.44 held by OPDC and £1,370,161.11 held by host boroughs under delegated authority (p.15). Preserve as an OPDC-area total; do not aggregate across authorities pending agreement-level reconciliation."
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":2053063.55,\"custody_gbp\":{\"OPDC\":682902.44,\"host_boroughs\":1370161.11},\"source_table\":\"Table 3.1\"}"
     },
     "para_3f_spent_in_year": {
       "amount_gbp": 8675561.06,
@@ -193,9 +196,10 @@
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Spent in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Spent in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":8675561.06,\"custody_gbp\":{\"OPDC\":7644692.82,\"host_boroughs\":1030868.24},\"source_table\":\"Table 3.1\"}"
     },
     "para_3i_total_retained_end_of_year": {
       "amount_gbp": null,
@@ -204,8 +208,8 @@
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Retained at the end of 2025/26 — Total S106 funds"
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Retained at the end of 2025/26"
       }
     }
   },
@@ -359,8 +363,8 @@
       "site_address": "1 Lakeside Drive, London, NW10 7HQ",
       "postcode": "NW10 7HQ",
       "ward": "Stonebridge (OPDC; borough contribution match unverified)",
-      "lat": 51.52975,
-      "lon": -0.28395,
+      "lat": 51.529752,
+      "lon": -0.283946,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Healthy Streets and Public Realm Contribution secured in S106 agreement signed 30 June 2025.",
       "citation": {
@@ -379,8 +383,8 @@
       "site_address": "628 Western Avenue, London, W3 0TA",
       "postcode": "W3 0TA",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52729,
-      "lon": -0.28314,
+      "lat": 51.527286,
+      "lon": -0.283145,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Public Realm Improvements Contribution (uplift) secured in Deed of Variation signed 24 October 2025.",
       "citation": {
@@ -399,8 +403,8 @@
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52091,
-      "lon": -0.26181,
+      "lat": 51.520911,
+      "lon": -0.261806,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Short Stay Cycle Parking Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
@@ -419,8 +423,8 @@
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52091,
-      "lon": -0.26181,
+      "lat": 51.520911,
+      "lon": -0.261806,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] North Acton Gyratory Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
@@ -439,8 +443,8 @@
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52091,
-      "lon": -0.26181,
+      "lat": 51.520911,
+      "lon": -0.261806,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] North Acton Station Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
@@ -459,8 +463,8 @@
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52091,
-      "lon": -0.26181,
+      "lat": 51.520911,
+      "lon": -0.261806,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Bus Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
@@ -479,8 +483,8 @@
       "site_address": "Woodward Building A, 1 Victoria Road, North Acton, W3 6AR",
       "postcode": "W3 6AR",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52302,
-      "lon": -0.26227,
+      "lat": 51.523022,
+      "lon": -0.262274,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Public Transport Contribution (North Acton Station) secured in S106 agreement signed 26 March 2026.",
       "citation": {
@@ -499,8 +503,8 @@
       "site_address": "Woodward Building A, 1 Victoria Road, North Acton, W3 6AR",
       "postcode": "W3 6AR",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52302,
-      "lon": -0.26227,
+      "lat": 51.523022,
+      "lon": -0.262274,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Public Transport Contribution (Bus) secured in S106 agreement signed 26 March 2026.",
       "citation": {
@@ -519,8 +523,8 @@
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52259,
-      "lon": -0.2591,
+      "lat": 51.522588,
+      "lon": -0.259104,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Phase 1 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
@@ -539,8 +543,8 @@
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52259,
-      "lon": -0.2591,
+      "lat": 51.522588,
+      "lon": -0.259104,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Phase 2 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
@@ -559,8 +563,8 @@
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52259,
-      "lon": -0.2591,
+      "lat": 51.522588,
+      "lon": -0.259104,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Phase 1 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
@@ -579,8 +583,8 @@
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
       "ward": "North Acton (OPDC; borough contribution match unverified)",
-      "lat": 51.52259,
-      "lon": -0.2591,
+      "lat": 51.522588,
+      "lon": -0.259104,
       "clawback_expiry_date": null,
       "description": "[OPDC boundary overlap unverified] Phase 2 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
