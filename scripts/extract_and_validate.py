@@ -327,7 +327,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
             elif (
                 re.match(r"^[a-z0-9_]", after)
                 or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
-                or re.match(r"^\s\d{3}(?!\d)", after)
+                or (not re.search(r"\.\d{1,2}$", c_low) and re.match(r"^\s\d{3}(?!\d)", after))
             ):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):

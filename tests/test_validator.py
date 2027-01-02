@@ -386,3 +386,13 @@ def test_h1_4_cross_pot_lifecycle_collision_and_source_table_type() -> None:
     assert ok is False
     assert any("pavement pledge" in e and "both spendable" in e for e in errs), errs
     assert any("source_table_type='gross_allocation'" in e for e in errs), errs
+
+
+def test_amount_appears_on_page_decimal_followed_by_three_digit_row_id() -> None:
+    """Decimal amounts (e.g. £310,462.50) followed by a 3-digit next-row ID (e.g. 380) must still match."""
+    from scripts.extract_and_validate import _amount_appears_on_page
+
+    assert _amount_appears_on_page(310_462.50, "386 Project £310,462.50 380 Next Row £25,000.00") is True
+    assert _amount_appears_on_page(25_000.00, "380 Next Row £25,000.00 404 Third Row") is True
+    # Space-grouped integer prefix must still be rejected
+    assert _amount_appears_on_page(100.0, "Total £100 000") is False
