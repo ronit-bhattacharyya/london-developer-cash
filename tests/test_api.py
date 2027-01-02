@@ -15,6 +15,7 @@ from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
 from scripts import retrieval_engine
 from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+from scripts.sqlite_publication import promotion_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -158,6 +159,39 @@ def test_low_level_index_builder_rejects_live_database_write(tmp_path: Path, mon
     assert live_db.read_bytes() == b"existing database"
 
 
+def test_population_helper_rejects_live_database_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"existing database")
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine._populate_index_at_path(
+            tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", live_db
+        )
+
+    assert live_db.read_bytes() == b"existing database"
+
+
+def test_staging_build_with_live_database_name_requires_promotion_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo_root = tmp_path / "repo"
+    canonical_parent = repo_root / "data"
+    canonical_parent.mkdir(parents=True)
+    live_db = tmp_path / "live" / "lcc_search.db"
+    live_db.parent.mkdir()
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", repo_root)
+    monkeypatch.setenv("LCC_DB_PATH", str(live_db))
+    target = tmp_path / "staging" / "lcc_search.db"
+    target.parent.mkdir()
+
+    with pytest.raises(RuntimeError, match="promotion_lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert not target.exists()
+
+
 def test_build_index_rejects_existing_symlink_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db, target = tmp_path / "data" / "lcc_search.db", tmp_path / "data" / "staged.db"
@@ -263,8 +297,10 @@ def test_build_index_rejects_parent_swapped_to_live_while_destination_is_opened(
 
     monkeypatch.setattr(retrieval_engine, "_populate_index_at_path", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "open", open_with_parent_swap)
-    with pytest.raises(ValueError, match="promotion lock"):
-        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    (tmp_path / "repo" / "data").mkdir(parents=True)
+    with promotion_lock(tmp_path / "repo" / "data"), promotion_lock(live_db.parent):
+        with pytest.raises(ValueError, match="promotion lock"):
+            retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert live_db.read_bytes() == b"live database"
     assert not target.exists()

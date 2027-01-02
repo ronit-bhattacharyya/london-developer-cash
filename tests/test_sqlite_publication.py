@@ -2,6 +2,8 @@ import json
 import os
 import sqlite3
 import stat
+import subprocess
+import sys
 from contextlib import closing
 
 import pytest
@@ -79,6 +81,18 @@ def test_pending_recovery_requires_active_promotion_lock(tmp_path):
         recover_pending_changelog(production, tmp_path / "changelog.json", pending)
 
     assert pending.exists()
+
+
+def test_promotion_lock_is_visible_to_supported_child_writers(tmp_path):
+    code = (
+        "from pathlib import Path; "
+        "from scripts.sqlite_publication import _require_promotion_lock; "
+        f"_require_promotion_lock(Path({str(tmp_path)!r}))"
+    )
+    with promotion_lock(tmp_path):
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("link_type", ["hardlink", "symlink"])

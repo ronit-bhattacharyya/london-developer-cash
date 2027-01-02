@@ -16,6 +16,7 @@ from typing import Any, Iterator
 _ACTIVE_PROMOTION_LOCKS: contextvars.ContextVar[frozenset[Path]] = contextvars.ContextVar(
     "active_promotion_locks", default=frozenset()
 )
+_PROMOTION_LOCK_ENV = "LCC_ACTIVE_PROMOTION_LOCKS"
 
 
 @contextlib.contextmanager
@@ -27,17 +28,32 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
     except FileExistsError as exc:
         raise RuntimeError(f"Promotion lock exists: {lock}; confirm no run is active before removing it") from exc
     active = _ACTIVE_PROMOTION_LOCKS.get()
-    token = _ACTIVE_PROMOTION_LOCKS.set(active | {data_dir.resolve()})
+    active = active | {data_dir.resolve()}
+    token = _ACTIVE_PROMOTION_LOCKS.set(active)
+    previous_env = os.environ.get(_PROMOTION_LOCK_ENV)
+    os.environ[_PROMOTION_LOCK_ENV] = os.pathsep.join(str(path) for path in sorted(active, key=str))
     try:
         yield
     finally:
         _ACTIVE_PROMOTION_LOCKS.reset(token)
+        if previous_env is None:
+            os.environ.pop(_PROMOTION_LOCK_ENV, None)
+        else:
+            os.environ[_PROMOTION_LOCK_ENV] = previous_env
         lock.rmdir()
 
 
 def _require_promotion_lock(data_dir: Path) -> None:
-    if data_dir.resolve() not in _ACTIVE_PROMOTION_LOCKS.get():
-        raise RuntimeError("Live database writes require the active promotion_lock")
+    expected = data_dir.resolve()
+    if expected in _ACTIVE_PROMOTION_LOCKS.get():
+        return
+    for value in os.environ.get(_PROMOTION_LOCK_ENV, "").split(os.pathsep):
+        if not value:
+            continue
+        inherited = Path(value).resolve()
+        if inherited == expected and (inherited / ".lcc-promotion.lock").is_dir():
+            return
+    raise RuntimeError("Live database writes require the active promotion_lock")
 
 
 def _validate_live_database_files(path: Path) -> None:
