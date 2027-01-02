@@ -72,7 +72,7 @@
     },
     "para_1f_allocated_not_spent": {
       "amount_gbp": 841742.0,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026",
@@ -317,7 +317,8 @@
       "TABLE9_UNSPLIT_BCIL_NCIL_NOTE: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 9 ('Bexley CIL allocation not spent') rows ('Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000) do not split BCIL vs NCIL.",
       "CIL_TABLE10_VS_RETAINED_PROSE_39700: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Retained CIL prose reports £2,656,119 and 'All but £344,619' allocated (implied £2,311,500); Table 10 totals are £2,351,200. The £39,700 arithmetic gap matches the Table 10 'Traffic Sensors' row printed as '39,700'; the source does not explain the relationship, and no cause is inferred.",
       "TABLE9_UNSPLIT_CIL_EXCLUDED_FROM_POTS_399655: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 9 ('Bexley CIL allocation not spent') lists 4 unsplit rows (computed total £399,655: 'Erith Regeneration Programme' £268,655; 'Erith Service Road' £31,000; 'Traffic and Road Safety Improvement Schemes' £50,000; 'Townley Road Improvements' £50,000). This PR removes the 2 Table 9 rows that were previously indexed ('Traffic and Road Safety Improvement Schemes' £50,000 and 'Townley Road Improvements' £50,000 = £100,000); the other 2 Table 9 rows were already absent.",
-      "ERITH_REGENERATION_TRANSPORT_SCOPE_UNVERIFIED: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 8 row 'Erith Regeneration Programme' reports a whole-programme amount but does not identify the accessible-route component. The programme is omitted from transport-specific pots pending a sourced transport share."
+      "ERITH_REGENERATION_TRANSPORT_SCOPE_UNVERIFIED: source_url=https://www.bexley.gov.uk/bexley-infrastructure-funding-statement-2025-2026 | Table 8 row 'Erith Regeneration Programme' reports a whole-programme amount but does not identify the accessible-route component. The programme is omitted from transport-specific pots pending a sourced transport share.",
+      "CIL_1F_IN_YEAR_REPROFILED: Table 9 reports £841,742 allocated but not spent in the reporting year and says the allocations were subsequently reprofiled into future years or reallocated to other projects; para_1f reporting_basis is in_year."
     ]
   }
 }
