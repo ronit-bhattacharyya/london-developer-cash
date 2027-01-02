@@ -44,25 +44,26 @@ GATES = {
 }
 
 
-def _evaluate_quarantine_references(cases: list[dict]) -> tuple[dict, list[dict]]:
-    refs = [case for case in cases if case.get("shadow_expected_pot_ids")]
+def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tuple[dict, list[dict], list[float], list[float]]:
+    refs = [case for case in cases if case.get("expect_abstain") and case.get("expected_pot_ids")]
     if not refs:
-        return {name: 1.0 for name in GATES if name.startswith("quarantine_")}, []
+        return {name: 1.0 for name in GATES if name.startswith("quarantine_")}, [], [], []
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
         parsed = Path(tmp) / "parsed"
-        shutil.copytree(REPO_ROOT / "parsed", parsed)
+        shutil.copytree(parsed_dir, parsed)
         for code in {case["expected_lpa_code"] for case in refs}:
             path = parsed / f"{code}.json"
             rec = json.loads(path.read_text(encoding="utf-8"))
             rec["reconciliation_checks"]["needs_human_review"] = False
+            path.chmod(path.stat().st_mode | 0o200)
             path.write_text(json.dumps(rec), encoding="utf-8")
         db = Path(tmp) / "reference.db"
         build_index(parsed, REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
         engine = LCCRetrievalEngine(db)
-        recalls, safety, reports = [], [], []
+        recalls, mrrs, safety, reports = [], [], [], []
         try:
             for case in refs:
-                expected = set(case["shadow_expected_pot_ids"])
+                expected = set(case["expected_pot_ids"])
                 opts: dict[str, Any] = {key: case.get(key) for key in ("borough", "funding_stream", "category", "max_clawback_months", "max_hotspot_dist_m")}
                 opts.update(query=case["query"], top_k=5)
                 hidden = True
@@ -73,21 +74,24 @@ def _evaluate_quarantine_references(cases: list[dict]) -> tuple[dict, list[dict]
                 returned = [hit["pot_id"] for hit in result["results"]]
                 found = expected.intersection(returned)
                 recalls.append(len(found) / len(expected))
+                rr = next((1 / rank for rank, pot in enumerate(returned, 1) if pot in expected), 0.0)
+                mrrs.append(rr)
                 blocked = set(case.get("excluded_pot_ids", []))
-                passed = len(found) == len(expected) and result["lpa_code"] == case["expected_lpa_code"]
-                passed = passed and not blocked.intersection(returned) and hidden
-                safety.append(not blocked.intersection(returned) and hidden)
-                reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed})
+                safe = result["lpa_code"] == case["expected_lpa_code"] and not blocked.intersection(returned) and hidden
+                passed = len(found) == len(expected) and safe
+                safety.append(safe)
+                reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed, "rr": rr})
         finally:
             engine.close()
     return {
         "quarantine_reference_recall_at_5": round(sum(recalls) / len(recalls), 4),
         "quarantine_reference_safety": float(all(safety)),
-    }, reports
+    }, reports, recalls, mrrs
 
 
-def evaluate(db_path: Path, golden_path: Path) -> dict:
+def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path | None = None) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
+    parsed_dir = parsed_dir or REPO_ROOT / "parsed"
     engine = LCCRetrievalEngine(db_path)
 
     isolation_total = 0
@@ -200,7 +204,9 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
     finally:
         engine.close()
 
-    reference_metrics, reference_reports = _evaluate_quarantine_references(golden["cases"])
+    reference_metrics, reference_reports, reference_recalls, reference_mrrs = _evaluate_quarantine_references(golden["cases"], parsed_dir)
+    recalls.extend(reference_recalls)
+    mrrs.extend(reference_mrrs)
     case_reports.extend(reference_reports)
 
     lat_sorted = sorted(latencies)
@@ -249,11 +255,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate LCC retrieval quality & enforce CI gates")
     parser.add_argument("--db", required=True, type=Path)
     parser.add_argument("--golden", required=True, type=Path)
+    parser.add_argument("--parsed-dir", type=Path, default=REPO_ROOT / "parsed")
     parser.add_argument("--enforce-gates", action="store_true", help="Exit non-zero if any CI gate fails")
     parser.add_argument("--report-out", type=Path, default=None)
     args = parser.parse_args()
 
-    report = evaluate(args.db, args.golden)
+    report = evaluate(args.db, args.golden, args.parsed_dir)
     if args.report_out:
         args.report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
