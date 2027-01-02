@@ -85,17 +85,127 @@ jobs:
           ID="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --jq '[.[] | select(.body | contains("<!-- firebase-hosting-preview -->"))][0].id // ""')"
           if [ -n "${ID}" ]; then gh api -X PATCH "repos/${REPO}/issues/comments/${ID}" -f body="${BODY}"; else gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="${BODY}"; fi
 
+  record-refresh-status:
+    if: >-
+      always() &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'Daily LCC Developer Cash Refresh & Retrieval CI Gates' &&
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (
+        github.event.workflow_run.conclusion == 'success' ||
+        github.event.workflow_run.conclusion == 'failure' ||
+        github.event.workflow_run.conclusion == 'cancelled' ||
+        github.event.workflow_run.conclusion == 'timed_out'
+      ) &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    needs: deploy-production
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Checkout trusted main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Verify scheduled run matches gated main commit
+        id: verify_sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "${HEAD_SHA}" != "${RUN_HEAD_SHA}" ]; then
+            echo "Scheduled status belongs to superseded main ${RUN_HEAD_SHA}; current main is ${HEAD_SHA}."
+            echo "record_status=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          GATES_OK="$(gh api "repos/${REPO}/actions/runs?head_sha=${HEAD_SHA}&branch=main&status=completed&per_page=100" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and (.path == ".github/workflows/ci.yml" or .path == "dynamic/github-code-scanning/codeql")) | .path] | unique | length')"
+          if [ "${GATES_OK}" != "2" ]; then
+            echo "Scheduled status withheld: main commit ${HEAD_SHA} lacks successful CI and CodeQL runs."
+            echo "record_status=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "record_status=true" >> "$GITHUB_OUTPUT"
+      - name: Require the scoped refresh status service account
+        if: steps.verify_sha.outputs.record_status == 'true' && vars.GCP_REFRESH_STATUS_SA == ''
+        run: |
+          echo "::error::Set GCP_REFRESH_STATUS_SA to a service account scoped to update only this Cloud Run service."
+          exit 1
+      - name: Authenticate to Google Cloud (refresh status SA)
+        if: steps.verify_sha.outputs.record_status == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_REFRESH_STATUS_SA }}
+      - if: steps.verify_sha.outputs.record_status == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+      - name: Record scheduled refresh outcome in Cloud Run
+        if: steps.verify_sha.outputs.record_status == 'true'
+        env:
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_STARTED_AT: ${{ github.event.workflow_run.created_at }}
+          RUN_FINISHED_AT: ${{ github.event.workflow_run.updated_at }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt
+          import os
+          import subprocess
+
+          outcomes = {
+              "success": ("completed", ""),
+              "cancelled": ("interrupted", "ScheduledWorkflowCancelled"),
+              "timed_out": ("failed", "ScheduledWorkflowTimedOut"),
+              "failure": ("failed", "ScheduledWorkflowFailure"),
+          }
+          try:
+              status, failure_type = outcomes[os.environ["RUN_CONCLUSION"]]
+          except KeyError as exc:
+              raise SystemExit("Unsupported scheduled workflow conclusion") from exc
+
+          def utc_timestamp(name: str) -> str:
+              raw = os.environ[name]
+              parsed = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+              if parsed.tzinfo is None:
+                  raise SystemExit(f"{name} must include a timezone")
+              return parsed.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+
+          values = [
+              f"LCC_REFRESH_STATUS={status}",
+              "LCC_REFRESH_STATUS_SOURCE=scheduled_workflow",
+              f"LCC_REFRESH_STARTED_AT_UTC={utc_timestamp('RUN_STARTED_AT')}",
+              f"LCC_REFRESH_FINISHED_AT_UTC={utc_timestamp('RUN_FINISHED_AT')}",
+              f"LCC_REFRESH_FAILURE_TYPE={failure_type}",
+          ]
+          subprocess.run([
+              "gcloud", "run", "services", "update", "london-developer-cash",
+              "--region", "europe-west2", "--project", "london-developer-cash",
+              f"--update-env-vars={','.join(values)}", "--quiet",
+          ], check=True)
+          PY
+
   deploy-production:
     if: >-
       (
-        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
         (
-          github.event_name == 'workflow_run' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_branch == 'main' &&
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
           (
-            (github.event.workflow_run.name == 'CI: Lint, Typecheck, API Tests & Docker Build' && github.event.workflow_run.event == 'push') ||
-            (github.event.workflow_run.name == 'Daily LCC Developer Cash Refresh & Retrieval CI Gates' && github.event.workflow_run.event == 'schedule')
+            github.event_name == 'workflow_run' &&
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.head_branch == 'main' &&
+            github.event.workflow_run.head_repository.full_name == github.repository &&
+            (
+              (github.event.workflow_run.name == 'CI: Lint, Typecheck, API Tests & Docker Build' && github.event.workflow_run.event == 'push') ||
+              (github.event.workflow_run.name == 'Daily LCC Developer Cash Refresh & Retrieval CI Gates' && github.event.workflow_run.event == 'schedule')
+            )
           )
         )
       ) &&

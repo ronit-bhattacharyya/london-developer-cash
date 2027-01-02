@@ -69,6 +69,14 @@ jobs:
       - name: Run API contract tests (pytest)
         run: pytest -v
 
+      - name: Set up Node.js 22 for browser UI tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run change-feed UI tests
+        run: node --test tests/test_change_feed_ui.cjs
+
       - name: Run offline fixture retrieval regression gate
         run: |
           python - <<'PY'

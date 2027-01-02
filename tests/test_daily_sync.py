@@ -45,6 +45,129 @@ def test_staging_database_name_keeps_optional_directory_compatibility(
     assert daily_sync._staging_database_name() == "lcc_search.staging.db"
 
 
+def test_production_refresh_records_failure_status_without_error_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+
+    def fail_refresh(_args: Any = None) -> int:
+        raise RuntimeError("private source path must not be written to public status")
+
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", fail_refresh)
+    with pytest.raises(RuntimeError, match="private source path"):
+        daily_sync.main()
+
+    status = json.loads((tmp_path / "data" / "last_refresh_status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "failed" and status["failure_type"] == "RuntimeError"
+    assert "private source path" not in json.dumps(status)
+
+
+def test_production_refresh_continues_when_running_status_cannot_be_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    real_write = daily_sync.atomic_write_json
+    refresh_calls = 0
+
+    def fail_running_write(path: Path, payload: dict[str, Any]) -> None:
+        if payload.get("status") == "running":
+            raise OSError("private filesystem detail")
+        real_write(path, payload)
+
+    def complete_refresh(_args: Any = None) -> int:
+        nonlocal refresh_calls
+        refresh_calls += 1
+        return 0
+
+    monkeypatch.setattr(daily_sync, "atomic_write_json", fail_running_write)
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", complete_refresh)
+
+    assert daily_sync.main() == 0
+    assert refresh_calls == 1
+    assert "running status could not be recorded (OSError)" in capsys.readouterr().out
+    status = json.loads((tmp_path / "data" / "last_refresh_status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "completed"
+
+
+def test_production_refresh_records_interrupted_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+
+    def interrupt_refresh(_args: Any = None) -> int:
+        raise KeyboardInterrupt("private interrupt details")
+
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", interrupt_refresh)
+    with pytest.raises(KeyboardInterrupt):
+        daily_sync.main()
+
+    status = json.loads((tmp_path / "data" / "last_refresh_status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "interrupted" and status["failure_type"] == "KeyboardInterrupt"
+    assert "private interrupt details" not in json.dumps(status)
+
+
+def test_production_refresh_reports_when_failure_status_cannot_be_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    real_write = daily_sync.atomic_write_json
+
+    def fail_status_write(path: Path, payload: dict[str, Any]) -> None:
+        if payload.get("status") == "failed":
+            raise OSError("private filesystem detail")
+        real_write(path, payload)
+
+    def fail_refresh(_args: Any = None) -> int:
+        raise RuntimeError("refresh failed")
+
+    monkeypatch.setattr(daily_sync, "atomic_write_json", fail_status_write)
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", fail_refresh)
+
+    with pytest.raises(RuntimeError, match="refresh failed"):
+        daily_sync.main()
+
+    stderr = capsys.readouterr().err
+    assert "status could not be recorded (OSError)" in stderr
+    assert "private filesystem detail" not in stderr
+
+
+def test_production_refresh_records_completion_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py"])
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", lambda _args=None: 0)
+
+    assert daily_sync.main() == 0
+    status = json.loads((tmp_path / "data" / "last_refresh_status.json").read_text(encoding="utf-8"))
+    assert status["status"] == "completed" and status["finished_at_utc"]
+
+
+def test_staging_refresh_does_not_change_production_refresh_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--no-promote"])
+    monkeypatch.setattr(daily_sync, "_run_daily_sync", lambda _args=None: 0)
+
+    assert daily_sync.main() == 0
+    assert not (tmp_path / "data" / "last_refresh_status.json").exists()
+
+
+def test_malformed_refresh_arguments_do_not_write_production_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--parsed-dir", "--no-promote"])
+
+    with pytest.raises(SystemExit):
+        daily_sync.main()
+
+    assert not (tmp_path / "data" / "last_refresh_status.json").exists()
+
+
 @pytest.mark.parametrize("alias", ["lcc_search.staging.db.", "lcc_search.staging.db ", "ｌｃｃ_search.staging.db"])
 def test_staging_database_name_normalizes_portable_filesystem_aliases(
     alias: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
