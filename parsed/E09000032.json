@@ -208,8 +208,8 @@
       "site_address": "Wandsworth Bridge",
       "postcode": null,
       "ward": "Wandsworth / North Battersea",
-      "lat": 51.464859,
-      "lon": -0.187707,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "Strategic CIL allocated in 2025/26 and unspent for Wandsworth Bridge Cycleways.",
       "citation": {

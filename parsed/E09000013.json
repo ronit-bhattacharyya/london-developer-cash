@@ -233,9 +233,9 @@
       "planning_ref": null,
       "site_address": null,
       "postcode": null,
-      "ward": "Hammersmith Broadway",
-      "lat": 51.49293,
-      "lon": -0.225254,
+      "ward": null,
+      "lat": null,
+      "lon": null,
       "clawback_expiry_date": null,
       "description": "S106 drawdown for the source row “King Street improvements” in Table No. 9(a), Central Hammersmith Regeneration Area (funding ref. 997).",
       "citation": {

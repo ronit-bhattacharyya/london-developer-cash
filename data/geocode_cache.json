@@ -103,18 +103,6 @@
   "nom:E09000012:hoxton shoreditch, hackney, london, uk": null,
   "nom:E09000012:post-dec-2024 ex-lldc transferred area, hackney, london, uk": null,
   "nom:E09000013:king street public realm, hammersmith and fulham, london, uk": null,
-  "nom:E09000013:king street, hammersmith and fulham, london, uk": {
-    "admin_district": "Hammersmith and Fulham",
-    "class": "highway",
-    "display_name": "King Street, Hammersmith, London Borough of Hammersmith and Fulham, Greater London, England, W6 0DZ, United Kingdom",
-    "lat": 51.49293,
-    "lon": -0.225254,
-    "postcode": "W6 0QA",
-    "source": "nominatim+postcodes.io",
-    "type": "primary",
-    "validation_rules_version": 2,
-    "ward": "Hammersmith Broadway"
-  },
   "nom:E09000016:at hornchurch station, havering, london, uk": null,
   "nom:E09000016:beam parkway a1306, havering, london, uk": null,
   "nom:E09000016:north street - romford ring road, havering, london, uk": null,
@@ -258,16 +246,9 @@
   },
   "nom:E09000032:wandsworth bridge north battersea ncil, wandsworth, london, uk": null,
   "nom:E09000032:wandsworth bridge, wandsworth, london, uk": {
-    "admin_district": "Wandsworth",
-    "class": "highway",
-    "display_name": "Wandsworth Bridge, Wandsworth, London Borough of Wandsworth, Greater London, England, SW18 1AY, United Kingdom",
-    "lat": 51.464859,
-    "lon": -0.187707,
-    "postcode": "SW18 1AY",
-    "source": "nominatim+postcodes.io",
-    "type": "primary",
-    "validation_rules_version": 2,
-    "ward": "St Mary's"
+    "display_name": "Wandsworth Bridge, Wandsworth Bridge Road, Wandsworth, London Borough of Wandsworth, Greater London, England, SW18 1AY, United Kingdom",
+    "reason": "district_mismatch:None",
+    "rejected": true
   },
   "nom:E09000032:wandsworth town centre, wandsworth, london, uk": null,
   "nom:MDC-OPDC:harlesden canalside grand union canal, london, uk": null,
@@ -288,19 +269,6 @@
   "nom:MDC-OPDC:victoria road and old oak lane north acton, london, uk": null,
   "nom:MDC-OPDC:victoria road old oak mile, london, uk": null,
   "nom:MDC-OPDC:wesley estate park royal industrial cpz, london, uk": null,
-  "ovp:E09000005:willesden lane|cavendish road|the avenue": {
-    "admin_district": "Brent",
-    "class": "highway",
-    "display_name": "Willesden Lane / Cavendish Road / The Avenue junction (Brent)",
-    "lat": 51.543077,
-    "lon": -0.208411,
-    "osm_node_id": 2373562,
-    "postcode": "NW6 7YA",
-    "source": "overpass+postcodes.io",
-    "type": "junction",
-    "validation_rules_version": 2,
-    "ward": "Brondesbury Park"
-  },
   "pc:E107PB": {
     "admin_district": "Waltham Forest",
     "lat": 51.566212,
@@ -446,20 +414,11 @@
     "postcode": "DA6 7HB",
     "ward": "Bexleyheath"
   },
-  "rev:51.4649,-0.1877": {
-    "admin_district": "Wandsworth",
-    "postcode": "SW18 1AY",
-    "ward": "St Mary's"
-  },
+  "rev:51.4649,-0.1877": null,
   "rev:51.4832,-0.0859": {
     "admin_district": "Southwark",
     "postcode": "SE5 0PX",
     "ward": "Faraday"
-  },
-  "rev:51.4929,-0.2253": {
-    "admin_district": "Hammersmith and Fulham",
-    "postcode": "W6 0QA",
-    "ward": "Hammersmith Broadway"
   },
   "rev:51.4949,-0.1006": {
     "admin_district": "Southwark",
@@ -469,19 +428,19 @@
   "rev:51.4980,0.0039": null,
   "rev:51.5107,-0.0861": {
     "admin_district": "City of London",
-    "nearest_distance_m": 1.73,
     "postcode": "EC4R 9AD",
+    "ward": "Candlewick",
+    "nearest_distance_m": 1.73,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5107, longitude=-0.0861",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Candlewick"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5121,-0.0848": {
     "admin_district": "City of London",
-    "nearest_distance_m": 3.83,
     "postcode": "EC3V 0HR",
+    "ward": "Langbourn",
+    "nearest_distance_m": 3.83,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5121, longitude=-0.0848",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Langbourn"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5125,-0.0868": {
     "admin_district": "City of London",
@@ -495,51 +454,51 @@
   },
   "rev:51.5134,-0.1043": {
     "admin_district": "City of London",
-    "nearest_distance_m": 19.71,
     "postcode": "EC4V 6AL",
+    "ward": "Castle Baynard",
+    "nearest_distance_m": 19.71,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5134, longitude=-0.1043",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Castle Baynard"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5135,-0.1045": {
     "admin_district": "City of London",
-    "nearest_distance_m": 2.29,
     "postcode": "EC4V 6AL",
+    "ward": "Castle Baynard",
+    "nearest_distance_m": 2.29,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5135, longitude=-0.1045",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Castle Baynard"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5140,-0.0824": {
     "admin_district": "City of London",
-    "nearest_distance_m": 5.21,
     "postcode": "EC3A 8EE",
+    "ward": "Lime Street",
+    "nearest_distance_m": 5.21,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5140, longitude=-0.0824",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Lime Street"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5150,-0.0841": {
     "admin_district": "City of London",
-    "nearest_distance_m": 3.48,
     "postcode": "EC2N 1DP",
+    "ward": "Cornhill",
+    "nearest_distance_m": 3.48,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5150, longitude=-0.0841",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Cornhill"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5153,-0.0804": {
     "admin_district": "City of London",
-    "nearest_distance_m": 6.25,
     "postcode": "EC3A 8AA",
+    "ward": "Lime Street",
+    "nearest_distance_m": 6.25,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5153, longitude=-0.0804",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Lime Street"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5159,-0.0824": {
     "admin_district": "City of London",
-    "nearest_distance_m": 5.72,
     "postcode": "EC2M 3XD",
+    "ward": "Cornhill",
+    "nearest_distance_m": 5.72,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5159, longitude=-0.0824",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Cornhill"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5181,-0.2143": {
     "admin_district": "Kensington and Chelsea",
@@ -558,11 +517,11 @@
   },
   "rev:51.5209,-0.2618": {
     "admin_district": "Ealing",
-    "nearest_distance_m": 1.29,
     "postcode": "W3 6RT",
+    "ward": "North Acton",
+    "nearest_distance_m": 1.29,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5209, longitude=-0.2618",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "North Acton"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5217,-0.0944": {
     "admin_district": "City of London",
@@ -571,19 +530,19 @@
   },
   "rev:51.5226,-0.2591": {
     "admin_district": "Ealing",
-    "nearest_distance_m": 1.36,
     "postcode": "W3 6UL",
+    "ward": "North Acton",
+    "nearest_distance_m": 1.36,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5226, longitude=-0.2591",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "North Acton"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5230,-0.2623": {
     "admin_district": "Ealing",
-    "nearest_distance_m": 3.04,
     "postcode": "W3 6AB",
+    "ward": "North Acton",
+    "nearest_distance_m": 3.04,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5230, longitude=-0.2623",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "North Acton"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5236,-0.2598": {
     "admin_district": "Ealing",
@@ -597,11 +556,11 @@
   },
   "rev:51.5273,-0.2831": {
     "admin_district": "Ealing",
-    "nearest_distance_m": 3.48,
     "postcode": "W3 0TA",
+    "ward": "North Acton",
+    "nearest_distance_m": 3.48,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5273, longitude=-0.2831",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "North Acton"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5281,-0.0177": {
     "admin_district": "Tower Hamlets",
@@ -610,11 +569,11 @@
   },
   "rev:51.5297,-0.2839": {
     "admin_district": "Brent",
-    "nearest_distance_m": 6.6,
     "postcode": "NW10 7HQ",
+    "ward": "Stonebridge",
+    "nearest_distance_m": 6.6,
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5297, longitude=-0.2839",
-    "verified_at_utc": "2027-01-01T22:40:29Z",
-    "ward": "Stonebridge"
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5327,0.0799": {
     "admin_district": "Barking and Dagenham",
@@ -622,11 +581,6 @@
     "ward": "Gascoigne"
   },
   "rev:51.5362,0.1577": null,
-  "rev:51.5431,-0.2084": {
-    "admin_district": "Brent",
-    "postcode": "NW6 7YA",
-    "ward": "Brondesbury Park"
-  },
   "rev:51.5564,0.2065": {
     "admin_district": "Havering",
     "postcode": "RM12 4GF",
@@ -636,6 +590,11 @@
     "admin_district": "Havering",
     "postcode": "RM11 1TB",
     "ward": "St Andrew's"
+  },
+  "rev:51.5791,0.1799": {
+    "admin_district": "Havering",
+    "postcode": "RM1 1BP",
+    "ward": "St Edward's"
   },
   "rev:51.5791,0.1799": {
     "admin_district": "Havering",
