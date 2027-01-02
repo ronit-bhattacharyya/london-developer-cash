@@ -1201,19 +1201,25 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     resp = client.get("/")
     assert resp.status_code == 200
     assert "London IFS Tracker" in resp.text
-    assert "<code>londonifs.org.uk</code>" in resp.text
+    assert "<code>ifs-tracker.org.uk</code>" in resp.text
+    assert "londonifs.org.uk" not in resp.text
     assert "Reg 121A" in resp.text
+    assert "Help &amp; FAQ" in resp.text
+    for term in ("Section 106 (S106)", "Section 278 (S278)", "Mayoral CIL", "Local Planning Authority", "Infrastructure Funding Statement"):
+        assert term in resp.text
     assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
     next_page = (Path(__file__).resolve().parent.parent / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")
     for marker in (
         "London IFS Tracker",
-        "londonifs.org.uk",
+        "ifs-tracker.org.uk",
         "Reg 121A",
+        "Section 278 (S278)",
         'href="https://www.met.police.uk/"',
         "Not an incident-reporting tool",
     ):
         assert marker in next_page
+    assert "londonifs.org.uk" not in next_page
     assert "/favicon.ico" in resp.text
     assert "h.quarantined_lpas" in resp.text
     assert "run.run_at_utc" in resp.text
@@ -1224,6 +1230,38 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert resp.headers.get("x-frame-options") == "DENY"
     assert resp.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
     assert resp.headers.get("permissions-policy") is not None
+
+
+def test_blank_query_browse_all_and_single_borough_sorted_by_pot_size(client: TestClient) -> None:
+    resp = client.post("/api/search", json={"query": "", "borough": None, "top_k": 50})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["abstained"] is False
+    assert data["sort_by"] == "amount_desc"
+    assert data["total_matches"] >= len(data["results"]) > 0
+    amounts = [r["amount_gbp"] for r in data["results"]]
+    assert amounts == sorted(amounts, reverse=True)
+
+    asc = client.post("/api/search", json={"query": "", "borough": None, "sort_by": "amount_asc", "top_k": 50}).json()
+    assert asc["sort_by"] == "amount_asc"
+    asc_amounts = [r["amount_gbp"] for r in asc["results"]]
+    assert asc_amounts == sorted(asc_amounts)
+
+    # Single borough browse with blank query preserves strict borough isolation
+    target_borough = data["results"][0]["lpa_name"]
+    scoped = client.post("/api/search", json={"query": "", "borough": target_borough, "top_k": 50})
+    assert scoped.status_code == 200
+    scoped_data = scoped.json()
+    assert len(scoped_data["results"]) > 0
+    assert all(r["lpa_name"] == target_borough for r in scoped_data["results"])
+    scoped_amounts = [r["amount_gbp"] for r in scoped_data["results"]]
+    assert scoped_amounts == sorted(scoped_amounts, reverse=True)
+
+    # Missing borough still abstains safely on blank query
+    missing = client.post("/api/search", json={"query": "", "borough": "Ealing"})
+    assert missing.status_code == 200
+    assert missing.json()["abstained"] is True
+    assert missing.json()["results"] == []
 
 
 def test_legacy_transition_is_not_labeled_as_quarantined() -> None:

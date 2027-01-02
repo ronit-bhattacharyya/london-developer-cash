@@ -15,13 +15,13 @@ class Element {
   querySelector() { return new Element(); }
   querySelectorAll() { return []; }
 }
-function setup() {
+function setup({ borough = '', query = '' } = {}) {
   const html = fs.readFileSync('web/standalone.html', 'utf8');
   const script = html.match(INLINE_SCRIPT_RE)[1];
   const source = script.slice(0, script.lastIndexOf('    (async () => {'));
   const elements = {}, get = id => elements[id] ||= new Element();
-  get('boroughSelect').value = 'Southwark';
-  get('queryInput').value = 'Mandela Way cycle infrastructure Old Kent Road S106';
+  get('boroughSelect').value = borough;
+  get('queryInput').value = query;
   const requests = [];
   const quickChip = new Element();
   quickChip.dataset = {borough:'Wandsworth', query:'unspent cycling', stream:''};
@@ -39,20 +39,38 @@ test('inline script extraction accepts upper-case HTML tags', () => {
   assert.equal('<SCRIPT>sample()</SCRIPT>'.match(INLINE_SCRIPT_RE)[1], 'sample()');
 });
 
+test('blank query submits browse-all search across all coverage entries or a chosen borough', async () => {
+  const ui = setup();
+  const browseAll = ui.get('searchForm').dispatch('submit');
+  assert.equal(ui.requests.length, 1);
+  assert.deepEqual(JSON.parse(ui.requests[0].options.body), {
+    query: '', borough: null, funding_stream: null, status: null, max_clawback_months: null, sort_by: null, top_k: 25,
+  });
+  await ui.complete(0, {results: [], total_matches: 0, sort_by: 'amount_desc'});
+  await browseAll;
+  assert.match(ui.get('searchState').textContent, /Browsing: All coverage entries/);
+
+  ui.get('boroughSelect').value = 'Wandsworth';
+  await ui.get('boroughSelect').dispatch('change');
+  const browseBorough = ui.get('searchForm').dispatch('submit');
+  assert.equal(ui.requests.length, 2);
+  assert.equal(JSON.parse(ui.requests[1].options.body).borough, 'Wandsworth');
+  assert.equal(JSON.parse(ui.requests[1].options.body).query, '');
+  await ui.complete(1, {results: [], total_matches: 0, sort_by: 'amount_desc'});
+  await browseBorough;
+  assert.match(ui.get('searchState').textContent, /Browsing: Wandsworth/);
+});
+
 test('switching borough or filters clears results, draft and example query', async () => {
   const ui = setup();
-  const search = ui.get('searchForm').dispatch('submit');
-  await ui.complete(0, {results:[], councillor_question_draft:'Southwark draft'});
-  await search;
-  assert.match(ui.get('searchFeedback').innerHTML, /Southwark draft/);
-  ui.get('boroughSelect').value = 'Wandsworth';
+  await ui.quickChip.dispatch('click');
+  await ui.complete(0, {results:[], councillor_question_draft:'Wandsworth draft'});
+  assert.match(ui.get('searchFeedback').innerHTML, /Wandsworth draft/);
+  ui.get('boroughSelect').value = 'Southwark';
   await ui.get('boroughSelect').dispatch('change');
   assert.equal(ui.get('queryInput').value, '');
   assert.equal(ui.get('searchFeedback').innerHTML, '');
   assert.equal(ui.get('resultsContainer').innerHTML, '');
-  await ui.get('searchForm').dispatch('submit');
-  assert.match(ui.get('searchState').textContent, /Enter a search term/);
-  assert.equal(ui.requests.length, 1);
   ui.get('queryInput').value = 'cycle routes';
   await ui.get('queryInput').dispatch('input');
   ui.get('boroughSelect').value = 'Ealing';
@@ -65,6 +83,8 @@ test('switching borough or filters clears results, draft and example query', asy
 
 test('filter changes clear an example query and preserve the unrelated scorecard FOI draft', async () => {
   const ui = setup();
+  await ui.quickChip.dispatch('click');
+  await ui.complete(0, {results:[]});
   const foiArea = ui.get('scorecardFoiArea');
   foiArea.innerHTML = 'Southwark FOI draft';
   ui.get('statusFilter').value = 'spent_in_year';

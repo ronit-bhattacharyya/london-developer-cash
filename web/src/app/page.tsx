@@ -80,20 +80,22 @@ const gbp = (v?: number | null) =>
   v == null ? "—" : `£${Math.round(v).toLocaleString("en-GB")}`;
 
 export default function LCCBoroughSearchPage() {
+  const [activeTab, setActiveTab] = useState<"search" | "help">("search");
   const [boroughs, setBoroughs] = useState<BoroughRow[]>([]);
   const [health, setHealth] = useState<any>(null);
-  const [selectedBorough, setSelectedBorough] = useState<string>("Southwark");
-  const [query, setQuery] = useState<string>("unspent cycling S106 near dangerous junctions");
+  const [selectedBorough, setSelectedBorough] = useState<string>("");
+  const [query, setQuery] = useState<string>("");
   const [stream, setStream] = useState<string>("");
   const [status, setStatus] = useState<string>("");
   const [maxClawback, setMaxClawback] = useState<string>("");
+  const [sortBy, setSortBy] = useState<string>("");
+  const [topK, setTopK] = useState<number>(25);
   const [loading, setLoading] = useState<boolean>(false);
   const [response, setResponse] = useState<any>(null);
   const [foiText, setFoiText] = useState<string | null>(null);
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
   const [citationCopied, setCitationCopied] = useState<"idle" | "copied" | "failed">("idle");
   const [activeHit, setActiveHit] = useState<SearchHit | null>(null);
-  const [queryInvalid, setQueryInvalid] = useState<boolean>(false);
   const citationDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -102,6 +104,7 @@ export default function LCCBoroughSearchPage() {
       .then((r) => r.json())
       .then((d) => setBoroughs(d.boroughs || []))
       .catch(() => {});
+    runSearch(undefined, { nextTopK: 25, overrideBorough: "", overrideQuery: "" });
   }, []);
 
   useEffect(() => {
@@ -144,21 +147,29 @@ export default function LCCBoroughSearchPage() {
     citationDialogRef.current?.showModal();
   }
 
-  async function runSearch(e?: React.FormEvent) {
+  async function runSearch(
+    e?: React.FormEvent,
+    opts?: { nextTopK?: number; overrideBorough?: string; overrideQuery?: string },
+  ) {
     if (e) e.preventDefault();
+    const limit = opts?.nextTopK ?? 25;
+    setTopK(limit);
     setLoading(true);
     setFoiText(null);
+    const activeBorough = opts?.overrideBorough !== undefined ? opts.overrideBorough : selectedBorough;
+    const activeQuery = opts?.overrideQuery !== undefined ? opts.overrideQuery : query;
     try {
       const res = await fetch(`${API_BASE}/api/search`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          query,
-          borough: selectedBorough || null,
+          query: activeQuery.trim(),
+          borough: activeBorough || null,
           funding_stream: stream || null,
           status: status || null,
           max_clawback_months: maxClawback ? Number(maxClawback) : null,
-          top_k: 10,
+          sort_by: sortBy || null,
+          top_k: limit,
         }),
       });
       const data = await res.json();
@@ -177,80 +188,153 @@ export default function LCCBoroughSearchPage() {
   const activeBoroughMeta = boroughs.find((b) => b.lpa_name === selectedBorough);
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 p-6 md:p-10 max-w-6xl mx-auto">
-      <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-6">
-        <div>
-          <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 px-2.5 py-1 rounded-full">
-            londonifs.org.uk • 2025/26 • Daily sync
-          </span>
-          <h1 className="text-3xl font-bold mt-2">London IFS Tracker</h1>
-          <p className="text-slate-600 dark:text-slate-300 mt-1">
-            Search London developer-funding records with direct citations to council Infrastructure Funding Statements.
-          </p>
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-sm">
+        <div className="max-w-6xl mx-auto px-6 md:px-10 flex flex-wrap items-center justify-between gap-4 min-h-14">
+          <button
+            type="button"
+            onClick={() => setActiveTab("search")}
+            className="flex items-baseline gap-2 py-2 text-left"
+          >
+            <span className="text-lg font-extrabold tracking-tight">London IFS Tracker</span>
+            <span className="text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 px-2 py-0.5 rounded-full">
+              ifs-tracker.org.uk
+            </span>
+          </button>
+          <nav className="flex items-stretch gap-1 overflow-x-auto" role="tablist" aria-label="Primary sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "search"}
+              onClick={() => setActiveTab("search")}
+              className={`px-3 py-4 text-sm font-semibold border-b-2 whitespace-nowrap ${
+                activeTab === "search"
+                  ? "text-blue-700 dark:text-blue-400 border-blue-700 dark:border-blue-400"
+                  : "text-slate-600 dark:text-slate-300 border-transparent hover:text-slate-900 dark:hover:text-slate-100"
+              }`}
+            >
+              Find funding
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "help"}
+              onClick={() => setActiveTab("help")}
+              className={`px-3 py-4 text-sm font-semibold border-b-2 whitespace-nowrap ${
+                activeTab === "help"
+                  ? "text-blue-700 dark:text-blue-400 border-blue-700 dark:border-blue-400"
+                  : "text-slate-600 dark:text-slate-300 border-transparent hover:text-slate-900 dark:hover:text-slate-100"
+              }`}
+            >
+              Help &amp; FAQ
+            </button>
+          </nav>
         </div>
-        {health && (
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-xs text-slate-600 dark:text-slate-300 shadow-sm">
-            <div><strong className="text-slate-900 dark:text-slate-100">Updated:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
-            <div>
-              <strong className="text-slate-900 dark:text-slate-100">{health.pots_indexed}</strong> indexed transport pots • {health.skipped_mcil} MCIL filtered
-              {health.quarantined_lpas != null ? ` • ${health.quarantined_lpas} quarantined` : ""}
-            </div>
-          </div>
-        )}
       </header>
 
-      {/* What this is / Key legal provisions */}
-      <section className="mt-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">About the data</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-4xl">
-            Councils can require property developers to fund local infrastructure. This independent tracker covers 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024).
-          </p>
-          <ul className="mt-2 list-disc pl-5 text-sm text-slate-600 dark:text-slate-300 space-y-1 max-w-4xl">
-            <li><strong>Scope:</strong> Cycling and transport pots are indexed today; parks, walking, schools, housing, and air quality are on the roadmap.</li>
-            <li><strong>Verification:</strong> Citations link directly to council statements; classifications are not independently certified. Quarantined authorities stay listed and are excluded from search.</li>
-            <li><strong>Balances:</strong> Retained balances are not necessarily unallocated or available for new projects; spending deadlines depend on each source record and S106 agreement.</li>
-          </ul>
+      <main className="p-6 md:p-10 max-w-6xl mx-auto">
+      {activeTab === "help" ? (
+        <div className="space-y-6">
+          <div>
+            <h1 className="text-2xl font-bold">Help, Glossary &amp; FAQ</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+              Plain-English definitions of developer-funding terms, how this tracker works, and what each status means.
+            </p>
+          </div>
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+            <h2 className="text-lg font-bold">About the data</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-4xl">
+              Councils can require property developers to fund local infrastructure. This independent tracker covers 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024).
+            </p>
+            <ul className="list-disc pl-5 text-sm text-slate-600 dark:text-slate-300 space-y-1 max-w-4xl">
+              <li><strong>How to browse:</strong> No search term is required. Leave the search box blank on <em>Find funding</em> to browse all indexed records sorted by pot size, or pick a borough to list everything recorded for that council.</li>
+              <li><strong>Scope:</strong> Cycling and transport pots are indexed today; parks, walking, schools, housing, and air quality are on the roadmap.</li>
+              <li><strong>Verification:</strong> Citations link directly to council statements; classifications are not independently certified. Quarantined authorities stay listed and are excluded from search.</li>
+              <li><strong>Balances:</strong> Retained balances are not necessarily unallocated or available for new projects; spending deadlines depend on each source record and S106 agreement.</li>
+            </ul>
+          </section>
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+            <h2 className="text-lg font-bold">Glossary of key terms</h2>
+            <dl className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600 dark:text-slate-300">
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                <dt className="font-bold text-slate-900 dark:text-slate-100 mb-1">IFS — Infrastructure Funding Statement</dt>
+                <dd>Under <em>CIL Regs 2010, Reg 121A (Schedule 2)</em>, receiving authorities publish annual figures on contributions agreed, received, allocated, spent, and retained by 31 December. Missing 2025/26 reports are flagged, never estimated.</dd>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                <dt className="font-bold text-slate-900 dark:text-slate-100 mb-1">LPA — Local Planning Authority</dt>
+                <dd>The council or development corporation responsible for planning decisions and developer contributions (32 London boroughs, City of London, OPDC, plus LLDC legacy entry).</dd>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                <dt className="font-bold text-slate-900 dark:text-slate-100 mb-1">Section 106 (S106)</dt>
+                <dd>Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&apos;s spending and repayment terms.</dd>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                <dt className="font-bold text-slate-900 dark:text-slate-100 mb-1">CIL &amp; Neighbourhood CIL (NCIL)</dt>
+                <dd>A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% capped, or 25% with a qualifying neighbourhood plan or development order under <em>Reg 59F</em>) supports the area generating receipts, with community engagement recommended.</dd>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                <dt className="font-bold text-slate-900 dark:text-slate-100 mb-1">Mayoral CIL (MCIL1 / MCIL2)</dt>
+                <dd>MCIL funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals; this does not independently verify differently labelled pass-throughs or every borough total.</dd>
+              </div>
+              <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                <dt className="font-bold text-slate-900 dark:text-slate-100 mb-1">Section 278 (S278)</dt>
+                <dd>An agreement under the <em>Highways Act 1980, s.278</em> allowing a developer to fund or carry out physical works directly on the public highway (crossings, junctions, cycle lanes).</dd>
+              </div>
+            </dl>
+          </section>
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+            <h2 className="text-lg font-bold">Index &amp; audit status</h2>
+            {health && (
+              <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                <div><strong className="text-slate-900 dark:text-slate-100">Updated:</strong> {new Date(health.built_at_utc).toLocaleString("en-GB")}</div>
+                <div>
+                  <strong className="text-slate-900 dark:text-slate-100">{health.pots_indexed}</strong> indexed transport pots • {health.skipped_mcil} Mayoral CIL (MCIL) rows excluded
+                  {health.quarantined_lpas != null ? ` • ${health.quarantined_lpas} under audit review (quarantined)` : ""}
+                </div>
+              </div>
+            )}
+            <div className="bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-xl p-3 text-xs text-blue-950 dark:text-blue-100">
+              <strong>Not an incident-reporting tool:</strong> This site tracks developer funding only. To report a road collision or near miss, use the{" "}
+              <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer" className="text-blue-700 dark:text-blue-300 font-semibold underline">
+                Metropolitan Police website
+              </a>{" "}
+              (or City of London / British Transport Police), call <strong>101</strong> for non-emergencies, or <strong>999</strong> in an emergency.
+            </div>
+          </section>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs text-slate-600 dark:text-slate-300">
-          <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-            <strong className="block text-slate-900 dark:text-slate-100 mb-1">Infrastructure Funding Statements (IFS)</strong>
-            Under <em>CIL Regs 2010, Reg 121A (Schedule 2)</em>, receiving authorities publish annual figures on contributions agreed, received, allocated, spent, and retained by 31 December. Missing 2025/26 reports are flagged, never estimated.
+      ) : (
+      <>
+      <div>
+        <h1 className="text-2xl font-bold">Search London developer funding records</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+          Browse developer-funded cycling and transport pots across London, with direct citations to council Infrastructure Funding Statements (2025/26).
+        </p>
+        {health && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+            <span>
+              <strong className="text-slate-900 dark:text-slate-100">{health.pots_indexed}</strong> cited transport pots across{" "}
+              <strong className="text-slate-900 dark:text-slate-100">{health.published_lpas ?? "—"}</strong> published London councils
+            </span>
+            <span>• Updated {new Date(health.built_at_utc).toLocaleString("en-GB")}</span>
+            <button type="button" onClick={() => setActiveTab("help")} className="text-blue-700 dark:text-blue-400 font-semibold underline">
+              Glossary &amp; FAQ
+            </button>
           </div>
-          <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-            <strong className="block text-slate-900 dark:text-slate-100 mb-1">Section 106 (S106)</strong>
-            Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&apos;s spending and repayment terms.
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-            <strong className="block text-slate-900 dark:text-slate-100 mb-1">CIL &amp; Neighbourhood CIL</strong>
-            A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% capped, or 25% with a qualifying neighbourhood plan or development order) supports the area generating receipts, with community engagement recommended.
-          </div>
-          <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-            <strong className="block text-slate-900 dark:text-slate-100 mb-1">Mayoral CIL (project policy)</strong>
-            MCIL1/MCIL2 funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals; this does not independently verify differently labelled pass-throughs or every borough total.
-          </div>
-        </div>
-        <div className="bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 rounded-xl p-3 text-xs text-blue-950 dark:text-blue-100">
-          <strong>Not an incident-reporting tool:</strong> This site tracks developer funding only. To report a road collision or near miss, use the{" "}
-          <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer" className="text-blue-700 dark:text-blue-300 font-semibold underline">
-            Metropolitan Police website
-          </a>{" "}
-          (or City of London / British Transport Police), call <strong>101</strong> for non-emergencies, or <strong>999</strong> in an emergency.
-        </div>
-      </section>
+        )}
+      </div>
 
       {/* Search Form */}
-      <form onSubmit={runSearch} className="mt-6 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+      <form onSubmit={runSearch} className="mt-5 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <div>
-            <label htmlFor="borough-select" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Borough / LPA</label>
+            <label htmlFor="borough-select" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Borough / planning authority</label>
             <select
               id="borough-select"
               value={selectedBorough}
               onChange={(e) => setSelectedBorough(e.target.value)}
               className="w-full border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
             >
-              <option value="">All coverage entries</option>
+              <option value="">All coverage entries (all London)</option>
               {boroughs.map((b) => {
                 const suffix =
                   b.compliance_status === "published_date_unknown"
@@ -278,21 +362,15 @@ export default function LCCBoroughSearchPage() {
             </select>
           </div>
           <div className="md:col-span-3 query-field">
-            <label htmlFor="borough-query" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Search funding records</label>
+            <label htmlFor="borough-query" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+              Search keywords <span className="font-normal text-slate-500">(optional — leave blank to browse all)</span>
+            </label>
             <div className="flex gap-2">
               <input
                 id="borough-query"
-                required
-                aria-invalid={queryInvalid}
-                aria-describedby={queryInvalid ? "borough-query-error" : undefined}
                 value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  if (queryInvalid && e.target.value.trim()) setQueryInvalid(false);
-                }}
-                onBlur={(e) => setQueryInvalid(!e.target.validity.valid)}
-                onInvalid={() => setQueryInvalid(true)}
-                placeholder="e.g. expiring S106 near Old Kent Road, or ward NCIL for cycle hangars..."
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="e.g. Old Kent Road, cycle hangars, S106, or leave blank to see largest pots..."
                 className="flex-1 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
               />
               <button
@@ -302,9 +380,6 @@ export default function LCCBoroughSearchPage() {
               >
                 {loading ? "Searching..." : "Search"}
               </button>
-            </div>
-            <div id="borough-query-error" className="field-error mt-1.5 text-xs font-medium text-red-700 dark:text-red-300">
-              <span role="img" aria-label="Error">⚠</span> Enter a search term (for example, cycle routes, S106, or a ward name).
             </div>
           </div>
         </div>
@@ -320,6 +395,7 @@ export default function LCCBoroughSearchPage() {
             <option value="S106">Section 106 (S106)</option>
             <option value="Borough_CIL">Strategic Borough CIL</option>
             <option value="Neighbourhood_CIL">Neighbourhood CIL (NCIL)</option>
+            <option value="S278">Section 278 (S278)</option>
           </select>
           <select
             value={status}
@@ -361,6 +437,17 @@ export default function LCCBoroughSearchPage() {
               Clawback deadlines are shown only when explicitly recorded in the council source. Any repayment obligation depends on the individual Section 106 agreement.
             </div>
           </span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            aria-label="Sort results"
+            className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+          >
+            <option value="">Sort: Auto (largest first when browsing)</option>
+            <option value="amount_desc">Largest pots first</option>
+            <option value="amount_asc">Smallest pots first</option>
+            <option value="deadline_asc">Soonest spending deadline</option>
+          </select>
           {activeBoroughMeta && (
             <div className="ml-auto text-slate-600 dark:text-slate-300">
               Unspent Borough CIL: <strong>{gbp(activeBoroughMeta.unspent_borough_cil_gbp)}</strong> • Retained S106:{" "}
@@ -503,6 +590,18 @@ export default function LCCBoroughSearchPage() {
 
       {/* Results List */}
       <section className="mt-6 space-y-4">
+        {response && Array.isArray(response.results) && response.results.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <span>
+              {typeof response.total_matches === "number" && response.total_matches > response.results.length ? (
+                <>Showing <strong>{response.results.length}</strong> of <strong>{response.total_matches}</strong> cited pots</>
+              ) : (
+                <><strong>{response.results.length}</strong> cited pot{response.results.length === 1 ? "" : "s"}</>
+              )}
+            </span>
+            <span>{response.latency_ms} ms</span>
+          </div>
+        )}
         {(response?.results || []).map((hit: SearchHit, index: number) => (
           <article
             key={hit.pot_id}
@@ -578,6 +677,26 @@ export default function LCCBoroughSearchPage() {
           </article>
         ))}
       </section>
+      {response && typeof response.total_matches === "number" && response.total_matches > (response.results?.length || 0) && (
+        <div className="mt-4 flex justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => runSearch(undefined, { nextTopK: Math.min(250, topK + 25) })}
+            className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            Show {Math.min(25, response.total_matches - response.results.length)} more
+          </button>
+          <button
+            type="button"
+            onClick={() => runSearch(undefined, { nextTopK: Math.min(250, response.total_matches) })}
+            className="border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 rounded-lg text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            Show all {response.total_matches} pots
+          </button>
+        </div>
+      )}
+      </>
+      )}
 
       <dialog
         ref={citationDialogRef}
@@ -671,7 +790,10 @@ export default function LCCBoroughSearchPage() {
 
       <footer className="mt-10 pt-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap justify-between gap-2">
         <span>
-          <strong>London IFS Tracker</strong> (<code>londonifs.org.uk</code>) — Independent pro bono civic-data tracker. Not affiliated with the GLA or any London council.
+          <strong>London IFS Tracker</strong> (<code>ifs-tracker.org.uk</code>) — Independent pro bono civic-data tracker. Not affiliated with the GLA or any London council.{" "}
+          <button type="button" onClick={() => setActiveTab("help")} className="text-blue-700 dark:text-blue-400 font-medium underline">
+            Help &amp; FAQ
+          </button>
         </span>
         <span>
           Road safety incident?{" "}
@@ -681,6 +803,7 @@ export default function LCCBoroughSearchPage() {
           • Non-emergency: <strong>101</strong> • Emergency: <strong>999</strong>
         </span>
       </footer>
-    </main>
+      </main>
+    </div>
   );
 }
