@@ -809,7 +809,8 @@ def map_data(include_unverified: bool = False):
         pot_rows = eng.conn.execute(
             f"""
             SELECT p.pot_id, p.lpa_code, p.lpa_name, p.funding_stream, p.category, p.status,
-                   p.amount_gbp, p.site_address, p.ward, p.postcode, p.lat, p.lon,
+                   p.amount_gbp, p.planning_ref, p.site_address, p.ward, p.postcode, p.lat, p.lon,
+                   p.clawback_expiry_date, p.clawback_months_left,
                    p.nearest_hotspot_id, p.nearest_hotspot_name, p.nearest_hotspot_dist_m,
                    p.description, p.source_url, p.page_number, p.table_ref, p.verbatim_row_label,
                    l.compliance_status
@@ -832,11 +833,14 @@ def map_data(include_unverified: bool = False):
                 "category": r["category"],
                 "status": r["status"],
                 "amount_gbp": r["amount_gbp"],
+                "planning_ref": r["planning_ref"],
                 "site_address": r["site_address"],
                 "ward": r["ward"],
                 "postcode": r["postcode"],
                 "lat": r["lat"],
                 "lon": r["lon"],
+                "clawback_expiry_date": r["clawback_expiry_date"],
+                "clawback_months_left": r["clawback_months_left"],
                 "nearest_hotspot_id": r["nearest_hotspot_id"],
                 "nearest_hotspot_name": r["nearest_hotspot_name"],
                 "nearest_hotspot_dist_m": r["nearest_hotspot_dist_m"],
@@ -855,6 +859,9 @@ def map_data(include_unverified: bool = False):
                 )
             records.append(record)
         pots = [rec for rec in records if rec["lat"] is not None and rec["lon"] is not None]
+        unspent_statuses = ("unallocated", "allocated_unspent")
+        unspent_records = [rec for rec in records if rec["status"] in unspent_statuses]
+        unspent_pots = [rec for rec in pots if rec["status"] in unspent_statuses]
         hs_rows = eng.conn.execute(
             """
             SELECT id, rank, name, lpa_code, borough, lat, lon, fatal, serious, slight, period
@@ -868,6 +875,9 @@ def map_data(include_unverified: bool = False):
                 "records": len(records),
                 "geocoded_pots": len(pots),
                 "unmapped_records": len(records) - len(pots),
+                "unspent_records": len(unspent_records),
+                "unspent_geocoded_pots": len(unspent_pots),
+                "unspent_unmapped_records": len(unspent_records) - len(unspent_pots),
                 "hotspots": len(hotspots),
             },
             "pots": pots,

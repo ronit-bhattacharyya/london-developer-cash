@@ -231,3 +231,132 @@ def test_h3_3_verify_cache_provenance_detects_uncached_and_cross_borough(tmp_pat
     ok_nearby, errs_nearby, _ = geocoder.verify_cache_provenance(parsed_dir, cache_path)
     assert ok_nearby is False
     assert any("no provenance entry" in e for e in errs_nearby)
+
+
+def test_bridge_300m_reverse_fallback_and_overpass_junction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify OSM man_made=bridge + 300m river fallback and Overpass explicit road junctions + provenance."""
+
+    # 1. Wandsworth Bridge (man_made=bridge, 100m postcodes.io empty over river, 300m matches Wandsworth)
+    def fake_bridge_http(url: str, timeout: int = 12) -> Any:
+        parsed = urlsplit(url)
+        if parsed.hostname == "nominatim.openstreetmap.org":
+            return [
+                {
+                    "lat": "51.464894",
+                    "lon": "-0.187742",
+                    "class": "man_made",
+                    "type": "bridge",
+                    "display_name": "Wandsworth Bridge, Wandsworth, SW18 1AY",
+                }
+            ]
+        assert parsed.hostname == "api.postcodes.io"
+        if "radius=300" not in parsed.query:
+            return {"status": 200, "result": None}
+        return {"status": 200, "result": [{"admin_district": "Wandsworth", "admin_ward": "Wandsworth Town", "postcode": "SW18 1AY"}]}
+
+    monkeypatch.setattr(geocoder, "_http_get_json", fake_bridge_http)
+    b_cache: dict[str, Any] = {}
+    b_res = geocoder._lookup_nominatim("Wandsworth Bridge", "E09000032", "Wandsworth", b_cache, sleep_seconds=0)
+    assert b_res is not None
+    assert b_res["admin_district"] == "Wandsworth"
+    assert b_res["class"] == "man_made" and b_res["type"] == "bridge"
+
+    # 2. Explicit road junction via Overpass shared node + verify_cache_provenance
+    assert geocoder._extract_junction_roads({"site_address": "Elephant & Castle / Walworth"}) is None
+    assert geocoder._extract_junction_roads({"site_address": "Hoxton / Shoreditch crossing"}) is None
+    j_pot = {
+        "site_address": "Willesden Lane / Cavendish Road / The Avenue junction, NW6",
+        "citation": {"verbatim_row_label": "Pedestrian crossing Willesden Lane/Cavendish Road/The Avenue junction NW6"},
+    }
+    roads = geocoder._extract_junction_roads(j_pot)
+    assert roads == ["Willesden Lane", "Cavendish Road", "The Avenue"]
+
+    def fake_overpass_http(url: str, timeout: int = 12) -> Any:
+        parsed = urlsplit(url)
+        if parsed.hostname == "overpass-api.de":
+            return {"elements": [{"type": "node", "id": 2373562, "lat": 51.543077, "lon": -0.208411}]}
+        assert parsed.hostname == "api.postcodes.io"
+        return {"status": 200, "result": [{"admin_district": "Brent", "admin_ward": "Brondesbury Park", "postcode": "NW6 7YA"}]}
+
+    monkeypatch.setattr(geocoder, "_http_get_json", fake_overpass_http)
+    j_cache: dict[str, Any] = {}
+    j_res = geocoder._lookup_overpass_junction(roads, "E09000005", "Brent", j_cache, sleep_seconds=0)
+    assert j_res is not None
+    assert j_res["admin_district"] == "Brent"
+    assert j_res["source"] == "overpass+postcodes.io"
+
+    parsed_dir = tmp_path / "parsed_prov"
+    parsed_dir.mkdir()
+    (parsed_dir / "E09000032.json").write_text(
+        json.dumps(
+            {
+                "lpa_code": "E09000032",
+                "lpa_name": "Wandsworth",
+                "transport_and_active_travel_pots": [
+                    {"site_address": "Wandsworth Bridge", "lat": 51.464894, "lon": -0.187742}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (parsed_dir / "E09000005.json").write_text(
+        json.dumps(
+            {
+                "lpa_code": "E09000005",
+                "lpa_name": "Brent",
+                "transport_and_active_travel_pots": [
+                    {**j_pot, "lat": 51.543077, "lon": -0.208411}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    merged_cache = tmp_path / "merged_cache.json"
+    merged_cache.write_text(json.dumps({**b_cache, **j_cache}), encoding="utf-8")
+    ok_prov, errs_prov, count_prov = geocoder.verify_cache_provenance(parsed_dir, merged_cache)
+    assert ok_prov is True, errs_prov
+    assert count_prov == 2
+
+    # 3. Stale/unversioned ovp: cache entry must be rejected by verify_cache_provenance
+    stale_j_cache = {k: {**v, "validation_rules_version": 1} if k.startswith("ovp:") else v for k, v in j_cache.items()}
+    merged_cache.write_text(json.dumps({**b_cache, **stale_j_cache}), encoding="utf-8")
+    ok_stale, errs_stale, _ = geocoder.verify_cache_provenance(parsed_dir, merged_cache)
+    assert ok_stale is False
+    assert any("no provenance entry" in e for e in errs_stale)
+
+    # 4. Pinned City S106 Crossrail spend exception row is skipped untouched by main()
+    city_dir = tmp_path / "city_skip"
+    city_dir.mkdir()
+    city_pot = {
+        "funding_stream": "S106",
+        "category": "healthy_streets_public_realm",
+        "status": "spent_in_year",
+        "amount_gbp": 12796.34,
+        "planning_ref": None,
+        "site_address": "Moorgate",
+        "postcode": None,
+        "ward": None,
+        "lat": None,
+        "lon": None,
+        "description": "S106 expenditure on Crossrail Moorgate urban integration; not an unspent balance.",
+        "citation": {
+            "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
+            "page_number": 27,
+            "table_ref": "Table 6 – Details of S106 spend in 2025-26",
+            "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration",
+        },
+    }
+    (city_dir / "E09000001.json").write_text(
+        json.dumps({"lpa_code": "E09000001", "lpa_name": "City of London", "transport_and_active_travel_pots": [city_pot]}),
+        encoding="utf-8",
+    )
+    city_cache = tmp_path / "city_cache.json"
+    city_cache.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(geocoder, "_http_get_json", lambda *a, **kw: pytest.fail("pinned City S106 exception must be skipped"))
+    monkeypatch.setattr(sys, "argv", ["geocode_pots.py", "--parsed-dir", str(city_dir), "--cache", str(city_cache)])
+    assert geocoder.main() == 0
+    saved_city = json.loads((city_dir / "E09000001.json").read_text(encoding="utf-8"))["transport_and_active_travel_pots"][0]
+    assert saved_city["lat"] is None and saved_city["lon"] is None and saved_city["ward"] is None
+

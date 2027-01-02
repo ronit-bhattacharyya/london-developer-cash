@@ -2,13 +2,14 @@
 """
 Audit-grade Geocoder for London LPA 2025/26 IFS transport & active travel pots.
 
-Two-tier verified enrichment (ZERO fabricated or cross-borough coordinates):
+Two-tier + junction OpenStreetMap verified enrichment (ZERO fabricated or cross-borough coordinates):
   - Tier 1: Exact UK postcode lookup via https://api.postcodes.io/postcodes/{pc}
-  - Tier 2: Site-specific street/station/landmark lookup via Nominatim (limit=5, bounded
-            to Greater London, 1 req/s rate limit, OSM class/type allowlist, intra-borough
-            >500m ambiguity rejection) STRICTLY reverse-verified against
-            https://api.postcodes.io/postcodes?lon=...&lat=... to confirm the
-            admin_district matches the pot's borough (OPDC allows Brent/Ealing/H&F).
+  - Tier 2a: Site-specific street/station/bridge/landmark lookup via OpenStreetMap Nominatim
+             (limit=5, bounded to Greater London, 1 req/s rate limit, OSM class/type allowlist,
+             intra-borough >500m ambiguity rejection) STRICTLY reverse-verified against
+             https://api.postcodes.io/postcodes (100m primary, 300m fallback for river bridges/parks).
+  - Tier 2b: Explicit road-junction intersection lookup ("Road A / Road B junction") via OpenStreetMap
+             Overpass shared highway node query, reverse-verified via postcodes.io with >500m spread rejection.
 
 Borough-wide / generic pots (e.g. "Highways", "Bike Hangars", "Travel Plans")
 and multi-neighbourhood slash queries ("A / B") are explicitly skipped and left null.
@@ -27,6 +28,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
+
+try:
+    from .city_s106_exception import is_cited_city_s106_spend
+except ImportError:
+    from city_s106_exception import is_cited_city_s106_spend
 
 USER_AGENT = "LCC-Developer-Cash-Geocoder/1.0 (https://github.com/ronit-bhattacharyya/london-developer-cash)"
 POSTCODE_RE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})\b", re.IGNORECASE)
@@ -54,6 +60,10 @@ ALLOWED_LEISURE_TYPES = {
     "",
 }
 ALLOWED_PLACE_TYPES = {"square", "quarter", "neighbourhood", "suburb", "locality", "plot", "islet"}
+LONDON_OUTWARD_POSTCODE_RE = re.compile(
+    r"\b(?:EC|WC|NW|NE|SE|SW|BR|CR|DA|EN|HA|IG|KT|RM|SM|TW|UB|E|N|W)\d{1,2}[A-Z]?\b",
+    re.IGNORECASE,
+)
 BUILDING_QUALIFIER_RE = re.compile(
     r"(\b\d+[a-z]?\b|\b(?:house|hall|station|bridge|wharf|estate|court|works|centre|center|school|academy|market)\b)",
     re.IGNORECASE,
@@ -213,6 +223,9 @@ def _is_allowed_nominatim_hit(hit: dict[str, Any], query: str) -> tuple[bool, st
     if osm_class in ALLOWED_DIRECT_OSM_CLASSES:
         return True, "ok"
 
+    if osm_class == "man_made" and osm_type == "bridge":
+        return True, "ok"
+
     if osm_class == "leisure":
         if osm_type in ALLOWED_LEISURE_TYPES:
             return True, "ok"
@@ -309,26 +322,73 @@ def _lookup_postcode(pc: str, cache: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+# Strict road-name suffix allowlist for explicit junction extraction (excludes neighbourhood/park/area names)
+JUNCTION_ROAD_HINT_RE = re.compile(
+    r"\b(road|rd|street|st|lane|avenue|ave|way|drive|grove|close|place|terrace|hill|row|walk|broadway|crescent|high\s+street|parkway)\b",
+    re.IGNORECASE,
+)
+SAFE_OVERPASS_ROAD_RE = re.compile(r"^[A-Za-z0-9 '&.\-]+$")
+
+
+def _extract_junction_roads(pot: dict[str, Any]) -> list[str] | None:
+    """Extract >=2 named roads from an explicit road junction label (e.g. 'Willesden Lane / Cavendish Road junction, NW6')."""
+    site = (pot.get("site_address") or "").strip()
+    label = ((pot.get("citation") or {}).get("verbatim_row_label") or "").strip()
+    candidate = site if site else label
+    if not candidate or "/" not in candidate or not JUNCTION_QUALIFIER_RE.search(candidate):
+        return None
+    cleaned = candidate
+    for rx in CLEAN_RE:
+        cleaned = rx.sub(" ", cleaned)
+    cleaned = LONDON_OUTWARD_POSTCODE_RE.sub(" ", cleaned)
+    cleaned = re.sub(
+        r"\b(?:pedestrian\s+crossing(?:\s+at(?:\s+the)?)?|crossing\s+improvements?\s+at(?:\s+the)?|"
+        r"feasibility\s+study\s+for|junction|crossing|corner|roundabout|gyratory|at\s+the)\b",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    parts = [re.sub(r"[(),:;\"–—\[\]{}|]+", " ", p) for p in cleaned.split("/")]
+    roads: list[str] = []
+    for part in parts:
+        rd = re.sub(r"\s+", " ", part).strip(" -.,")
+        if (
+            len(rd) >= 3
+            and SAFE_OVERPASS_ROAD_RE.fullmatch(rd)
+            and (JUNCTION_ROAD_HINT_RE.search(rd) or re.fullmatch(r"[AB]\d{1,4}", rd, re.IGNORECASE))
+        ):
+            if rd not in roads:
+                roads.append(rd)
+    return roads if len(roads) >= 2 else None
+
+
 def _reverse_check_borough(lat: float, lon: float, cache: dict[str, Any]) -> dict[str, Any] | None:
     key = f"rev:{lat:.4f},{lon:.4f}"
     if key in cache:
         return cache[key]
-    url = f"https://api.postcodes.io/postcodes?lon={lon}&lat={lat}&limit=1"
-    try:
-        data = _http_get_json(url)
-        res = data.get("result") if data.get("status") == 200 else None
-        if res and isinstance(res, list) and res[0]:
-            r = res[0]
-            val = {
-                "admin_district": r.get("admin_district"),
-                "ward": r.get("admin_ward"),
-                "postcode": r.get("postcode"),
-            }
-            cache[key] = val
-            return val
-    except Exception:
-        pass
-    cache[key] = None
+    had_ok_response = False
+    for url in (
+        f"https://api.postcodes.io/postcodes?lon={lon}&lat={lat}&limit=1",
+        f"https://api.postcodes.io/postcodes?lon={lon}&lat={lat}&radius=300&limit=1",
+    ):
+        try:
+            data = _http_get_json(url)
+            if isinstance(data, dict) and data.get("status") == 200:
+                had_ok_response = True
+                res = data.get("result")
+                if res and isinstance(res, list) and res[0]:
+                    r = res[0]
+                    val = {
+                        "admin_district": r.get("admin_district"),
+                        "ward": r.get("admin_ward"),
+                        "postcode": r.get("postcode"),
+                    }
+                    cache[key] = val
+                    return val
+        except Exception:
+            continue
+    if had_ok_response:
+        cache[key] = None
     return None
 
 
@@ -479,6 +539,110 @@ def _lookup_nominatim(
         return None
 
 
+def _lookup_overpass_junction(
+    roads: list[str],
+    lpa_code: str,
+    lpa_name: str,
+    cache: dict[str, Any],
+    *,
+    sleep_seconds: float = 1.05,
+) -> dict[str, Any] | None:
+    """Resolve an explicit named road junction via shared OSM highway intersection node(s)."""
+    norm_roads = [r.strip() for r in roads if r.strip()]
+    if len(norm_roads) < 2:
+        return None
+    key = f"ovp:{lpa_code}:{'|'.join(r.lower() for r in norm_roads[:3])}"
+    if key in cache:
+        cached = cache[key]
+        if cached is None or (isinstance(cached, dict) and cached.get("rejected")):
+            return None
+        if isinstance(cached, dict) and cached.get("validation_rules_version") == 2:
+            in_bounds = (
+                LONDON_LAT_MIN <= float(cached.get("lat", 0)) <= LONDON_LAT_MAX
+                and LONDON_LON_MIN <= float(cached.get("lon", 0)) <= LONDON_LON_MAX
+            )
+            if in_bounds and _district_matches(lpa_code, lpa_name, cached.get("admin_district")):
+                return cached
+            cache[key] = {"rejected": True, "reason": "cached_result_failed_current_validation_rules"}
+            return None
+
+    if sleep_seconds > 0:
+        time.sleep(sleep_seconds)
+    bbox = f"{LONDON_LAT_MIN},{LONDON_LON_MIN},{LONDON_LAT_MAX},{LONDON_LON_MAX}"
+    r0 = norm_roads[0]
+    r1 = norm_roads[1]
+    if not (SAFE_OVERPASS_ROAD_RE.fullmatch(r0) and SAFE_OVERPASS_ROAD_RE.fullmatch(r1)):
+        return None
+    ql = (
+        f'[out:json][timeout:15];'
+        f'way["highway"]["name"="{r0}"]({bbox})->.w0;'
+        f'way["highway"]["name"="{r1}"]({bbox})->.w1;'
+        f'node(w.w0)(w.w1);out;'
+    )
+    url = "https://overpass-api.de/api/interpreter?data=" + urllib.parse.quote(ql)
+    try:
+        data = _http_get_json(url, timeout=18)
+        elements = data.get("elements") if isinstance(data, dict) else None
+        if not elements or not isinstance(elements, list):
+            cache[key] = None
+            return None
+
+        valid_nodes: list[dict[str, Any]] = []
+        for elem in elements[:10]:
+            if elem.get("type") != "node" or elem.get("lat") is None or elem.get("lon") is None:
+                continue
+            lat = float(elem["lat"])
+            lon = float(elem["lon"])
+            if not (LONDON_LAT_MIN <= lat <= LONDON_LAT_MAX and LONDON_LON_MIN <= lon <= LONDON_LON_MAX):
+                continue
+            rev = _reverse_check_borough(lat, lon, cache)
+            if rev and _district_matches(lpa_code, lpa_name, rev.get("admin_district")):
+                valid_nodes.append({"lat": lat, "lon": lon, "rev": rev, "node_id": elem.get("id")})
+
+        if not valid_nodes:
+            cache[key] = {"rejected": True, "reason": "no_in_borough_intersection_node"}
+            return None
+
+        if len(valid_nodes) >= 2:
+            max_spread_m = 0.0
+            for i in range(len(valid_nodes)):
+                for j in range(i + 1, len(valid_nodes)):
+                    d_m = _haversine_m(
+                        valid_nodes[i]["lat"], valid_nodes[i]["lon"], valid_nodes[j]["lat"], valid_nodes[j]["lon"]
+                    )
+                    if d_m > max_spread_m:
+                        max_spread_m = d_m
+            if max_spread_m > MAX_INTRA_BOROUGH_SPREAD_M:
+                cache[key] = {
+                    "rejected": True,
+                    "reason": "ambiguous_intra_borough_junction",
+                    "max_spread_m": round(max_spread_m, 1),
+                    "candidate_count": len(valid_nodes),
+                }
+                return None
+
+        best = valid_nodes[0]
+        rev = best["rev"]
+        val = {
+            "lat": round(best["lat"], 6),
+            "lon": round(best["lon"], 6),
+            "ward": rev.get("ward"),
+            "postcode": rev.get("postcode"),
+            "admin_district": rev.get("admin_district"),
+            "display_name": f"{' / '.join(norm_roads[:3])} junction ({lpa_name})",
+            "osm_node_id": best["node_id"],
+            "class": "highway",
+            "type": "junction",
+            "source": "overpass+postcodes.io",
+            "validation_rules_version": 2,
+        }
+        cache[key] = val
+        return val
+    except Exception as exc:
+        print(f"  WARN Overpass junction lookup failed for {lpa_code} ({type(exc).__name__})")
+        return None
+
+
 def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, list[str], int]:
     """
     H3.3: Verify every non-null (lat, lon) across parsed/*.json has a matching,
@@ -530,7 +694,7 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
                         matched_entries.append((nom_key, nom_val))
 
             # Allow original postcodes that have no postcodes.io row to use the
-            # exact normalized Nominatim query cache key instead.
+            # exact normalized Nominatim or Overpass junction query cache key instead.
             if not matched_entries:
                 query = _build_nominatim_query(pot)
                 if query:
@@ -539,6 +703,22 @@ def verify_cache_provenance(parsed_dir: Path, cache_path: Path) -> tuple[bool, l
                     nom_val = cache.get(nom_key)
                     if isinstance(nom_val, dict) and not nom_val.get("rejected"):
                         matched_entries.append((nom_key, nom_val))
+
+            if not matched_entries:
+                j_roads = _extract_junction_roads(pot)
+                if j_roads:
+                    ovp_key = f"ovp:{lpa_code}:{'|'.join(r.lower() for r in j_roads[:3])}"
+                    ovp_val = cache.get(ovp_key)
+                    if (
+                        isinstance(ovp_val, dict)
+                        and not ovp_val.get("rejected")
+                        and ovp_val.get("validation_rules_version") == 2
+                        and ovp_val.get("lat") is not None
+                        and ovp_val.get("lon") is not None
+                        and LONDON_LAT_MIN <= float(ovp_val["lat"]) <= LONDON_LAT_MAX
+                        and LONDON_LON_MIN <= float(ovp_val["lon"]) <= LONDON_LON_MAX
+                    ):
+                        matched_entries.append((ovp_key, ovp_val))
 
             if not matched_entries:
                 errors.append(
@@ -606,6 +786,9 @@ def main() -> int:
 
         for idx, pot in enumerate(pots):
             total_pots += 1
+            if is_cited_city_s106_spend(lpa_code, pot):
+                skipped_generic += 1
+                continue
             if pot.get("lat") is not None and pot.get("lon") is not None:
                 before_geocoded += 1
                 after_geocoded += 1
@@ -635,6 +818,10 @@ def main() -> int:
                 continue
 
             res = _lookup_nominatim(nq, lpa_code, lpa_name, cache)
+            if not (res and not res.get("rejected")):
+                j_roads = _extract_junction_roads(pot)
+                if j_roads:
+                    res = _lookup_overpass_junction(j_roads, lpa_code, lpa_name, cache)
             if res and not res.get("rejected"):
                 pot["lat"] = res["lat"]
                 pot["lon"] = res["lon"]
@@ -660,7 +847,7 @@ def main() -> int:
     print(f"Total pots:        {total_pots}")
     print(f"Before geocoded:   {before_geocoded}")
     print(f"Tier 1 (postcode): +{tier1_hits}")
-    print(f"Tier 2 (Nominatim):+{tier2_hits}")
+    print(f"Tier 2 (OSM):      +{tier2_hits}")
     print(f"After geocoded:    {after_geocoded}")
     print(f"Skipped generic:   {skipped_generic}")
     print(f"No match/rejected: {rejected}")

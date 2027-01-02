@@ -67,6 +67,15 @@ const safeHttpUrl = (value?: string | null): string | null => {
   return /^https?:\/\/[^\s<>'"]+$/i.test(trimmed) ? trimmed : null;
 };
 
+const statusBadgeClass = (st: string) => {
+  if (st === "unallocated") return "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200";
+  if (st === "allocated_unspent") return "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200";
+  if (st === "secured_not_received") return "bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200";
+  if (st === "spent_in_year") return "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300";
+  if (st === "unverified") return "bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200";
+  return "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200";
+};
+
 const gbp = (v?: number | null) =>
   v == null ? "—" : `£${Math.round(v).toLocaleString("en-GB")}`;
 
@@ -76,6 +85,7 @@ export default function LCCBoroughSearchPage() {
   const [selectedBorough, setSelectedBorough] = useState<string>("Southwark");
   const [query, setQuery] = useState<string>("unspent cycling S106 near dangerous junctions");
   const [stream, setStream] = useState<string>("");
+  const [status, setStatus] = useState<string>("");
   const [maxClawback, setMaxClawback] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [response, setResponse] = useState<any>(null);
@@ -146,6 +156,7 @@ export default function LCCBoroughSearchPage() {
           query,
           borough: selectedBorough || null,
           funding_stream: stream || null,
+          status: status || null,
           max_clawback_months: maxClawback ? Number(maxClawback) : null,
           top_k: 10,
         }),
@@ -309,6 +320,18 @@ export default function LCCBoroughSearchPage() {
             <option value="S106">Section 106 (S106)</option>
             <option value="Borough_CIL">Strategic Borough CIL</option>
             <option value="Neighbourhood_CIL">Neighbourhood CIL (NCIL)</option>
+          </select>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            aria-label="Funding status"
+            className="border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+          >
+            <option value="">All Statuses</option>
+            <option value="unallocated">Unallocated (unspent)</option>
+            <option value="allocated_unspent">Allocated (unspent)</option>
+            <option value="secured_not_received">Secured (not received)</option>
+            <option value="spent_in_year">Already spent in year</option>
           </select>
           <span className="inline-flex items-center gap-1.5">
             <select
@@ -494,8 +517,8 @@ export default function LCCBoroughSearchPage() {
                   <span className="text-xs font-semibold bg-indigo-100 dark:bg-indigo-950 text-indigo-800 dark:text-indigo-200 px-2 py-0.5 rounded">
                     {hit.funding_stream.replace("_", " ")}
                   </span>
-                  <span className="text-xs font-semibold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 px-2 py-0.5 rounded">
-                    {hit.status.replace("_", " ")}
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded ${statusBadgeClass(hit.status)}`}>
+                    {hit.status.replace(/_/g, " ")}
                   </span>
                   {hit.clawback_expiry_date && (
                     <span className="text-xs font-semibold bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-200 px-2 py-0.5 rounded">
