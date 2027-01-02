@@ -345,14 +345,30 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
         "/api/search",
         json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich"},
     ).json()
+    assert default["quarantined"] is True
+    assert default["results"] == []
     assert all(result["status"] != "unverified" for result in default["results"])
 
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
-    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"} for result in unscoped["results"])
+    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000011", "E09000013", "E09000021", "E09000028", "MDC-OPDC"} for result in unscoped["results"])
 
-    explicit = client.post(
+
+def test_unverified_review_queue_on_synthetic_index(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    record = json.loads((REPO_ROOT / "parsed" / "E09000011.json").read_text(encoding="utf-8"))
+    record["reconciliation_checks"]["needs_human_review"] = False
+    record["transport_and_active_travel_pots"] = [
+        pot for pot in record["transport_and_active_travel_pots"] if pot["status"] == "unverified"
+    ]
+    parsed = tmp_path / "parsed"
+    parsed.mkdir()
+    (parsed / "E09000011.json").write_text(json.dumps(record), encoding="utf-8")
+    db_path = tmp_path / "synthetic.db"
+    build_index(parsed, REPO_ROOT / "config" / "london_lpas.csv",
+                REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json", db_path)
+    monkeypatch.setattr(api_main, "DB_PATH", db_path)
+    explicit = TestClient(api_main.app).post(
         "/api/search",
-        json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"},
+        json={"query": "Greenwich Neighbourhood Growth Fund", "borough": "Greenwich", "status": "unverified"},
     ).json()
     assert explicit["results"]
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
