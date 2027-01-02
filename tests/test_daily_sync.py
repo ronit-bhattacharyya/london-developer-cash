@@ -60,7 +60,7 @@ def test_h5_1_check_remote_headers_preserves_sha256_and_local_path(
             }
         )
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(daily_sync, "safe_urlopen", fake_urlopen)
 
     events = daily_sync.check_remote_headers(lpas_csv, manifest_path)
     assert len(events) == 1

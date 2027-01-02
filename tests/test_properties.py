@@ -7,7 +7,6 @@ import datetime as dt
 import json
 import math
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -260,7 +259,7 @@ def test_prop_check_remote_headers_preserves_provenance(tmp_path: Path, monkeypa
         headers = {"ETag": etag, "Last-Modified": "Fri, 01 Jan 2027 00:00:00 GMT"}
         def __enter__(self) -> _Resp: return self
         def __exit__(self, *_: Any) -> None: return None
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **kw: _Resp())
+    monkeypatch.setattr(daily_sync, "safe_urlopen", lambda *a, **kw: _Resp())
     daily_sync.check_remote_headers(lpas, mp)
     u = json.loads(mp.read_text(encoding="utf-8"))["E09000028"]
     assert u["sha256"] == sha and u["local_path"] == "raw/E09000028/ifs.pdf" and u["bytes_written"] == size and u["etag"] == '"old"' and u["last_modified"] == "Mon, 01 Dec 2026 00:00:00 GMT" and u["remote_etag"] == etag and u["remote_last_modified"] == "Fri, 01 Jan 2027 00:00:00 GMT"
