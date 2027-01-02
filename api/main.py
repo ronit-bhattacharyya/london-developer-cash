@@ -184,18 +184,6 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     """Build a question for a cited record without asserting a current balance."""
     if not results:
         return None
-    eligible = []
-    for result in results:
-        citation = result.get("citation") or {}
-        if result.get("lpa_name") and all(
-            citation.get(key) not in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
-        ):
-            eligible.append(result)
-    if not eligible:
-        return None
-    target = next((r for r in eligible if r.get("status") in ("unallocated", "allocated_unspent")), eligible[0])
-    citation = target["citation"]
-
     questions = {
         "allocated_unspent": (
             "was reported as allocated but unspent.",
@@ -222,6 +210,17 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
             "Can the council clarify the status and reconcile any remaining balance?",
         ),
     }
+    eligible = []
+    for result in results:
+        citation = result.get("citation") or {}
+        if result.get("lpa_name") and result.get("status") in questions and all(
+            citation.get(key) not in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
+        ):
+            eligible.append(result)
+    if not eligible:
+        return None
+    target = next((r for r in eligible if r.get("status") in ("unallocated", "allocated_unspent")), eligible[0])
+    citation = target["citation"]
     status_text = questions.get(str(target.get("status") or ""))
     if not status_text:
         return None
@@ -233,6 +232,8 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     amount = target.get("amount_gbp")
     amount_text = f"£{amount:,.2f}".removesuffix(".00") + " in " if amount is not None else ""
     funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
+    expiry = target.get("clawback_expiry_date")
+    deadline_note = f"The record lists a clawback expiry date of {expiry}. " if expiry else ""
     hotspot = target.get("nearest_hotspot") or {}
     raw_distance_m = hotspot.get("distance_m")
     distance_m = (
@@ -249,6 +250,7 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     return (
         f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
         f"{funding} for {project} {status_text[0]} {status_text[1]} "
+        f"{deadline_note}"
         f"{hotspot_note}"
         f"Source: {citation['source_url']}; page {citation['page_number']}; "
         f"row: {citation['verbatim_row_label']}."

@@ -41,6 +41,22 @@ def test_top_level_draft_skips_uncited_preferred_record() -> None:
     draft = build_councillor_question_draft(results)
     assert draft is not None and "Cited project" in draft and "What was delivered" in draft
 
+
+def test_top_level_draft_skips_unsupported_status_and_includes_clawback_date() -> None:
+    results = [
+        {
+            "lpa_name": "Southwark", "status": "unknown_status", "site_address": "Unsupported project",
+            "citation": {"source_url": "https://example.test/source", "page_number": "3", "verbatim_row_label": "Unknown"},
+        },
+        {
+            "lpa_name": "Southwark", "status": "secured_not_received", "site_address": "Cited project",
+            "clawback_expiry_date": "2028-03-31",
+            "citation": {"source_url": "https://example.test/source", "page_number": "4", "verbatim_row_label": "Cited row"},
+        },
+    ]
+    draft = build_councillor_question_draft(results)
+    assert draft is not None and "Cited project" in draft and "2028-03-31" in draft
+
 def test_api_attaches_a_question_to_each_result(monkeypatch: pytest.MonkeyPatch) -> None:
     import api.main as api_main
     from fastapi.testclient import TestClient
