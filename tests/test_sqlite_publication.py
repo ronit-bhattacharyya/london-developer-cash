@@ -102,17 +102,24 @@ def test_forked_child_cannot_inherit_or_release_promotion_lock(tmp_path):
     if not hasattr(os, "fork"):
         pytest.skip("Fork is unavailable on this platform")
 
-    with promotion_lock(tmp_path):
-        child_pid = os.fork()
-        if child_pid == 0:
-            try:
-                publication._require_promotion_lock(tmp_path)
-            except RuntimeError:
-                raise SystemExit(0) from None
-            raise SystemExit(1)
-        _, wait_status = os.waitpid(child_pid, 0)
-        assert (tmp_path / ".lcc-promotion.lock").is_dir()
-        publication._require_promotion_lock(tmp_path)
+    class _ForkChildDone(BaseException):
+        def __init__(self, exit_code: int) -> None:
+            self.exit_code = exit_code
+
+    try:
+        with promotion_lock(tmp_path):
+            child_pid = os.fork()
+            if child_pid == 0:
+                try:
+                    publication._require_promotion_lock(tmp_path)
+                except RuntimeError:
+                    raise _ForkChildDone(0) from None
+                raise _ForkChildDone(1)
+            _, wait_status = os.waitpid(child_pid, 0)
+            assert (tmp_path / ".lcc-promotion.lock").is_dir()
+            publication._require_promotion_lock(tmp_path)
+    except _ForkChildDone as child_done:
+        os._exit(child_done.exit_code)
 
     assert os.WIFEXITED(wait_status)
     assert os.WEXITSTATUS(wait_status) == 0
