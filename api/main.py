@@ -237,6 +237,8 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
             parsed_source_url is not None
             and parsed_source_url.scheme in ("http", "https")
             and bool(parsed_source_url.hostname)
+            and isinstance(source_url, str)
+            and not any(character.isspace() for character in source_url)
             and valid_page
             and isinstance(row_label, str)
             and bool(row_label.strip())
@@ -271,11 +273,18 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     raw_hotspot = target.get("nearest_hotspot")
     hotspot = raw_hotspot if isinstance(raw_hotspot, dict) else {}
     raw_distance_m = hotspot.get("distance_m")
-    distance_m = (
-        raw_distance_m
-        if isinstance(raw_distance_m, (int, float)) and not isinstance(raw_distance_m, bool)
-        else None
-    )
+    max_reasonable_distance_m = 100_000
+    distance_m: int | float | None
+    if type(raw_distance_m) is int and 0 <= raw_distance_m <= max_reasonable_distance_m:
+        distance_m = raw_distance_m
+    elif (
+        type(raw_distance_m) is float
+        and math.isfinite(raw_distance_m)
+        and 0 <= raw_distance_m <= max_reasonable_distance_m
+    ):
+        distance_m = raw_distance_m
+    else:
+        distance_m = None
     hotspot_note = (
         f"The index places this record about {round(distance_m)}m from LCC Danger Hotspot "
         f"'{hotspot.get('name') or 'nearest'}'. "
