@@ -1,0 +1,16 @@
+Subject: FOIA / EIR Request — Reconciliation of 2025/26 Infrastructure Funding Statement S106 Table 15 Variance (£45,492), Retained CIL Total & S106 Clawback Dates (Kensington and Chelsea)
+
+Dear Freedom of Information Officer (Royal Borough of Kensington and Chelsea),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, please provide recorded information reconciling the following items in the Council's published 2025/26 Infrastructure Funding Statement (https://www.rbkc.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-december-2026.pdf):
+
+1. Section 106 Paragraph 3(i) vs Table 15 variance of £45,492 (PDF pp.8, 28–29): Schedule 2 para 3(i) (p.8) reports £42,348,821 retained S106 at 31 March 2026, whereas Table 15 (pp.28–29) 17-category Unspent balance sums to £42,303,329 (a £45,492.00 gap), and Table 15 Allocated (£13,261,614) + Unallocated (£29,041,676) = £42,303,290 (an additional £39 variance on the Health row: £906,229 vs £447,903 + £458,287 = £906,190). Please provide a reconciliation explaining the £45,492 (and £39) differences.
+2. Agreement-level S106 Highways & Transport schedule (£7,310,684): For the Highways & Transport S106 balance in Table 15 (pp.28–29: £2,347,674 allocated + £4,963,010 unallocated = £7,310,684), please provide an agreement-level breakdown showing planning reference, site address/postcode, purpose/cycling eligibility, amount held, and contractual clawback/expiry date.
+3. Borough CIL retained total, NCIL bidding window & Mayoral CIL total (PDF pp.5–6):
+   (a) Please confirm the standalone combined Borough CIL retained total at 31 March 2026 (reconciling the four Schedule 2 Section 1(l) components on p.6 summing to £38,805,577) and the dates of the next Neighbourhood CIL community bidding window (Table 4 p.12 reports £2,867,017 unallocated NCIL).
+   (b) Please confirm the total Mayoral CIL collected on behalf of the Mayor of London / TfL in 2025/26 (p.5 reports the £12,965 admin fee only).
+
+Please provide the requested figures and schedules in machine-readable format (CSV or XLSX) where held electronically, pursuant to Section 11 of FOIA 2000 and Regulation 6 of EIR 2004. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+
+Yours faithfully,
+[Applicant Name — London IFS Tracker / Local LCC Borough Group]

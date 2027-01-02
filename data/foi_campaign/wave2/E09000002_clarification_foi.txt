@@ -1,0 +1,19 @@
+Subject: FOIA / EIR Request — Reconciliation of 2025/26 AMR/IFS CIL Expenditure, Reg 59F NCIL Balances & S106 Spend Variances (Barking and Dagenham)
+
+Dear Freedom of Information Officer (London Borough of Barking and Dagenham),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, please provide recorded information reconciling the following items in the Council's published 2025/26 Authority Monitoring Report & Infrastructure Funding Statement (https://www.lbbd.gov.uk/sites/default/files/2026-10/260930_AMR_2025_26.pdf):
+
+1. Borough CIL vs Mayoral CIL admin & expenditure reconciliation (PDF pp.23–26):
+   (a) Page 23 reports Regulation 61 administrative expenses of £81,274.14 (4.6%) without separating Borough CIL administration from Mayoral CIL administration, and reports total CIL including MCIL (£1,771,608.71) vs excluding MCIL (£1,040,978.03, implied difference £730,630.68). Please confirm the exact Borough CIL-only admin expenditure, the exact Mayoral CIL collected/passed to TfL, and complete Borough CIL expenditure (para 1(e)).
+   (b) Please reconcile the £1,992.11 difference between the Strategic CIL project spend table (pp.24–26, summing to £1,411,496.93) and p.23 para 1(e) excluding-administration expenditure (£1,413,489.04).
+2. Retained Borough CIL & Reg 59F Neighbourhood CIL (PDF pp.23–24, 33):
+   (a) Page 23 reports £832,782.42 as current-year CIL retained including allocated funds, whereas p.24 describes the same £832,782.42 as Strategic CIL available to allocate including previous-year retained CIL. Please clarify the exact 2025/26 vs prior-year retained Strategic CIL balances at 31 March 2026.
+   (b) Page 23 omits Regulation 59F unparished Neighbourhood CIL retained balances (reporting Reg 59E parish recovery "None" only), while p.33 reports £156,146.70 allocated in 2025/26 and £253,315.75 passed to third parties. Please provide exact unspent Reg 59F NCIL balances at 31 March 2026 (in-year and prior-year), the complete total Borough CIL retained at 31 March 2026, and the dates of the next NCIL application round.
+3. Section 106 spend & retained reconciliation (PDF pp.29–30): Please reconcile the £92,920.31 gap between S106 Item 3 spend breakdown (p.30, 7 rows summing to £1,104,878.15) and para 3(f) total S106 spend (£1,197,798.46), and confirm the allocation cohort basis (in-year vs cumulative) for para 3(e) (£5,528,068.59) relative to para 3(c) (£6,787.03) and para 3(i) (£6,979,654.80).
+4. Mixed-funded project splits (PDF pp.25–26): Please confirm the Borough CIL share of the "Park Bridges Backlog Repairs" allocation (p.26, mixed Strategic CIL and Pride in Place funding) and whether the Gascoigne Road and Old Dagenham Park BMX track allocations (Table 5, p.25) include active travel / cycling infrastructure works.
+
+Please provide the requested figures and schedules in machine-readable format (CSV or XLSX) where held electronically, pursuant to Section 11 of FOIA 2000 and Regulation 6 of EIR 2004. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+
+Yours faithfully,
+[Applicant Name — London IFS Tracker / Local LCC Borough Group]

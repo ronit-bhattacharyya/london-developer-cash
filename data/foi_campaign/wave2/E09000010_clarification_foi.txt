@@ -1,0 +1,14 @@
+Subject: FOIA / EIR Request — Reconciled 2025/26 Infrastructure Funding Statement Appendix G S106 Figures & Reg 61 CIL Admin Split (London Borough of Enfield)
+
+Dear Freedom of Information Officer (London Borough of Enfield),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, please provide recorded information reconciling the following items in the Council's published 2025/26 Infrastructure Funding Statement (https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf):
+
+1. Appendix G Section 106 reconciliation (PDF p.12): Appendix G explicitly notes "Figures subject to reconciliation and will be updated", and reports para 3(e) allocated-but-unspent S106 as £1,271,544.91 alongside row (g) £1,868,193.80. Please provide the final reconciled Schedule 2 Paragraph 3 S106 summary as at 31 March 2026 (confirming whether an updated 2025/26 IFS has been issued), together with an agreement-level schedule of all unallocated and allocated-but-unspent transport, cycling, walking, and public realm S106 contributions (including planning reference, site address/postcode, amount held, and clawback/expiry date).
+2. Regulation 61 CIL administrative expenses split (Schedule 2 para 1(g)(iii)): The statement reports CIL administrative expenditure of £107,607.00 against Borough CIL receipts (para 1(b)) of £1,091,402.52 — 9.86%, exceeding the 5% Borough CIL Regulation 61 threshold (£54,570.13) without separating Borough CIL vs Mayoral CIL administration or prior-year reserves. Please provide the exact split between Borough CIL administration, Mayoral CIL (4%) administration, and any prior-year carry-forward, together with the total Mayoral CIL collected in 2025/26.
+3. Complete Schedule 2 Paragraph 1(l) Borough CIL retained balances & publication date: Please confirm the exact four Schedule 2 para 1(l)(i)–(iv) retained Borough CIL balances (Strategic CIL and Neighbourhood CIL, in-year and prior-year) as at 31 March 2026, the date on which the 2025/26 IFS was first published on enfield.gov.uk, and the dates of the next Neighbourhood CIL community bidding window.
+
+Please provide the requested figures and schedules in machine-readable format (CSV or XLSX) where held electronically, pursuant to Section 11 of FOIA 2000 and Regulation 6 of EIR 2004. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+
+Yours faithfully,
+[Applicant Name — London IFS Tracker / Local LCC Borough Group]

@@ -1,0 +1,15 @@
+Subject: FOIA / EIR Request — Reconciliation of 2025/26 Infrastructure Funding Statement S106 Retained Totals, Duplicate Category Row & CIL Admin Spend (Hammersmith & Fulham)
+
+Dear Freedom of Information Officer (London Borough of Hammersmith and Fulham),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, please provide recorded information reconciling the following items in the Council's published 2025/26 Infrastructure Funding Statement (https://www.lbhf.gov.uk/sites/default/files/2026-12/lbhf-infrastructure-funding-statement-2025-26-1.pdf):
+
+1. Section 106 retained funds table (PDF p.91): Under "Items of Infrastructure (Available Funds allocated and committed)", both "South Fulham Riverside Regeneration Area" and "Transport and Public Realm" print the identical figure of £20,455,930, and the 19 printed category rows sum to £145,949,614 — £14,225,755 above the printed Grand Total of £131,723,859 (and omitting either £20,455,930 row leaves £125,493,684, £6,230,175 below the Grand Total). Please provide the corrected category breakdown reconciling exactly to the 31 March 2026 retained S106 total, together with an agreement-level schedule of unspent transport, cycling, walking, and public realm S106 pots (including planning reference, site address/postcode, allocation status, and clawback/expiry date).
+2. Schedule 2 Paragraphs 3(c) and 3(e) (PDF pp.88–89): Both statutory lines are printed as "N/A". Please provide (a) total prior-year S106 receipts remaining unallocated at 31 March 2026 (para 3(c)), and (b) total S106 receipts allocated but not spent at 31 March 2026 (para 3(e)), explicitly confirming whether any OPDC-held contributions for Old Oak Common are excluded so they are not double-counted.
+3. CIL administrative expenses (PDF pp.85–86): Statutory para 1(g)(iii) (p.86) reports £130,946.05 spent on administrative expenses pursuant to Regulation 61, whereas Table 13 (p.85) row "Borough CIL Admin" reports £10,000. Please reconcile these two figures and confirm the Borough CIL vs Mayoral CIL split and the total Borough CIL (Strategic + NCIL, excluding Mayoral CIL) retained at 31 March 2026 (noting para 1(c) p.86 is printed "N/A").
+4. Cycle hangars and Neighbourhood CIL: Please confirm (a) whether the £41,000 S106 cycle hangars expenditure (p.78, paras 40–42) is included within or additional to the £66,000 Cycle Parking row in Table 11 (p.65), and (b) how the Table 13 (p.85) £469,730 Neighbourhood CIL drawdown reconciles with the Regulation 59E/59F figures on p.87, plus the dates of the next NCIL bidding window.
+
+Please provide the requested figures and schedules in machine-readable format (CSV or XLSX) where held electronically, pursuant to Section 11 of FOIA 2000 and Regulation 6 of EIR 2004. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+
+Yours faithfully,
+[Applicant Name — London IFS Tracker / Local LCC Borough Group]

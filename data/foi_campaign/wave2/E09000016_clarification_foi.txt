@@ -1,0 +1,16 @@
+Subject: FOIA / EIR Request — Reconciliation of 2025/26 Infrastructure Funding Statement HCIL Retained Gap (£510,987.47), S106 Allocation Cohort & Cycling Pot Balances (London Borough of Havering)
+
+Dear Freedom of Information Officer (London Borough of Havering),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, please provide recorded information reconciling the following items in the Council's published 2025/26 Infrastructure Funding Statement (https://www.havering.gov.uk/downloads/file/7673/infrastructure-funding-statement---april-2025-to-march-2026):
+
+1. Havering CIL (HCIL) retained balance conflict & £510,987.47 gap (PDF pp.5–6, 20–21):
+   (a) Page 21 labels £7,424,710.14 as prior-years retained CIL (para 1(l)(ii)), whereas p.5 identifies the identical £7,424,710.14 as the total HCIL retained at year-end (and p.6 states that HCIL deducts Neighbourhood CIL). Please provide the exact four non-overlapping Schedule 2 para 1(l)(i)–(iv) balances (Strategic HCIL and Neighbourhood CIL, in-year and prior-year) and the complete combined Borough CIL + NCIL retained total at 31 March 2026 (excluding Mayoral CIL).
+   (b) Page 20 reports £3,474,591.10 prior unallocated (para 1(c)) plus £4,461,106.51 allocated-not-spent (para 1(f)) = £7,935,697.61, which differs from the p.5 £7,424,710.14 HCIL balance by £510,987.47. Please provide a reconciliation between these totals.
+2. Section 106 Paragraph 3(e) allocation cohort & clawback schedule (PDF p.17): Page 17 reports £10,276,687.12 allocated but not spent without confirming whether this covers 2025/26 allocations only or cumulative prior-year allocations as well. Please confirm the basis, reconcile para 3(c) + 3(e) to total retained S106 (para 3(i)) at 31 March 2026, and provide an agreement-level schedule of unspent transport/cycling/walking S106 pots including clawback/expiry dates.
+3. Cycling project balances net of 2025/26 spend (PDF pp.12, 14, 18): Pages 12 and 18 list allocations for Bikeability Training (£50,000.00) and Cycle Parking Improvements at Hornchurch Station (£20,751.90), while p.14 reports 2025/26 expenditure of £36,064.18 and £5,920.00 respectively. Please confirm the exact remaining unspent balance of each project as at 31 March 2026 (and confirm whether "North Street Cycle Parking" relates to Romford North Street / Ring Road, RM1).
+
+Please provide the requested figures and schedules in machine-readable format (CSV or XLSX) where held electronically, pursuant to Section 11 of FOIA 2000 and Regulation 6 of EIR 2004. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+
+Yours faithfully,
+[Applicant Name — London IFS Tracker / Local LCC Borough Group]

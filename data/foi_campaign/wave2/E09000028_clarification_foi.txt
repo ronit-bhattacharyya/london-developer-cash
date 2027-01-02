@@ -1,0 +1,15 @@
+Subject: FOIA / EIR Request — Reconciliation of 2025/26 Infrastructure Funding Statement CIL Admin Discrepancy (£4.07m), NCIL Reg 59F (£0.00 vs £17.28m) & S106 Clawback Dates (London Borough of Southwark)
+
+Dear Freedom of Information Officer (London Borough of Southwark),
+
+Under the Freedom of Information Act 2000 and the Environmental Information Regulations 2004, please provide recorded information reconciling the following items in the Council's published 2025/26 Infrastructure Funding Statement (https://www.southwark.gov.uk/sites/default/files/2026-12/Infrastructure-Funding-Statement-2025-2026.pdf):
+
+1. Other-authority CIL administration discrepancy of £4,068,763.79 (PDF p.9): Page 9 states: "During the reported year £353,687.49 was collected as administration CIL on behalf of other charging authorities. Of this amount LB Southwark Local CIL has allocated £0.00 towards administration expenses and £4,422,451.28 has been spent by LB Southwark Local CIL for the administration of collecting CIL on behalf of other charging authorities." Reported spend (£4,422,451.28) exceeds stated collection (£353,687.49) by £4,068,763.79. Please explain this discrepancy, confirm the exact 2025/26 Borough CIL vs Mayoral CIL administrative expenditure (and whether a cumulative multi-year figure was printed in error), and confirm total Mayoral CIL collected in 2025/26.
+2. Neighbourhood CIL (NCIL) reconciliation (£0.00 vs £17,277,248.79, PDF pp.2 and 15): Subsection 1(l)(iii) and 1(l)(iv) (p.15) print £0.00 for Regulation 59E and Regulation 59F retained balances, whereas p.2 row "Neighbourhood CIL" reports Allocated £19,447,710.47, Spent £2,170,461.68, Remaining £17,277,248.79. Please reconcile these two tables, confirm the exact total Borough CIL retained at 31 March 2026 (Strategic CIL and NCIL separately, excluding Mayoral CIL), provide ward-level unspent NCIL balances, and confirm the dates of the next Cleaner Greener Safer / NCIL bidding window.
+3. "CIL Highways 2024-25" stream classification (PDF p.8): Please confirm whether the £136,269.75 row "CIL Highways 2024-25" on p.8 is Strategic Borough CIL (SCIL) or Neighbourhood CIL (NCIL), and its remaining unspent balance at 31 March 2026.
+4. Section 106 transport & Old Kent Road clawback schedule: The published 2025/26 summary PDF omits explicit contractual clawback/expiry dates. Please provide an agreement-level schedule of all unallocated and allocated-but-unspent S106 contributions held at 31 March 2026 earmarked for transport, highways, cycling, walking, or public realm (including planning reference, site address/postcode, ward, amount held, and contractual clawback/expiry date).
+
+Please provide the requested figures and schedules in machine-readable format (CSV or XLSX) where held electronically, pursuant to Section 11 of FOIA 2000 and Regulation 6 of EIR 2004. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
+
+Yours faithfully,
+[Applicant Name — London IFS Tracker / Local LCC Borough Group]
