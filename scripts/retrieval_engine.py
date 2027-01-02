@@ -310,8 +310,6 @@ def build_index(
     if configured_db := os.environ.get("LCC_DB_PATH"):
         live_db_paths.add(Path(configured_db).resolve())
     def aliases_live_database(live_path: Path) -> bool:
-        if str(target_path).casefold() == str(live_path).casefold():
-            return True
         try:
             return os.path.samefile(target_path, live_path)
         except (FileNotFoundError, NotADirectoryError):

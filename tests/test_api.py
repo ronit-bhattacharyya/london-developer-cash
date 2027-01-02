@@ -42,6 +42,12 @@ def test_build_index_rejects_case_alias_of_live_database(tmp_path: Path, monkeyp
     live_db.parent.mkdir()
     live_db.write_bytes(b"existing database")
     alias = live_db.with_name("LCC_SEARCH.DB")
+    try:
+        same_file = os.path.samefile(alias, live_db)
+    except OSError:
+        same_file = False
+    if not same_file:
+        pytest.skip("The current filesystem treats differently cased paths as distinct files")
 
     with pytest.raises(ValueError, match="promotion lock"):
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
