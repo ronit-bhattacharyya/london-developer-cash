@@ -426,7 +426,7 @@ def _positive_strategic_remainder_in_prose(amount: float, label: str, page_text:
         return False
     phrase = normalized_label.rstrip(".")
     normalized_page = " ".join(page_text.casefold().split())
-    return bool(re.search(rf"(?:^|[.!?]\s+){re.escape(phrase)}(?=\.(?:\s|$)|$)", normalized_page))
+    return bool(re.search(rf"(?:^|[.!?][)\"'\u201d\u2019]?\s+){re.escape(phrase)}(?=\.(?:\s|$)|$)", normalized_page))
 
 
 def _label_token_overlap(label: str, page_text: str) -> float:
