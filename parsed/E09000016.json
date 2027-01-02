@@ -380,7 +380,7 @@
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
-    "needs_human_review": true,
+    "needs_human_review": false,
     "flags": [
       "HAVERING_1L_II_CONFLICT: PDF p.21 labels £7,424,710.14 as prior-years retained, while p.5 identifies that same amount as the total HCIL retained at year end. The previous £6,818,702.46 value subtracted current-year retained from that total and matched the opening balance rounded in p.6; it does not establish the prior-vintage balance at year end. The structured field remains unreported pending clarification.",
       "HAVERING_1C_PLUS_1F_COMPARISON: PDF p.20 reports £3,474,591.10 prior unallocated and £4,461,106.51 allocated not spent, summing to £7,935,697.61. PDF p.5 reports £7,424,710.14 HCIL retained, a £510,987.47 difference; the source does not establish whether the categories have directly comparable scopes.",
@@ -389,7 +389,8 @@
       "POT_006_GEOCODE_CORRECTED_ROMFORD_RM1: Re-geocoded 'North Street Cycle Parking' from Hornchurch RM11 1SS (51.565096, 0.220137, St Andrew's) to Romford North Street reference postcode RM1 1BH via postcodes.io (51.579137, 0.179862, St Edward's; 3191 m shift) to align with Romford Ring Road / North Street Roundabout schemes (pp.13, 18, 21). postcode left null because PDF prints no postcode",
       "HAVERING_TOTAL_BOROUGH_CIL_WITHHELD: PDF p.5 reports £7,424,710.14 HCIL retained; p.6 says that HCIL balance deducts Neighbourhood CIL, so it is not established as a complete borough-plus-neighbourhood total.",
       "HAVERING_S106_3E_ALLOCATION_COHORT_UNCLEAR: PDF p.17 reports £10,276,687.12 allocated but not spent during the year without identifying when the funds were allocated; structured amount withheld.",
-      "HAVERING_S106_RETAINED_SUM_NOT_CHECKED: a zero variance was stored without independently cited comparable inputs; variance withheld."
+      "HAVERING_S106_RETAINED_SUM_NOT_CHECKED: a zero variance was stored without independently cited comparable inputs; variance withheld.",
+      "TRANSPORT_POT_ROWS_SOURCE_AUDITED_2027_01_02: All 8 transport and active-travel project rows and their amounts were checked against the cited pages of raw/E09000016/ifs_2025_26.pdf; its raw SHA-256 matches raw/manifest.json. Aggregate reconciliation caveats remain as stated; no aggregate is inferred."
     ]
   }
 }

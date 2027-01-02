@@ -47,6 +47,17 @@ GATES = {
 }
 
 
+def _candidate_index_rows(db_path: Path, table: str) -> list[tuple]:
+    with closing(sqlite3.connect(db_path)) as connection:
+        if table == "meta":
+            rows = connection.execute(
+                "SELECT key, value FROM meta WHERE key != 'built_at_utc' ORDER BY key"
+            ).fetchall()
+            return [(key, json.loads(value) if key == "idf_json" else value) for key, value in rows]
+        query = f"SELECT * FROM {table} ORDER BY 1"
+        return connection.execute(query).fetchall()
+
+
 def _evaluate_quarantine_references(
     cases: list[dict], parsed_dir: Path, production_db_path: Path
 ) -> tuple[dict, list[dict]]:
@@ -60,6 +71,18 @@ def _evaluate_quarantine_references(
     if not row or row[0] != parsed_snapshot_sha256(parsed_dir):
         raise ValueError("production index does not match the exact parsed snapshot")
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
+        candidate_check_db = Path(tmp) / "candidate-check.db"
+        build_index(
+            parsed_dir,
+            REPO_ROOT / "config/london_lpas.csv",
+            REPO_ROOT / "config/lcc_danger_hotspots_2026.json",
+            candidate_check_db,
+        )
+        for table in ("meta", "lpas", "hotspots", "pots", "pots_fts"):
+            if _candidate_index_rows(production_db_path, table) != _candidate_index_rows(
+                candidate_check_db, table
+            ):
+                raise ValueError(f"production index content differs from parsed snapshot in table {table}")
         parsed = Path(tmp) / "parsed"
         shutil.copytree(parsed_dir, parsed)
         for code in {case["expected_lpa_code"] for case in refs}:

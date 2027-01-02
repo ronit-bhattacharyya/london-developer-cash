@@ -213,8 +213,9 @@ def test_live_map_excludes_quarantined_records(client: TestClient) -> None:
             row[0]
             for row in connection.execute("SELECT lpa_code FROM lpas WHERE needs_human_review = 1")
         }
-    assert all(record["lpa_code"] not in quarantined for record in data["records"])
-    assert all(record["status"] not in ("unverified", "allocation_reported") for record in data["records"])
+    for collection in (data["records"], data["pots"]):
+        assert all(record["lpa_code"] not in quarantined for record in collection)
+        assert all(record["status"] not in ("unverified", "allocation_reported") for record in collection)
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
