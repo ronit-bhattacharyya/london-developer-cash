@@ -309,7 +309,7 @@ def build_index(
     live_db_paths = {(REPO_ROOT / "data" / "lcc_search.db").resolve()}
     if configured_db := os.environ.get("LCC_DB_PATH"):
         live_db_paths.add(Path(configured_db).resolve())
-    if target_path in live_db_paths:
+    if any(str(target_path).casefold() == str(live_path).casefold() for live_path in live_db_paths):
         raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
 
     target_path.parent.mkdir(parents=True, exist_ok=True)
