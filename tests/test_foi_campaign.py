@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VALID_REGISTER_STATUSES = {
     "ready_to_send",
@@ -30,6 +32,33 @@ def _missing_2025_26_codes() -> list[str]:
         if doc.get("compliance_status") == "missing_2025_26":
             codes.append(doc["lpa_code"])
     return sorted(codes)
+
+
+def _validate_register_row(row: dict[str, str]) -> None:
+    code = row["lpa_code"]
+    status = row["status"]
+    if status not in VALID_REGISTER_STATUSES:
+        raise ValueError(f"{code}: invalid status {status!r}")
+    if status != "ready_to_send":
+        dt.date.fromisoformat(row["submitted_date"])
+        req = urlsplit(row["wdtk_request_url"])
+        if (
+            req.scheme != "https"
+            or req.netloc != "www.whatdotheyknow.com"
+            or not req.path.startswith("/request/")
+            or req.query
+            or req.fragment
+        ):
+            raise ValueError(f"{code}: invalid WDTK request URL {row['wdtk_request_url']!r}")
+    parsed = urlsplit(row["wdtk_new_request_url"])
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "www.whatdotheyknow.com"
+        or not parsed.path.startswith("/new/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(f"{code}: invalid WDTK new-request URL {row['wdtk_new_request_url']!r}")
 
 
 def test_wave1_drafts_cite_schedule_2_and_cost_limit_clause() -> None:
@@ -55,20 +84,31 @@ def test_wave1_campaign_register_and_dispatch_pack_stay_in_sync() -> None:
     assert sorted(r["lpa_code"] for r in rows) == missing_codes
 
     for row in rows:
+        _validate_register_row(row)
         code = row["lpa_code"]
-        status = row["status"]
-        assert status in VALID_REGISTER_STATUSES, f"{code}: invalid status {status!r}"
-        if status != "ready_to_send":
-            dt.date.fromisoformat(row["submitted_date"])
-            req = urlsplit(row["wdtk_request_url"])
-            assert req.scheme == "https" and req.netloc == "www.whatdotheyknow.com", code
-
         url = row["wdtk_new_request_url"]
-        parsed = urlsplit(url)
-        assert parsed.scheme == "https" and parsed.netloc == "www.whatdotheyknow.com"
-        assert parsed.path.startswith("/new/") and not parsed.query and not parsed.fragment
         assert (REPO_ROOT / row["draft_path"]).is_file()
         expected_row = (
             f"| **{row['lpa_name']}** | `{code}` | [Open on WDTK]({url}) | `{row['draft_path']}` |"
         )
         assert expected_row in md_text, f"Row mismatch between CSV and DISPATCH_PACK.md for {code}"
+
+
+def test_register_row_validator_enforces_submitted_and_url_rules() -> None:
+    base = {
+        "lpa_code": "E09000009",
+        "status": "sent",
+        "submitted_date": "2027-01-04",
+        "wdtk_request_url": "https://www.whatdotheyknow.com/request/ealing_2025_26_ifs",
+        "wdtk_new_request_url": "https://www.whatdotheyknow.com/new/ealing_borough_council",
+    }
+    _validate_register_row(base)
+
+    with pytest.raises(ValueError, match="invalid status"):
+        _validate_register_row({**base, "status": "unknown"})
+    with pytest.raises(ValueError):
+        _validate_register_row({**base, "submitted_date": "04-01-2027"})
+    with pytest.raises(ValueError, match="invalid WDTK request URL"):
+        _validate_register_row({**base, "wdtk_request_url": "https://example.org/foi"})
+    with pytest.raises(ValueError, match="invalid WDTK new-request URL"):
+        _validate_register_row({**base, "wdtk_new_request_url": "https://example.org/new/ealing"})
