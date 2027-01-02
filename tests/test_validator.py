@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from scripts.extract_and_validate import (
     _amount_appears_on_page,
+    _amount_in_pound_million_cell,
     _city_amount_in_cited_row,
     _greenwich_transport_amount_in_prose,
     _richmond_cil_balance_after_placeholders,
@@ -48,6 +49,18 @@ def test_amount_verifier_accepts_exact_source_amount_contexts(amount: float, pag
 )
 def test_amount_verifier_rejects_scaled_or_negative_lookalikes(amount: float, page_text: str) -> None:
     assert not _amount_appears_on_page(amount, page_text)
+
+
+def test_amount_verifier_accepts_printed_million_cell_with_row_and_unit_header() -> None:
+    page_text = "2025/26 £m Section 106 Income 1.509 Section 106 Expenditure 0.603"
+    assert _amount_in_pound_million_cell(1_509_000.0, "Section 106 Income", page_text)
+    assert _amount_in_pound_million_cell(603_000.0, "Section 106 Expenditure", page_text)
+    assert not _amount_in_pound_million_cell(1_509_000.0, "Other income", page_text)
+    assert not _amount_in_pound_million_cell(1_509_500.0, "Section 106 Income", page_text)
+
+
+def test_amount_verifier_accepts_printed_million_prose_precision() -> None:
+    assert _amount_appears_on_page(200_000.0, "retained at year end: £0.200m")
 
 
 @pytest.mark.parametrize(
@@ -303,6 +316,11 @@ def test_city_row_matcher_requires_the_exact_cited_row() -> None:
         14_000.0,
         "24/00504/FULL — Cycling Parking Contribution £14,000",
         "24/09999/FULL\nCycling Parking Contribution £14,000 -",
+    )
+    assert not _city_amount_in_cited_row(
+        14_000.0,
+        "24/00504/FULL — Cycling Parking Contribution £14,000",
+        "24/09999/FULL\nUnrelated text\nSeparate text\nCycling Parking Contribution £14,000 -",
     )
     assert not _city_amount_in_cited_row(
         14_000.0,

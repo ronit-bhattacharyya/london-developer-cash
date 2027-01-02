@@ -413,7 +413,7 @@
       "funding_stream": "S106",
       "category": "cycling_active_travel",
       "status": "unverified",
-      "source_table_type": "narrative_example",
+      "source_table_type": "gross_allocation",
       "amount_gbp": 152766.0,
       "planning_ref": null,
       "site_address": "Leyton–Blackhorse route",

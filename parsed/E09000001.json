@@ -225,9 +225,10 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
         "verbatim_row_label": "Transforming Fleet Street"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -245,9 +246,10 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
         "verbatim_row_label": "West Smithfield and Charterhouse Street Highway strengthening"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -265,9 +267,10 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
         "verbatim_row_label": "Lombard Street Improvements"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -285,9 +288,10 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
         "verbatim_row_label": "MOL Highways Strengthening works"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -305,9 +309,10 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
         "verbatim_row_label": "Beech Street Transport & Public Realm Improvements"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "Borough_CIL",
@@ -325,9 +330,10 @@
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 15,
-        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j)",
+        "table_ref": "Table 3 – Details of CIL allocation & spend in 2025-26, 1(f), (h) and (j); Balance column (closing balance)",
         "verbatim_row_label": "Barbican and Golden Lane Healthy Streets Plan"
-      }
+      },
+      "source_table_type": "remaining_balance"
     },
     {
       "funding_stream": "S106",
@@ -404,7 +410,7 @@
       "description": "A10 Improvement Works Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-        "page_number": 38,
+        "page_number": "37-38",
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
         "verbatim_row_label": "25/00223/FULEIA — A10 Improvement Works Contribution £1,200,000"
       }
@@ -424,7 +430,7 @@
       "description": "Cycle Hire Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-        "page_number": 38,
+        "page_number": "37-38",
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
         "verbatim_row_label": "25/00223/FULEIA — Cycle Hire Contribution £90,000"
       }
@@ -444,7 +450,7 @@
       "description": "Cycling Parking Contribution secured in S106 agreement signed 19 December 2025.",
       "citation": {
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
-        "page_number": 38,
+        "page_number": "37-38",
         "table_ref": "Appendix – Details of S106 contributions secured in 2025-26, 3(a)",
         "verbatim_row_label": "25/00223/FULEIA — Cycling Parking Contribution £32,000"
       }

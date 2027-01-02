@@ -83,7 +83,7 @@
     },
     "para_1l_i_retained_in_year_strategic": {
       "amount_gbp": 5664991.03,
-      "reporting_basis": "in_year",
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
@@ -385,7 +385,7 @@
     {
       "funding_stream": "S106",
       "category": "highways_junctions",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 26695130.16,
       "planning_ref": null,
       "site_address": "Borough-wide (Table 17 summary)",
@@ -394,13 +394,14 @@
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "Pooled S106 allocations summary for Highways and Transport related schemes at end of 2025/26.",
+      "description": "Pooled S106 allocation summary for Highways and Transport related schemes at the end of 2025/26. The year-end table reports the allocation category and amount but does not state an unspent balance.",
       "citation": {
         "source_url": "https://www.wandsworth.gov.uk/media/frejxx13/infrastructure_funding_statement_2025_2026.pdf",
         "page_number": 10,
         "table_ref": "Table 17: Allocations Summary",
         "verbatim_row_label": "Highways and Transport related"
-      }
+      },
+      "source_table_type": "gross_allocation"
     },
     {
       "funding_stream": "S106",

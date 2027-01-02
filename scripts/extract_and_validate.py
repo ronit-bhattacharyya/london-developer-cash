@@ -570,6 +570,10 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 candidates.add(f"£{formatted_m}m")
                 candidates.add(f"£{formatted_m} m")
                 candidates.add(f"{formatted_m}m")
+            precise_m = f"{m_val:.{dp}f}"
+            candidates.add(f"£{precise_m}m")
+            candidates.add(f"£{precise_m} m")
+            candidates.add(f"{precise_m}m")
 
     space_text = re.sub(r"\s+", " ", low)
     compact_text = MATH_MINUS_RE.sub("-", space_text)
@@ -682,6 +686,8 @@ def _city_amount_in_cited_row(amount: float, label: str, page_text: str) -> bool
     row_label = label.split("—", 1)[-1].strip() if app_ref and "—" in label else label
     row_label = re.sub(r"£\s*[\d,]+(?:\.\d{1,2})?\s*$", "", row_label).strip()
     app_ref_lines = [i for i, line in enumerate(lines) if app_ref and app_ref in line]
+    if app_ref and not app_ref_lines:
+        return False
 
     for index, line in enumerate(lines):
         candidate = line.rstrip()
@@ -713,6 +719,28 @@ def _city_amount_in_cited_row(amount: float, label: str, page_text: str) -> bool
             continue
         context = " ".join(context_lines)
         if _label_token_overlap(row_label, context) >= 0.8:
+            return True
+    return False
+
+
+def _amount_in_pound_million_cell(amount: float, label: str | None, page_text: str) -> bool:
+    """Verify a GBP amount converted from a printed decimal cell under a £m heading."""
+    if amount <= 0 or not label:
+        return False
+    target = Decimal(str(amount))
+    normalized = " ".join(page_text.casefold().split())
+    unit_headers = list(re.finditer(r"£\s*m\b", normalized))
+    if not unit_headers:
+        return False
+
+    for cell in re.finditer(r"(?<![\w.,])(\d{1,3}(?:\.\d{1,3})?)(?![\d.,])", normalized):
+        if Decimal(cell.group(1)) * Decimal(1_000_000) != target:
+            continue
+        nearby_headers = [header for header in unit_headers if 0 <= cell.start() - header.end() <= 250]
+        if not nearby_headers:
+            continue
+        row_context = normalized[nearby_headers[-1].end() : cell.start()]
+        if _label_token_overlap(label, row_context) >= 0.8:
             return True
     return False
 
@@ -1392,7 +1420,9 @@ def validate_record(
                 for operand in operands:
                     if not _amount_appears_on_page(operand, page_text):
                         emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
-            elif not _amount_appears_on_page(float(amt), page_text) and not (
+            elif not _amount_appears_on_page(float(amt), page_text) and not _amount_in_pound_million_cell(
+                float(amt), lbl, page_text
+            ) and not (
                 path == "cil.para_1l_i_retained_in_year_strategic"
                 and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
             ) and not (

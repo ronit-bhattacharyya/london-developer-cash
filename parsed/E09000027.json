@@ -83,7 +83,7 @@
     },
     "para_1l_i_retained_in_year_strategic": {
       "amount_gbp": 3433116.38,
-      "reporting_basis": "in_year",
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
@@ -105,7 +105,7 @@
     },
     "para_1l_iii_retained_in_year_ncil": {
       "amount_gbp": 650937.7,
-      "reporting_basis": "in_year",
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
