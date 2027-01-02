@@ -82,7 +82,7 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:levy|receipts?|revenue|income|contributions?|funds?|payments?|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:paid|transferred)\s+to\s+tfl|(?<!borough )cil)\b",
+    r"\b(?:levy|receipts?|revenue|income|contributions?|funds?|payments?|grants?|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:to|from)\s+tfl|(?<!borough )cil)\b",
     re.IGNORECASE,
 )
 _MCIL_CLAUSE_BOUNDARY_RE = re.compile(r";|\n|(?<!\d)\.(?!\d)")
@@ -395,7 +395,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                     left.endswith("-")
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
-                    or re.match(r"^\s+-(?:\s|$|[†‡*¹²³⁴⁵⁶⁷⁸⁹⁰])", after)
+                    or re.match(r"^\s+-(?:\s|$|[†‡*¹²³⁴⁵⁶⁷⁸⁹⁰,.;:)])", after)
                     or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
                 ):
                     continue
