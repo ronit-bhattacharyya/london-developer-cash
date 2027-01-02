@@ -184,12 +184,17 @@ def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None
     """Build a question for a cited record without asserting a current balance."""
     if not results:
         return None
-    target = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), results[0])
-    citation = target.get("citation") or {}
-    if not target.get("lpa_name") or any(
-        citation.get(key) in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
-    ):
+    eligible = []
+    for result in results:
+        citation = result.get("citation") or {}
+        if result.get("lpa_name") and all(
+            citation.get(key) not in (None, "") for key in ("source_url", "page_number", "verbatim_row_label")
+        ):
+            eligible.append(result)
+    if not eligible:
         return None
+    target = next((r for r in eligible if r.get("status") in ("unallocated", "allocated_unspent")), eligible[0])
+    citation = target["citation"]
 
     questions = {
         "allocated_unspent": (

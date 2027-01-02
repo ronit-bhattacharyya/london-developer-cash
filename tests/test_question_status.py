@@ -26,6 +26,21 @@ def test_status_question_includes_the_same_record_evidence(status: str, phrase: 
 def test_missing_citation_does_not_create_a_draft() -> None:
     assert build_councillor_question_draft([{"lpa_name": "Southwark", "status": "unallocated"}]) is None
 
+
+def test_top_level_draft_skips_uncited_preferred_record() -> None:
+    results = [
+        {"lpa_name": "Southwark", "status": "unallocated", "site_address": "Uncited project"},
+        {
+            "lpa_name": "Southwark", "status": "spent_in_year", "site_address": "Cited project",
+            "citation": {
+                "source_url": "https://example.test/source", "page_number": "4",
+                "verbatim_row_label": "Cited row",
+            },
+        },
+    ]
+    draft = build_councillor_question_draft(results)
+    assert draft is not None and "Cited project" in draft and "What was delivered" in draft
+
 def test_api_attaches_a_question_to_each_result(monkeypatch: pytest.MonkeyPatch) -> None:
     import api.main as api_main
     from fastapi.testclient import TestClient
