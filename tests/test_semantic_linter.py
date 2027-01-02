@@ -22,10 +22,10 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert classify_row_semantics("CIL", col_header="Expenditure for the year ended 31 March 2026")["reporting_basis"] == "in_year"
     s_cum_flow = classify_row_semantics("CIL", col_header="Cumulative expenditure")
     assert s_cum_flow["source_table_type"] == "cumulative_spend"
-    s_cum_rec = classify_row_semantics("CIL", col_header="Cumulative receipts")
+    s_cum_rec = classify_row_semantics("CIL", col_header="Total receipts to date")
     assert s_cum_rec["reporting_basis"] == "cumulative"
     assert s_cum_rec["source_table_type"] == "cumulative_receipts"
-    assert classify_row_semantics("Borough CIL", col_header="Cumulative receipts", table_ref="Cumulative expenditure")["source_table_type"] == "cumulative_receipts"
+    assert classify_row_semantics("Borough CIL", col_header="Receipts since inception", table_ref="Cumulative expenditure")["source_table_type"] == "cumulative_receipts"
     assert not classify_row_semantics("CIL", col_header="Borough CIL", table_ref="Borough CIL and Mayoral CIL")["is_mcil_or_tfl_passthrough"]
     assert classify_row_semantics("Receipts", col_header="Receipts")["source_table_type"] is None
     assert classify_row_semantics("Spent", col_header="Expenditure")["source_table_type"] is None
@@ -36,10 +36,9 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     s3 = classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")
     assert s3["is_reg61_admin"] is True
     assert classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")["is_mcil_or_tfl_passthrough"] is True
-    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2"))
-    assert classify_row_semantics("Elizabeth Line pass-through")["is_mcil_or_tfl_passthrough"] is True
+    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding"))
     assert not classify_row_semantics("Total CIL receipts excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"]
-    assert not classify_row_semantics("Total CIL excluding Elizabeth Line pass-through")["is_mcil_or_tfl_passthrough"]
+    assert not classify_row_semantics("Total CIL excluding Mayoral CIL and MCIL2")["is_mcil_or_tfl_passthrough"]
     assert not classify_row_semantics("Total receipts including non-Mayoral CIL")["is_mcil_or_tfl_passthrough"]
 
 def test_detect_malformed_years_catches_westminster_and_avoids_fps() -> None:
@@ -66,7 +65,7 @@ def test_validate_record_emits_h15_anomalies() -> None:
                 "citation": {
                     "source_url": "https://example.gov.uk/wcc.pdf",
                     "page_number": 5,
-                    "table_ref": "Table 2",
+                    "table_ref": "Table 2; expiry 2152",
                     "col_header": "Cumulative Closing Balance",
                     "verbatim_row_label": "CIL receipts",
                 },
@@ -79,12 +78,13 @@ def test_validate_record_emits_h15_anomalies() -> None:
                 "category": "cycling_active_travel",
                 "status": "allocated_unspent",
                 "amount_gbp": 5000.0,
-                "clawback_deadline": "2152-03-31",
+                "clawback_deadline": "2055-03-31",
                 "source_table_type": "retained_balance",
                 "citation": {
                     "source_url": "https://example.gov.uk/wcc.pdf",
                     "page_number": 37,
-                    "verbatim_row_label": "Westminster scheme expiry 2278",
+                    "col_header": "Clawback deadline 2278",
+                    "verbatim_row_label": "Westminster scheme",
                 },
             }
         ],
@@ -117,15 +117,15 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
                 "amount_gbp": 250.0, "reporting_basis": "in_year", "citation": {"table_ref": "Cumulative table", "verbatim_row_label": "Allocated"},
             },
             "para_1e_expenditure_in_year": {
-                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"col_header": "In-year receipts 2025/26", "verbatim_row_label": "Cumulative receipts"},
+                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"table_ref": "In-year receipts 2025/26", "col_header": "Total", "verbatim_row_label": "Cumulative receipts"},
             },
         },
-        "s106_schedule_2_para_3": {"para_3b_received_in_year": {"amount_gbp": 100.0, "reporting_basis": "in_year", "citation": {"verbatim_row_label": "Unspent receipts in-year"}}},
+        "s106_schedule_2_para_3": {"para_3b_received_in_year": {"amount_gbp": 100.0, "reporting_basis": "in_year", "citation": {"verbatim_row_label": "Unspent receipts in-year"}}, "para_3f_spent_in_year": {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"col_header": "Cumulative expenditure"}}},
         "transport_and_active_travel_pots": [
             {"clawback_deadline": "2055-03-31", "description": "Transport for London pass-through cycling fund", "citation": {"verbatim_row_label": "Scheme A"}},
             {"funding_stream": "MCIL2", "citation": {"verbatim_row_label": "Crossrail levy"}}, "not-a-dict",
             {"status": "allocated_unspent", "source_table_type": "remaining_balance", "citation": {"col_header": "Cumulative expenditure", "verbatim_row_label": "Scheme B"}},
-            {"status": "unallocated", "citation": {"verbatim_row_label": "Cumulative spend"}},
+            {"status": "unallocated", "citation": {"verbatim_row_label": "Cumulative receipts"}},
             {"citation": {"verbatim_row_label": "Reg 61 administrative expenses"}},
             {"description": "Regulation 61 administrative expenses", "citation": {"verbatim_row_label": "Transport project"}},
         ],
@@ -142,7 +142,7 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
     assert any("pot[0]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[1]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[3]" in i and "cumulative_spend" in i for i in issues), issues
-    assert any("pot[4]" in i and "cumulative_spend" in i for i in issues), issues
+    assert any("pot[4]" in i and "cumulative_receipts" in i for i in issues) and not any("s106.para_3f_spent_in_year" in i for i in issues), issues
     assert any("pot[5]" in i and "Reg 61" in i for i in issues), issues
     assert any("pot[6]" in i and "Reg 61" in i for i in issues), issues
     assert lint_record_anomalies({"transport_and_active_travel_pots": 1}) == []
