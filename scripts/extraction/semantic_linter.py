@@ -7,7 +7,8 @@ from typing import Any
 _DASH_RE, _FY = re.compile(r"[\u2010-\u2015\u2212]"), r"20\d{2}[/-](?:20)?\d{2}"
 _TFL = r"(?:tfl|transport\s+for\s+london)"
 _MCIL_RE = re.compile(
-    rf"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|"
+    rf"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|"
+    rf"mayor['’]s\s+(?:cil|community\s+infrastructure\s+levy)|mcil\s*\d?|"
     rf"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)|"
     rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)|"
     rf"{_TFL}(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
@@ -71,17 +72,15 @@ def _detect_basis(text: str) -> str | None:
 def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | None:
     if _RETAINED_RE.search(text):
         return "remaining_balance"
-    if basis == "in_year":
-        if _SPEND_RE.search(text):
-            return "in_year_spend"
-        if _RECEIPTS_RE.search(text):
-            return "in_year_receipts"
+    if basis in ("in_year", "cumulative") and _SPEND_RE.search(text):
+        return "in_year_spend" if basis == "in_year" else "cumulative_spend"
+    if basis == "in_year" and _RECEIPTS_RE.search(text):
+        return "in_year_receipts"
     if (_ALLOCATED_GROSS_ROW_RE if is_row else _ALLOCATED_GROSS_RE).search(text):
         return "gross_allocation"
     return None
 
 def classify_row_semantics(row_label: str, col_header: str = "", table_ref: str = "") -> dict[str, Any]:
-    """Classify source_table_type, reporting_basis, MCIL, and Reg 61 admin using header hierarchy."""
     is_mcil = _has_unexcluded_mcil(col_header) or _has_unexcluded_mcil(table_ref) or _has_unexcluded_mcil(row_label)
     is_admin = bool(_ADMIN_RE.search(f"{col_header} {table_ref} {row_label}"))
     # Precedence: col_header > table_ref > row_label so a table title never overrides an explicit column basis.
@@ -90,7 +89,6 @@ def classify_row_semantics(row_label: str, col_header: str = "", table_ref: str 
     return {"source_table_type": src_type, "reporting_basis": basis, "is_mcil_or_tfl_passthrough": is_mcil, "is_reg61_admin": is_admin}
 
 def detect_malformed_years(text: str, *, min_year: int = 1990, max_year: int = 2100) -> list[int]:
-    """Detect impossible/malformed 4-digit years in date or deadline contexts."""
     bad: list[int] = []
     for match in _YEAR_CONTEXT_RE.finditer(str(text or "")):
         raw_year = next((g for g in match.groups() if g), None)
@@ -102,7 +100,6 @@ def _as_dict(val: Any) -> dict[str, Any]:
     return val if isinstance(val, dict) else {}
 
 def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
-    """Return Layer 5 semantic anomalies for malformed years, MCIL leakage, and header/basis contradictions."""
     issues: list[str] = []
     for idx, pot in enumerate(data.get("transport_and_active_travel_pots") or []):
         if not isinstance(pot, dict):
@@ -118,7 +115,7 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
         if sem["is_reg61_admin"]:
             issues.append(f"pot[{idx}]: header/row classifies as Reg 61 admin cost")
         inf_src, inf_basis, p_status, p_src = sem["source_table_type"], sem["reporting_basis"], pot.get("status"), pot.get("source_table_type")
-        if (inf_src and ((p_src and p_src != inf_src) or (p_status in ("unallocated", "allocated_unspent") and inf_src in ("in_year_spend", "in_year_receipts", "gross_allocation")) or (p_status == "spent_in_year" and inf_src in ("remaining_balance", "in_year_receipts", "gross_allocation")))) or (p_status == "spent_in_year" and inf_basis == "cumulative"):
+        if (inf_src and ((p_src and p_src != inf_src) or (p_status in ("unallocated", "allocated_unspent") and inf_src in ("in_year_spend", "cumulative_spend", "in_year_receipts", "gross_allocation")) or (p_status == "spent_in_year" and inf_src in ("remaining_balance", "in_year_receipts", "gross_allocation")))) or (p_status == "spent_in_year" and inf_basis == "cumulative"):
             issues.append(f"pot[{idx}]: status='{p_status}'/source_table_type='{p_src}' contradicts inferred '{inf_src or inf_basis}'")
     for sec_name, sec in (("cil", data.get("cil_schedule_2_para_1")), ("s106", data.get("s106_schedule_2_para_3"))):
         if not isinstance(sec, dict):
@@ -129,6 +126,10 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             cit = _as_dict(obj.get("citation"))
             col_hdr, table_ref = str(cit.get("col_header") or ""), str(cit.get("table_ref") or "")
             sem = classify_row_semantics(str(cit.get("verbatim_row_label") or ""), col_hdr, table_ref)
+            expected_flow = "receipts" if key in ("para_1b_receipts_in_year", "para_3b_received_in_year") else "spend" if key in ("para_1e_expenditure_in_year", "para_3f_spent_in_year") else None
+            flow_src = _detect_src_type(col_hdr, sem["reporting_basis"]) or _detect_src_type(str(cit.get("verbatim_row_label") or ""), sem["reporting_basis"], is_row=True)
+            if expected_flow and flow_src in ("in_year_receipts", "in_year_spend", "cumulative_spend") and expected_flow not in flow_src:
+                issues.append(f"{sec_name}.{key}: field expects {expected_flow} but citation infers '{flow_src}'")
             if obj.get("amount_gbp") is not None and (sem["is_mcil_or_tfl_passthrough"] or (sec_name == "cil" and obj.get("excludes_mayoral_cil") is False)):
                 if not (sec_name == "cil" and key == "para_1a_demand_notices_issued" and obj.get("excludes_mayoral_cil") is False):
                     issues.append(f"{sec_name}.{key}: header/row classifies as MCIL/TfL pass-through")

@@ -25,7 +25,7 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
 
     s_cum_flow = classify_row_semantics("CIL", col_header="Cumulative expenditure")
     assert s_cum_flow["reporting_basis"] == "cumulative"
-    assert s_cum_flow["source_table_type"] is None
+    assert s_cum_flow["source_table_type"] == "cumulative_spend"
 
     s_cum_rec = classify_row_semantics("CIL", col_header="Cumulative receipts")
     assert s_cum_rec["reporting_basis"] == "cumulative"
@@ -42,6 +42,7 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert s3["is_reg61_admin"] is True
 
     assert classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")["is_mcil_or_tfl_passthrough"] is True
+    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2"))
     assert classify_row_semantics("Elizabeth Line pass-through")["is_mcil_or_tfl_passthrough"] is True
     assert not classify_row_semantics("Total CIL receipts excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"]
     assert not classify_row_semantics("Total CIL excluding Elizabeth Line pass-through")["is_mcil_or_tfl_passthrough"]
@@ -127,15 +128,15 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
                 "amount_gbp": 250.0, "reporting_basis": "in_year", "citation": {"table_ref": "Cumulative table", "verbatim_row_label": "Allocated"},
             },
             "para_1e_expenditure_in_year": {
-                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"verbatim_row_label": "Cumulative receipts"},
+                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"col_header": "In-year receipts 2025/26", "verbatim_row_label": "Cumulative receipts"},
             },
         },
         "s106_schedule_2_para_3": [],
         "transport_and_active_travel_pots": [
             {"clawback_deadline": "2055-03-31", "description": "Transport for London pass-through cycling fund", "citation": {"verbatim_row_label": "Scheme A"}},
             {"funding_stream": "MCIL2", "citation": {"verbatim_row_label": "Crossrail levy"}}, "not-a-dict",
-            {"status": "allocated_unspent", "source_table_type": "remaining_balance", "citation": {"col_header": "In-year spend 2025/26", "verbatim_row_label": "Scheme B"}},
-            {"status": "spent_in_year", "citation": {"verbatim_row_label": "Cumulative expenditure"}},
+            {"status": "allocated_unspent", "source_table_type": "remaining_balance", "citation": {"col_header": "Cumulative expenditure", "verbatim_row_label": "Scheme B"}},
+            {"status": "unallocated", "citation": {"verbatim_row_label": "Cumulative spend"}},
             {"citation": {"verbatim_row_label": "Reg 61 administrative expenses"}},
         ],
     }
@@ -144,11 +145,11 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
     assert any("cil.para_1b_receipts_in_year" in i and "MCIL" in i for i in issues), issues
     assert any("cil.para_1b_receipts_in_year" in i and "-> 'in_year'" in i for i in issues), issues
     assert any("cil.para_1d_prior_receipts_allocated_in_year" in i and "-> 'cumulative'" in i for i in issues), issues
-    assert any("cil.para_1e_expenditure_in_year" in i and "-> 'cumulative'" in i for i in issues), issues
+    assert any("cil.para_1e_expenditure_in_year" in i and "expects spend" in i and "in_year_receipts" in i for i in issues), issues
     assert any("cil.para_1e_expenditure_in_year" in i and "MCIL" in i for i in issues), issues
     assert any("pot[0]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[1]" in i and "MCIL" in i for i in issues), issues
-    assert any("pot[3]" in i and "in_year_spend" in i for i in issues), issues
-    assert any("pot[4]" in i and "cumulative" in i for i in issues), issues
+    assert any("pot[3]" in i and "cumulative_spend" in i for i in issues), issues
+    assert any("pot[4]" in i and "cumulative_spend" in i for i in issues), issues
     assert any("pot[5]" in i and "Reg 61" in i for i in issues), issues
     assert classify_row_semantics("CIL receipts partially excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"] is True
