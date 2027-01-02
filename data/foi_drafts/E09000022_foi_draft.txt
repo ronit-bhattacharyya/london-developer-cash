@@ -6,9 +6,11 @@ Under the Freedom of Information Act 2000 and the Environmental Information Regu
 
 Please provide the following information in machine-readable format (CSV or XLSX), alongside direct public URLs if already published elsewhere:
 
-1. A copy of (or direct public URL to) Lambeth's 2025/26 Infrastructure Funding Statement (Schedule 2 Paragraph 2 CIL report and Paragraph 3 Section 106 summary, excluding Mayoral CIL), together with the publication status of the 2024/25 IFS (IId=85210) and expected publication date for 2025/26.
+1. A copy of (or direct public URL to) Lambeth's 2025/26 Infrastructure Funding Statement (Schedule 2 CIL report and Section 106 summary, excluding Mayoral CIL), together with the publication status of the 2024/25 IFS (IId=85210) and expected publication date for 2025/26.
 2. A line-item schedule of all unallocated and allocated-but-unspent Section 106 contributions held as of 31 March 2026 earmarked for transport, highways, cycling, walking, Healthy Streets, or public realm, including: planning reference, site address/postcode, amount held (£), and contractual clawback/expiry date.
 3. Unspent Neighbourhood CIL (NCIL) balances by ward as of 31 March 2026 (plus the most recent available balance if updated since that date) and the dates of the next public community bidding window.
+
+Please exclude Mayoral CIL (MCIL1/MCIL2) and TfL/GLA pass-through sums across all items above so borough-spendable totals are not overstated. If any part of this request would exceed the appropriate cost limit, please advise how it can be narrowed so that the remaining items can be answered within the limit.
 
 Yours faithfully,
 [Local LCC Borough Group Coordinator — Lambeth]
