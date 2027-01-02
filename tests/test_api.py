@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import shutil
+import sqlite3
 from pathlib import Path
 
 import api.main as api_main
 import pytest
+from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import LCCRetrievalEngine, build_index
+from scripts.retrieval_engine import build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -97,7 +100,7 @@ def test_map_endpoint(client: TestClient) -> None:
     assert data["counts"]["geocoded_pots"] > 0
     for pot in data["pots"]:
         assert pot["status"] != "unverified"
-        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"}
+        assert pot["lpa_code"] not in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"}
         cit = pot["citation"]
         assert cit["source_url"]
         assert cit["page_number"] not in (None, "")
@@ -105,19 +108,94 @@ def test_map_endpoint(client: TestClient) -> None:
 
 
 def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
-    resp = client.post(
+    quar = client.post(
         "/api/search",
         json={"query": "Mandela Way cycle infrastructure Old Kent Road S106", "borough": "Southwark"},
+    )
+    assert quar.status_code == 200
+    qdata = quar.json()
+    assert qdata["abstained"] is True
+    assert qdata["quarantined"] is True
+    assert qdata["results"] == []
+
+    resp = client.post(
+        "/api/search",
+        json={"query": "Wandsworth Bridge Cycleways funding", "borough": "Wandsworth"},
     )
     assert resp.status_code == 200
     data = resp.json()
     assert data["abstained"] is False
-    assert data["results"][0]["pot_id"] == "E09000028-POT-001"
+    assert data["results"][0]["pot_id"] == "E09000032-POT-001"
     cit = data["results"][0]["citation"]
     assert cit["source_url"] and cit["page_number"] not in (None, "") and cit["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
     assert draft and "at None" not in draft
     assert "commit to allocating these funds" in draft
+
+
+def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
+    """Run the full gated retrieval evaluator on a full 35-LPA corpus with only Southwark's quarantine overridden."""
+    parsed_copy = tmp_path / "parsed"
+    shutil.copytree(REPO_ROOT / "parsed", parsed_copy)
+    sw = json.loads((parsed_copy / "E09000028.json").read_text(encoding="utf-8"))
+    sw["reconciliation_checks"]["needs_human_review"] = False
+    (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
+
+    db_path = tmp_path / "full_corpus_southwark_unquarantined.db"
+    build_index(
+        parsed_dir=parsed_copy,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+
+    # Directly verify all indexed Southwark rows without ranking or filters
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT pot_id, amount_gbp, verbatim_row_label FROM pots WHERE lpa_code = 'E09000028' ORDER BY pot_id"
+        ).fetchall()
+    assert len(rows) == 8
+    by_id = {pot_id: (amt, lbl) for pot_id, amt, lbl in rows}
+    assert by_id["E09000028-POT-001"][0] == 249900.0
+    assert by_id["E09000028-POT-008"][0] == 3485116.4
+    assert all("CIL Highways 2024-25" not in lbl for _, _, lbl in rows)
+    assert all("TfL Transport S106" not in lbl for _, _, lbl in rows)
+
+    # Run the full gated evaluator on L01 + L02 (preserving positive retrieval, citation & isolation gates)
+    golden_path = tmp_path / "southwark_positive_golden.json"
+    golden_path.write_text(
+        json.dumps(
+            {
+                "version": "southwark-unquarantined-fixture",
+                "cases": [
+                    {
+                        "id": "L01_southwark_mandela_way_cycle",
+                        "query": "Mandela Way cycle infrastructure Old Kent Road S106",
+                        "borough": "Southwark",
+                        "expected_lpa_code": "E09000028",
+                        "expected_pot_ids": ["E09000028-POT-001"],
+                    },
+                    {
+                        "id": "L02_southwark_ncil_tranche4",
+                        "query": "Fourth Tranche Neighbourhood CIL allocations unspent",
+                        "borough": "Southwark",
+                        "funding_stream": "Neighbourhood_CIL",
+                        "status": "allocated_unspent",
+                        "expected_lpa_code": "E09000028",
+                        "expected_pot_ids": ["E09000028-POT-008"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    report = evaluate_retrieval(db_path=db_path, golden_path=golden_path)
+    assert report["all_gates_passed"] is True
+    assert report["metrics"]["borough_isolation_precision"] == 1.0
+    assert report["metrics"]["citation_completeness"] == 1.0
+    assert report["metrics"]["mayoral_cil_contamination"] == 0.0
+    assert report["metrics"]["recall_at_5"] == 1.0
+    assert report["metrics"]["mrr"] == 1.0
 
 
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
@@ -189,7 +267,7 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     assert all(result["status"] != "unverified" for result in default["results"])
 
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
-    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "MDC-OPDC"} for result in unscoped["results"])
+    assert not any(result["lpa_code"] in {"E09000002", "E09000004", "E09000008", "E09000013", "E09000021", "E09000028", "MDC-OPDC"} for result in unscoped["results"])
 
     explicit = client.post(
         "/api/search",
