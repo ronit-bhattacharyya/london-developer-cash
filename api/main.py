@@ -110,9 +110,11 @@ def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
                  if re.search(rf"\b{re.escape(name)}\s+UNINDEXED\b", sql, re.IGNORECASE)}
     if unindexed != {"pot_id", "lpa_code"}:
         raise sqlite3.DatabaseError("Index search columns are not fully indexed")
+    pot_count = engine.conn.execute("SELECT COUNT(*) FROM pots").fetchone()[0]
+    if engine.conn.execute("SELECT COUNT(*) FROM pots_fts").fetchone()[0] != pot_count:
+        raise sqlite3.DatabaseError("Index search table is incomplete")
     metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
-    populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
-    if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or (populated and not engine.idf) or any(
+    if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or (pot_count and not engine.idf) or any(
         not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
         for value in engine.idf.values()
     ):
@@ -129,7 +131,7 @@ def _get_engine() -> LCCRetrievalEngine:
         engine = LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
         _validate_index_schema(engine)
         return engine
-    except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError) as exc:
+    except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError, RecursionError) as exc:
         if engine is not None:
             engine.close()
         raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
