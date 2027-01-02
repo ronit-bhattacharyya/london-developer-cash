@@ -408,6 +408,7 @@ def main() -> int:
     else:
         staging_out_dir = data_dir
     staging_artifact = staging_out_dir / "lcc_search.staging.db"
+    prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
 
     if not args.no_promote:
@@ -588,7 +589,7 @@ def main() -> int:
             return staged_changelog
 
         gen_manifest = publish_generation(
-            data_dir,
+            prod_db.parent,
             staging_db,
             None,
             staging_report,

@@ -105,7 +105,10 @@ def test_reader_lease_protects_pruned_generation_and_api_pinning(
     g3 = ag.publish_generation(data_dir, staging_db, cl3, report, keep_generations=1)["generation_id"]
 
     assert client.get("/api/changes", headers={"X-LCC-Generation": g0}).status_code == 409
+    assert client.get("/api/changes", headers={"X-LCC-Generation": g0}).headers.get("Cache-Control") == "no-store"
     assert client.get("/api/health", headers={"X-LCC-Generation": "../bad"}).status_code == 422
+    assert client.get("/api/health", headers={"X-LCC-Generation": ""}).status_code == 422
+    assert client.get("/api/changes?generation_id=").status_code == 422
     assert client.get("/api/changes").json()["active_generation_id"] == g3
 
     (data_dir / "generations" / g3 / "daily_changelog.json").write_text(
@@ -113,6 +116,84 @@ def test_reader_lease_protects_pruned_generation_and_api_pinning(
     )
     assert client.get("/api/changes").status_code == 503
     assert client.get("/api/health").status_code == 503
+    assert client.get("/api/health").headers.get("Cache-Control") == "no-store"
+
+
+def test_cross_process_shared_reader_lease_and_pending_legacy_recovery(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    staging_db = tmp_path / "staging.db"
+    _build_fixture_db(staging_db)
+    report = tmp_path / "rep.json"
+    report.write_text('{"ok": true}', encoding="utf-8")
+    cl1 = tmp_path / "cl1.json"
+    cl1.write_text('[{"run": 1}]', encoding="utf-8")
+    g1 = ag.publish_generation(data_dir, staging_db, cl1, report)["generation_id"]
+
+    # Second process must acquire a shared lease concurrently with the parent process.
+    child_code = (
+        "import pathlib, sys; sys.path.insert(0, 'scripts'); "
+        "import atomic_generation as ag; "
+        f"p = pathlib.Path({str(data_dir)!r}); "
+        "cm = ag.open_generation(p / 'lcc_search.db', p / 'daily_changelog.json'); "
+        "print(cm.__enter__()[2]); cm.__exit__(None, None, None)"
+    )
+    with ag.open_generation(data_dir / "lcc_search.db", data_dir / "daily_changelog.json") as (_, _, parent_id):
+        proc = subprocess.run([sys.executable, "-c", child_code], cwd=REPO_ROOT, text=True, capture_output=True, timeout=15)
+        assert proc.returncode == 0, proc.stderr
+        assert parent_id == g1 == proc.stdout.strip()
+
+    # Simulate crash mid-legacy-sync: pointer has legacy_sync_pending=True and legacy changelog is stale.
+    pointer = data_dir / "active_generation.json"
+    ptr_obj = json.loads(pointer.read_text(encoding="utf-8"))
+    ptr_obj["legacy_sync_pending"] = True
+    pointer.write_text(json.dumps(ptr_obj), encoding="utf-8")
+    (data_dir / "daily_changelog.json").write_text('[{"stale": true}]', encoding="utf-8")
+    ext_cl = tmp_path / "ext_changelog.json"
+    ext_cl.write_text('[{"stale": true}]', encoding="utf-8")
+    with ag._acquire_lock(data_dir / ".leases" / ".coord.lock", exclusive=True):
+        ag._recover_pending_legacy_sync(data_dir, ext_cl)
+    assert json.loads((data_dir / "daily_changelog.json").read_text(encoding="utf-8")) == [{"run": 1}]
+    assert json.loads(ext_cl.read_text(encoding="utf-8")) == [{"run": 1}]
+    assert "legacy_sync_pending" not in json.loads(pointer.read_text(encoding="utf-8"))
+
+
+def test_external_changelog_rollback_after_post_replace_fsync_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    staging_db = tmp_path / "staging.db"
+    _build_fixture_db(staging_db)
+    report = tmp_path / "rep.json"
+    report.write_text('{"ok": true}', encoding="utf-8")
+    ext_cl = tmp_path / "ext_dir" / "changelog.json"
+    ext_cl.parent.mkdir()
+    ext_cl.write_text('[{"orig": true}]', encoding="utf-8")
+    cl1 = tmp_path / "cl1.json"
+    cl1.write_text('[{"run": 1}]', encoding="utf-8")
+    ag.publish_generation(data_dir, staging_db, cl1, report, legacy_changelog_path=ext_cl)
+    assert json.loads(ext_cl.read_text(encoding="utf-8")) == [{"run": 1}]
+
+    cl2 = tmp_path / "cl2.json"
+    cl2.write_text('[{"run": 2}]', encoding="utf-8")
+    real_fsync_dir = ag._fsync_dir
+    failed_once = False
+
+    def fail_ext_fsync(path: Path) -> None:
+        nonlocal failed_once
+        if not failed_once and path.resolve() == ext_cl.parent.resolve():
+            failed_once = True
+            raise OSError("simulated ext fsync failure")
+        real_fsync_dir(path)
+
+    monkeypatch.setattr(ag, "_fsync_dir", fail_ext_fsync)
+    with pytest.raises(OSError, match="simulated ext fsync failure"):
+        ag.publish_generation(data_dir, staging_db, cl2, report, legacy_changelog_path=ext_cl)
+    assert json.loads(ext_cl.read_text(encoding="utf-8")) == [{"run": 1}]
 
 
 def test_empty_staged_artifact_rejected_before_activation(tmp_path: Path) -> None:

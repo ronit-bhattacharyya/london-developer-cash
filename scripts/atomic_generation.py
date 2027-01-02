@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import datetime as dt
 import errno
 import hashlib
@@ -32,21 +33,16 @@ EXPECTED_ARTIFACTS = {
     "eval_report": "last_eval_report.json",
 }
 
-# Share process-wide lock refcounts and stat-digest cache even if imported as both
-# `atomic_generation` (via sys.path) and `scripts.atomic_generation` (namespace package).
+# Share stat-digest cache even if imported as both `atomic_generation` and `scripts.atomic_generation`.
 _STATE = sys.modules.get("_lcc_atomic_generation_state")
 if _STATE is None:
     _STATE = types.ModuleType("_lcc_atomic_generation_state")
     _STATE.cache_lock = threading.Lock()  # type: ignore[attr-defined]
     _STATE.verified_cache = {}  # type: ignore[attr-defined]
-    _STATE.win_lock_guard = threading.Lock()  # type: ignore[attr-defined]
-    _STATE.win_shared_refs = {}  # type: ignore[attr-defined]
     sys.modules["_lcc_atomic_generation_state"] = _STATE
 
 _CACHE_LOCK: threading.Lock = _STATE.cache_lock
 _VERIFIED_CACHE: dict[tuple[str, str], dict[str, tuple[int, int, int, int, str]]] = _STATE.verified_cache
-_WIN_LOCK_GUARD: threading.Lock = _STATE.win_lock_guard
-_WIN_SHARED_REFS: dict[str, tuple[int, Any]] = _STATE.win_shared_refs
 
 
 class GenerationError(RuntimeError):
@@ -59,6 +55,38 @@ class GenerationConflictError(GenerationError):
 
 class GenerationPinFormatError(GenerationError):
     """Raised when a client-supplied generation ID is malformed."""
+
+
+if sys.platform == "win32":
+    class _OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_size_t),
+            ("InternalHigh", ctypes.c_size_t),
+            ("Offset", ctypes.c_ulong),
+            ("OffsetHigh", ctypes.c_ulong),
+            ("hEvent", ctypes.c_void_p),
+        ]
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.LockFileEx.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.POINTER(_OVERLAPPED),
+    ]
+    _kernel32.LockFileEx.restype = ctypes.c_int
+    _kernel32.UnlockFileEx.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        ctypes.POINTER(_OVERLAPPED),
+    ]
+    _kernel32.UnlockFileEx.restype = ctypes.c_int
+    _WIN_LOCKFILE_FAIL_IMMEDIATELY = 0x00000001
+    _WIN_LOCKFILE_EXCLUSIVE_LOCK = 0x00000002
 
 
 def _copy_fsync_hash(src: Path, dst: Path) -> str:
@@ -87,7 +115,13 @@ def _reject_sidecars(db_path: Path) -> None:
         raise GenerationError(f"Database {db_path.name} has SQLite sidecar files")
 
 
-def _atomic_write_file(parent_dir: Path, dst: Path, payload_bytes: bytes) -> None:
+def _atomic_write_file(
+    parent_dir: Path,
+    dst: Path,
+    payload_bytes: bytes,
+    *,
+    on_replaced: Callable[[], None] | None = None,
+) -> None:
     fd, tmp_name = tempfile.mkstemp(prefix=f".{dst.name}.", suffix=".tmp", dir=parent_dir)
     tmp_path = Path(tmp_name)
     try:
@@ -96,6 +130,8 @@ def _atomic_write_file(parent_dir: Path, dst: Path, payload_bytes: bytes) -> Non
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_path, dst)
+        if on_replaced is not None:
+            on_replaced()
         _fsync_dir(parent_dir)
     finally:
         tmp_path.unlink(missing_ok=True)
@@ -118,31 +154,32 @@ def _open_lock_file(lock_path: Path) -> int:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(lock_path, flags)
-    if sys.platform == "win32":
-        if os.fstat(fd).st_size == 0:
-            os.write(fd, b"\0")
-            os.lseek(fd, 0, os.SEEK_SET)
+    if sys.platform == "win32" and os.fstat(fd).st_size == 0:
+        os.write(fd, b"\0")
+        os.lseek(fd, 0, os.SEEK_SET)
     return fd
 
 
 def _flock_try(fd: int, *, exclusive: bool) -> bool:
-    try:
-        if sys.platform == "win32":
-            os.lseek(fd, 0, os.SEEK_SET)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        else:
+    if sys.platform == "win32":
+        ov = _OVERLAPPED()
+        flags = _WIN_LOCKFILE_FAIL_IMMEDIATELY | (_WIN_LOCKFILE_EXCLUSIVE_LOCK if exclusive else 0)
+        handle = msvcrt.get_osfhandle(fd)
+        return bool(_kernel32.LockFileEx(handle, flags, 0, 1, 0, ctypes.byref(ov)))
+    else:
+        try:
             mode = (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB
             fcntl.flock(fd, mode)
-        return True
-    except OSError:
-        return False
+            return True
+        except OSError:
+            return False
 
 
 def _flock_unlock(fd: int) -> None:
     if sys.platform == "win32":
-        os.lseek(fd, 0, os.SEEK_SET)
-        with contextlib.suppress(OSError):
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        ov = _OVERLAPPED()
+        handle = msvcrt.get_osfhandle(fd)
+        _kernel32.UnlockFileEx(handle, 0, 1, 0, ctypes.byref(ov))
     else:
         with contextlib.suppress(OSError):
             fcntl.flock(fd, fcntl.LOCK_UN)
@@ -156,44 +193,7 @@ def _acquire_lock(
     blocking: bool = True,
     timeout_s: float = 5.0,
 ) -> Iterator[bool]:
-    """Cross-platform OS advisory lock automatically released by the kernel on crash."""
-    if os.name == "nt" and not exclusive:
-        key = str(lock_path.resolve())
-        deadline = time.monotonic() + timeout_s
-        while True:
-            with _WIN_LOCK_GUARD:
-                entry = _WIN_SHARED_REFS.get(key)
-                if entry is not None:
-                    _WIN_SHARED_REFS[key] = (entry[0] + 1, entry[1])
-                    break
-                fd = _open_lock_file(lock_path)
-                if _flock_try(fd, exclusive=True):
-                    _WIN_SHARED_REFS[key] = (1, fd)
-                    break
-                os.close(fd)
-            if not blocking or time.monotonic() >= deadline:
-                yield False
-                return
-            time.sleep(0.01)
-        try:
-            yield True
-        finally:
-            with _WIN_LOCK_GUARD:
-                count, shared_fd = _WIN_SHARED_REFS[key]
-                if count <= 1:
-                    del _WIN_SHARED_REFS[key]
-                    _flock_unlock(shared_fd)
-                    os.close(shared_fd)
-                else:
-                    _WIN_SHARED_REFS[key] = (count - 1, shared_fd)
-        return
-
-    key = str(lock_path.resolve())
-    if os.name == "nt" and exclusive:
-        with _WIN_LOCK_GUARD:
-            if key in _WIN_SHARED_REFS:
-                yield False
-                return
+    """Cross-platform OS advisory lock (shared & exclusive) released by the kernel on crash."""
     fd = _open_lock_file(lock_path)
     acquired = False
     deadline = time.monotonic() + timeout_s
@@ -271,7 +271,7 @@ def _verify_bundle(gen_dir: Path, gen_id: str, *, force_hash: bool = False) -> t
 
 
 def _sync_legacy_files(pairs: list[tuple[Path, Path]], data_dir: Path) -> None:
-    """Keep legacy artifact paths aligned, rolling back without suppressing errors."""
+    """Keep legacy artifact paths aligned, rolling back every replaced destination on failure."""
     with tempfile.TemporaryDirectory(prefix=".legacy-sync-", dir=data_dir) as work_str:
         work = Path(work_str)
         staged: list[tuple[Path, Path, Path | None]] = []
@@ -285,18 +285,21 @@ def _sync_legacy_files(pairs: list[tuple[Path, Path]], data_dir: Path) -> None:
             if bak is not None:
                 shutil.copy2(dst, bak)
             staged.append((tmp_src, dst, bak))
-        replaced = 0
+        replaced: list[tuple[Path, Path | None]] = []
         try:
-            for tmp_src, dst, _ in staged:
+            for tmp_src, dst, bak in staged:
                 if dst.parent.resolve() == data_dir.resolve():
                     _replace_retry(tmp_src, dst)
+                    replaced.append((dst, bak))
                 else:
-                    _atomic_write_file(dst.parent, dst, tmp_src.read_bytes())
-                replaced += 1
+                    def _record(d: Path = dst, b: Path | None = bak) -> None:
+                        replaced.append((d, b))
+
+                    _atomic_write_file(dst.parent, dst, tmp_src.read_bytes(), on_replaced=_record)
             _fsync_dir(data_dir)
         except BaseException as exc:
             rollback_errors: list[str] = []
-            for _, dst, bak in reversed(staged[:replaced]):
+            for dst, bak in reversed(replaced):
                 try:
                     if bak is not None:
                         if dst.parent.resolve() == data_dir.resolve():
@@ -314,6 +317,34 @@ def _sync_legacy_files(pairs: list[tuple[Path, Path]], data_dir: Path) -> None:
             raise
 
 
+def _recover_pending_legacy_sync(data_dir: Path, eff_legacy_cl: Path) -> None:
+    """Complete any legacy artifact sync interrupted by a prior publisher crash."""
+    pointer = data_dir / "active_generation.json"
+    if not pointer.exists():
+        return
+    try:
+        payload = json.loads(pointer.read_text(encoding="utf-8"))
+    except Exception:
+        return
+    if not isinstance(payload, dict) or not payload.get("legacy_sync_pending"):
+        return
+    gen_id = payload.get("generation_id")
+    if not isinstance(gen_id, str) or not GEN_ID_RE.fullmatch(gen_id):
+        raise GenerationError("Pending legacy sync references invalid generation ID")
+    final_dir = data_dir / "generations" / gen_id
+    _verify_bundle(final_dir, gen_id, force_hash=True)
+    legacy_pairs = [
+        (final_dir / "lcc_search.db", data_dir / "lcc_search.db"),
+        (final_dir / "daily_changelog.json", data_dir / "daily_changelog.json"),
+        (final_dir / "last_eval_report.json", data_dir / "last_eval_report.json"),
+    ]
+    if eff_legacy_cl.resolve() != (data_dir / "daily_changelog.json").resolve():
+        legacy_pairs.append((final_dir / "daily_changelog.json", eff_legacy_cl))
+    _sync_legacy_files(legacy_pairs, data_dir)
+    clean_payload = {k: v for k, v in payload.items() if k != "legacy_sync_pending"}
+    _atomic_write_file(data_dir, pointer, json.dumps(clean_payload, indent=2).encode("utf-8"))
+
+
 def _prune_old_generations(
     generations_root: Path,
     leases_dir: Path,
@@ -328,8 +359,7 @@ def _prune_old_generations(
         for p in generations_root.iterdir()
         if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")
     )
-    to_remove = [p for p in published if p.name not in keep_ids]
-    for old_dir in to_remove:
+    for old_dir in (p for p in published if p.name not in keep_ids):
         lock_file = leases_dir / f"{old_dir.name}.lock"
         trash_dir: Path | None = None
         with _acquire_lock(coord_lock, exclusive=True, blocking=True) as got_coord:
@@ -384,6 +414,11 @@ def publish_generation(
         _reject_sidecars(data_dir / "lcc_search.db")
 
         eff_legacy_cl = legacy_changelog_path or (data_dir / "daily_changelog.json")
+        with _acquire_lock(coord_lock, exclusive=True, blocking=True) as got_coord:
+            if not got_coord:
+                raise GenerationError("Unable to acquire generation coordinator lock")
+            _recover_pending_legacy_sync(data_dir, eff_legacy_cl)
+
         with open_generation(data_dir / "lcc_search.db", eff_legacy_cl) as (
             prev_db,
             prev_cl,
@@ -442,16 +477,26 @@ def publish_generation(
         if eff_legacy_cl.resolve() != (data_dir / "daily_changelog.json").resolve():
             legacy_pairs.append((final_dir / "daily_changelog.json", eff_legacy_cl))
 
-        pointer_payload = json.dumps(
+        pending_payload = json.dumps(
+            {
+                "generation_id": gen_id,
+                "published_at_utc": now.isoformat(),
+                "legacy_sync_pending": True,
+            },
+            indent=2,
+        ).encode("utf-8")
+        final_payload = json.dumps(
             {"generation_id": gen_id, "published_at_utc": now.isoformat()}, indent=2
         ).encode("utf-8")
+
         with _acquire_lock(coord_lock, exclusive=True, blocking=True) as got_coord:
             if not got_coord:
                 shutil.rmtree(final_dir, ignore_errors=True)
                 raise GenerationError("Unable to acquire generation coordinator lock")
             try:
-                _atomic_write_file(data_dir, pointer, pointer_payload)
+                _atomic_write_file(data_dir, pointer, pending_payload)
                 _sync_legacy_files(legacy_pairs, data_dir)
+                _atomic_write_file(data_dir, pointer, final_payload)
             except BaseException as pub_exc:
                 try:
                     if prev_pointer_bytes is not None:

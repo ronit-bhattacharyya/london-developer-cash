@@ -77,7 +77,10 @@ async def add_security_and_cache_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
     if request.method == "GET" and request.url.path in CACHEABLE_GET_PATHS:
-        response.headers.setdefault("Cache-Control", "public, max-age=60")
+        if response.status_code < 400:
+            response.headers.setdefault("Cache-Control", "public, max-age=60")
+        else:
+            response.headers["Cache-Control"] = "no-store"
         vary = [v.strip() for v in response.headers.get("Vary", "").split(",") if v.strip()]
         if "x-lcc-generation" not in {v.lower() for v in vary}:
             vary.append("X-LCC-Generation")
@@ -87,10 +90,11 @@ async def add_security_and_cache_headers(request: Request, call_next):
 
 def _generation_ctx(request: Request, response: Response, generation_id: Optional[str] = None) -> Iterator[tuple[Path, Path, str | None]]:
     hdr = request.headers.get("x-lcc-generation")
-    if generation_id and hdr and generation_id != hdr:
+    if generation_id is not None and hdr is not None and generation_id != hdr:
         raise HTTPException(status_code=409, detail="Conflicting generation_id parameter and X-LCC-Generation header")
+    pinned = generation_id if generation_id is not None else hdr
     try:
-        with open_generation(DB_PATH, CHANGELOG_PATH, pinned_id=generation_id or hdr) as ctx:
+        with open_generation(DB_PATH, CHANGELOG_PATH, pinned_id=pinned) as ctx:
             if ctx[2]:
                 response.headers["X-LCC-Generation"] = ctx[2]
             yield ctx
