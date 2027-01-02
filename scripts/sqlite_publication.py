@@ -86,8 +86,11 @@ def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, t
 
 def _fsync_directory(path: Path) -> None:
     if os.name != "nt":
-        with os.fdopen(os.open(path, os.O_RDONLY), "rb") as directory:
-            os.fsync(directory.fileno())
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
 def _promotion_id(path: Path) -> str | None:

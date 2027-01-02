@@ -1,9 +1,6 @@
-from __future__ import annotations
-
 import json
 import sqlite3
 from contextlib import closing
-from pathlib import Path
 
 from scripts.sqlite_publication import (
     atomic_write_json,
@@ -15,7 +12,7 @@ from scripts.sqlite_publication import (
 )
 
 
-def make_index(path: Path, run_id: str, value: str) -> None:
+def make_index(path, run_id, value):
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT); CREATE TABLE state (value TEXT);")
         conn.execute("INSERT INTO meta VALUES ('sync_promotion_id', ?)", (run_id,))
@@ -23,7 +20,7 @@ def make_index(path: Path, run_id: str, value: str) -> None:
         conn.commit()
 
 
-def test_backup_preserves_wal_reader_snapshot(tmp_path: Path) -> None:
+def test_backup_preserves_wal_reader_snapshot(tmp_path):
     live, staged = tmp_path / "live.db", tmp_path / "stage.db"
     make_index(live, "old", "before")
     with closing(sqlite3.connect(live)) as conn:
@@ -43,7 +40,7 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path: Path) -> None:
         assert conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0] == "new"
 
 
-def test_pending_recovery_restores_report_and_changelog_only_after_promotion(tmp_path: Path) -> None:
+def test_pending_recovery_restores_report_and_changelog_only_after_promotion(tmp_path):
     production, changelog = tmp_path / "live.db", tmp_path / "daily_changelog.json"
     pending, report_path = tmp_path / ".pending.json", tmp_path / "last_eval_report.json"
     make_index(production, "run-1", "current")
