@@ -125,13 +125,16 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
             "para_1d_prior_receipts_allocated_in_year": {
                 "amount_gbp": 250.0, "reporting_basis": "in_year", "citation": {"table_ref": "Cumulative table", "verbatim_row_label": "Allocated"},
             },
+            "para_1e_expenditure_in_year": {
+                "amount_gbp": 120.0, "reporting_basis": "in_year", "citation": {"verbatim_row_label": "Cumulative receipts"},
+            },
         },
         "s106_schedule_2_para_3": [],
         "transport_and_active_travel_pots": [
             {"clawback_deadline": "2055-03-31", "description": "Transport for London pass-through cycling fund", "citation": {"verbatim_row_label": "Scheme A"}},
             {"funding_stream": "MCIL2", "citation": {"verbatim_row_label": "Crossrail levy"}}, "not-a-dict",
             {"status": "allocated_unspent", "source_table_type": "remaining_balance", "citation": {"col_header": "In-year spend 2025/26", "verbatim_row_label": "Scheme B"}},
-            {"status": "spent_in_year", "citation": {"col_header": "Cumulative expenditure", "verbatim_row_label": "Scheme C"}},
+            {"status": "spent_in_year", "citation": {"verbatim_row_label": "Cumulative expenditure"}},
         ],
     }
     issues = lint_record_anomalies(record)
@@ -139,6 +142,7 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
     assert any("cil.para_1b_receipts_in_year" in i and "MCIL" in i for i in issues), issues
     assert any("cil.para_1b_receipts_in_year" in i and "-> 'in_year'" in i for i in issues), issues
     assert any("cil.para_1d_prior_receipts_allocated_in_year" in i and "-> 'cumulative'" in i for i in issues), issues
+    assert any("cil.para_1e_expenditure_in_year" in i and "-> 'cumulative'" in i for i in issues), issues
     assert any("pot[0]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[1]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[3]" in i and "in_year_spend" in i for i in issues), issues

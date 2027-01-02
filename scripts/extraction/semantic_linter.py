@@ -35,12 +35,13 @@ _IN_YEAR_HDR_RE = re.compile(
     re.IGNORECASE,
 )
 _CUMULATIVE_HDR_RE = re.compile(
-    r"\b(?:cumulative|any\s+year|all\s+years|prior\s+years?|brought\s+forward|closing\s+balance|retained\s+at\s+end)\b",
+    r"\b(?:cumulative|any\s+year|all\s+years|prior\s+years?|whenever\s+collected|brought\s+forward|closing\s+balance|retained\s+at\s+end)\b",
     re.IGNORECASE,
 )
 _RECEIPTS_RE = re.compile(r"\b(?:receipts?|received|collected|income)\b", re.IGNORECASE)
 _CLAUSE_RE, _SPEND_RE = re.compile(r";|\n|(?<!\bexcl)\.(?!\d)", re.I), re.compile(r"\b(?:(?<!not\s)spent|spend|expenditure|applied|disbursed)\b", re.I)
-_ALLOCATED_GROSS_RE = re.compile(r"\b(?:allocated\s+to\s+date|gross\s+allocation|allocations?)\b", re.IGNORECASE)
+_ALLOCATED_GROSS_RE = re.compile(r"\b(?:allocated\s+to\s+date|gross\s+allocations?|allocations?)\b", re.IGNORECASE)
+_ALLOCATED_GROSS_ROW_RE = re.compile(r"\b(?:allocated\s+to\s+date|gross\s+allocations?)\b", re.IGNORECASE)
 
 _MONTHS = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 _YEAR_CONTEXT_RE = re.compile(
@@ -71,7 +72,7 @@ def _detect_basis(text: str) -> str | None:
     return "cumulative" if _CUMULATIVE_HDR_RE.search(text) else ("in_year" if _IN_YEAR_HDR_RE.search(text) else None)
 
 
-def _detect_src_type(text: str, basis: str) -> str | None:
+def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | None:
     if _RETAINED_RE.search(text):
         return "remaining_balance"
     if basis == "in_year":
@@ -79,7 +80,7 @@ def _detect_src_type(text: str, basis: str) -> str | None:
             return "in_year_spend"
         if _RECEIPTS_RE.search(text):
             return "in_year_receipts"
-    if _ALLOCATED_GROSS_RE.search(text):
+    if (_ALLOCATED_GROSS_ROW_RE if is_row else _ALLOCATED_GROSS_RE).search(text):
         return "gross_allocation"
     return None
 
@@ -89,7 +90,7 @@ def classify_row_semantics(row_label: str, col_header: str = "", table_ref: str 
     is_admin = bool(_ADMIN_RE.search(f"{col_header} {table_ref} {row_label}"))
     # Precedence: col_header > table_ref > row_label so a table title never overrides an explicit column basis.
     basis = _detect_basis(col_header) or _detect_basis(table_ref) or _detect_basis(row_label) or "unknown"
-    src_type = _detect_src_type(col_header, basis) or _detect_src_type(table_ref, basis) or _detect_src_type(row_label, basis)
+    src_type = _detect_src_type(col_header, basis) or _detect_src_type(table_ref, basis) or _detect_src_type(row_label, basis, is_row=True)
     return {"source_table_type": src_type, "reporting_basis": basis, "is_mcil_or_tfl_passthrough": is_mcil, "is_reg61_admin": is_admin}
 
 def detect_malformed_years(text: str, *, min_year: int = 1990, max_year: int = 2100) -> list[int]:
@@ -115,10 +116,10 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
         row_label, desc = str(cit.get("verbatim_row_label") or ""), str(pot.get("description") or "")
         col_hdr, table_ref = str(cit.get("col_header") or ""), str(cit.get("table_ref") or "")
         issues.extend(f"pot[{idx}]: malformed year {yr} in pot text/citation" for yr in detect_malformed_years(f"{desc} {row_label}"))
-        if classify_row_semantics(row_label, col_hdr, table_ref)["is_mcil_or_tfl_passthrough"] or any(_has_unexcluded_mcil(str(pot.get(k) or "")) for k in ("description", "funding_stream", "category", "site_address")):
+        sem = classify_row_semantics(row_label, col_hdr, table_ref)
+        if sem["is_mcil_or_tfl_passthrough"] or any(_has_unexcluded_mcil(str(pot.get(k) or "")) for k in ("description", "funding_stream", "category", "site_address")):
             issues.append(f"pot[{idx}]: header/row classifies as MCIL/TfL pass-through")
-        hdr_sem = classify_row_semantics("", col_hdr, table_ref)
-        inf_src, inf_basis, p_status, p_src = hdr_sem["source_table_type"], hdr_sem["reporting_basis"], pot.get("status"), pot.get("source_table_type")
+        inf_src, inf_basis, p_status, p_src = sem["source_table_type"], sem["reporting_basis"], pot.get("status"), pot.get("source_table_type")
         if (inf_src and ((p_src and p_src != inf_src) or (p_status in ("unallocated", "allocated_unspent") and inf_src in ("in_year_spend", "in_year_receipts", "gross_allocation")) or (p_status == "spent_in_year" and inf_src in ("remaining_balance", "in_year_receipts", "gross_allocation")))) or (p_status == "spent_in_year" and inf_basis == "cumulative"):
             issues.append(f"pot[{idx}]: status='{p_status}'/source_table_type='{p_src}' contradicts inferred '{inf_src or inf_basis}'")
     for sec_name, sec in (("cil", data.get("cil_schedule_2_para_1")), ("s106", data.get("s106_schedule_2_para_3"))):
@@ -133,7 +134,7 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             if obj.get("amount_gbp") is not None and sem["is_mcil_or_tfl_passthrough"]:
                 if not (sec_name == "cil" and key == "para_1a_demand_notices_issued" and obj.get("excludes_mayoral_cil") is False):
                     issues.append(f"{sec_name}.{key}: header/row classifies as MCIL/TfL pass-through")
-            declared, inferred = obj.get("reporting_basis"), _detect_basis(col_hdr) or _detect_basis(table_ref)
+            declared, inferred = obj.get("reporting_basis"), sem["reporting_basis"]
             if declared in ("in_year", "cumulative") and inferred in ("in_year", "cumulative") and declared != inferred:
-                issues.append(f"{sec_name}.{key}: reporting_basis='{declared}' contradicts header/table ('{col_hdr or table_ref}') -> '{inferred}'")
+                issues.append(f"{sec_name}.{key}: reporting_basis='{declared}' contradicts header/table ('{col_hdr or table_ref or cit.get('verbatim_row_label')}') -> '{inferred}'")
     return issues
