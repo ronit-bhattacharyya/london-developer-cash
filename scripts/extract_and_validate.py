@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 import json
 import re
 import sys
@@ -22,7 +23,7 @@ import zipfile
 from bisect import bisect_left, bisect_right
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlparse, urlsplit
 
 if __package__:
@@ -32,7 +33,7 @@ else:
     from city_s106_exception import city_s106_exception_key
     from extraction.pagination import extract_html_sections_with_meta
 
-try:
+if TYPE_CHECKING:
     from scripts.publication_provenance import (
         DEFAULT_RAW_DIR,
         is_verified_main_ifs_source,
@@ -40,14 +41,15 @@ try:
         load_primary_domains,
         publication_timing_error,
     )
-except ModuleNotFoundError:
-    from publication_provenance import (
-        DEFAULT_RAW_DIR,
-        is_verified_main_ifs_source,
-        load_manifest,
-        load_primary_domains,
-        publication_timing_error,
+else:
+    _provenance = importlib.import_module(
+        f"{__package__}.publication_provenance" if __package__ else "publication_provenance"
     )
+    DEFAULT_RAW_DIR = _provenance.DEFAULT_RAW_DIR
+    is_verified_main_ifs_source = _provenance.is_verified_main_ifs_source
+    load_manifest = _provenance.load_manifest
+    load_primary_domains = _provenance.load_primary_domains
+    publication_timing_error = _provenance.publication_timing_error
 
 try:
     import jsonschema

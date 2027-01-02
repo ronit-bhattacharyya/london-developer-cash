@@ -20,6 +20,7 @@ import argparse
 import calendar
 import csv
 import datetime as dt
+import importlib
 import json
 import math
 import re
@@ -27,12 +28,17 @@ import sqlite3
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-try:
+if TYPE_CHECKING:
     from scripts.publication_provenance import is_verified_main_ifs_source, load_manifest, publication_timing_error
-except ModuleNotFoundError:
-    from publication_provenance import is_verified_main_ifs_source, load_manifest, publication_timing_error
+else:
+    _provenance = importlib.import_module(
+        f"{__package__}.publication_provenance" if __package__ else "publication_provenance"
+    )
+    is_verified_main_ifs_source = _provenance.is_verified_main_ifs_source
+    load_manifest = _provenance.load_manifest
+    publication_timing_error = _provenance.publication_timing_error
 
 if __package__:
     from .city_s106_exception import city_s106_exception_key
