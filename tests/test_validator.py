@@ -17,6 +17,7 @@ from scripts.extract_and_validate import (
     _amount_in_pound_million_cell,
     _city_amount_in_cited_row,
     _expected_funding_stream_for_raw,
+    _expected_measure_for_raw,
     _greenwich_transport_amount_in_prose,
     _richmond_cil_balance_after_placeholders,
     extract_docx_pages_with_table_breaks,
@@ -459,6 +460,9 @@ def test_raw_expected_funding_stream_respects_ncil_and_headline_fields() -> None
     assert _expected_funding_stream_for_raw({}, "cil.para_1b_receipts_in_year") == "Borough_CIL"
     assert _expected_funding_stream_for_raw({}, "s106.para_3f_spent_in_year") == "S106"
     assert _expected_funding_stream_for_raw({"funding_stream": "S278"}, "pot[0]") == "S278"
+    assert _expected_measure_for_raw("cil.para_1a_demand_notices_issued") == "demand_notices"
+    assert _expected_measure_for_raw("s106.para_3b_received_in_year") == "receipts"
+    assert _expected_measure_for_raw("cil.para_1l_i_retained_in_year_strategic") == "retained"
 
 
 def _money(
@@ -882,6 +886,20 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
 
     ok_clean, errs_clean, _ = validate_record(rec, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest)
     assert ok_clean is True, errs_clean
+    wrong_measure = copy.deepcopy(rec)
+    demand_notices = wrong_measure["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]
+    demand_notices["amount_gbp"] = 300_000.0
+    demand_notices["citation"].update(
+        verbatim_row_label="Total CIL expenditure", raw_cell_text="£300,000.00"
+    )
+    ok_measure, measure_errors, _ = validate_record(
+        wrong_measure, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=manifest
+    )
+    assert not ok_measure
+    assert any(
+        "para_1a_demand_notices_issued" in error and "expected_measure='demand_notices'" in error
+        for error in measure_errors
+    ), measure_errors
     mayoral_html_content = (
         "<html><body>"
         + table.replace("<table id='table1'>", "<table id='table1'><caption>Mayoral CIL receipts (£)</caption>")
