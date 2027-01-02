@@ -326,13 +326,29 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 after = compact_text[m.end() + m_ill.end() : m.end() + m_ill.end() + 40]
             elif (
                 re.match(r"^[a-z0-9_]", after)
-                or re.match(r"^\s*(?:k|m|mn|bn|b|million|billion|thousand)\b", after)
+                or re.match(r"^\s*(?:k|m|mn|bn|million|billion|thousand)\b", after)
+                or (
+                    re.match(r"^\s*b\b", after)
+                    and not (
+                        "," in c_low
+                        and re.match(r"^\s+b\s+(?:total\s+amount|total\s+value|summary\s+details)\b", after)
+                    )
+                )
                 or ("." not in c_low and re.match(r"^\s\d{3}(?!\d)", after))
             ):
                 continue
             if re.match(r"^\s*(?:%|per\s+cent\b|percent\b)", after):
                 continue
-            if re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()]) and re.match(r"^\d{3}(?:[.,]|$)", c_low):
+            prior_ctx = compact_text[max(0, m.start() - 12) : m.start()]
+            is_distinct_prior_cell = bool(
+                "," in c_low
+                and re.search(r"(?:(?:19|20)\d{2}|\.\d{2}|[a-z]+\s+\d)\s+$", prior_ctx)
+            )
+            if (
+                not is_distinct_prior_cell
+                and re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()])
+                and re.match(r"^\d{3}(?:[.,]|$)", c_low)
+            ):
                 continue
             if amount > 0:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
