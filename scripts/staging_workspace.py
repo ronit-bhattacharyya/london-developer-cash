@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import importlib
 import os
 import re
 import shutil
 import time
 import uuid
 from pathlib import Path
-from typing import Iterator
+from types import ModuleType
+from typing import Any, Iterator
+
+
+def _module_attribute(module: ModuleType, name: str) -> Any:
+    return getattr(module, name)
 
 
 @contextlib.contextmanager
@@ -26,13 +32,14 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
             handle.write(b"0")
             handle.flush()
         acquired = False
+        lock_module = importlib.import_module("msvcrt" if os.name == "nt" else "fcntl")
         if os.name == "nt":
-            import msvcrt
-
             while not acquired:
                 handle.seek(0)
                 try:
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    _module_attribute(lock_module, "locking")(
+                        handle.fileno(), _module_attribute(lock_module, "LK_NBLCK"), 1
+                    )
                     acquired = True
                 except OSError as exc:
                     if not blocking:
@@ -42,11 +49,11 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
                         raise
                     time.sleep(0.1)
         else:
-            import fcntl
-
-            flags = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)  # type: ignore[attr-defined]
+            flags = _module_attribute(lock_module, "LOCK_EX") | (
+                0 if blocking else _module_attribute(lock_module, "LOCK_NB")
+            )
             try:
-                fcntl.flock(handle.fileno(), flags)  # type: ignore[attr-defined]
+                _module_attribute(lock_module, "flock")(handle.fileno(), flags)
                 acquired = True
             except BlockingIOError:
                 yield False
@@ -57,9 +64,13 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
             if acquired:
                 if os.name == "nt":
                     handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    _module_attribute(lock_module, "locking")(
+                        handle.fileno(), _module_attribute(lock_module, "LK_UNLCK"), 1
+                    )
                 else:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)  # type: ignore[attr-defined]
+                    _module_attribute(lock_module, "flock")(
+                        handle.fileno(), _module_attribute(lock_module, "LOCK_UN")
+                    )
 
 
 def reclaim_abandoned_stages(data_dir: Path) -> None:
