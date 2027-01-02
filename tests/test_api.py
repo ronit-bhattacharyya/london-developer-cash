@@ -11,7 +11,7 @@ import api.main as api_main
 import pytest
 from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
-from scripts.retrieval_engine import build_index
+from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
