@@ -83,7 +83,7 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|contributions?\s+from|(?:collected|received|remitted|paid)\s+for\s+(?:the\s+)?(?:mayor|tfl)|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
+    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|contributions?\s+from|(?:collected|received|remitted|paid)\s+for\s+(?:the\s+)?(?:mayor|tfl|gla|greater\s+london\s+authority)|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl|gla|greater\s+london\s+authority)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|greater\s+london\s+authority))\b",
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
@@ -108,7 +108,7 @@ _MCIL_RELATIVE_INCLUSION_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_CROSS_CLAUSE_INCLUSION_RE = re.compile(
-    r";\s*(?:it|that|(?:its|their)\s+(?:receipts?|funds?|amounts?)|mcil\d?|mayoral\s+cil)\s+(?:(?:is|are|remains?|still)\s+)?included\s+in\s+this\s+total\b",
+    r"[;.]\s*(?:however[,]?\s+)?(?:it|that|(?:its|their)\s+(?:receipts?|funds?|amounts?)|mcil\d?|mayoral\s+cil)\s+(?:(?:is|are|remains?|still)\s+)?included\s+in\s+this\s+total\b",
     re.IGNORECASE,
 )
 
