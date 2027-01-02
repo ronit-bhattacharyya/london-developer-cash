@@ -83,16 +83,17 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=no_allowlist_manifest, audit_strict=True)
     assert not ok and any("HTML bundle requires matching source and manifest provenance" in error for error in errors)
 
-    later_source_path = raw / "E09000099" / "later.csv"
-    later_source_path.write_text("income £999", encoding="utf-8")
-    later_source = {
-        "url": A, "file_type": "csv", "local_path": "raw/E09000099/later.csv",
-        "sha256": hashlib.sha256(later_source_path.read_bytes()).hexdigest(),
+    subpage_forgery_path = raw / "E09000099" / "subpage.html"
+    subpage_forgery_path.write_text(_page(A, "income £111"), encoding="utf-8")
+    subpage_forgery = {
+        "url": A, "file_type": "html", "local_path": "raw/E09000099/subpage.html",
+        "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
-    collision_record = copy.deepcopy(record)
-    collision_record["source_documents"] = [source, later_source]
-    ok, errors, _ = validate_record(collision_record, raw_dir=raw, manifest=manifest, audit_strict=True)
-    assert not ok and any("source URL collision" in error for error in errors)
+    for sources in ([subpage_forgery], [source, subpage_forgery]):
+        forged_record = copy.deepcopy(record)
+        forged_record["source_documents"] = sources
+        ok, errors, _ = validate_record(forged_record, raw_dir=raw, manifest=manifest, audit_strict=True)
+        assert not ok and any("manifest subpage URL must be registered" in error for error in errors)
     root_alias_path = raw / "E09000099" / "root-alias.csv"
     root_alias_path.write_text("income £111", encoding="utf-8")
     root_alias = {

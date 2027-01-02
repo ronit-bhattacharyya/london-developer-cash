@@ -801,12 +801,18 @@ def validate_record(
         docs = data.get("source_documents") or []
         pages_by_url: dict[str, tuple[str, dict[int | str, str]]] = {}
         bundle_root_urls: set[str] = set()
+        manifest_entry_for_lpa = manifest.get(lpa_code) if isinstance(manifest, dict) else None
+        subpage_urls = manifest_entry_for_lpa.get("subpage_urls") if isinstance(manifest_entry_for_lpa, dict) else None
+        manifest_subpage_urls = {url for url in subpage_urls if isinstance(url, str)} if isinstance(subpage_urls, list) else set()
 
-        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]]) -> None:
+        def _register_source_url(source_url: str, source_entry: tuple[str, dict[int | str, str]], *, bundled_page: bool = False) -> None:
             if not source_url:
                 return
             if source_url in bundle_root_urls:
                 emit_audit(f"[H1.2] bundle root URL cannot be used as citation evidence: {source_url}")
+                return
+            if source_url in manifest_subpage_urls and not bundled_page:
+                emit_audit(f"[H1.2] manifest subpage URL must be registered from its verified bundle: {source_url}")
                 return
             if source_url in pages_by_url:
                 emit_audit(f"[H1.2] source URL collision with an already verified source: {source_url}")
@@ -918,7 +924,7 @@ def validate_record(
                         raise ValueError("HTML bundle page collides with another source URL")
                     for page_url, html in bundled_pages.items():
                         text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
-                        _register_source_url(page_url, ("html", {"all": text, "html": html}))
+                        _register_source_url(page_url, ("html", {"all": text, "html": html}), bundled_page=True)
                 except ValueError as exc:
                     emit_audit(f"[H1.2] source_documents[{doc_idx}]: {exc}")
             else:
