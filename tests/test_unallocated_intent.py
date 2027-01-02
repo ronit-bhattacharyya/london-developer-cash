@@ -44,6 +44,7 @@ def engine(tmp_path: Path):
     "cycling funds not yet spent",
     "cycling funds yet to be spent",
     "cycling funds not spent",
+    "cycling funds not spent and not spent",
     "cycling funds have not been spent",
     "cycling funds are not currently spent",
     "cycling funds haven't been spent",

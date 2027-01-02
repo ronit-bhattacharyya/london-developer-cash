@@ -682,10 +682,10 @@ class LCCRetrievalEngine:
             negated_spent = list(SPENT_NEGATION_QUERY_RE.finditer(status_query))
 
             def has_positive_status_term(term: str, negations: list[re.Match[str]]) -> bool:
-                return any(
-                    not any(negation.start() <= word.start() < negation.end() for negation in negations)
-                    for word in re.finditer(rf"\b{term}\b", status_query, re.IGNORECASE)
-                )
+                for word in re.finditer(rf"\b{term}\b", status_query, re.IGNORECASE):
+                    if not any(negation.start() <= word.start() < negation.end() for negation in negations):
+                        return True
+                return False
 
             if negated_unallocated:
                 clauses.append("status != 'unallocated'")
