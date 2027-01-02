@@ -30,9 +30,9 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .city_s106_exception import is_verified_city_s106_spend
+    from .city_s106_exception import city_s106_exception_key
 else:
-    from city_s106_exception import is_verified_city_s106_spend
+    from city_s106_exception import city_s106_exception_key
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
@@ -358,17 +358,20 @@ def build_index(
         if rec["compliance_status"] == "missing_2025_26" or needs_review:
             continue
 
+        seen_city_s106_keys: set[tuple[str, float]] = set()
         for idx, pot in enumerate(rec.get("transport_and_active_travel_pots") or []):
             cit = pot.get("citation") or {}
             # Enforce hard citation and MCIL guardrails at index time
             if not cit.get("source_url") or cit.get("page_number") in (None, "") or not cit.get("verbatim_row_label"):
                 continue
             check_blob = f"{pot.get('description', '')} {cit.get('verbatim_row_label', '')}"
-            if _is_mcil_contaminated(check_blob) and not is_verified_city_s106_spend(
-                code, rec.get("source_documents") or [], pot
-            ):
-                skipped_mcil += 1
-                continue
+            if _is_mcil_contaminated(check_blob):
+                exc_key = city_s106_exception_key(code, rec.get("source_documents") or [], pot)
+                if exc_key is not None and exc_key not in seen_city_s106_keys:
+                    seen_city_s106_keys.add(exc_key)
+                else:
+                    skipped_mcil += 1
+                    continue
 
             nearest_hs_id = None
             nearest_hs_name = None

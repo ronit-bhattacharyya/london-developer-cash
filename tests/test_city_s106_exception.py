@@ -9,7 +9,14 @@ from pathlib import Path
 
 import pytest
 from eval.eval_retrieval import evaluate
-from scripts.city_s106_exception import DESCRIPTION, LABEL, SOURCE, TABLE, is_verified_city_s106_spend
+from scripts.city_s106_exception import (
+    DESCRIPTION,
+    LABEL,
+    SOURCE,
+    TABLE,
+    city_s106_exception_key,
+    is_verified_city_s106_spend,
+)
 from scripts.extract_and_validate import validate_record
 from scripts.retrieval_engine import build_index
 
@@ -86,16 +93,18 @@ def test_matching_name_alone_does_not_bypass_mcil_guard(change: str) -> None:
 def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path) -> None:
     record = _city()
     rows = _cited_spend_rows()
+    dup = copy.deepcopy(rows[0])
     fake = copy.deepcopy(rows[0])
     fake["funding_stream"] = "Borough_CIL"
-    record["transport_and_active_travel_pots"] = rows + [fake]
+    assert city_s106_exception_key(record["lpa_code"], record["source_documents"], rows[0]) == ("27", 12796.34)
+    record["transport_and_active_travel_pots"] = rows + [dup, fake]
     record["reconciliation_checks"]["needs_human_review"] = False
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     (parsed / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
     db = tmp_path / "index.db"
     result = build_index(parsed, ROOT / "config/london_lpas.csv", ROOT / "config/lcc_danger_hotspots_2026.json", db)
-    assert result["skipped_mcil"] == 1
+    assert result["skipped_mcil"] == 2
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM pots WHERE status = 'spent_in_year'").fetchone()[0] == 2
         assert conn.execute("SELECT COUNT(*) FROM pots WHERE status IN ('unallocated', 'allocated_unspent')").fetchone()[0] == 0
@@ -104,5 +113,6 @@ def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path) -> 
                                             "borough": "City of London", "expected_lpa_code": "E09000001",
                                             "expected_pot_ids": ["E09000001-POT-001", "E09000001-POT-002"]}]}), encoding="utf-8")
     report = evaluate(db, golden)
-    assert report["metrics"]["mayoral_cil_contamination"] == 0
+    # Without an evaluator exemption, the gate fails closed on any Crossrail string in search results.
+    assert report["metrics"]["mayoral_cil_contamination"] == 1.0
     assert report["metrics"]["recall_at_5"] == 1

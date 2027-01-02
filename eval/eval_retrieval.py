@@ -24,7 +24,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from city_s106_exception import is_cited_city_s106_spend  # noqa: E402
 from retrieval_engine import MCIL_DENYLIST, LCCRetrievalEngine  # noqa: E402
 
 GATES = {
@@ -39,7 +38,7 @@ GATES = {
 }
 
 
-def evaluate(db_path: Path, golden_path: Path) -> dict:
+def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path | None = None) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
 
@@ -103,9 +102,7 @@ def evaluate(db_path: Path, golden_path: Path) -> dict:
                 if cit.get("source_url") and cit.get("page_number") not in (None, "") and cit.get("verbatim_row_label"):
                     citation_pass += 1
                 blob = f"{h.get('description', '')} {cit.get('verbatim_row_label', '')}".lower()
-                if any(bad in blob for bad in MCIL_DENYLIST) and not is_cited_city_s106_spend(
-                    h.get("lpa_code", ""), h
-                ):
+                if any(bad in blob for bad in MCIL_DENYLIST):
                     mcil_hits += 1
 
             # Recall@5 and MRR

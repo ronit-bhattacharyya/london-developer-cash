@@ -14,11 +14,15 @@ TABLE = "Table 6 – Details of S106 spend in 2025-26"
 DESCRIPTION = "S106 expenditure on Crossrail Moorgate urban integration; not an unspent balance."
 
 
+def _expected_amount_for_page(page: str) -> float | None:
+    return {"27": 12796.34, "28": 4762.67}.get(page)
+
+
 def is_cited_city_s106_spend(lpa_code: str, pot: dict[str, Any]) -> bool:
     """Identify the exact source-backed rows in an indexed search result."""
     cit = pot.get("citation") or {}
     page = str(cit.get("page_number") or "")
-    amount_by_page = {"27": 12796.34, "28": 4762.67}
+    expected = _expected_amount_for_page(page)
     return (
         lpa_code == "E09000001"
         and pot.get("funding_stream") == "S106"
@@ -28,9 +32,18 @@ def is_cited_city_s106_spend(lpa_code: str, pot: dict[str, Any]) -> bool:
         and cit.get("source_url") == SOURCE
         and cit.get("table_ref") == TABLE
         and cit.get("verbatim_row_label") == LABEL
-        and page in amount_by_page
-        and pot.get("amount_gbp") == amount_by_page[page]
+        and expected is not None
+        and pot.get("amount_gbp") == expected
     )
+
+
+def city_s106_exception_key(lpa_code: str, documents: list[dict[str, Any]], pot: dict[str, Any]) -> tuple[str, float] | None:
+    """Return a unique (page, amount) key when a pot matches the pinned exception."""
+    if not is_verified_city_s106_spend(lpa_code, documents, pot):
+        return None
+    page = str((pot.get("citation") or {}).get("page_number") or "")
+    amount = _expected_amount_for_page(page)
+    return (page, amount) if amount is not None else None
 
 
 def is_verified_city_s106_spend(lpa_code: str, documents: list[dict[str, Any]], pot: dict[str, Any]) -> bool:
