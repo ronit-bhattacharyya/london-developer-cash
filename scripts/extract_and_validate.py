@@ -886,7 +886,7 @@ def validate_record(
             errors.append(
                 f"pots_verified_for_search=true is invalid for compliance_status={status!r}"
             )
-        if any(str(f).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:") for f in recon_flags):
+        if any(str(f).strip().upper().startswith("AUTO_QUARANTINED_FOR_VERIFICATION:") for f in recon_flags):
             errors.append(
                 "pots_verified_for_search=true cannot coexist with AUTO_QUARANTINED_FOR_VERIFICATION flags"
             )

@@ -438,6 +438,12 @@
     const UNKNOWN_FIGURE = "Unknown";
     let activeFoiCode = null;
     const isLegacy = (b) => Boolean(b && b.compliance_status === "legacy_transition");
+    const needsHumanReview = (b) => Boolean(b.needs_human_review);
+    const isQuarantined = (b) =>
+      b.compliance_status !== "legacy_transition" && Boolean(typeof b.quarantined === "boolean" ? b.quarantined : (!b.pots_verified_for_search && needsHumanReview(b)));
+    const isHeadlineQuarantined = (b) =>
+      b.compliance_status !== "legacy_transition" &&
+      Boolean(b.headline_quarantined && !isQuarantined(b));
     const formatHeadline = (b, v) => {
       if (!b || isLegacy(b) || isQuarantined(b) || isHeadlineQuarantined(b) || b.compliance_status === "missing_2025_26" || parseMoney(v) === null) return UNKNOWN_FIGURE;
       return gbp(v);
@@ -454,12 +460,6 @@
       return `${text}\n\n${sender}`;
     };
 
-    const needsHumanReview = (b) => Boolean(b.needs_human_review);
-    const isQuarantined = (b) =>
-      b.compliance_status !== "legacy_transition" && Boolean(typeof b.quarantined === "boolean" ? b.quarantined : (!b.pots_verified_for_search && needsHumanReview(b)));
-    const isHeadlineQuarantined = (b) =>
-      b.compliance_status !== "legacy_transition" &&
-      Boolean(b.headline_quarantined && !isQuarantined(b));
     const statusBadge = (b) => {
       const labels = {
         published_on_time: b.publication_date ? "Published on time" : "Published",

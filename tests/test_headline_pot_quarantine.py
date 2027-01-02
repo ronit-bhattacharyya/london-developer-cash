@@ -142,6 +142,11 @@ def test_validator_rejects_unsafe_pots_verified_combinations(tmp_path: Path) -> 
     ok, errs, _ = validate_record(rec, SCHEMA, raw_dir=raw_dir, manifest=manifest)
     assert not ok and any("AUTO_QUARANTINED_FOR_VERIFICATION" in e for e in errs)
 
+    # Case-insensitive and stripped prefix check prevents mangled-flag bypass.
+    rec["reconciliation_checks"]["flags"] = ["  Auto_Quarantined_For_Verification: mismatch"]
+    ok, errs, _ = validate_record(rec, SCHEMA, raw_dir=raw_dir, manifest=manifest)
+    assert not ok and any("AUTO_QUARANTINED_FOR_VERIFICATION" in e for e in errs)
+
     rec["reconciliation_checks"]["flags"] = []
     rec["compliance_status"] = "missing_2025_26"
     ok, errs, _ = validate_record(rec, SCHEMA, raw_dir=raw_dir, manifest=manifest)
@@ -272,13 +277,13 @@ def test_build_index_fails_closed_on_auto_q_unverified_self_claim_and_handles_he
     parsed_dir.mkdir()
     manifest: dict[str, dict[str, object]] = {}
 
-    # 1. Invalid auto-quarantine combo (needs_human_review=False, pots_verified_for_search=True, AUTO_QUARANTINED flag)
+    # 1. Invalid auto-quarantine combo (mixed-case + leading whitespace AUTO_QUARANTINED flag)
     auto_bad = _make_html_fixture(raw_dir, manifest, "E09000028", "Southwark", "southwark.gov.uk")
     auto_bad["reconciliation_checks"].update(
         needs_human_review=False,
         headline_needs_review=True,
         pots_verified_for_search=True,
-        flags=["AUTO_QUARANTINED_FOR_VERIFICATION: [H1.2] mismatch"],
+        flags=["  Auto_Quarantined_For_Verification: [H1.2] mismatch"],
     )
     (parsed_dir / "E09000028.json").write_text(json.dumps(auto_bad), encoding="utf-8")
 

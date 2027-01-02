@@ -436,7 +436,7 @@ def build_index(
             main_url = docs[0]["url"] if docs else None
 
         flags_list = list(recon.get("flags") or [])
-        has_auto_q = any(str(f).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:") for f in flags_list)
+        has_auto_q = any(str(f).strip().upper().startswith("AUTO_QUARANTINED_FOR_VERIFICATION:") for f in flags_list)
         needs_review = 1 if (recon.get("needs_human_review") or has_auto_q) else 0
         headline_review = 1 if (recon.get("headline_needs_review") is True or needs_review == 1) else 0
         is_published = rec["compliance_status"] in ("published_on_time", "published_late", "published_date_unknown")
