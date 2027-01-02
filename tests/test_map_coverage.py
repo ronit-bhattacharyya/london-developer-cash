@@ -223,7 +223,7 @@ assert.strictEqual(byLpa['E09000032'].total_gbp, 24345000);
 assert.strictEqual(byLpa['E09000032'].fill_tier, 'tier4');
 assert.strictEqual(byLpa['E09000005'].fill_tier, 'tier4');
 assert.strictEqual(byLpa['E09000007'].fill_tier, 'missing_ifs');
-assert.match(ctx.buildBoroughPopupHtml(byLpa['E09000032']), /£24,345,000[\s\S]*Site-specific pins[\s\S]*Borough-wide \/ unmapped pools/);
+assert.match(ctx.buildBoroughPopupHtml(byLpa['E09000032']), /£24,345,000[\s\S]*Mapped pins[\s\S]*Borough-wide \/ unmapped pools/);
 assert.match(ctx.buildBoroughPopupHtml(byLpa['E09000007']), /2025\/26 IFS Missing[\s\S]*Zero figures are fabricated/);
 get('mapShowPins').checked = false; ctx.updateMapView(false);
 assert.strictEqual(vis['pots-circles'], 'none'); assert.strictEqual(vis['boroughs-fill'], 'visible');

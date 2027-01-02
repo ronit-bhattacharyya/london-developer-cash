@@ -815,7 +815,7 @@
         </div>
         <div class="map-layer-toggles">
           <label class="map-toggle-label" for="mapShowChoropleth"><input type="checkbox" id="mapShowChoropleth" checked /> Borough shading (all verified funding, incl. borough-wide pools)</label>
-          <label class="map-toggle-label" for="mapShowPins"><input type="checkbox" id="mapShowPins" checked /> Site-specific pins</label>
+          <label class="map-toggle-label" for="mapShowPins"><input type="checkbox" id="mapShowPins" checked /> Mapped pins</label>
           <span style="margin-left:auto; color:var(--subtle);">Click any borough for full breakdown &bull; Click any pin for PDF citation</span>
         </div>
         <div id="mapCanvas"></div>
@@ -1839,7 +1839,7 @@
       } else {
         bodyHtml = `<div style="font-size:19px;font-weight:800;color:var(--brand);margin:4px 0 2px;">${gbp(Number(b.total_gbp || 0))}</div>`
           + `<div style="font-size:11px;color:var(--subtle);margin-bottom:6px;">Total verified transport funding matching active filters</div>`
-          + `<div style="display:grid;gap:3px;font-size:11.5px;padding:6px 8px;background:var(--surface-alt);border:1px solid var(--border);border-radius:7px;margin-bottom:8px;"><div><strong>Site-specific pins:</strong> ${Number(b.mapped_count || 0)} (${gbp(Number(b.mapped_gbp || 0))})</div><div><strong>Borough-wide / unmapped pools:</strong> ${Number(b.unmapped_count || 0)} (${gbp(Number(b.unmapped_gbp || 0))})</div></div>`
+          + `<div style="display:grid;gap:3px;font-size:11.5px;padding:6px 8px;background:var(--surface-alt);border:1px solid var(--border);border-radius:7px;margin-bottom:8px;"><div><strong>Mapped pins:</strong> ${Number(b.mapped_count || 0)} (${gbp(Number(b.mapped_gbp || 0))})</div><div><strong>Borough-wide / unmapped pools:</strong> ${Number(b.unmapped_count || 0)} (${gbp(Number(b.unmapped_gbp || 0))})</div></div>`
           + `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><button type="button" class="btn btn-sm act-map-filter-lpa" data-lpa-code="${esc(b.lpa_code)}" style="padding:4px 9px;font-size:11px;">Filter map &amp; table</button><button type="button" class="btn btn-sm btn-outline act-map-open-search" data-lpa-name="${esc(b.lpa_name)}" style="padding:4px 9px;font-size:11px;">Browse all pots &rarr;</button></div>`;
       }
       return `<div><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin-bottom:4px;"><strong style="font-size:14px;">${esc(b.lpa_name)}</strong>${badge}</div>${bodyHtml}</div>`;
@@ -2189,7 +2189,7 @@
       const qCnt = mapBoroughMeta.filter((b) => b.map_category === "quarantined").length;
       const covNote = !bFilter && (missingCnt || qCnt) ? ` • ${missingCnt} IFS missing • ${qCnt} under review` : "";
       document.getElementById("mapSummary").textContent =
-        `${gbp(mappedSum + unmappedSum)} total across ${fundedLpas} LPA${fundedLpas === 1 ? "" : "s"} (${filteredPots.length} site pin${filteredPots.length === 1 ? "" : "s"} ${gbp(mappedSum)} • ${unmappedRecords.length} wide/unmapped ${gbp(unmappedSum)} • ${filteredHs.length} Hotspots${covNote})`;
+        `${gbp(mappedSum + unmappedSum)} total across ${fundedLpas} LPA${fundedLpas === 1 ? "" : "s"} (${filteredPots.length} mapped pin${filteredPots.length === 1 ? "" : "s"} ${gbp(mappedSum)} • ${unmappedRecords.length} wide/unmapped ${gbp(unmappedSum)} • ${filteredHs.length} Hotspots${covNote})`;
 
       renderMapUnmappedTable(filteredPots, unmappedRecords);
       if (!state.map) return;
