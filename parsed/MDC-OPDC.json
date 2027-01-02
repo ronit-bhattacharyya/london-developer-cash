@@ -48,6 +48,17 @@
         "verbatim_row_label": "no OPDC CIL was collected prior to the reporting period"
       }
     },
+    "para_1d_prior_receipts_allocated_in_year": {
+      "amount_gbp": 0.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
+        "page_number": 7,
+        "table_ref": "Section 2, Para 2.7",
+        "verbatim_row_label": "no OPDC CIL funds have been allocated or spent as yet."
+      }
+    },
     "para_1e_expenditure_in_year": {
       "amount_gbp": 0.0,
       "reporting_basis": "in_year",
@@ -71,14 +82,14 @@
       }
     },
     "para_1g_iii_admin_expenses": {
-      "amount_gbp": 3075.17,
+      "amount_gbp": 0.0,
       "reporting_basis": "in_year",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 7,
-        "table_ref": "Section 2, Para 2.4",
-        "verbatim_row_label": "£3,075.17 (5%) will be ringfenced for administrative costs"
+        "table_ref": "Section 2, Para 2.7",
+        "verbatim_row_label": "no OPDC CIL funds have been allocated or spent as yet."
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -131,69 +142,74 @@
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
-      "amount_gbp": 5238547.12,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Secured in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Secured in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":5238547.12,\"measurement_note\":\"secured-in-year commitment attribution; not cash custody\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":5225707.12,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Secured in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":12840.0,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Secured in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3b_received_in_year": {
-      "amount_gbp": 13431619.2,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Received in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Received in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":13431619.2,\"measurement_note\":\"received-in-year source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":10997949.63,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":2433669.57,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": 19835782.59,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.2: S106 Summary (prior to reporting year 2025/26)",
-        "verbatim_row_label": "Received prior to 2025/26, remaining unallocated — Total S106 funds"
-      }
+        "table_ref": "Table 3.2: S106 Summary (prior to reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Received prior to 2025/26, remaining unallocated"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":19835782.59,\"measurement_note\":\"prior-received unallocated source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":12741132.15,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\",\"table_ref\":\"Table 3.2; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":7094650.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Received prior to 2025/26, remaining unallocated\",\"table_ref\":\"Table 3.2; host borough delegated authority column\"}}]}"
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": 2053063.55,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Allocated (Unspent) in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Allocated (Unspent) in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":2053063.55,\"measurement_note\":\"allocated-unspent source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":682902.44,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1370161.11,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Allocated (Unspent) in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3f_spent_in_year": {
-      "amount_gbp": 8675561.06,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Spent in 2025/26 — Total S106 funds"
-      }
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Spent in 2025/26"
+      },
+      "derivation_note": "{\"geographic_scope\":\"OPDC_area\",\"additive_across_authorities\":false,\"reported_total_gbp\":8675561.06,\"measurement_note\":\"spent-in-year source column split\",\"source_breakdown\":[{\"holder_column\":\"S106 funds received by OPDC\",\"amount_gbp\":7644692.82,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Spent in 2025/26\",\"table_ref\":\"Table 3.1; OPDC column\"}},{\"holder_column\":\"S106 funds held by host borough under delegated authority\",\"amount_gbp\":1030868.24,\"citation\":{\"source_url\":\"https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf\",\"page_number\":15,\"verbatim_row_label\":\"Spent in 2025/26\",\"table_ref\":\"Table 3.1; host borough delegated authority column\"}}]}"
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 39554293.58,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 15,
-        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26)",
-        "verbatim_row_label": "Retained at the end of 2025/26 — Total S106 funds"
+        "table_ref": "Table 3.1: S106 Summary (reporting year 2025/26); total S106 funds column",
+        "verbatim_row_label": "Retained at the end of 2025/26"
       }
     }
   },
@@ -201,16 +217,16 @@
     {
       "funding_stream": "S106",
       "category": "cycling_active_travel",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 73114.68,
       "planning_ref": "SSP 2530",
       "site_address": "Victoria Road and Old Oak Lane, North Acton",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Improving walking and cycling conditions on Victoria Road and Old Oak Lane as a short-to-medium term measure ahead of future Old Oak Masterplan highways improvements (£73,114.68 allocated, £0.00 spent).",
+      "description": "[OPDC boundary overlap unverified] Improving walking and cycling conditions on Victoria Road and Old Oak Lane as a short-to-medium term measure ahead of future Old Oak Masterplan highways improvements (£73,114.68 allocated, £0.00 spent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 30,
@@ -221,16 +237,16 @@
     {
       "funding_stream": "S106",
       "category": "cycling_active_travel",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 20978.56,
       "planning_ref": "SSP 2514",
       "site_address": "North Acton Gyratory",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Feasibility and design work to explore improvements to walking, cycling, road safety and public realm around the North Acton Gyratory (£109,001.51 allocated, £88,022.95 spent, £20,978.56 unspent).",
+      "description": "[OPDC boundary overlap unverified] Feasibility and design work to explore improvements to walking, cycling, road safety and public realm around the North Acton Gyratory (£109,001.51 allocated, £88,022.95 spent, £20,978.56 unspent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 27,
@@ -241,16 +257,16 @@
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 81879.0,
       "planning_ref": "SSP 2526",
       "site_address": "Park Royal underpass and Masons Green Lane",
       "postcode": null,
-      "ward": "Park Royal / North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "Park Royal / North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Public realm improvements to the Park Royal underpass area and along Masons Green Lane, including public artwork and enhanced CCTV (£130,000 allocated, £48,121 spent, £81,879 unspent).",
+      "description": "[OPDC boundary overlap unverified] Public realm improvements to the Park Royal underpass area and along Masons Green Lane, including public artwork and enhanced CCTV (£130,000 allocated, £48,121 spent, £81,879 unspent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 29,
@@ -261,16 +277,16 @@
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 79219.54,
       "planning_ref": "SSP 2527",
       "site_address": "North Acton Playing Field and Acton Cemetery",
       "postcode": null,
-      "ward": "North Acton / East Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton / East Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Improving the footpath network in Acton Cemetery, hedge planting for biodiversity, and playground/sports pitch irrigation at North Acton Playing Fields (£121,355.90 allocated, £42,136.36 spent, £79,219.54 unspent).",
+      "description": "[OPDC boundary overlap unverified] Improving the footpath network in Acton Cemetery, hedge planting for biodiversity, and playground/sports pitch irrigation at North Acton Playing Fields (£121,355.90 allocated, £42,136.36 spent, £79,219.54 unspent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 30,
@@ -281,16 +297,16 @@
     {
       "funding_stream": "S106",
       "category": "highways_junctions",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 49433.41,
       "planning_ref": "SSP 2510",
       "site_address": "Wesley Estate / Park Royal Industrial CPZ",
       "postcode": null,
-      "ward": "Park Royal (LB Ealing / Brent OPDC boundary — exclude from E09000009 totals)",
+      "ward": "Park Royal / Wesley Estate (OPDC; relationship to borough-held delegated funds unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Reviewing the Wesley Estate CPZ in light of displaced industrial traffic from Park Royal and exploring improvements to the new Park Royal Industrial CPZ (£49,433.41 allocated, £0.00 spent).",
+      "description": "[OPDC_SSP_2510_OVERLAP_UNVERIFIED] The OPDC IFS reports £49,433.41 allocated and £0.00 spent for the Wesley Estate / Park Royal Industrial CPZ; the relationship to borough-held funds is unverified. Do not exclude borough records or assume duplication without agreement-level matching.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 26,
@@ -301,16 +317,16 @@
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 40000.0,
       "planning_ref": "SSP 2515",
       "site_address": "North Acton Square and Victoria Road",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Installation of CCTV infrastructure in and around North Acton Square and Victoria Road to enhance public safety and security (£40,000 allocated, £0.00 spent).",
+      "description": "[OPDC boundary overlap unverified] Installation of CCTV infrastructure in and around North Acton Square and Victoria Road to enhance public safety and security (£40,000 allocated, £0.00 spent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 27,
@@ -321,16 +337,16 @@
     {
       "funding_stream": "S106",
       "category": "healthy_streets_public_realm",
-      "status": "allocated_unspent",
+      "status": "unverified",
       "amount_gbp": 37680.76,
       "planning_ref": "SSP 2518",
       "site_address": "Harlesden Canalside (Grand Union Canal)",
       "postcode": null,
-      "ward": "Harlesden & Kensal Green (LB Brent / OPDC boundary — exclude from E09000005 totals)",
+      "ward": "Harlesden & Kensal Green (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-BRENT OVERLAP: E09000005 — do not double-count] Completing works at Harlesden Canalside, including improvements to boater facilities, utility connections and public seating (£37,680.76 allocated, £0 spent).",
+      "description": "[OPDC boundary overlap unverified] Completing works at Harlesden Canalside, including improvements to boater facilities, utility connections and public seating (£37,680.76 allocated, £0 spent).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 28,
@@ -346,11 +362,11 @@
       "planning_ref": "24/0176/FULOPDC",
       "site_address": "1 Lakeside Drive, London, NW10 7HQ",
       "postcode": "NW10 7HQ",
-      "ward": "Stonebridge (LB Brent / OPDC boundary — exclude from E09000005 totals)",
+      "ward": "Stonebridge (OPDC; borough contribution match unverified)",
       "lat": 51.529752,
       "lon": -0.283946,
       "clawback_expiry_date": null,
-      "description": "[OPDC-BRENT OVERLAP: E09000005 — do not double-count] Healthy Streets and Public Realm Contribution secured in S106 agreement signed 30 June 2025.",
+      "description": "[OPDC boundary overlap unverified] Healthy Streets and Public Realm Contribution secured in S106 agreement signed 30 June 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 18,
@@ -366,11 +382,11 @@
       "planning_ref": "25/0071/VAROPDC",
       "site_address": "628 Western Avenue, London, W3 0TA",
       "postcode": "W3 0TA",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.527286,
       "lon": -0.283145,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Public Realm Improvements Contribution (uplift) secured in Deed of Variation signed 24 October 2025.",
+      "description": "[OPDC boundary overlap unverified] Public Realm Improvements Contribution (uplift) secured in Deed of Variation signed 24 October 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 18,
@@ -386,11 +402,11 @@
       "planning_ref": "24/0051/FUMOPDC",
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Short Stay Cycle Parking Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified] Short Stay Cycle Parking Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -406,11 +422,11 @@
       "planning_ref": "24/0051/FUMOPDC",
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] North Acton Gyratory Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified] North Acton Gyratory Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -426,11 +442,11 @@
       "planning_ref": "24/0051/FUMOPDC",
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] North Acton Station Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified] North Acton Station Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -446,11 +462,11 @@
       "planning_ref": "24/0051/FUMOPDC",
       "site_address": "4 Portal Way, London, W3 6RT",
       "postcode": "W3 6RT",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.520911,
       "lon": -0.261806,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Bus Contribution secured in S106 agreement signed 4 December 2025.",
+      "description": "[OPDC boundary overlap unverified] Bus Contribution secured in S106 agreement signed 4 December 2025.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 19,
@@ -466,11 +482,11 @@
       "planning_ref": "25/0011/FUMOPDC",
       "site_address": "Woodward Building A, 1 Victoria Road, North Acton, W3 6AR",
       "postcode": "W3 6AR",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.523022,
       "lon": -0.262274,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Public Transport Contribution (North Acton Station) secured in S106 agreement signed 26 March 2026.",
+      "description": "[OPDC boundary overlap unverified] Public Transport Contribution (North Acton Station) secured in S106 agreement signed 26 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 21,
@@ -486,11 +502,11 @@
       "planning_ref": "25/0011/FUMOPDC",
       "site_address": "Woodward Building A, 1 Victoria Road, North Acton, W3 6AR",
       "postcode": "W3 6AR",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.523022,
       "lon": -0.262274,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Public Transport Contribution (Bus) secured in S106 agreement signed 26 March 2026.",
+      "description": "[OPDC boundary overlap unverified] Public Transport Contribution (Bus) secured in S106 agreement signed 26 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 21,
@@ -506,11 +522,11 @@
       "planning_ref": "23/0051/FUMOPDC",
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Phase 1 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified] Phase 1 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -526,11 +542,11 @@
       "planning_ref": "23/0051/FUMOPDC",
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Phase 2 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified] Phase 2 North Acton Station Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -546,11 +562,11 @@
       "planning_ref": "23/0051/FUMOPDC",
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Phase 1 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified] Phase 1 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -566,11 +582,11 @@
       "planning_ref": "23/0051/FUMOPDC",
       "site_address": "Land at 152 Victoria Road, London, W3 6UL",
       "postcode": "W3 6UL",
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.522588,
       "lon": -0.259104,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Phase 2 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
+      "description": "[OPDC boundary overlap unverified] Phase 2 Bus Capacity Contribution secured in S106 agreement signed 31 March 2026.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 22,
@@ -586,11 +602,11 @@
       "planning_ref": "SSP 2507",
       "site_address": "Victoria Road (Old Oak Mile)",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Progressing design for cycling improvements at Victoria Road (part of Old Oak Mile).",
+      "description": "[OPDC boundary overlap unverified] Progressing design for cycling improvements at Victoria Road (part of Old Oak Mile).",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -606,11 +622,11 @@
       "planning_ref": "SSP 2514",
       "site_address": "North Acton Gyratory",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Developing highways and public realm design to carry out traffic modelling for the North Acton Gyratory.",
+      "description": "[OPDC-EALING OVERLAP UNVERIFIED] Developing highways and public realm design to carry out traffic modelling for the North Acton Gyratory. The SSP 2514 allocation row on p.27 lists separate spent and unspent portions; this spend row is distinct from the unspent residual and is not double-counted.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 33,
@@ -626,11 +642,11 @@
       "planning_ref": "SSP 2407B",
       "site_address": "Park Royal Road triangle / North Acton",
       "postcode": null,
-      "ward": "North Acton / Park Royal (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton / Park Royal (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Park Royal Road triangle improvements and gyratory de-cluttering.",
+      "description": "[OPDC boundary overlap unverified] Park Royal Road triangle improvements and gyratory de-cluttering.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -646,11 +662,11 @@
       "planning_ref": "SSP 2433",
       "site_address": "North Acton",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.523577,
       "lon": -0.259782,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Delivering public realm improvements in North Acton.",
+      "description": "[OPDC boundary overlap unverified] Delivering public realm improvements in North Acton.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -666,11 +682,11 @@
       "planning_ref": "SSP 2504",
       "site_address": "North Acton Station Square",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Delivering improvements to the public realm at North Acton Station Square, including landscaping, lighting, utilities, seating and wayfinding enhancements.",
+      "description": "[OPDC boundary overlap unverified] Delivering improvements to the public realm at North Acton Station Square, including landscaping, lighting, utilities, seating and wayfinding enhancements.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -686,11 +702,11 @@
       "planning_ref": "SSP 2427",
       "site_address": "Park Royal Industrial Area",
       "postcode": null,
-      "ward": "Park Royal / North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "Park Royal / North Acton (OPDC; borough contribution match unverified)",
       "lat": null,
       "lon": null,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Implementation of controlled parking measures within the Park Royal Industrial Area to improve parking management and support local transport objectives.",
+      "description": "[OPDC boundary overlap unverified] Implementation of controlled parking measures within the Park Royal Industrial Area to improve parking management and support local transport objectives.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 32,
@@ -706,11 +722,11 @@
       "planning_ref": "SSP 2407A",
       "site_address": "North Acton",
       "postcode": null,
-      "ward": "North Acton (LB Ealing / OPDC boundary — exclude from E09000009 totals)",
+      "ward": "North Acton (OPDC; borough contribution match unverified)",
       "lat": 51.523577,
       "lon": -0.259782,
       "clawback_expiry_date": null,
-      "description": "[OPDC-EALING OVERLAP: E09000009 — do not double-count] Design costs for elements of the North Acton Public Realm Prospectus.",
+      "description": "[OPDC boundary overlap unverified] Design costs for elements of the North Acton Public Realm Prospectus.",
       "citation": {
         "source_url": "https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf",
         "page_number": 31,
@@ -725,12 +741,19 @@
     "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: Table 3.1 (p.15) reports £39,554,293.58 vs Para 3.13 (p.31) £39,916,009.77",
+      "S106_RETAINED_INTERNAL_DISCREPANCY_361716_19: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | Table 3.1 p.15 row 'Retained at the end of 2025/26 — Total S106 funds' reports £39,554,293.58; paragraph 3.13 p.31 reports £39,916,009.77. The structured para_3i_total_retained_end_of_year amount is null/not_reported pending resolution.",
+      "S106_TABLE_3_1_VS_3_5_ALLOCATIONS_GAP_8686_97: 23 itemised rows in Table 3.5 Allocations (pp.26-30, SSP 2508-2531, omitting SSP 2523) sum to £9,191,639.94 allocated and £2,044,376.58 unspent vs Table 3.1 (p.15) £9,200,326.91 and £2,053,063.55 (diff £8,686.97); SSP 2520 Spent printed as £87.96 on p.28 vs £87.69 on p.33 (unreconciled discrepancy £0.27)",
+      "PARA_3E_SOURCE_PERIOD_CONFIRMED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=15 | table_ref=Table 3.1: S106 Summary (reporting year 2025/26) | verbatim_row_label='Allocated (Unspent) in 2025/26'. The source-reported OPDC-area total and separately cited OPDC / host-borough columns are preserved in parseable derivation_note evidence; amount_gbp is null so the mixed-authority total is not directly additive pending agreement-level reconciliation.",
+      "CIL_ADMIN_RINGFENCED_UNSPENT_3075_17: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=7 | table_ref=Section 2, paragraph 2.4 | verbatim_row_label='£3,075.17 (5%) will be ringfenced for administrative costs'. The amount is ringfenced, not spent; paragraph 2.7 separately states no OPDC CIL funds have been spent.",
       "CIL_ROUNDING_NOTE_0_53: 1(b) £61,503.48 vs admin £3,075.17 + NCIL £9,225.00 + Strategic £49,202.78 = £61,502.95 (diff £0.53)",
       "MCIL_STRIPPED_121728_97: Table 2.3 (p.12) £116,859.81 paid to TfL + £4,869.16 4% admin fee",
-      "PDF_TYPO_DUPLICATE_TABLE_NUMBERS_AND_2024_25_HEADERS: Tables 3.4 & 3.5 (pp.25-30) printed '2024/25' despite 2025/26 SSP 25xx refs; two tables numbered 3.5",
-      "OPDC_OVERLAP_TAGGED: North Acton, Park Royal, Victoria Road, and Old Oak Lane pots tagged E09000009; Lakeside Drive & Harlesden Canalside tagged E09000005 (Brent)",
-      "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)"
+      "PDF_TABLE_3_4_PERIOD_CONFLICT: Table 3.4 is titled Affordable Housing Secured Through S106 in 2024/25 (p.25), while paragraph 3.8 says it summarizes affordable homes permitted in the monitoring year. The source does not resolve the period label; these housing counts are not used as 2025/26 financial allocations.",
+      "PDF_TABLE_3_5_ALLOCATION_PERIOD_CONFLICT: Table 3.5 is titled S106 Allocations in 2024/25 (pp.26-30), while paragraphs 3.9-3.10 describe allocations during the reported year and Table 3.1 explicitly reports 2025/26. The detailed allocation-row period is disputed; those rows are status unverified and excluded from default 2025/26 pots. The aggregate uses only the source-reported 2025/26 Table 3.1 amount.",
+      "OPDC_RETAINED_HOST_BOROUGH_CUSTODY_OVERLAP_UNVERIFIED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | paras 3.2-3.4 p.14 identify Ealing and Brent as delegated authorities; Table 3.1 p.15 reports £26,208,441.34 held by OPDC, £13,345,852.24 held by host boroughs under delegated authority, and £39,554,293.58 total. Host-held funds have not been reconciled against borough IFS returns; cross-LPA additive or duplicate treatment remains unresolved.",
+      "OPDC_BOUNDARY_OVERLAP_UNVERIFIED: North Acton, Park Royal, Victoria Road, Old Oak Lane, Lakeside Drive, and Harlesden Canalside entries are recorded in OPDC source tables near delegated-authority geographies. Their borough-level contribution matching is unverified; no borough records are excluded and no duplication is asserted.",
+      "OPDC_SSP_2510_OVERLAP_UNVERIFIED: source_url=https://www.oldoakandparkroyal.co.uk/sites/default/files/attachments/Infrastructure%20funding%20statement%20-%202025-2026.pdf | page_number=26 | table_ref=Table 3.5: S106 Allocations (heading printed 2024/25) | verbatim_row_label=SSP 2510 Controlled Parking Zone (CPZ) Review and Implementation. The OPDC IFS reports £49,433.41 allocated and £0.00 spent for the Wesley Estate / Park Royal Industrial CPZ; the relationship to host-borough-held contributions remains unverified. Do not exclude borough records or assume duplication without agreement-level matching.",
+      "IDP_NO_GBP_PIPELINE_NOTE_P41: Table 5.1 lists TP14 Grand Union Canal Towpath Upgrades, TVA1 North Acton Gyratory, TV12 Old Oak Lane/Victoria Road, TV13 Atlas Rd, TV28 Big X Park Royal (no GBP assigned yet)",
+      "OPDC_ALLOCATED_UNSPENT_CUSTODY_SPLIT: Table 3.1 p.15 reports an OPDC-area allocated-unspent total of £2,053,063.55, split across the OPDC and host-borough delegated-authority columns. Both source columns and their row citations are preserved in parseable derivation_note evidence; amount_gbp is null to prevent direct cross-authority addition until agreement-level reconciliation."
     ]
   }
 }

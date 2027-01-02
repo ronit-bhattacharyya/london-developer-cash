@@ -23,7 +23,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 5,
         "table_ref": "CIL Report Item A",
-        "verbatim_row_label": "A. Total value of CIL in demand notices"
+        "verbatim_row_label": "A. Total value of CIL in demand notices for the reported year"
       }
     },
     "para_1b_receipts_in_year": {
@@ -45,7 +45,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 5,
         "table_ref": "CIL Report Item C",
-        "verbatim_row_label": "C. Total amount of CIL receipts ... not been allocated"
+        "verbatim_row_label": "C. Total amount of CIL receipts collected before the reported year, but which have not been allocated."
       }
     },
     "para_1d_prior_receipts_allocated_in_year": {
@@ -56,7 +56,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 5,
         "table_ref": "CIL Report Item D",
-        "verbatim_row_label": "D. Total amount of CIL receipts ... allocated in the reported year"
+        "verbatim_row_label": "D. Total amount of CIL receipts collected before the reported year which have been allocated in the reported year."
       }
     },
     "para_1e_expenditure_in_year": {
@@ -89,18 +89,18 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 6,
         "table_ref": "CIL Report Item G(iii)",
-        "verbatim_row_label": "administrative expenses pursuant to regulation 61"
+        "verbatim_row_label": "(iii)the amount of CIL spent on administrative expenses pursuant to regulation 61, and that amount expressed as a percentage of CIL collected in that year in accordance with that regulation;"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": 3191111.08,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 7,
         "table_ref": "CIL Report Item L(i)",
-        "verbatim_row_label": "L(i) CIL receipts for the reported year retained (excl. 59E/59F)"
+        "verbatim_row_label": "L (i) Excluding the neighbourhood portion (CIL LMP) (Reg 59E and 59F) the total amount of: CIL receipts for the reported year retained at the end of the reported year other than those to which regulation 59E or 59F applied;"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -111,18 +111,18 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 7,
         "table_ref": "CIL Report Item L(ii)",
-        "verbatim_row_label": "L(ii) CIL receipts from previous years retained (excl. 59E/59F)"
+        "verbatim_row_label": "L. (ii) Excluding the neighbourhood portion (CIL LMP) (Reg 59E and 59F) the total amount of: CIL receipts from previous years retained at the end of the reported year other than those to which regulation 59E or 59F applied;"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": 1576630.0,
-      "reporting_basis": "in_year",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": true,
       "citation": {
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 8,
         "table_ref": "CIL Report Item L(iii)",
-        "verbatim_row_label": "L(iii) CIL receipts from the reported year (Reg 59E/59F) retained"
+        "verbatim_row_label": "L (iii) For the neighbourhood portion (Reg 59E and 59F) the total amount of: CIL receipts from the reported year retained at the end of the reported year"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -133,11 +133,11 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 8,
         "table_ref": "CIL Report Item L(iv)",
-        "verbatim_row_label": "L(iv) CIL receipts from previous years (Reg 59E/59F) retained"
+        "verbatim_row_label": "L. (iv) For the neighbourhood portion (Reg 59E and 59F) the total amount of: CIL receipts from previous years to which regulation 59E or 59F applied retained at the end of the reported year."
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": 6584481.13,
+    "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
@@ -149,7 +149,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Section 106 Item a)",
-        "verbatim_row_label": "a) The total amount of money to be provided under any planning obligations"
+        "verbatim_row_label": "a) The total amount of money to be provided under any planning obligations which were entered into during 2025/26"
       }
     },
     "para_3b_received_in_year": {
@@ -160,7 +160,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Section 106 Item b)",
-        "verbatim_row_label": "b) The total amount of money under any planning obligations received"
+        "verbatim_row_label": "b) The total amount of money under any planning obligations which was received during 2025/26"
       }
     },
     "para_3c_prior_received_unallocated": {
@@ -171,18 +171,18 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Section 106 Item c)",
-        "verbatim_row_label": "c) The total amount of money ... prior to the reported year not allocated"
+        "verbatim_row_label": "c) The total amount of money under any planning obligations which was received prior to 2025/26 which has not been allocated"
       }
     },
     "para_3e_allocated_not_spent": {
       "amount_gbp": 3452312.55,
-      "reporting_basis": "cumulative",
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Section 106 Item d)",
-        "verbatim_row_label": "d) allocated but not spent during the reported year"
+        "verbatim_row_label": "d) The total amount of money (received under any planning obligations) which was allocated but not spent during 2025/26 for funding infrastructure."
       }
     },
     "para_3f_spent_in_year": {
@@ -193,18 +193,18 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Section 106 Item e)",
-        "verbatim_row_label": "e) spent by the authority"
+        "verbatim_row_label": "e) The total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend)"
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": 0.0,
-      "reporting_basis": "cumulative",
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 12,
         "table_ref": "Section 106 Item j)",
-        "verbatim_row_label": "j) retained at the end of the reported year [NOTE: printed \u00a30.00 despite \u00a313.0m unallocated]"
+        "verbatim_row_label": "j) The total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer term maintenance (“commuted sums”), also identify separately the total amount of commuted sums held."
       }
     }
   },
@@ -266,7 +266,7 @@
         "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
         "page_number": 8,
         "table_ref": "Table 1: CIL expenditure",
-        "verbatim_row_label": "404 CIL \u2013 Highways Capital Works"
+        "verbatim_row_label": "404 CIL – Highways Capital Works"
       }
     },
     {
@@ -328,16 +328,120 @@
         "table_ref": "Table 5: S106 expenditure",
         "verbatim_row_label": "305 Lloyd Park / Coombe Road Walking and Cycling Improvements"
       }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 12479.07,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "CIL expenditure in 2025/26 on Broadcoombe Accessibility Scheme.",
+      "citation": {
+        "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 1: CIL expenditure",
+        "verbatim_row_label": "365 CIL - Broadcoombe Accessibility Scheme"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "bus_public_transport",
+      "status": "spent_in_year",
+      "amount_gbp": 1033.1,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 (Sustainable Transport/Highways pot) on Waddon/Broad Green Tramstop Access.",
+      "citation": {
+        "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 5: S106 expenditure",
+        "verbatim_row_label": "282 Waddon/Broad Green Tramstop Access"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "spent_in_year",
+      "amount_gbp": 1823.76,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 (Highways pot) on Kenley Highway Works.",
+      "citation": {
+        "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 5: S106 expenditure",
+        "verbatim_row_label": "299 Kenley Highway Works"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 6116.41,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 (Public Realm pot) on Connecting Kenley Godstone Road - Public Realm Improvements.",
+      "citation": {
+        "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 5: S106 expenditure",
+        "verbatim_row_label": "270R Connecting Kenley Godstone Road - Public Realm Improvements"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "amount_gbp": 56385.86,
+      "planning_ref": null,
+      "site_address": null,
+      "postcode": null,
+      "ward": null,
+      "lat": null,
+      "lon": null,
+      "clawback_expiry_date": null,
+      "description": "S106 expenditure in 2025/26 (Public Realm pot) on Addiscombe/Altyre Road Subway Security.",
+      "citation": {
+        "source_url": "https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 5: S106 expenditure",
+        "verbatim_row_label": "341 Addiscombe/Altyre Road Subway Security"
+      }
     }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
+    "arithmetic_passed": false,
     "needs_human_review": true,
     "flags": [
-      "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 prints \u00a30.00 retained despite Item c) p.11 reporting \u00a313,008,436.17 unallocated and Table 4 \u00a33,452,312.55 allocated-unspent \u2014 quarantined for human check",
-      "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3"
+      "CROYDON_S106_3J_PRINTED_ZERO: Item j) p.12 prints £0.00 retained despite Item c) p.11 reporting £13,008,436.17 unallocated and Table 4 £3,452,312.55 allocated-unspent — quarantined for human check",
+      "CROYDON_CIL_RETAINED_FIELDS_QUARANTINED: source_url=https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf | page 5 item B reports £3,706,696.73; page 7 item L(i) reports £3,191,111.08; page 8 item L(iii) reports £1,576,630.00. The two retained fields conflict with the reported-year receipts and are set to null/not_reported; the derived borough-wide retained total and its numeric reconciliation are also null pending clarification.",
+      "MAYORAL_CIL_EXCLUDED_SEPARATE_GLA_REPORT_P3",
+      "CROYDON_S106_ITEM_J_PARA_3I_DISPUTED_ZERO: source_url=https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf | page_number=12 | table_ref=Section 106 Item j) | verbatim_row_label='j) The total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year, and where any of the retained money has been allocated for the purposes of longer term maintenance (commuted sums), also identify separately the total amount of commuted sums held.' Source item j) maps to schema field para_3i_total_retained_end_of_year; its printed £0.00 is disputed against the reported unallocated and allocated-unspent balances, so the field remains null/not_reported.",
+      "CROYDON_S106_3E_IN_YEAR_BASIS: source_url=https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf | page_number=13 | table_ref=Table 4 | verbatim_row_label='Total'. The source separately labels the allocation and unspent columns for 2025/26; the unspent column total matches the item d) amount on p.11.",
+      "CROYDON_CIL_ADMIN_RECONCILIATION_UNRESOLVED: source_url=https://www.croydon.gov.uk/sites/default/files/2026-12/annual-infrastructure-statement-2025-26.pdf | item E p.5 reports 2025/26 CIL expenditure of £3,171,506.65; Table 1 p.8 also totals £3,171,506.65; item G(iii) p.6 separately reports £260,506.86 in CIL administrative expenses. Preserve each source-reported amount; the statement does not explain how the admin line relates to the expenditure total, so do not add or subtract it pending clarification."
     ]
   }
 }
