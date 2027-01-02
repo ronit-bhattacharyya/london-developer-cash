@@ -687,6 +687,49 @@ def test_named_but_invalid_index_returns_503(tmp_path, monkeypatch, defect):
     assert TestClient(api_main.app).get("/api/health").status_code == 503
 
 
+def test_fts_posting_integrity_is_checked_when_snapshot_signature_changes(tmp_path):
+    db = tmp_path / "raced-index.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE pots_fts_data SET block=zeroblob(length(block)) "
+                     "WHERE id=(SELECT MIN(id) FROM pots_fts_data WHERE id > 10)")
+    engine = LCCRetrievalEngine(db, consistent_snapshot=True)
+    try:
+        assert not api_main._fts_rows_match_promoted_snapshot(engine, ((0, 0, 0, 0),))
+    finally:
+        engine.close()
+
+
+def test_get_engine_closes_after_unexpected_validation_oserror(tmp_path, monkeypatch):
+    db = tmp_path / "index.db"
+    build_index(REPO_ROOT / "sample_data/parsed", REPO_ROOT / "config/london_lpas.csv",
+                REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+    monkeypatch.setattr(api_main, "DB_PATH", db)
+    real_engine = api_main.LCCRetrievalEngine
+    closed: list[bool] = []
+
+    def tracked_engine(*args, **kwargs):
+        engine = real_engine(*args, **kwargs)
+        real_close = engine.close
+
+        def close():
+            closed.append(True)
+            real_close()
+
+        engine.close = close
+        return engine
+
+    def fail_validation(*_args, **_kwargs):
+        raise OSError("temporary validation storage is unavailable")
+
+    monkeypatch.setattr(api_main, "LCCRetrievalEngine", tracked_engine)
+    monkeypatch.setattr(api_main, "_validate_index_schema", fail_validation)
+
+    assert TestClient(api_main.app).get("/api/health").status_code == 503
+    assert closed == [True]
+
+
 def test_bundled_legacy_index_without_optional_flags_remains_usable(tmp_path, monkeypatch):
     bundled = REPO_ROOT / "data/lcc_search.db"
     db = tmp_path / "bundled.db"

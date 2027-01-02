@@ -155,7 +155,7 @@ def _fts_rows_match_promoted_snapshot(
     promotion_id = promotion[0] if promotion is not None and isinstance(promotion[0], str) and promotion[0] else None
     signature_after_validation = _index_file_signature(engine.db_path)
     if signature_before_open != signature_after_validation:
-        return _fts_rows_match_pots(engine)
+        return _fts_rows_match_pots(engine) and _fts_index_is_consistent(engine)
     key = (str(engine.db_path.resolve()), promotion_id, signature_after_validation)
     with _FTS_VALIDATION_LOCK:
         if key in _FTS_VALIDATED_SNAPSHOTS:
@@ -211,7 +211,7 @@ def _get_engine() -> LCCRetrievalEngine:
         engine = LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
         _validate_index_schema(engine, signature_before_open)
         return engine
-    except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError, RecursionError) as exc:
+    except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError, RecursionError, OSError) as exc:
         if engine is not None:
             engine.close()
         raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
