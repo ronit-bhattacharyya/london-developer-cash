@@ -1327,8 +1327,8 @@ def validate_record(
     return len(errors) == 0, errors, warnings
 
 
-def _headline_fields_withheld(data: dict[str, Any]) -> bool:
-    """Return True when all four lpas-indexed headline fields are withheld as None."""
+def _quarantined_record_withheld(data: dict[str, Any]) -> bool:
+    """Return True when all four lpas-indexed headline fields are None and transport pots are empty."""
     cil = data.get("cil_schedule_2_para_1") or {}
     s106 = data.get("s106_schedule_2_para_3") or {}
     p3i = s106.get("para_3i_total_retained_end_of_year") or {}
@@ -1337,11 +1337,12 @@ def _headline_fields_withheld(data: dict[str, Any]) -> bool:
         and cil.get("mayoral_cil_excluded_gbp") is None
         and cil.get("ncil_open_bidding_window") is None
         and p3i.get("amount_gbp") is None
+        and data.get("transport_and_active_travel_pots") == []
     )
 
 
 def quarantine_record_for_verification(data: dict[str, Any], strict_errors: list[str]) -> None:
-    """Quarantine an LPA record in a staging snapshot, withholding headline scalars and recording audit items."""
+    """Quarantine an LPA record in a staging snapshot, withholding headlines, pots, and recording audit items."""
     cil = data.setdefault("cil_schedule_2_para_1", {})
     cil["total_unspent_borough_cil_gbp"] = None
     cil.pop("total_unspent_borough_cil_gbp_citation", None)
@@ -1363,6 +1364,7 @@ def quarantine_record_for_verification(data: dict[str, Any], strict_errors: list
         )
         s106_3i.pop("is_derived", None)
         s106_3i.pop("derivation_note", None)
+    data["transport_and_active_travel_pots"] = []
     recon = data.setdefault("reconciliation_checks", {})
     recon["needs_human_review"] = True
     recon["arithmetic_passed"] = False
@@ -1421,7 +1423,7 @@ def main() -> int:
                 data.get("compliance_status") != "missing_2025_26"
                 and recon.get("needs_human_review") is True
                 and has_auto_tag
-                and _headline_fields_withheld(data)
+                and _quarantined_record_withheld(data)
                 and base_ok
                 and not base_errors
             ):

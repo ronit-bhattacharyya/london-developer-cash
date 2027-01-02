@@ -112,6 +112,7 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert out_bad["cil_schedule_2_para_1"]["mayoral_cil_excluded_gbp"] is None
     assert out_bad["cil_schedule_2_para_1"]["ncil_open_bidding_window"] is None
     assert out_bad["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"]["amount_gbp"] is None
+    assert out_bad["transport_and_active_travel_pots"] == []
     assert "total_unspent_borough_cil_gbp_citation" not in out_bad["cil_schedule_2_para_1"]
     assert "mayoral_cil_excluded_gbp_citation" not in out_bad["cil_schedule_2_para_1"]
 
@@ -131,7 +132,7 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
         capture_output=True,
     )
     assert proc_allow.returncode == 0, proc_allow.stdout + proc_allow.stderr
-    assert "Quarantined audit discrepancy:" in proc_allow.stdout
+    assert "Flagged needs_human_review=true" in proc_allow.stdout
 
     proc_strict = subprocess.run(
         [
@@ -151,7 +152,7 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert proc_strict.returncode == 1
 
 
-@pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i"])
+@pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "pots"])
 def test_allow_quarantined_audit_rejects_non_null_headline_fields(
     tmp_path: Path, non_null_field: str
 ) -> None:
@@ -159,9 +160,17 @@ def test_allow_quarantined_audit_rejects_non_null_headline_fields(
     raw_dir = tmp_path / "raw"
     parsed_dir.mkdir()
     rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
-    rec["transport_and_active_travel_pots"][0]["amount_gbp"] = 99999.0
+    orig_pots = copy.deepcopy(rec["transport_and_active_travel_pots"])
+    rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"] = {
+        "amount_gbp": 99999.0,
+        "reporting_basis": "in_year",
+        "excludes_mayoral_cil": True,
+        "citation": {"source_url": entry["url"], "page_number": 1, "table_ref": "T", "verbatim_row_label": "Row"},
+    }
     quarantine_record_for_verification(rec, ["[H1.2] discrepancy"])
-    if non_null_field == "s106_3i":
+    if non_null_field == "pots":
+        rec["transport_and_active_travel_pots"] = orig_pots
+    elif non_null_field == "s106_3i":
         rec["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"].update(
             amount_gbp=100.0,
             reporting_basis="cumulative",
@@ -202,7 +211,7 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
     (parsed_dir / "E09000032.json").write_text(json.dumps(mcil_rec), encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match="base schema/MCIL validation"):
+    with pytest.raises(RuntimeError, match="base schema/MCIL/citation validation"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
     # missing_2025_26 fabricated figure must also fail closed.
@@ -215,11 +224,28 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     with pytest.raises(RuntimeError, match="missing_2025_26"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
-    # Zero clean LPAs must refuse wholesale auto-quarantine.
+    # Zero clean published LPAs must refuse wholesale auto-quarantine even if a valid missing_2025_26 record exists.
     (parsed_dir / "E09000009.json").unlink()
+    valid_missing = json.loads((REPO_ROOT / "parsed" / "E09000009.json").read_text(encoding="utf-8"))
+    (parsed_dir / "E09000009.json").write_text(json.dumps(valid_missing), encoding="utf-8")
     clean_rec["transport_and_active_travel_pots"][0]["amount_gbp"] = 99999.0
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
     with pytest.raises(RuntimeError, match="Zero LPAs passed strict audit"):
+        daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+
+    # Original record base-validation failure in a headline must fail closed before quarantine clears it.
+    (parsed_dir / "E09000009.json").unlink()
+    bad_hl_rec, bad_hl_m = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
+    bad_hl_rec["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"] = {
+        "amount_gbp": 12345.0,
+        "reporting_basis": "cumulative",
+        "excludes_mayoral_cil": True,
+        "citation": {"source_url": "", "page_number": None, "table_ref": "T", "verbatim_row_label": None},
+    }
+    (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": bad_hl_m}), encoding="utf-8")
+    (parsed_dir / "E09000028.json").unlink()
+    (parsed_dir / "E09000032.json").write_text(json.dumps(bad_hl_rec), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Original record .* failed base schema/MCIL/citation validation"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
 

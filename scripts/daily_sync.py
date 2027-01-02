@@ -564,6 +564,7 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
     isolated_count = 0
     for fpath in sorted(parsed_dir.glob("*.json")):
         rec = json.loads(fpath.read_text(encoding="utf-8"))
+        status = rec.get("compliance_status")
         strict_ok, strict_errors, _ = validate_record(
             rec,
             schema_obj,
@@ -572,11 +573,17 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
             manifest=manifest,
         )
         if strict_ok:
-            clean_count += 1
+            if status not in ("missing_2025_26", "legacy_transition"):
+                clean_count += 1
             continue
-        if rec.get("compliance_status") == "missing_2025_26":
+        if status == "missing_2025_26":
             raise RuntimeError(
                 f"missing_2025_26 record {fpath.name} failed validation; refusing auto-quarantine: {strict_errors[0]}"
+            )
+        orig_base_ok, orig_base_errors, _ = validate_record(rec, schema_obj, audit_strict=False)
+        if not orig_base_ok:
+            raise RuntimeError(
+                f"Original record {fpath.name} failed base schema/MCIL/citation validation: {orig_base_errors[0]}"
             )
         quarantine_record_for_verification(rec, strict_errors)
         recheck_ok, recheck_errors, _ = validate_record(rec, schema_obj, audit_strict=False)
