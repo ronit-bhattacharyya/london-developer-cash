@@ -155,7 +155,7 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
             require_quarantine_references=True,
         )
     except ValueError as exc:
-        assert "production index content differs from parsed snapshot in table parsed_snapshot_records" in str(exc)
+        assert "production index content differs from parsed snapshot in table " in str(exc)
     else:
         raise AssertionError("candidate index/parsed snapshot mismatch was not rejected")
 

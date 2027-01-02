@@ -183,6 +183,29 @@ def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
     assert "5,920.00" in page_14
 
 
+def test_wandsworth_balham_gross_allocation_does_not_claim_a_ward() -> None:
+    from pypdf import PdfReader
+
+    record = json.loads((REPO_ROOT / "parsed" / "E09000032.json").read_text(encoding="utf-8"))
+    pot = next(
+        item
+        for item in record["transport_and_active_travel_pots"]
+        if item["citation"]["verbatim_row_label"] == "South Battersea & Balham — Balham Safer Streets"
+    )
+    assert pot["status"] == "unverified"
+    assert pot["source_table_type"] == "gross_allocation"
+    assert pot["amount_gbp"] == 370_000.0
+    assert pot["ward"] is None
+
+    manifest = json.loads((REPO_ROOT / "raw" / "manifest.json").read_text(encoding="utf-8"))
+    source = manifest["E09000032"]
+    raw_path = REPO_ROOT / source["local_path"]
+    assert hashlib.sha256(raw_path.read_bytes()).hexdigest() == source["sha256"]
+    page_8 = " ".join((PdfReader(str(raw_path)).pages[7].extract_text() or "").split())
+    assert "South Battersea & Balham" in page_8
+    assert "Balham Safer Streets 370,000.00" in page_8
+
+
 def test_rbkc_pot_rows_can_be_retrieved_with_aggregate_gap_preserved() -> None:
     import hashlib
 
