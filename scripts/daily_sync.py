@@ -96,6 +96,10 @@ def check_remote_headers(lpas_csv: Path, manifest_path: Path) -> list[dict[str, 
                                 # Keep the artifact URL tied to its stored digest/path.
                                 # The current registry URL is remote polling metadata only.
                                 "remote_url": url,
+                                "final_url": resp.geturl() if callable(getattr(resp, "geturl", None)) else url,
+                                "http_status": int(getattr(resp, "status", 200)),
+                                "content_type": resp.headers.get("Content-Type"),
+                                "capture_method": "http_head",
                                 "remote_etag": etag,
                                 "remote_last_modified": last_mod,
                                 "checked_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),

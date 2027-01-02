@@ -49,6 +49,14 @@ try:
 except ImportError:
     BeautifulSoup = None
 
+import importlib
+
+try:
+    _fp = importlib.import_module("scripts.extraction.fetch_provenance")
+except ImportError:
+    _fp = importlib.import_module("extraction.fetch_provenance")
+extract_html_sections = _fp.extract_html_sections
+
 MCIL_FORBIDDEN_KEYWORDS = (
     "mayoral cil",
     "mcil",
@@ -265,10 +273,7 @@ def _extract_document_pages(file_path: Path, file_type: str) -> dict[int | str, 
 
     if ft == "html":
         raw_html = file_path.read_text(encoding="utf-8", errors="replace")
-        if BeautifulSoup is not None:
-            soup = BeautifulSoup(raw_html, "html.parser")
-            return {"all": soup.get_text(" ", strip=True)}
-        return {"all": re.sub(r"<[^>]+>", " ", raw_html)}
+        return {k: v for k, v in extract_html_sections(raw_html).items()}
 
     if ft == "csv":
         return {"all": file_path.read_text(encoding="utf-8", errors="replace")}
@@ -842,7 +847,8 @@ def validate_record(
                 return
 
             if "all" in page_map:
-                page_text = str(page_map["all"])
+                anchor = str(pnum).strip()
+                page_text = str(page_map[anchor]) if anchor in page_map else str(page_map["all"])
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
                 if not p_ints:
