@@ -164,7 +164,7 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     with closing(sqlite3.connect(tampered_db)) as connection:
         cursor = connection.execute(
             "UPDATE pots SET description = ? WHERE pot_id = ?",
-            ("fixture-only index change", "E09000011-POT-001"),
+            ("fixture-only index change", "E09000027-POT-001"),
         )
         assert cursor.rowcount == 1
         connection.commit()

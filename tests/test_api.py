@@ -403,10 +403,21 @@ def test_unverified_pots_are_hidden_by_default_and_labeled_when_requested(client
     ).json()
     assert all(result["pot_id"] != "E09000031-POT-011" for result in waltham_forest["results"])
 
-    explicit = client.post(
-        "/api/search", json={"query": "Transport Greenwich Peninsula", "borough": "Greenwich", "status": "unverified"}
+    richmond_default = client.post(
+        "/api/search",
+        json={"query": "Richmond Town Centre Improvements NCIL", "borough": "Richmond upon Thames"},
     ).json()
-    assert any(result["pot_id"] == "E09000011-POT-003" for result in explicit["results"])
+    assert all(result["pot_id"] != "E09000027-POT-004" for result in richmond_default["results"])
+
+    explicit = client.post(
+        "/api/search",
+        json={
+            "query": "Richmond Town Centre Improvements NCIL",
+            "borough": "Richmond upon Thames",
+            "status": "unverified",
+        },
+    ).json()
+    assert any(result["pot_id"] == "E09000027-POT-004" for result in explicit["results"])
     assert all(result.get("data_quality_caveat") for result in explicit["results"])
 
     unscoped = client.post("/api/search", json={"query": "unspent cycling S106"}).json()
