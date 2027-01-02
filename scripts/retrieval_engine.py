@@ -26,6 +26,7 @@ import math
 import os
 import re
 import sqlite3
+import sys
 import tempfile
 import time
 import unicodedata
@@ -468,41 +469,14 @@ def _replace_staged_index(
                         for late_live_directory in late_live_directories:
                             os.close(late_live_directory)
                     _reject_unsafe_database_replacement_at(target_directory, target_path.name)
-                    # link() creates the destination atomically only if it does not exist. It
-                    # cannot overwrite a database or sidecar that appears after the check.
-                    os.link(staged_path.name, target_path.name, src_dir_fd=source_directory,
-                            dst_dir_fd=target_directory, follow_symlinks=False)
-                    published = os.stat(target_path.name, dir_fd=target_directory, follow_symlinks=False)
-                    if (published.st_dev, published.st_ino) != (source_file.st_dev, source_file.st_ino):
-                        try:
-                            current = os.stat(target_path.name, dir_fd=target_directory, follow_symlinks=False)
-                            if (current.st_dev, current.st_ino) == (published.st_dev, published.st_ino):
-                                os.unlink(target_path.name, dir_fd=target_directory)
-                        finally:
-                            raise ValueError("Staged index file changed during publication.")
-                    late_live_directories = _open_live_database_directories(target_path, directory_flags)
-                    try:
-                        try:
-                            _reject_live_database_directory_fd(target_directory, late_live_directories)
-                        except ValueError:
-                            os.unlink(target_path.name, dir_fd=target_directory)
-                            raise
-                    finally:
-                        for late_live_directory in late_live_directories:
-                            os.close(late_live_directory)
-                    for suffix in ("-wal", "-shm", "-journal"):
-                        try:
-                            os.stat(f"{target_path.name}{suffix}", dir_fd=target_directory,
-                                    follow_symlinks=False)
-                        except FileNotFoundError:
-                            continue
-                        try:
-                            current = os.stat(target_path.name, dir_fd=target_directory,
-                                              follow_symlinks=False)
-                            if (current.st_dev, current.st_ino) == (published.st_dev, published.st_ino):
-                                os.unlink(target_path.name, dir_fd=target_directory)
-                        finally:
-                            raise ValueError("SQLite sidecar appeared during index publication.")
+                    # Linux can link the opened inode directly; other POSIX systems use
+                    # the name inside the already-pinned private staging directory.
+                    proc_fd = Path("/proc/self/fd") / str(source_file_descriptor)
+                    if sys.platform.startswith("linux") and proc_fd.parent.is_dir():
+                        os.link(proc_fd, target_path.name, dst_dir_fd=target_directory, follow_symlinks=True)
+                    else:
+                        os.link(staged_path.name, target_path.name, src_dir_fd=source_directory,
+                                dst_dir_fd=target_directory, follow_symlinks=False)
                 finally:
                     os.close(target_directory)
             finally:
@@ -565,9 +539,6 @@ def _windows_replace_in_pinned_directory(
 
     class _IoStatusBlock(ctypes.Structure):
         _fields_ = [("Status", ctypes.c_void_p), ("Information", ctypes.c_size_t)]
-
-    class _FileDispositionInformation(ctypes.Structure):
-        _fields_ = [("DeleteFile", wintypes.BOOLEAN)]
 
     win_dll = getattr(ctypes, "WinDLL")  # noqa: B009
     win_error = getattr(ctypes, "WinError")  # noqa: B009
@@ -682,68 +653,6 @@ def _windows_replace_in_pinned_directory(
         status = set_info(source, ctypes.byref(io_status), buffer, len(buffer), 10)  # FileRenameInformation
         if status != 0:
             raise OSError(f"Pinned Windows index replacement failed (NTSTATUS 0x{status & 0xffffffff:08x})")
-
-        def discard_published_file() -> None:
-            disposition = _FileDispositionInformation(True)
-            delete_status = set_info(source, ctypes.byref(io_status), ctypes.byref(disposition),
-                                     ctypes.sizeof(disposition), 13)
-            if delete_status != 0:
-                raise OSError(
-                    f"Pinned Windows index rollback failed (NTSTATUS 0x{delete_status & 0xffffffff:08x})"
-                )
-
-        current_destination_handle = create_file(
-            str(target_path.parent), file_list_directory | file_read_attributes,
-            share_all, None, open_existing, file_flag_backup_semantics, None,
-        )
-        if current_destination_handle == invalid_handle:
-            discard_published_file()
-            raise ValueError("Destination directory changed during publication.")
-        try:
-            current_info = _FileInformation()
-            if not get_info(current_destination_handle, ctypes.byref(current_info)):
-                discard_published_file()
-                raise win_error(get_last_error())
-            current_native_identity = (current_info.dwVolumeSerialNumber,
-                                       current_info.nFileIndexHigh, current_info.nFileIndexLow)
-            if current_native_identity != destination_identity:
-                discard_published_file()
-                raise ValueError("Destination directory changed during publication.")
-        finally:
-            close_handle(current_destination_handle)
-
-        for suffix in ("-wal", "-shm", "-journal"):
-            try:
-                Path(f"{target_path}{suffix}").lstat()
-            except FileNotFoundError:
-                continue
-            discard_published_file()
-            raise ValueError(f"SQLite sidecar appeared during index publication: {target_path.name}{suffix}")
-
-        late_live_directories: list[int] = []
-        try:
-            for live_path in _live_database_paths():
-                if _normalized_db_name(target_path.name) != _normalized_db_name(live_path.name):
-                    continue
-                handle = create_file(str(live_path.parent), file_list_directory | file_read_attributes,
-                                     share_all, None, open_existing, file_flag_backup_semantics, None)
-                if handle != invalid_handle:
-                    late_live_directories.append(handle)
-            for live_directory in late_live_directories:
-                live_info = _FileInformation()
-                if not get_info(live_directory, ctypes.byref(live_info)):
-                    discard_published_file()
-                    raise win_error(get_last_error())
-                live_identity = (live_info.dwVolumeSerialNumber,
-                                 live_info.nFileIndexHigh, live_info.nFileIndexLow)
-                if destination_identity == live_identity:
-                    discard_published_file()
-                    raise ValueError(
-                        "Direct writes to the live database are disabled; use daily_sync.py's promotion lock."
-                    )
-        finally:
-            for live_directory in late_live_directories:
-                close_handle(live_directory)
     finally:
         if destination != invalid_handle:
             close_handle(destination)

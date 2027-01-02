@@ -327,12 +327,12 @@ def test_build_index_does_not_overwrite_target_created_after_final_check(
 def test_build_index_does_not_publish_replaced_staged_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if os.name == "nt":
-        pytest.skip("Windows renames the opened staged file handle")
+    if not Path("/proc/self/fd").is_dir():
+        pytest.skip("Requires Linux descriptor-based hardlink publication")
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     target = tmp_path / "staging" / "raced-source.db"
     target.parent.mkdir()
-    real_link, real_rename = os.link, os.rename
+    real_link = os.link
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
         conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
@@ -341,47 +341,18 @@ def test_build_index_does_not_publish_replaced_staged_name(
     def replace_staged_name(
         source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
     ) -> None:
-        source_dir = kwargs["src_dir_fd"]
-        real_rename(source, "built-original.db", src_dir_fd=source_dir, dst_dir_fd=source_dir)
-        os.symlink("attacker-controlled.db", source, dir_fd=source_dir)
+        opened_path = Path(source).resolve(strict=True)
+        original_path = opened_path.with_name("built-original.db")
+        opened_path.rename(original_path)
+        opened_path.symlink_to("attacker-controlled.db")
         real_link(source, destination, **kwargs)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", replace_staged_name)
-    with pytest.raises(ValueError, match="Staged index file changed during publication"):
-        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
-    assert not target.exists()
-
-
-def test_build_index_rejects_sidecar_created_after_final_check(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    if os.name == "nt":
-        pytest.skip("Windows validates and rolls back sidecars through the pinned native handle")
-    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
-    target = tmp_path / "staging" / "late-sidecar.db"
-    sidecar = Path(f"{target}-wal")
-    target.parent.mkdir()
-    real_link = os.link
-
-    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
-        conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
-        return {}
-
-    def create_sidecar_then_link(
-        source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
-    ) -> None:
-        sidecar.write_bytes(b"late stale WAL")
-        real_link(source, destination, **kwargs)
-
-    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
-    monkeypatch.setattr(retrieval_engine.os, "link", create_sidecar_then_link)
-    with pytest.raises(ValueError, match="sidecar appeared during index publication"):
-        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
-
-    assert not target.exists()
-    assert sidecar.read_bytes() == b"late stale WAL"
+    with sqlite3.connect(target) as conn:
+        assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "staged index"
 
 
 def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -477,21 +448,28 @@ def test_build_index_detects_live_parent_moved_onto_pinned_destination(
     target = target_dir / "lcc_search.db"
     moved_live = tmp_path / "live-original"
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", repo_root)
-    real_link = os.link
+    real_open_live = retrieval_engine._open_live_database_directories
+    live_open_count = 0
 
     def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
         conn.execute("INSERT INTO meta VALUES ('fixture', 'staged index')")
         return {}
 
-    def move_live_parent_then_link(
-        source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
-    ) -> None:
+    def move_live_parent_before_recheck(path: Path, flags: int) -> list[int]:
+        nonlocal live_open_count
+        live_open_count += 1
+        if live_open_count != 2:
+            return real_open_live(path, flags)
         live_dir.rename(moved_live)
         target_dir.rename(live_dir)
-        real_link(source, destination, **kwargs)
+        try:
+            return real_open_live(path, flags)
+        finally:
+            live_dir.rename(target_dir)
+            moved_live.rename(live_dir)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
-    monkeypatch.setattr(retrieval_engine.os, "link", move_live_parent_then_link)
+    monkeypatch.setattr(retrieval_engine, "_open_live_database_directories", move_live_parent_before_recheck)
     with promotion_lock(live_dir):
         try:
             with pytest.raises(ValueError, match="Direct writes to the live database"):

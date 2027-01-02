@@ -83,7 +83,7 @@ def test_pending_recovery_requires_active_promotion_lock(tmp_path):
     assert pending.exists()
 
 
-def test_promotion_lock_is_visible_to_supported_child_writers(tmp_path):
+def test_child_process_cannot_inherit_promotion_lock_authority(tmp_path):
     lock_dir = tmp_path / f"lock{';' if os.name == 'nt' else ':'}child"
     lock_dir.mkdir()
     code = (
@@ -92,22 +92,21 @@ def test_promotion_lock_is_visible_to_supported_child_writers(tmp_path):
         f"_require_promotion_lock(Path({str(lock_dir)!r}))"
     )
     with promotion_lock(lock_dir):
-        marker = json.loads(os.environ[publication._PROMOTION_LOCK_ENV])
-        stored_owner = (lock_dir / ".lcc-promotion.lock" / "owner-token").read_text(encoding="ascii")
-        assert stored_owner != marker[str(lock_dir.resolve())]
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode != 0
+    assert "active promotion_lock" in result.stderr
 
 
-def test_promotion_lock_normalizes_malformed_inherited_environment(tmp_path, monkeypatch):
-    monkeypatch.setenv(publication._PROMOTION_LOCK_ENV, "[]")
-
-    with promotion_lock(tmp_path):
-        publication._require_promotion_lock(tmp_path)
+def test_promotion_lock_releases_after_exception(tmp_path):
+    with pytest.raises(ValueError, match="stop writer"):
+        with promotion_lock(tmp_path):
+            publication._require_promotion_lock(tmp_path)
+            raise ValueError("stop writer")
 
     assert not (tmp_path / ".lcc-promotion.lock").exists()
-    assert os.environ[publication._PROMOTION_LOCK_ENV] == "[]"
+    with pytest.raises(RuntimeError, match="active promotion_lock"):
+        publication._require_promotion_lock(tmp_path)
 
 
 def test_child_cannot_impersonate_an_active_promotion_lock(tmp_path):
@@ -118,7 +117,7 @@ def test_child_cannot_impersonate_an_active_promotion_lock(tmp_path):
     )
     with promotion_lock(tmp_path):
         child_env = os.environ.copy()
-        child_env[publication._PROMOTION_LOCK_ENV] = json.dumps({str(tmp_path.resolve()): "wrong-token"})
+        child_env["LCC_ACTIVE_PROMOTION_LOCKS"] = json.dumps({str(tmp_path.resolve()): "any-token"})
         result = subprocess.run([sys.executable, "-c", code], env=child_env,
                                 capture_output=True, text=True, check=False)
 

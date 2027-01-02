@@ -756,7 +756,7 @@ def main() -> int:
                 if item.is_file():
                     item.chmod(item.stat().st_mode & ~0o222)
         captured_digest = snapshot_digest(inputs, snapshot)
-        staging_db = snapshot / "lcc_search.db"
+        staging_db = snapshot / "lcc_search.staging.db"
         staging_report = snapshot / "eval_report.json"
         promotion_id = uuid.uuid4().hex
 
