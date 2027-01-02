@@ -92,6 +92,9 @@ def test_promotion_lock_is_visible_to_supported_child_writers(tmp_path):
         f"_require_promotion_lock(Path({str(lock_dir)!r}))"
     )
     with promotion_lock(lock_dir):
+        marker = json.loads(os.environ[publication._PROMOTION_LOCK_ENV])
+        stored_owner = (lock_dir / ".lcc-promotion.lock" / "owner-token").read_text(encoding="ascii")
+        assert stored_owner != marker[str(lock_dir.resolve())]
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
 
     assert result.returncode == 0, result.stderr

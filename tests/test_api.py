@@ -253,7 +253,9 @@ def test_build_index_rejects_existing_symlink_target(tmp_path: Path, monkeypatch
     assert live_db.read_bytes() == b"live database"
 
 
-def test_build_index_atomically_replaces_a_target_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_build_index_refuses_late_target_symlink_without_following(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db = tmp_path / "data" / "lcc_search.db"
     target = tmp_path / "data" / "staged.db"
@@ -269,11 +271,58 @@ def test_build_index_atomically_replaces_a_target_symlink(tmp_path: Path, monkey
         return {}
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
-    retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+    with pytest.raises(ValueError, match="existing database entry"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
-    assert target.is_file() and not target.is_symlink() and live_db.read_bytes() == b"live database"
-    with sqlite3.connect(target) as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "replacement database"
+    assert target.is_symlink() and live_db.read_bytes() == b"live database"
+
+
+def test_build_index_does_not_overwrite_target_created_after_final_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows uses a native no-replace rename")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "raced.db"
+    target.parent.mkdir()
+    real_link = os.link
+
+    def create_target_then_link(
+        source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
+    ) -> None:
+        target.write_bytes(b"concurrent database")
+        real_link(source, destination, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine.os, "link", create_target_then_link)
+    with pytest.raises(FileExistsError):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert target.read_bytes() == b"concurrent database"
+
+
+def test_build_index_does_not_publish_replaced_staged_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows renames the opened staged file handle")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "raced-source.db"
+    target.parent.mkdir()
+    real_link, real_rename = os.link, os.rename
+
+    def replace_staged_name(
+        source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
+    ) -> None:
+        source_dir = kwargs["src_dir_fd"]
+        real_rename(source, "built-original.db", src_dir_fd=source_dir, dst_dir_fd=source_dir)
+        os.symlink("attacker-controlled.db", source, dir_fd=source_dir)
+        real_link(source, destination, **kwargs)
+
+    monkeypatch.setattr(retrieval_engine.os, "link", replace_staged_name)
+    with pytest.raises(ValueError, match="Staged index file changed during publication"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert not target.exists()
 
 
 def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import hashlib
 import json
 import os
 import sqlite3
@@ -42,7 +43,7 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
             created.append((lock, owner_file, owner_token))
             owner_fd = os.open(owner_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(owner_fd, "w", encoding="ascii") as handle:
-                handle.write(owner_token)
+                handle.write(hashlib.sha256(owner_token.encode("ascii")).hexdigest())
 
         active = _ACTIVE_PROMOTION_LOCKS.get() | lock_dirs
         token = _ACTIVE_PROMOTION_LOCKS.set(active)
@@ -81,10 +82,11 @@ def _require_promotion_lock(data_dir: Path) -> None:
         owner_token = inherited_tokens.get(str(expected))
         if isinstance(owner_token, str):
             try:
-                active_token = (expected / ".lcc-promotion.lock" / "owner-token").read_text(encoding="ascii")
-            except OSError:
-                active_token = ""
-            if owner_token and owner_token == active_token:
+                active_digest = (expected / ".lcc-promotion.lock" / "owner-token").read_text(encoding="ascii")
+                token_digest = hashlib.sha256(owner_token.encode("utf-8")).hexdigest()
+            except (OSError, UnicodeEncodeError):
+                active_digest, token_digest = "", ""
+            if token_digest and token_digest == active_digest:
                 return
     raise RuntimeError("Live database writes require the active promotion_lock")
 

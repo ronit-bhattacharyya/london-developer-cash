@@ -26,7 +26,6 @@ import math
 import os
 import re
 import sqlite3
-import stat
 import tempfile
 import time
 import unicodedata
@@ -378,12 +377,12 @@ def _require_promotion_lock_for_live_database_name(path: Path) -> None:
 def _reject_unsafe_database_replacement(path: Path) -> None:
     """Avoid pairing a newly replaced main DB with stale SQLite sidecars."""
     try:
-        info = path.lstat()
+        path.lstat()
     except FileNotFoundError:
-        info = None
-    if info is not None and not stat.S_ISLNK(info.st_mode):
+        pass
+    else:
         raise ValueError(
-            "Refusing to replace an existing database; use SQLite backup publication to preserve WAL state."
+            "Refusing to replace an existing database entry; use SQLite backup publication for existing databases."
         )
     for suffix in ("-wal", "-shm", "-journal"):
         sidecar = Path(f"{path}{suffix}")
@@ -399,12 +398,12 @@ def _reject_unsafe_database_replacement(path: Path) -> None:
 def _reject_unsafe_database_replacement_at(directory_fd: int, name: str) -> None:
     """Check a destination relative to its pinned directory handle (POSIX)."""
     try:
-        info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
     except FileNotFoundError:
-        info = None
-    if info is not None and not stat.S_ISLNK(info.st_mode):
+        pass
+    else:
         raise ValueError(
-            "Refusing to replace an existing database; use SQLite backup publication to preserve WAL state."
+            "Refusing to replace an existing database entry; use SQLite backup publication for existing databases."
         )
     for suffix in ("-wal", "-shm", "-journal"):
         try:
@@ -435,12 +434,10 @@ def _replace_staged_index(
     staged_directory_identity: tuple[int, int],
     staged_file_identity: tuple[int, int],
 ) -> None:
-    """Replace within a pinned destination directory so parent-path swaps cannot redirect the write."""
-    # Replacing a newly introduced target symlink removes the link itself; it does not follow the link.
+    """Publish only into an empty path within a pinned destination directory."""
     _reject_live_database_parent_target(target_path)
     _require_promotion_lock_for_live_database_name(target_path)
     if os.name == "nt":
-        _reject_unsafe_database_replacement(target_path)
         _windows_replace_in_pinned_directory(staged_path, target_path,
                                              staged_directory_identity, staged_file_identity)
         return
@@ -454,18 +451,46 @@ def _replace_staged_index(
             source_identity = os.fstat(source_directory)
             if (source_identity.st_dev, source_identity.st_ino) != staged_directory_identity:
                 raise ValueError("Staged index directory changed before publication.")
-            source_file = os.stat(staged_path.name, dir_fd=source_directory, follow_symlinks=False)
-            if (source_file.st_dev, source_file.st_ino) != staged_file_identity:
-                raise ValueError("Staged index file changed before publication.")
-            target_directory = os.open(target_path.parent, directory_flags)
+            source_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            source_file_descriptor = os.open(staged_path.name, source_flags, dir_fd=source_directory)
             try:
-                # Compare against live-directory handles opened before this destination.
-                _reject_live_database_directory_fd(target_directory, live_directories)
-                _reject_unsafe_database_replacement_at(target_directory, target_path.name)
-                os.replace(staged_path.name, target_path.name,
-                           src_dir_fd=source_directory, dst_dir_fd=target_directory)
+                source_file = os.fstat(source_file_descriptor)
+                if (source_file.st_dev, source_file.st_ino) != staged_file_identity:
+                    raise ValueError("Staged index file changed before publication.")
+                target_directory = os.open(target_path.parent, directory_flags)
+                try:
+                    # Compare against live-directory handles opened before this destination.
+                    _reject_live_database_directory_fd(target_directory, live_directories)
+                    _reject_unsafe_database_replacement_at(target_directory, target_path.name)
+                    # link() creates the destination atomically only if it does not exist. It
+                    # cannot overwrite a database or sidecar that appears after the check.
+                    os.link(staged_path.name, target_path.name, src_dir_fd=source_directory,
+                            dst_dir_fd=target_directory, follow_symlinks=False)
+                    published = os.stat(target_path.name, dir_fd=target_directory, follow_symlinks=False)
+                    if (published.st_dev, published.st_ino) != (source_file.st_dev, source_file.st_ino):
+                        try:
+                            current = os.stat(target_path.name, dir_fd=target_directory, follow_symlinks=False)
+                            if (current.st_dev, current.st_ino) == (published.st_dev, published.st_ino):
+                                os.unlink(target_path.name, dir_fd=target_directory)
+                        finally:
+                            raise ValueError("Staged index file changed during publication.")
+                    for suffix in ("-wal", "-shm", "-journal"):
+                        try:
+                            os.stat(f"{target_path.name}{suffix}", dir_fd=target_directory,
+                                    follow_symlinks=False)
+                        except FileNotFoundError:
+                            continue
+                        try:
+                            current = os.stat(target_path.name, dir_fd=target_directory,
+                                              follow_symlinks=False)
+                            if (current.st_dev, current.st_ino) == (published.st_dev, published.st_ino):
+                                os.unlink(target_path.name, dir_fd=target_directory)
+                        finally:
+                            raise ValueError("SQLite sidecar appeared during index publication.")
+                finally:
+                    os.close(target_directory)
             finally:
-                os.close(target_directory)
+                os.close(source_file_descriptor)
         finally:
             os.close(source_directory)
     finally:
@@ -616,11 +641,21 @@ def _windows_replace_in_pinned_directory(
             if destination_identity == live_identity:
                 raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
 
+        current_destination_info = os.stat(target_path.parent)
+        current_destination_identity = (
+            current_destination_info.st_dev,
+            current_destination_info.st_ino >> 32,
+            current_destination_info.st_ino & 0xFFFFFFFF,
+        )
+        if current_destination_identity != destination_identity:
+            raise ValueError("Destination directory changed before publication.")
+        _reject_unsafe_database_replacement(target_path)
+
         encoded_name = target_path.name.encode("utf-16le")
         filename_offset = _FileRenameInfo.FileName.offset
         buffer = ctypes.create_string_buffer(filename_offset + len(encoded_name))
         rename_info = ctypes.cast(buffer, ctypes.POINTER(_FileRenameInfo)).contents
-        rename_info.Flags = 1  # FILE_RENAME_FLAG_REPLACE_IF_EXISTS
+        rename_info.Flags = 0  # Refuse any destination entry created after the pinned check.
         rename_info.RootDirectory = destination
         rename_info.FileNameLength = len(encoded_name)
         ctypes.memmove(ctypes.addressof(buffer) + filename_offset, encoded_name, len(encoded_name))
