@@ -47,6 +47,25 @@ def test_build_index_rejects_missing_live_database_path(tmp_path: Path, monkeypa
     assert not live_db.exists()
 
 
+def test_build_index_rejects_missing_live_database_mount_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    alias = tmp_path / "mounted-data" / "lcc_search.db"
+    real_samefile = os.path.samefile
+
+    def samefile(left: str | os.PathLike[str], right: str | os.PathLike[str]) -> bool:
+        if Path(left) == alias.parent and Path(right) == live_db.parent:
+            return True
+        return real_samefile(left, right)
+
+    monkeypatch.setattr(retrieval_engine.os.path, "samefile", samefile)
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
+
+    assert not live_db.exists()
+
+
 def test_build_index_rejects_case_alias_of_live_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db = tmp_path / "data" / "lcc_search.db"

@@ -317,9 +317,18 @@ def build_index(
             normalized = drive + os.sep.join(part.rstrip(" .") for part in tail.split(os.sep))
         return normalized
 
+    def normalized_name(name: str) -> str:
+        normalized = os.path.normcase(name)
+        return normalized.rstrip(" .") if os.name == "nt" else normalized
+
     def aliases_live_database(live_path: Path) -> bool:
         if normalized_path(target_path) == normalized_path(live_path):
             return True
+        try:
+            if os.path.samefile(target_path.parent, live_path.parent) and normalized_name(target_path.name) == normalized_name(live_path.name):
+                return True
+        except (FileNotFoundError, NotADirectoryError):
+            pass
         try:
             return os.path.samefile(target_path, live_path)
         except (FileNotFoundError, NotADirectoryError):
