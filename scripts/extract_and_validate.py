@@ -83,11 +83,11 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
+    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|on\s+behalf\s+of\s+(?:the\s+)?(?:mayor|tfl)|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:contributions?|fund(?:s|ing)?|payments?|grants?|(?<!borough )cil)\b",
+    r"\b(?:contributions?|fund(?:s|ing)?|payments?|grants?|amounts?|surcharges?|charges?|fees?|(?<!borough )cil)\b",
     re.IGNORECASE,
 )
 _MCIL_CLAUSE_BOUNDARY_RE = re.compile(r";|\n|(?<!\d)\.(?!\d)")
@@ -101,7 +101,7 @@ _UNAMBIG_EXCLUSION_CONTRADICTION_RE = re.compile(
     r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b"
     r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
     r"|\bbut\s+(?:is\s+|are\s+)?included\b"
-    r"|(?<!not\s)\b(?:(?:which|that)\s+(?:is|are)\s+included|included\s+in\s+(?:this|the)\b)",
+    r"|(?<!not\s)\b(?:(?:which|that)\s+(?:(?:is|are|remains?|still)\s+)?included|which\s+continues\s+to\s+be\s+included)",
     re.IGNORECASE,
 )
 
@@ -117,6 +117,8 @@ def _is_unambiguously_excluded(
     if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
         return False
     if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!this\s+(?:pot|total|amount|figure)\b)))\b", tail, re.IGNORECASE):
+        return False
+    if re.match(r"^\s*(?:(?:is|are|remains?|still)\s+)?included\s+in\s+(?:this|the)\b", tail, re.IGNORECASE):
         return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
         return True

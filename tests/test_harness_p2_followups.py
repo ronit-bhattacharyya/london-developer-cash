@@ -112,6 +112,7 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         ("TfL cycleway", "Borough CIL funded Crossrail station access works costing £500,000"),
         ("TfL cycleway", "Borough CIL contributions spent on Crossrail station access"),
         ("TfL cycleway", "Total Borough CIL excluding MCIL; interest included in the total"),
+        ("TfL cycleway", "Total Borough CIL excluding MCIL, with interest included in the total"),
     ):
         clean = _rec()
         clean["transport_and_active_travel_pots"][0]["description"], clean["cil_schedule_2_para_1"]["para_1b_receipts_in_year"]["citation"]["verbatim_row_label"] = ok_desc, ok_lbl
@@ -130,6 +131,9 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Total Borough CIL including Crossrail station funding",
         "Borough CIL and Mayoral contributions from Crossrail station",
         "Total Borough CIL including Crossrail station amounts collected on behalf of the Mayor",
+        "Total Borough CIL including Crossrail station amounts collected on behalf of TfL",
+        "Total Borough CIL including Crossrail station surcharge",
+        "Total Borough CIL excluding MCIL, which remains included in Borough CIL",
         "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
         "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "Total Borough CIL excluding MCIL2 " + ("supporting schedule detail " * 5) + "which is included in the reported total",
