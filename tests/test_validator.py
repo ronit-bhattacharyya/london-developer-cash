@@ -339,7 +339,7 @@ def test_richmond_total_balance_is_printed_after_prior_period_placeholders() -> 
 
 
 @requires_live_raw
-def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
+def test_city_table_cells_require_structured_citations_and_prose_rows_still_pass() -> None:
     import hashlib
     import re
     from decimal import Decimal
@@ -386,6 +386,20 @@ def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
         row = next(line for line in table_3 if row_label in line)
         printed_amounts = [Decimal(value.replace(",", "")) for value in re.findall(r"£([\d,]+\.\d{2})", row)]
         assert printed_amounts and printed_amounts[-1] == Decimal(str(pot["amount_gbp"]))
+
+    for key in (
+        "para_1a_demand_notices_issued",
+        "para_1b_receipts_in_year",
+        "para_1c_prior_receipts_unallocated",
+        "para_1d_prior_receipts_allocated_in_year",
+        "para_1e_expenditure_in_year",
+        "para_1f_allocated_not_spent",
+    ):
+        citation = record["cil_schedule_2_para_1"][key]["citation"]
+        assert citation["table_id"] == "pdf_p11_t1"
+        assert citation["col_header"] == "Amount"
+        assert citation["raw_cell_text"]
+
     ok, errors, _ = _validate_record(
         record,
         SCHEMA,
@@ -394,6 +408,23 @@ def test_city_rows_with_empty_table_cells_pass_strict_raw_audit() -> None:
         manifest=manifest,
     )
     assert ok, errors
+
+    table_cell_omitted = copy.deepcopy(record)
+    citation = table_cell_omitted["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]
+    for key in ("table_id", "col_header", "raw_cell_text"):
+        citation.pop(key)
+    ok, errors, _ = _validate_record(
+        table_cell_omitted,
+        SCHEMA,
+        audit_strict=True,
+        raw_dir=REPO_ROOT / "raw",
+        manifest=manifest,
+    )
+    assert not ok
+    assert any(
+        "cil.para_1a_demand_notices_issued" in error and "requires table_id" in error
+        for error in errors
+    ), errors
 
 
 def test_city_row_matcher_requires_the_exact_cited_row() -> None:

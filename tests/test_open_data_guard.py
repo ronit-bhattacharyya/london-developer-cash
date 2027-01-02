@@ -181,6 +181,26 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert proc_strict.returncode == 1
 
 
+@pytest.mark.parametrize("strict_flags", [["--strict"], ["--audit-strict"], ["--strict", "--audit-strict"]])
+def test_strict_cli_requires_raw_dir(tmp_path: Path, strict_flags: list[str]) -> None:
+    parsed_dir = tmp_path / "parsed"
+    parsed_dir.mkdir()
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "scripts/extract_and_validate.py",
+            "--parsed-dir", str(parsed_dir),
+            "--schema", str(SCHEMA_PATH),
+            *strict_flags,
+        ],
+        cwd=REPO_ROOT,
+        text=True,
+        capture_output=True,
+    )
+    assert proc.returncode == 2
+    assert "require --raw-dir" in proc.stderr
+
+
 @pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "para_1b", "cil_diff", "s106_diff", "pots"])
 def test_all_monetary_fields_withheld_detects_any_retained_value(
     tmp_path: Path, non_null_field: str

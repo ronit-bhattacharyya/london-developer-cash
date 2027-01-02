@@ -35,12 +35,13 @@ _EXPECTED_MEASURE_RE = {
     "receipts": re.compile(r"\b(?:receipts?|received|income)\b", re.I),
     "prior_unallocated": re.compile(
         r"\b(?:prior|previous)\b.{0,32}\b(?:unallocated|not\s+allocated)\b|"
-        r"\b(?:unallocated|not\s+allocated)\b.{0,32}\b(?:prior|previous)\b", re.I,
+        r"\b(?:unallocated|not\s+allocated)\b.{0,32}\b(?:prior|previous)\b|"
+        r"\b(?:received|receipts?|collected)\b.{0,128}\bbefore\s+the\s+reported\s+year\b.{0,96}\bnot\s+been\s+allocated\b", re.I,
     ),
     "expenditure": re.compile(r"\b(?:spent|spend|expenditure|payments?|paid)\b", re.I),
     "administration": re.compile(r"\b(?:admin(?:istration)?|administrative|administering)\b", re.I),
     "allocated_unspent": re.compile(r"\b(?:allocated?|allocation|unspent|not\s+spent)\b", re.I),
-    "secured": re.compile(r"\b(?:secured|agreements?)\b", re.I),
+    "secured": re.compile(r"\b(?:secured|agreements?|provided\s+under\s+planning\s+obligations|entered\s+into)\b", re.I),
     "retained": re.compile(r"\b(?:retained|retention)\b", re.I),
     "unspent_balance": re.compile(r"\b(?:unspent|balance|remaining|available)\b", re.I),
 }
@@ -649,7 +650,14 @@ def _column_semantic_conflict(
     conflict = conflict or (source_key == "in_year_receipts" and (spent or balance or secured))
     conflict = conflict or (source_key == "secured_agreement" and (spent or balance or receipt))
     conflict = conflict or (basis_key == "in_year" and bool(_PERIOD_CUMULATIVE_RE.search(period_context)))
-    conflict = conflict or (basis_key == "cumulative" and bool(_PERIOD_CURRENT_RE.search(period_context)))
+    explicit_prior_unallocated_scope = expected_measure == "prior_unallocated" and bool(
+        re.search(r"\b(?:before|prior to)\s+the reported year\b", row_label, re.I)
+    )
+    conflict = conflict or (
+        basis_key == "cumulative"
+        and bool(_PERIOD_CURRENT_RE.search(period_context))
+        and not explicit_prior_unallocated_scope
+    )
     stream_key = (expected_funding_stream or "").casefold().replace("_", " ")
     header_has_source = bool(re.search(
         r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line|s\s*106|planning\s+obligations?|borough(?:\s+cil)?|scil|"
@@ -671,8 +679,10 @@ def _column_semantic_conflict(
     table_marker_count = sum(table_markers)
     qualifier_context = f"{col_header} {stream_context}" if not header_has_source or table_marker_count == 1 else col_header
     row_qualifier_context = f"{qualifier_context} {row_label}"
-    has_mayoral = bool(re.search(r"\b(?:mayoral(?:\s+cil)?|mcil\d?|crossrail|elizabeth\s+line)\b", row_qualifier_context, re.I))
+    has_mayoral = bool(re.search(r"\b(?:mayoral(?:\s+cil)?|mcil\d?)\b", row_qualifier_context, re.I))
+    crossrail_project_reference = bool(re.search(r"\b(?:crossrail|elizabeth\s+line)\b", row_qualifier_context, re.I))
     has_s106 = bool(re.search(s106_pattern, row_qualifier_context, re.I))
+    has_mayoral = has_mayoral or (crossrail_project_reference and not has_s106)
     has_borough_cil = bool(re.search(r"\b(?:borough\s+cil|scil)\b", row_qualifier_context, re.I)) or (
         bool(re.search(r"\bcil\b", row_qualifier_context, re.I))
         and not bool(re.search(competing_cil_pattern, row_qualifier_context, re.I))
@@ -769,6 +779,7 @@ def verify_cell_citation(amount_gbp: int | float, row_label: str, cells: list[Ta
     page_numbers: set[int | str] | None = None, status: str | None = None,
     source_table_type: str | None = None, reporting_basis: str | None = None,
     expected_funding_stream: str | None = None, expected_reporting_year: str | None = None,
+    citation_table_ref: str | None = None,
     expected_measure: str | None = None) -> tuple[bool, TableCell | None, str]:
     if not table_id or not col_header:
         return False, None, "table_id and col_header are required for cell verification"
@@ -785,7 +796,18 @@ def verify_cell_citation(amount_gbp: int | float, row_label: str, cells: list[Ta
         table_context=cell.table_context, row_label=cell.row_label,
         expected_funding_stream=expected_funding_stream, expected_reporting_year=expected_reporting_year,
         expected_measure=expected_measure,
-        stream_context=cell.stream_context if cell.stream_context is not None else cell.table_context,
+        # A citation's table_ref can disambiguate an S106 project name, but a
+        # generic "CIL expenditure" title must not be treated as Borough CIL.
+        stream_context=" ".join(filter(None, (
+            cell.stream_context if cell.stream_context is not None else cell.table_context,
+            citation_table_ref
+            if re.search(
+                r"\b(?:s\s*106|planning\s+obligations?|borough\s+cil|neighbourhood\s+cil|ncil|mayoral\s+cil|mcil\d?|s\s*278)\b",
+                citation_table_ref or "",
+                re.I,
+            )
+            else "",
+        ))),
         ambient_context=cell.ambient_context,
     ):
         return False, cell, conflict

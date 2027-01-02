@@ -24,7 +24,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(a). The total value of CIL set out in all demand notices issued in the reported year"
+        "verbatim_row_label": "1(a). The total value of CIL set out in all demand notices issued in the reported year",
+        "table_id": "pdf_p11_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£8,074,800.22"
       }
     },
     "para_1b_receipts_in_year": {
@@ -35,7 +38,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(b). The total amount of CIL receipts for the reported year"
+        "verbatim_row_label": "1(b). The total amount of CIL receipts for the reported year",
+        "table_id": "pdf_p11_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£10,928,557.66"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -46,7 +52,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(c). The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year but which have not been allocated in the reported year"
+        "verbatim_row_label": "1(c). The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year but which have not been allocated in the reported year",
+        "table_id": "pdf_p11_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£0"
       }
     },
     "para_1d_prior_receipts_allocated_in_year": {
@@ -57,7 +66,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(d). The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year and which have been allocated in the reported year"
+        "verbatim_row_label": "1(d). The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reported year and which have been allocated in the reported year",
+        "table_id": "pdf_p11_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£6,060,438.00"
       }
     },
     "para_1e_expenditure_in_year": {
@@ -68,7 +80,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(e). The total amount of CIL expenditure for the reported year"
+        "verbatim_row_label": "1(e). The total amount of CIL expenditure for the reported year",
+        "table_id": "pdf_p11_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£10,077,715.47"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -79,7 +94,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 11,
         "table_ref": "Table 1 – CIL Report, 2025-26",
-        "verbatim_row_label": "1(f). The total amount of CIL receipts, whenever collected, which were allocated but not spent during the reported year"
+        "verbatim_row_label": "1(f). The total amount of CIL receipts, whenever collected, which were allocated but not spent during the reported year",
+        "table_id": "pdf_p11_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£49,042,677.86"
       }
     },
     "para_1g_iii_admin_expenses": {
@@ -150,7 +168,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 23,
         "table_ref": "Table 4 – S106 Report, 2025-26",
-        "verbatim_row_label": "3(a). the total amount of money to be provided under any planning obligations which were entered into during the reported year"
+        "verbatim_row_label": "3(a). the total amount of money to be provided under any planning obligations which were entered into during the reported year;",
+        "table_id": "pdf_p23_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£74,259,728"
       }
     },
     "para_3b_received_in_year": {
@@ -161,7 +182,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 23,
         "table_ref": "Table 4 – S106 Report, 2025-26",
-        "verbatim_row_label": "3(b). the total amount of money under any planning obligations which was received during the reported year"
+        "verbatim_row_label": "3(b). the total amount of money under any planning obligations which was received during the reported year;",
+        "table_id": "pdf_p23_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£13,267,620.21"
       }
     },
     "para_3c_prior_received_unallocated": {
@@ -172,7 +196,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 23,
         "table_ref": "Table 4 – S106 Report, 2025-26",
-        "verbatim_row_label": "3(c). the total amount of money under any planning obligations which were received before the reported year which has not been allocated by the authority"
+        "verbatim_row_label": "3(c). the total amount of money under any planning obligations which were received before the reported year which has not been allocated by the authority;",
+        "table_id": "pdf_p23_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£4,133,963.38"
       }
     },
     "para_3e_allocated_not_spent": {
@@ -194,7 +221,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 24,
         "table_ref": "Table 4 – S106 Report, 2025-26",
-        "verbatim_row_label": "3(f). the total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend)"
+        "verbatim_row_label": "3(f). the total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend);",
+        "table_id": "pdf_p24_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£30,495,567.70"
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -728,7 +758,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 27,
         "table_ref": "Table 6 – Details of S106 spend in 2025-26",
-        "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration"
+        "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration",
+        "table_id": "pdf_p27_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£12,796.34"
       }
     },
     {
@@ -749,7 +782,10 @@
         "source_url": "https://www.cityoflondon.gov.uk/assets/Services-Environment/infrastructure-funding-statement-2025-26.pdf",
         "page_number": 28,
         "table_ref": "Table 6 – Details of S106 spend in 2025-26",
-        "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration"
+        "verbatim_row_label": "L5-Crossrail Moorgate Urban Integration",
+        "table_id": "pdf_p28_t1",
+        "col_header": "Amount",
+        "raw_cell_text": "£4,762.67"
       }
     }
   ],

@@ -1649,6 +1649,37 @@ def validate_record(
                 lpa_code == "E09000001"
                 and _city_amount_in_cited_row(float(amt), lbl, city_amount_context, city_planning_ref)
             )
+            city_prose_only_verified = False
+            if city_row_verified and not has_complete_cell_evidence:
+                doc_path = raw_paths_by_url.get(_source_url_key(src_url))
+                if doc_path is not None:
+                    city_cell_key = (doc_path, str(pnum), _source_url_key(src_url))
+                    bundle_label = bundle_labels_by_url.get(_source_url_key(src_url), "")
+                    is_bundled_page = ft == "html" and str(pnum).strip() == bundle_label and bool(bundle_label)
+                    if city_cell_key not in cells_cache:
+                        if ft == "html":
+                            cells_cache[city_cell_key] = _tc.extract_html_table_cells(
+                                page_map["html"], "all" if is_bundled_page else pnum
+                            )
+                        else:
+                            cells_cache[city_cell_key] = load_cells_for_document(
+                                doc_path, ft, pages=_parse_cited_page_numbers(pnum)
+                            )
+                    target_amount = Decimal(str(amt)).quantize(Decimal("0.01"))
+                    city_has_matching_table_cell = any(
+                        _label_token_overlap(lbl, cell.row_label) >= 0.8
+                        and cell.unit_scale is not None
+                        and (parsed_cell := _tc.parse_cell_amount(
+                            cell.raw_cell_text,
+                            allow_any_decimal=cell.unit_scale == 1000,
+                            allow_unit_suffix=cell.unit_scale == 1_000_000,
+                        )) is not None
+                        and (parsed_cell * Decimal(str(cell.unit_scale))).quantize(Decimal("0.01")) == target_amount
+                        for cell in cells_cache[city_cell_key]
+                    )
+                    # City prose rows have their own exact same-row verifier. A matching
+                    # structured table cell still requires table_id/column/raw text evidence.
+                    city_prose_only_verified = not city_has_matching_table_cell
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
                 if formula is None:
@@ -1756,6 +1787,7 @@ def validate_record(
                                 page_numbers=component_pages,
                                 expected_funding_stream=str(component_stream),
                                 expected_reporting_year=str(data.get("reporting_year") or "") or None,
+                                citation_table_ref=component_table_ref,
                             )
                             if not ok_component:
                                 emit_derived_cell_audit(
@@ -1796,7 +1828,7 @@ def validate_record(
             if (
                 not is_derived
                 and not prose_only_strategic_remainder
-                and not city_row_verified
+                and not city_prose_only_verified
                 and not has_any_cell_evidence
             ):
                 emit_raw_audit(f"[H1.2] {path}: non-derived amount requires table_id, col_header, and raw_cell_text")
@@ -1836,6 +1868,7 @@ def validate_record(
                     page_numbers=cited_page_numbers, status=obj.get("status"),
                     source_table_type=obj.get("source_table_type"), reporting_basis=obj.get("reporting_basis"),
                     expected_funding_stream=expected_stream, expected_reporting_year=data.get("reporting_year"),
+                    citation_table_ref=str(cit.get("table_ref") or ""),
                     expected_measure=expected_measure,
                 )
                 if not ok_cell:
@@ -1958,8 +1991,8 @@ def main() -> int:
     parser.add_argument("--strict", action="store_true", help="Fail on any warning (including needs_human_review quarantine)")
     args = parser.parse_args()
 
-    if args.audit_strict and args.raw_dir is None:
-        parser.error("--audit-strict requires --raw-dir for source and exact table-cell verification")
+    if (args.audit_strict or args.strict) and args.raw_dir is None:
+        parser.error("--strict and --audit-strict require --raw-dir for source and exact table-cell verification")
     if args.raw_dir is None:
         print("NOTE: --raw-dir not supplied; exact source page and table-cell verification was skipped.")
 

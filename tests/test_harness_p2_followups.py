@@ -106,29 +106,92 @@ def test_mcil_tfl_passthrough_and_elizabeth_line_cil_rejected(phrase: str, strea
     assert not ok and any("Mayoral CIL contamination" in e for e in errs)
 
 
-def test_strict_raw_audit_rejects_mayoral_cil_contaminated_pot(verified_source_builder) -> None:
-    """The production strict audit rejects a contaminated pot against pinned raw bytes."""
-    record = _rec()
-    pot = record["transport_and_active_travel_pots"][0]
-    pot["description"] = "Contribution for TfL pass-through to the Elizabeth Line levy"
-    verified_source_builder["attach"](record)
+def test_strict_raw_audit_rejects_mayoral_cil_contaminated_pot(tmp_path) -> None:
+    """A valid pinned cell does not mask the strict MCIL contamination finding."""
+    import hashlib
 
-    # Pin the synthetic source first, then change the record claim so the raw
-    # cell audit independently detects the mismatch.
-    pot["citation"]["raw_cell_text"] = "£1,234.57"
-    manifest = json.loads((verified_source_builder["raw_dir"] / "manifest.json").read_text(encoding="utf-8"))
+    raw_dir = tmp_path / "raw"
+    lpa_dir = raw_dir / "E09000028"
+    lpa_dir.mkdir(parents=True)
+    content = (
+        '<html><body><section id="1"><table id="pot-table">'
+        '<tr><th>Project</th><th>Amount (£)</th></tr>'
+        '<tr><td>High Road Cycleway</td><td>£50,000.00</td></tr>'
+        '</table></section></body></html>'
+    ).encode()
+    raw_path = lpa_dir / "ifs.html"
+    raw_path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    record = {
+        "lpa_code": "E09000028",
+        "lpa_name": "Southwark",
+        "reporting_year": "2025/26",
+        "compliance_status": "published_on_time",
+        "publication_date": "2026-10-01",
+        "source_documents": [{
+            "url": URL,
+            "file_type": "html",
+            "sha256": digest,
+            "local_path": "raw/E09000028/ifs.html",
+            "doc_role": "main_ifs",
+            "reporting_year": "2025/26",
+        }],
+        "reconciliation_checks": {},
+        "cil_schedule_2_para_1": {},
+        "s106_schedule_2_para_3": {},
+        "transport_and_active_travel_pots": [{
+            "amount_gbp": 50_000.0,
+            "description": "Contribution for TfL pass-through to the Elizabeth Line levy",
+            "citation": {
+                "source_url": URL,
+                "page_number": "1",
+                "verbatim_row_label": "High Road Cycleway",
+                "table_id": "pot-table",
+                "col_header": "Amount (£)",
+                "raw_cell_text": "£50,000.00",
+            },
+        }],
+    }
+    manifest = {
+        "E09000028": {
+            "url": URL,
+            "final_url": URL,
+            "file_type": "html",
+            "local_path": "raw/E09000028/ifs.html",
+            "sha256": digest,
+            "bytes_written": len(content),
+            "status": "downloaded",
+        }
+    }
+    (raw_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     pot_audit_results: dict[int, list[str]] = {}
     ok, errors, _ = _validate_record(
         record,
         audit_strict=True,
-        raw_dir=verified_source_builder["raw_dir"],
+        raw_dir=raw_dir,
         manifest=manifest,
         pot_audit_results=pot_audit_results,
     )
 
     assert not ok
     assert any("Mayoral CIL contamination" in error for error in errors)
-    assert any(pot_audit_results.values())
+    assert not any("cell mismatch" in error for error in errors)
+    assert not pot_audit_results.get(0)
+
+
+def test_total_unspent_borough_cil_rejects_mayoral_component_claim() -> None:
+    record = _rec()
+    cil = record["cil_schedule_2_para_1"]
+    cil["total_unspent_borough_cil_gbp_citation"]["verbatim_row_label"] = (
+        "Total unspent Borough CIL including a Mayoral CIL component"
+    )
+    ok, errors, _ = validate_business_rules_without_source_audit(record, audit_strict=True)
+    assert not ok
+    assert any(
+        "cil.total_unspent_borough_cil_gbp" in error
+        and "headline total citation contradicts Mayoral CIL exclusion" in error
+        for error in errors
+    )
 
 
 def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
