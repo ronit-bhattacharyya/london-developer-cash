@@ -20,6 +20,7 @@ COPY scripts/retrieval_engine.py ./scripts/retrieval_engine.py
 COPY web/standalone.html ./web/standalone.html
 COPY data/lcc_search.db ./data/lcc_search.db
 COPY data/daily_changelog.json ./data/daily_changelog.json
+RUN python -c "import datetime as d, hashlib, json, pathlib; p=pathlib.Path('data'); m=p/'generation.json'; m.exists() or m.write_text(json.dumps({'generation_id':'container-'+d.datetime.now(d.timezone.utc).strftime('%Y%m%dT%H%M%SZ'),'artifacts':{'db':{'filename':'lcc_search.db','sha256':hashlib.file_digest((p/'lcc_search.db').open('rb'),'sha256').hexdigest()},'changelog':{'filename':'daily_changelog.json','sha256':hashlib.file_digest((p/'daily_changelog.json').open('rb'),'sha256').hexdigest()}}}),encoding='utf-8')"
 
 RUN chown -R appuser:appuser /app
 USER appuser
