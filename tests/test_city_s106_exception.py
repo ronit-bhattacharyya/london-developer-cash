@@ -99,6 +99,7 @@ def test_index_and_evaluator_keep_spend_rows_and_reject_mcil(tmp_path: Path) -> 
     assert city_s106_exception_key(record["lpa_code"], record["source_documents"], rows[0]) == ("27", 12796.34)
     record["transport_and_active_travel_pots"] = rows + [dup, fake]
     record["reconciliation_checks"]["needs_human_review"] = False
+    record["reconciliation_checks"]["pots_verified_for_search"] = False
     parsed = tmp_path / "parsed"
     parsed.mkdir()
     (parsed / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
