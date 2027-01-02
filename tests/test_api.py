@@ -209,6 +209,7 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert data["lpa_code"] == "E09000027"
     assert data["results"]
     assert all(result["status"] == "allocated_unspent" for result in data["results"])
+    assert data["results"][0]["citation"]["verbatim_row_label"] == "School Streets (part RCES)"
     cit = data["results"][0]["citation"]
     assert cit["source_url"] and cit["page_number"] not in (None, "") and cit["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
