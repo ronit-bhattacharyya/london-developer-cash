@@ -166,5 +166,10 @@ def backup_snapshot_with_recovery(
     except TimeoutError:
         if target.in_transaction:
             target.rollback()
+        published = False
+        if pending.exists():
+            journal = json.loads(pending.read_text(encoding="utf-8"))
+            published = isinstance(journal, dict) and _promotion_id(production) == journal.get("promotion_id")
         recover_pending_changelog(production, changelog, pending, report_path)
-        raise
+        if not published:
+            raise

@@ -3,6 +3,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
+import scripts.sqlite_publication as publication
 from scripts.sqlite_publication import (
     atomic_write_json,
     backup_snapshot_with_recovery,
@@ -35,8 +36,7 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     atomic_write_json(pending, {"promotion_id": "new", "entry": entry, "report": report})
     with open_read_snapshot(staged) as source, locked_live_target(live) as target:
         target.commit()
-        with pytest.raises(TimeoutError, match="checkpoint"):
-            backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
+        backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
         reader.close()
         assert not pending.exists()
         assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry
@@ -58,3 +58,24 @@ def test_pending_recovery_restores_report_and_changelog_only_after_promotion(tmp
     recover_pending_changelog(production, changelog, pending, report_path)
     history = json.loads(changelog.read_text(encoding="utf-8"))
     assert history[0]["outcome"] == "interrupted" and history[0]["diff"]["new_pots_count"] is None and history[1] == entry and not pending.exists()
+
+
+def test_backup_timeout_before_promotion_remains_failure(tmp_path, monkeypatch):
+    production, staged = tmp_path / "live.db", tmp_path / "stage.db"
+    changelog, pending, report_path = tmp_path / "changelog.json", tmp_path / ".pending.json", tmp_path / "report.json"
+    make_index(production, "old", "before")
+    make_index(staged, "new", "after")
+    entry, report = {"sync_run_id": "new", "outcome": "completed", "diff": {"events": []}}, {"passed": True}
+    atomic_write_json(pending, {"promotion_id": "new", "entry": entry, "report": report})
+    report_path.write_text(json.dumps({"passed": False}), encoding="utf-8")
+
+    def fail_before_publication(*_args, **_kwargs):
+        raise TimeoutError("Live database stayed locked during publication")
+
+    monkeypatch.setattr(publication, "backup_snapshot", fail_before_publication)
+    with open_read_snapshot(staged) as source, locked_live_target(production) as target:
+        with pytest.raises(TimeoutError, match="stayed locked"):
+            backup_snapshot_with_recovery(source, target, production, changelog, pending, report_path)
+
+    assert json.loads(changelog.read_text(encoding="utf-8"))[0]["outcome"] == "interrupted"
+    assert json.loads(report_path.read_text(encoding="utf-8")) == {"passed": False} and not pending.exists()
