@@ -1203,6 +1203,9 @@ def test_standalone_ui_and_security_headers(client: TestClient) -> None:
     assert "London IFS Tracker" in resp.text
     assert "<code>londonifs.org.uk</code>" in resp.text
     assert "Reg 121A" in resp.text
+    assert "Help &amp; FAQ" in resp.text
+    for term in ("Section 106 (S106)", "Section 278 (S278)", "Mayoral CIL", "Local Planning Authority", "Infrastructure Funding Statement"):
+        assert term in resp.text
     assert 'href="https://www.met.police.uk/"' in resp.text
     assert "Not an incident-reporting tool" in resp.text
     next_page = (Path(__file__).resolve().parent.parent / "web" / "src" / "app" / "page.tsx").read_text(encoding="utf-8")

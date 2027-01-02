@@ -15,13 +15,13 @@ class Element {
   querySelector() { return new Element(); }
   querySelectorAll() { return []; }
 }
-function setup() {
+function setup({ borough = '', query = '' } = {}) {
   const html = fs.readFileSync('web/standalone.html', 'utf8');
   const script = html.match(INLINE_SCRIPT_RE)[1];
   const source = script.slice(0, script.lastIndexOf('    (async () => {'));
   const elements = {}, get = id => elements[id] ||= new Element();
-  get('boroughSelect').value = 'Southwark';
-  get('queryInput').value = 'Mandela Way cycle infrastructure Old Kent Road S106';
+  get('boroughSelect').value = borough;
+  get('queryInput').value = query;
   const requests = [];
   const quickChip = new Element();
   quickChip.dataset = {borough:'Wandsworth', query:'unspent cycling', stream:''};
@@ -39,20 +39,38 @@ test('inline script extraction accepts upper-case HTML tags', () => {
   assert.equal('<SCRIPT>sample()</SCRIPT>'.match(INLINE_SCRIPT_RE)[1], 'sample()');
 });
 
+test('blank query submits browse-all search across all coverage entries or a chosen borough', async () => {
+  const ui = setup();
+  const browseAll = ui.get('searchForm').dispatch('submit');
+  assert.equal(ui.requests.length, 1);
+  assert.deepEqual(JSON.parse(ui.requests[0].options.body), {
+    query: '', borough: null, funding_stream: null, status: null, max_clawback_months: null, sort_by: null, offset: 0, top_k: 25,
+  });
+  await ui.complete(0, {results: [], total_matches: 0, sort_by: 'amount_desc'});
+  await browseAll;
+  assert.match(ui.get('searchState').textContent, /Browsing: All coverage entries/);
+
+  ui.get('boroughSelect').value = 'Wandsworth';
+  await ui.get('boroughSelect').dispatch('change');
+  const browseBorough = ui.get('searchForm').dispatch('submit');
+  assert.equal(ui.requests.length, 2);
+  assert.equal(JSON.parse(ui.requests[1].options.body).borough, 'Wandsworth');
+  assert.equal(JSON.parse(ui.requests[1].options.body).query, '');
+  await ui.complete(1, {results: [], total_matches: 0, sort_by: 'amount_desc'});
+  await browseBorough;
+  assert.match(ui.get('searchState').textContent, /Browsing: Wandsworth/);
+});
+
 test('switching borough or filters clears results, draft and example query', async () => {
   const ui = setup();
-  const search = ui.get('searchForm').dispatch('submit');
-  await ui.complete(0, {results:[], councillor_question_draft:'Southwark draft'});
-  await search;
-  assert.match(ui.get('searchFeedback').innerHTML, /Southwark draft/);
-  ui.get('boroughSelect').value = 'Wandsworth';
+  await ui.quickChip.dispatch('click');
+  await ui.complete(0, {results:[], councillor_question_draft:'Wandsworth draft'});
+  assert.match(ui.get('searchFeedback').innerHTML, /Wandsworth draft/);
+  ui.get('boroughSelect').value = 'Southwark';
   await ui.get('boroughSelect').dispatch('change');
   assert.equal(ui.get('queryInput').value, '');
   assert.equal(ui.get('searchFeedback').innerHTML, '');
   assert.equal(ui.get('resultsContainer').innerHTML, '');
-  await ui.get('searchForm').dispatch('submit');
-  assert.match(ui.get('searchState').textContent, /Enter a search term/);
-  assert.equal(ui.requests.length, 1);
   ui.get('queryInput').value = 'cycle routes';
   await ui.get('queryInput').dispatch('input');
   ui.get('boroughSelect').value = 'Ealing';
@@ -65,6 +83,8 @@ test('switching borough or filters clears results, draft and example query', asy
 
 test('filter changes clear an example query and preserve the unrelated scorecard FOI draft', async () => {
   const ui = setup();
+  await ui.quickChip.dispatch('click');
+  await ui.complete(0, {results:[]});
   const foiArea = ui.get('scorecardFoiArea');
   foiArea.innerHTML = 'Southwark FOI draft';
   ui.get('statusFilter').value = 'spent_in_year';
@@ -112,4 +132,28 @@ test('late information requests do not restore a draft after borough changes', a
   await ui.complete(0, {lpa_name:'Southwark', lpa_code:'E09000028', foi_draft:'Old draft'});
   await pending;
   assert.equal(target.innerHTML, '');
+});
+
+test('offset pagination appends results and ignores stale pages after borough change', async () => {
+  const ui = setup();
+  const pot = (id, amt) => ({
+    pot_id: id, lpa_code: 'E09000028', lpa_name: 'Southwark', funding_stream: 'S106',
+    status: 'unallocated', amount_gbp: amt, description: id,
+    citation: { source_url: 'https://southwark.gov.uk/ifs', page_number: 1, verbatim_row_label: id },
+  });
+  const first = ui.get('searchForm').dispatch('submit');
+  await ui.complete(0, { results: [pot('P1', 500000)], total_matches: 2, sort_by: 'amount_desc' });
+  await first;
+  const page2 = ui.context.runSearch(null, { offset: 1, append: true });
+  assert.equal(JSON.parse(ui.requests[1].options.body).offset, 1);
+  await ui.complete(1, { results: [pot('P2', 100000)], total_matches: 2, sort_by: 'amount_desc' });
+  await page2;
+  assert.match(ui.get('resultsContainer').innerHTML, /P1.*P2/s);
+
+  const stalePage = ui.context.runSearch(null, { offset: 2, append: true });
+  ui.get('boroughSelect').value = 'Wandsworth';
+  await ui.get('boroughSelect').dispatch('change');
+  await ui.complete(2, { results: [pot('P3', 50000)], total_matches: 3, sort_by: 'amount_desc' });
+  await stalePage;
+  assert.equal(ui.get('resultsContainer').innerHTML, '');
 });
