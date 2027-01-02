@@ -894,6 +894,16 @@ def daily_changes():
     runs = json.loads(CHANGELOG_PATH.read_text(encoding="utf-8")) if CHANGELOG_PATH.exists() else []
     if not isinstance(runs, list):
         runs = []
+    runs = [run for run in runs if isinstance(run, dict)]
+
+    def valid_refresh_timestamp(value: Any) -> bool:
+        if not isinstance(value, str) or len(value) > 64:
+            return False
+        try:
+            timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        return timestamp.tzinfo is not None
 
     def run_timestamp(run: Any) -> float:
         if not isinstance(run, dict):
@@ -925,6 +935,9 @@ def daily_changes():
         ):
             value = os.environ.get(environment_key)
             if value:
+                if not valid_refresh_timestamp(value):
+                    refresh_status = {"status": "unknown", "reason": "invalid_runtime_timestamp"}
+                    break
                 refresh_status[status_key] = value
         if runtime_status == "failed":
             failure_type = os.environ.get("LCC_REFRESH_FAILURE_TYPE", "ScheduledWorkflowFailure")
@@ -942,15 +955,7 @@ def daily_changes():
                 for key in ("started_at_utc", "finished_at_utc"):
                     value = parsed_status.get(key)
                     if value is not None:
-                        if not isinstance(value, str) or len(value) > 64:
-                            refresh_status = {"status": "unknown", "reason": "invalid_schema"}
-                            break
-                        try:
-                            timestamp = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-                        except ValueError:
-                            refresh_status = {"status": "unknown", "reason": "invalid_schema"}
-                            break
-                        if timestamp.tzinfo is None:
+                        if not valid_refresh_timestamp(value):
                             refresh_status = {"status": "unknown", "reason": "invalid_schema"}
                             break
                         refresh_status[key] = value

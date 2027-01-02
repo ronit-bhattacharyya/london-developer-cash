@@ -115,7 +115,7 @@ jobs:
         )
       ) &&
       vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
-      (vars.GCP_DEPLOY_SA != '' || vars.GCP_REFRESH_STATUS_SA != '')
+      vars.GCP_DEPLOY_SA != ''
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-production

@@ -208,3 +208,31 @@ test('does not infer no material change when an older run has no comparison deta
   assert.match(ui.get('changelogSummary').innerHTML, /no usable change comparison details/);
   assert.doesNotMatch(ui.get('changelogSummary').innerHTML, /No material change was recorded/);
 });
+
+test('requires an explicit complete-comparison list before claiming no material change', () => {
+  const ui = setup();
+  ui.run(`state.changelog = ${JSON.stringify([{
+    run_at_utc: '2027-01-02T06:00:00+00:00', outcome: 'completed', gates_passed: true,
+    diff: { events: [] },
+  }])}; renderChangelog();`);
+
+  assert.match(ui.get('changelogSummary').innerHTML, /no usable change comparison details/);
+  assert.doesNotMatch(ui.get('routineChecksBody').innerHTML, /Completed; no material change recorded/);
+});
+
+test('renders each compliance transition once when an entry contains duplicates', () => {
+  const ui = setup([{ lpa_code: 'E09000028', lpa_name: 'Southwark' }]);
+  ui.run(`state.changelog = ${JSON.stringify([{
+    run_at_utc: '2027-01-02T06:00:00+00:00', outcome: 'completed', gates_passed: true,
+    diff: {
+      events: [], identity_comparison_incomplete_lpas: [],
+      compliance_transitions: [
+        { lpa_code: 'E09000028', from: 'missing_2025_26', to: 'published_on_time' },
+        { lpa_code: 'E09000028', from: 'missing_2025_26', to: 'published_on_time' },
+      ],
+    },
+  }])}; renderChangelog();`);
+
+  const body = ui.get('changelogBody').innerHTML;
+  assert.equal((body.match(/Tracker status changed from/g) || []).length, 1);
+});

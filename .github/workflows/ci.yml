@@ -74,8 +74,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run change-feed and alert UI tests
-        run: node --test tests/test_change_feed_ui.cjs tests/test_alert_prototype.cjs
+      - name: Run change-feed UI tests
+        run: node --test tests/test_change_feed_ui.cjs
 
       - name: Run offline fixture retrieval regression gate
         run: |

@@ -1890,6 +1890,8 @@ def test_changes_endpoint_sorts_runs_newest_first(tmp_path: Path, monkeypatch: p
         {"run_at_utc": "2027-01-01T06:00:00+00:00", "marker": "older"},
         {"run_at_utc": "invalid", "marker": "unknown-time"},
         {"run_at_utc": "2027-01-02T06:00:00+00:00", "marker": "newer"},
+        None,
+        "malformed-run",
     ]), encoding="utf-8")
     monkeypatch.setattr(api_main, "CHANGELOG_PATH", changelog_path)
     monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", tmp_path / "missing-status.json")
@@ -1949,6 +1951,19 @@ def test_changes_endpoint_rejects_invalid_runtime_refresh_status(
 
     assert api_main.daily_changes()["refresh_status"] == {
         "status": "unknown", "reason": "invalid_runtime_status"
+    }
+
+
+def test_changes_endpoint_rejects_invalid_runtime_refresh_timestamps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(api_main, "CHANGELOG_PATH", tmp_path / "daily_changelog.json")
+    monkeypatch.setattr(api_main, "REFRESH_STATUS_PATH", tmp_path / "missing-status.json")
+    monkeypatch.setenv("LCC_REFRESH_STATUS", "completed")
+    monkeypatch.setenv("LCC_REFRESH_STARTED_AT_UTC", "not-a-timestamp")
+
+    assert api_main.daily_changes()["refresh_status"] == {
+        "status": "unknown", "reason": "invalid_runtime_timestamp"
     }
 
 

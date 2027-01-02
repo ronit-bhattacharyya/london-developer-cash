@@ -1168,8 +1168,11 @@
           html: `<article class="change-event"><strong>${esc(authority)}</strong><p>${esc(detail)}</p><div class="change-meta">Tracker run: ${esc(changeRunDate(run))} &bull; Reporting period: ${esc(REPORT_YEAR)}</div>${sourceUrl ? `<p><a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Check the current authority source</a></p>` : ""}</article>`,
         });
       }
+      const seenTransitions = new Set();
       for (const transition of transitions) {
         if (!transition || typeof transition.lpa_code !== "string" || seenCompliance.has(transition.lpa_code)) continue;
+        if (seenTransitions.has(transition.lpa_code)) continue;
+        seenTransitions.add(transition.lpa_code);
         const borough = boroughForChange(transition.lpa_code);
         const authority = borough?.lpa_name || transition.lpa_code;
         const before = COMPLIANCE_LABELS[transition.from] || String(transition.from || "status not recorded");
@@ -1193,8 +1196,9 @@
         });
       }
       const incomplete = Array.isArray(diff.identity_comparison_incomplete_lpas) ? diff.identity_comparison_incomplete_lpas : [];
+      const comparisonComplete = Array.isArray(diff.identity_comparison_incomplete_lpas) && !incomplete.length;
       const noMaterialChange = descriptions.length === 0 && Array.isArray(diff.events) &&
-        events.length === 0 && !incomplete.length;
+        events.length === 0 && comparisonComplete;
       const routine = changeRunCompleted(run) && noMaterialChange;
       return { descriptions, legacyAggregate, incomplete, noMaterialChange, routine };
     }

@@ -12,4 +12,10 @@ Completed recorded runs with an explicit empty event list and no incomplete comp
 
 `remote_events` are populated only when the refresh runs with `--check-remote`. They report HTTP header observations for configured source URLs; they do not fetch or verify a document revision and do not replace the citations and page references stored with indexed records.
 
+## Scheduled refresh status identity
+
+The workflow uses `GCP_REFRESH_STATUS_SA=github-refresh-status@london-developer-cash.iam.gserviceaccount.com` only when the scheduled refresh failed, was cancelled, or timed out and the evaluated commit still matches `main`. Its Workload Identity User binding is limited to the GitHub OIDC principal set `attribute.repository_ref/ronit-bhattacharyya/london-ifs-tracker:refs/heads/main`. Its Cloud Run `roles/run.developer` binding is on the single resource `projects/london-developer-cash/locations/europe-west2/services/london-developer-cash`; it has no project-level Cloud Run admin binding. The project-level `roles/serviceusage.serviceUsageConsumer` binding permits the Cloud Run API request. The workflow hard-codes the service name and sends only validated timestamps, a fixed source marker, and fixed status/failure values.
+
+The production deployment path still requires `GCP_DEPLOY_SA`. The scheduled failure-status path authenticates as `GCP_REFRESH_STATUS_SA` and does not use the production deployment identity.
+
 The API validates the retrieval database before serving index-backed routes and uses a read-only SQLite transaction for the duration of each request. This keeps one response on one index revision while a refresh publishes a replacement database.

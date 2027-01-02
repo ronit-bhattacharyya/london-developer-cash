@@ -698,8 +698,9 @@ def _daily_sync_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run_daily_sync(argv: list[str] | None = None) -> int:
-    args = _daily_sync_parser().parse_args(argv)
+def _run_daily_sync(args: argparse.Namespace | None = None) -> int:
+    if args is None:
+        args = _daily_sync_parser().parse_args()
 
     if args.staging_out_dir and not args.no_promote:
         raise RuntimeError("--staging-out-dir is only valid with --no-promote")
@@ -941,11 +942,8 @@ def main(argv: list[str] | None = None) -> int:
     # malformed invocations from changing the production refresh-status record.
     args = _daily_sync_parser().parse_args(argv)
 
-    def run_daily_sync() -> int:
-        return _run_daily_sync() if argv is None else _run_daily_sync(argv)
-
     if args.no_promote:
-        return run_daily_sync()
+        return _run_daily_sync(args)
 
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     refresh_id = uuid.uuid4().hex
@@ -971,7 +969,7 @@ def main(argv: list[str] | None = None) -> int:
             )
 
     try:
-        result = run_daily_sync()
+        result = _run_daily_sync(args)
     except KeyboardInterrupt as exc:
         record_failure(exc, "interrupted")
         raise
