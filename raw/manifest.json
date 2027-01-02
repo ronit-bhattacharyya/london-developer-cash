@@ -162,16 +162,18 @@
   },
   "E09000010": {
     "lpa_name": "Enfield",
-    "url": "https://www.enfield.gov.uk/services/planning/planning-obligations",
-    "status": "missing_2025_26",
-    "compliance_status": "missing_2025_26",
-    "fallback_prior_year_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0017/131732/Infrastructure-funding-statement-2024-to-2025-appendices-Planning.pdf",
-    "notes": "Human browser check on 2026-12-30 confirmed enfield.gov.uk/services/planning/planning-obligations hosts 2024/25 IFS and Statutory Appendices only (no 2025/26 files or CSVs). governance.enfield.gov.uk search returned only KD 5909 (NCIL allocations 25/26), not a statutory 2025/26 IFS.",
+    "url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+    "final_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+    "status": "downloaded",
+    "content_type": "application/pdf",
+    "content_length": "7441138",
+    "bytes_written": 7441138,
     "etag": null,
     "last_modified": null,
-    "sha256": null,
-    "local_path": null,
-    "fetched_at_utc": "2026-12-30T18:23:26+00:00"
+    "sha256": "67d026333a4aad55e0098f306358b27f371eedd651f27dfdfaa179ffb1b1d44f",
+    "local_path": "raw/E09000010/ifs_2025_26.pdf",
+    "file_type": "pdf",
+    "notes": "2025/26 IFS listed on the official Enfield planning obligations page (38 pages)."
   },
   "E09000008": {
     "lpa_name": "Croydon",
