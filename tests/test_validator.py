@@ -10,10 +10,44 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.extract_and_validate import extract_docx_pages_with_table_breaks, validate_record
+from scripts.extract_and_validate import (
+    _amount_appears_on_page,
+    extract_docx_pages_with_table_breaks,
+    validate_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((REPO_ROOT / "config" / "ifs_schema.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("amount", "page_text"),
+    [
+        (2_414_985.83, "£2,414,985.83 b) the total amount of receipts"),
+        (23_168_759.0, "£23,168,759 b) the total amount of receipts"),
+        (83_691_381.0, "£83,691,381 b) summary details are provided below"),
+        (187_304.0, "June 2025 187,304.00"),
+        (650_937.70, "1,050,664.17 650,937.70"),
+        (173_239.01, "Phase 2 173,239.01"),
+        (108_023.0, "cycling improvements including (£108,023)."),
+        (225_402.0, "Traffic Orders 2025/26 (£225,402) – design and delivery"),
+        (9_610_624.46, "CIL Outstanding Balance - - 9,610,624.46"),
+    ],
+)
+def test_amount_verifier_accepts_exact_source_amount_contexts(amount: float, page_text: str) -> None:
+    assert _amount_appears_on_page(amount, page_text)
+
+
+@pytest.mark.parametrize(
+    ("amount", "page_text"),
+    [
+        (2.41, "£2.41 b"),
+        (9_610_624.46, "CIL Outstanding Balance - 9,610,624.46"),
+        (9_610_624.46, "CIL Outstanding Balance £(9,610,624.46)"),
+    ],
+)
+def test_amount_verifier_rejects_scaled_or_negative_lookalikes(amount: float, page_text: str) -> None:
+    assert not _amount_appears_on_page(amount, page_text)
 
 
 def test_bromley_docx_citations_mark_unavailable_pagination() -> None:

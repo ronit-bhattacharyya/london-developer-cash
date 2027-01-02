@@ -563,6 +563,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 or re.match(r"^\s*(?:k|m|mn|bn|million|billion|thousand)\b", after)
                 or (
                     re.match(r"^\s*b\b", after)
+                    and not re.match(r"^\s*b[.)]", after)
                     and not (
                         "," in c_low
                         and re.match(r"^\s+b\s+(?:total\s+amount|total\s+value|summary\s+details)\b", after)
@@ -578,6 +579,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 "," in c_low
                 and re.search(r"(?:(?:19|20)\d{2}|\.\d{2}|[a-z]+\s+\d)\s+$", prior_ctx)
             )
+            is_double_dash_placeholder = bool(re.search(r"(?:^|\s)-\s+-\s+$", prior_ctx))
             if (
                 not is_distinct_prior_cell
                 and re.search(r"\d\s$", compact_text[max(0, m.start() - 2) : m.start()])
@@ -588,14 +590,18 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                 raw_left = space_text[max(0, m.start() - 5) : m.start()].rstrip().rstrip("£").rstrip()
                 left = compact_text[max(0, m.start() - 4) : m.start()].rstrip().rstrip("£").rstrip()
                 if (
-                    left.endswith("-")
+                    (left.endswith("-") and not is_double_dash_placeholder)
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
                     or re.match(r"^\s+-", after)
                     or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
                 ):
                     continue
-                if left.endswith("(") and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after):
+                if (
+                    left.endswith("(")
+                    and re.match(r"^[\s†‡*¹²³⁴⁵⁶⁷⁸⁹⁰]*\)", after)
+                    and re.search(r"£\s*\($", raw_left)
+                ):
                     continue
             return True
     return False
