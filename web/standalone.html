@@ -814,7 +814,7 @@
           <span class="borough-totals" id="mapSummary" role="status" aria-live="polite">Loading map data&hellip;</span>
         </div>
         <div class="map-layer-toggles">
-          <label class="map-toggle-label" for="mapShowChoropleth"><input type="checkbox" id="mapShowChoropleth" checked /> Borough shading (all verified funding, incl. borough-wide pools)</label>
+          <label class="map-toggle-label" for="mapShowChoropleth"><input type="checkbox" id="mapShowChoropleth" checked /> Borough shading (matching filter, incl. borough-wide pools)</label>
           <label class="map-toggle-label" for="mapShowPins"><input type="checkbox" id="mapShowPins" checked /> Mapped pins</label>
           <span style="margin-left:auto; color:var(--subtle);">Click any borough for full breakdown &bull; Click any pin for PDF citation</span>
         </div>
@@ -1822,7 +1822,7 @@
     }
 
     function buildBoroughPopupHtml(b) {
-      const cat = b.map_category || "published";
+      const cat = b.map_category || "quarantined";
       const badge = cat === "missing_ifs" ? '<span class="pill red">2025/26 IFS Missing</span>'
         : cat === "quarantined" ? '<span class="pill amber">Under audit review</span>'
         : '<span class="pill green">Published 2025/26</span>';
@@ -2053,7 +2053,7 @@
         });
 
         map.on("click", "boroughs-fill", (e) => {
-          const topHits = map.queryRenderedFeatures(e.point, { layers: ["hotspots-markers", "pots-circles"] });
+          const topHits = map.queryRenderedFeatures(e.point, { layers: ["hotspots-markers", "pots-circles", "pots-area-ring"] });
           if (topHits && topHits.length) return;
           const f = e.features && e.features[0];
           if (!f) return;
@@ -2204,7 +2204,7 @@
           const code = feat.properties && feat.properties.lpa_code;
           const meta = metaByCode[code] || {};
           const st = statsByLpa[code] || { total_gbp: 0, mapped_gbp: 0, unmapped_gbp: 0, mapped_count: 0, unmapped_count: 0 };
-          const mapCat = meta.map_category || "published";
+          const mapCat = meta.map_category || "quarantined";
           const enriched = {
             type: "Feature", geometry: feat.geometry,
             properties: { ...feat.properties, lpa_name: meta.lpa_name || (feat.properties && feat.properties.lpa_name) || code, map_category: mapCat, fill_tier: _choroplethTier(mapCat, st.total_gbp), selected: bFilter && code === bFilter ? 1 : 0, ...st, source_url: meta.source_url || "", status_caveat: meta.status_caveat || "", submit_source_issue_url: meta.submit_source_issue_url || "", validate_issue_url: meta.validate_issue_url || "" }
