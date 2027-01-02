@@ -77,12 +77,10 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         forged_record["source_documents"] = sources
         ok, errors, _ = validate_record(forged_record, raw_dir=raw, manifest=manifest, audit_strict=True)
         assert not ok and any("manifest subpage URL must be registered" in error for error in errors)
-    root_alias_record = copy.deepcopy(record)
-    root_alias_record["source_documents"] = [dict(subpage_forgery, url=ROOT, file_type="csv")]
+    root_alias_record = dict(record, source_documents=[dict(subpage_forgery, url=ROOT, file_type="csv")])
     ok, errors, _ = validate_record(root_alias_record, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("manifest source URL requires its matching manifest path and type" in error for error in errors)
-    misdeclared_record = copy.deepcopy(record)
-    misdeclared_record["source_documents"] = [dict(source, file_type="csv")]
+    misdeclared_record = dict(record, source_documents=[dict(source, file_type="csv")])
     ok, errors, _ = validate_record(misdeclared_record, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("marked HTML bundle must be declared as html" in error for error in errors)
     mismatched_manifest = {"E09000099": dict(source, file_type="csv", subpage_urls=[A, B])}
