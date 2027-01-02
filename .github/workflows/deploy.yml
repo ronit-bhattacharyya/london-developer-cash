@@ -1,17 +1,20 @@
 name: "CD: Deploy Cloud Run & Firebase Hosting"
 
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_run:
-    workflows: ["Daily LCC Developer Cash Refresh & Retrieval CI Gates"]
+    workflows:
+      - "CI: Lint, Typecheck, API Tests & Docker Build"
+      - "Daily LCC Developer Cash Refresh & Retrieval CI Gates"
     types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  FIREBASE_TOOLS_VERSION: "16.0.1"
 
 jobs:
   pr-preview:
@@ -19,14 +22,14 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
-      vars.GCP_DEPLOY_SA != ''
+      vars.GCP_PREVIEW_SA != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
       pull-requests: write
     steps:
-      - name: Checkout PR branch
+      - name: Checkout PR branch (static assets only)
         uses: actions/checkout@v7
 
       - name: Set up Node.js 22
@@ -34,11 +37,11 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Authenticate to Google Cloud (WIF)
+      - name: Authenticate to Google Cloud (hosting-only preview SA)
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          service_account: ${{ vars.GCP_PREVIEW_SA }}
 
       - name: Deploy Firebase Hosting preview channel
         id: preview
@@ -46,7 +49,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           cp web/standalone.html public/index.html
-          npx -y firebase-tools@latest hosting:channel:deploy "pr-${PR_NUMBER}" \
+          npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" hosting:channel:deploy "pr-${PR_NUMBER}" \
             --expires 7d --project london-developer-cash --non-interactive --json > /tmp/fb_preview.json
           python3 - <<'PY'
           import json, os
@@ -78,9 +81,16 @@ jobs:
   deploy-production:
     if: >-
       (
-        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule')
+        (
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          (
+            (github.event.workflow_run.name == 'CI: Lint, Typecheck, API Tests & Docker Build' && github.event.workflow_run.event == 'push') ||
+            (github.event.workflow_run.name == 'Daily LCC Developer Cash Refresh & Retrieval CI Gates' && github.event.workflow_run.event == 'schedule')
+          )
+        )
       ) &&
       vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
       vars.GCP_DEPLOY_SA != ''
@@ -92,10 +102,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Checkout main
+      - name: Checkout verified commit SHA
         uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -124,7 +134,7 @@ jobs:
             --enforce-gates
           mv data/lcc_search.staging.db data/lcc_search.db
 
-      - name: Authenticate to Google Cloud (WIF)
+      - name: Authenticate to Google Cloud (production deploy SA)
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -145,7 +155,7 @@ jobs:
       - name: Deploy Firebase Hosting
         run: |
           cp web/standalone.html public/index.html
-          npx -y firebase-tools@latest deploy --only hosting --project london-developer-cash --non-interactive
+          npx -y "firebase-tools@${FIREBASE_TOOLS_VERSION}" deploy --only hosting --project london-developer-cash --non-interactive
 
       - name: Smoke-test live endpoints
         run: |
