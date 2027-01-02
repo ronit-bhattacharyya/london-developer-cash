@@ -208,8 +208,9 @@ def _mayoral_cil_row(row: dict[str, Any]) -> bool:
     text = " ".join(str(row.get(field) or "") for field in ("funding_stream", "category", "description", "table_ref", "verbatim_row_label"))
     text = text.replace("_", " ")
     explicit = re.search(r"\b(?:mayor(?:al|['’]s|\s+of\s+london)?|mcil(?:\s*[12])?|crossrail|elizabeth\s+line)\b", text, re.IGNORECASE)
-    pass_through = r"\b(?:tfl|transport\s+for\s+london)\b.{0,32}\bpass[- ]?through\b|\bpass[- ]?through\b.{0,32}\b(?:tfl|transport\s+for\s+london)\b"
-    return bool(explicit or re.search(pass_through, text, re.IGNORECASE))
+    tfl = re.search(r"\b(?:tfl|transport\s+for\s+london)\b", text, re.IGNORECASE)
+    pass_through = re.search(r"\bpass[- ]?through\b", text, re.IGNORECASE)
+    return bool(explicit or tfl and pass_through)
 
 
 def _quarantine_scope(value: Any) -> tuple[str, ...] | None:

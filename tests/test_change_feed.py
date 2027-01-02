@@ -80,6 +80,7 @@ def test_mayoral_cil_and_unknown_amounts_are_incomplete():
            pot(funding_stream="Borough_CIL", verbatim_row_label="Elizabeth Line pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="TfL pass-through"),
            pot(funding_stream="Borough_CIL", verbatim_row_label="Transport for London pass-through"),
+           pot(funding_stream="Borough_CIL", description="TfL transfer is administered through the authority's dedicated borough transport infrastructure account as a pass-through"),
            pot(funding_stream="S278", description="Pass-through from TfL"), pot(amount_gbp=None)]
     for row in bad:
         diff = sync.compute_diff(before, snap({"ordinal-1": row}))
