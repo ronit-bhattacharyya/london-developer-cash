@@ -101,6 +101,22 @@ def test_promotion_lock_rejects_replaced_lock_directory(tmp_path):
             displaced_lock.rmdir()
 
 
+def test_promotion_lock_rejects_lock_moved_under_replaced_parent(tmp_path):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    displaced_parent = tmp_path / "data.displaced"
+    lock = data_dir / ".lcc-promotion.lock"
+
+    with promotion_lock(data_dir):
+        data_dir.rename(displaced_parent)
+        data_dir.mkdir()
+        (displaced_parent / ".lcc-promotion.lock").rename(lock)
+        with pytest.raises(RuntimeError, match="active promotion_lock"):
+            publication._require_promotion_lock(data_dir)
+
+    assert lock.is_dir(), "cleanup must not remove a lock under a replacement parent"
+
+
 def test_child_process_cannot_inherit_promotion_lock_authority(tmp_path):
     lock_dir = tmp_path / "lock-child"
     lock_dir.mkdir()

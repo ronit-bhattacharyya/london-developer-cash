@@ -86,8 +86,7 @@ GOLDEN_SHA256 = "12f2505d64fc7d2321d0db29d0685708f21d0a0d94b98eda50f4235d4619da5
 
 
 def _normalized_database_name(name: str) -> str:
-    normalized = unicodedata.normalize("NFKC", name).casefold()
-    return normalized.rstrip(" .") if os.name == "nt" else normalized
+    return unicodedata.normalize("NFKC", name).casefold().rstrip(" .")
 
 
 def _staging_database_name(staging_out_dir: Path | None = None) -> str:

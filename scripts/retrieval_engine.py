@@ -345,8 +345,7 @@ def _normalized_db_name(name: str) -> str:
     # Case-fold and canonicalize names even on POSIX: an insensitive or
     # normalization-insensitive mount can alias a missing live file before
     # samefile() has an inode to compare.
-    normalized = unicodedata.normalize("NFKC", name).casefold()
-    return normalized.rstrip(" .") if os.name == "nt" else normalized
+    return unicodedata.normalize("NFKC", name).casefold().rstrip(" .")
 
 
 def _live_database_paths() -> set[Path]:
@@ -553,9 +552,15 @@ def _replace_staged_index(
                 # An SQLite writer creates the main entry before its sidecars.
                 # If one races this check, the no-replace link below fails on
                 # that entry instead of pairing its WAL or journal with ours.
-                descriptor_dir = Path("/proc/self/fd" if sys.platform.startswith("linux") else "/dev/fd")
+                if not sys.platform.startswith("linux"):
+                    raise RuntimeError(
+                        "Safe staged-file publication is supported on Linux and Windows only."
+                    )
+                descriptor_dir = Path("/proc/self/fd")
                 if not descriptor_dir.is_dir():
-                    raise RuntimeError("Safe staged-file publication requires descriptor-based hard links.")
+                    raise RuntimeError(
+                        "Safe Linux publication requires an available /proc/self/fd mount."
+                    )
                 os.link(descriptor_dir / str(source_file_descriptor), target_path.name,
                         dst_dir_fd=target_directory, follow_symlinks=True)
             finally:
@@ -573,6 +578,8 @@ def _windows_replace_in_pinned_directory(
     staged_file_identity: tuple[int, int],
     destination_directory_identity: tuple[int, int],
 ) -> None:
+    if os.name != "nt":
+        raise RuntimeError("Native Windows publication can only run on Windows.")
     import ctypes
     from ctypes import wintypes
 
@@ -744,7 +751,7 @@ def _build_index_at_path(
     if not stat.S_ISDIR(destination_directory_info.st_mode):
         raise ValueError("Staging destination parent must be a real directory, not a symlink or file.")
     destination_directory_identity = (destination_directory_info.st_dev, destination_directory_info.st_ino)
-    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.") as directory:
+    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
         current_destination_info = target_path.parent.lstat()
         if (not stat.S_ISDIR(current_destination_info.st_mode)
                 or (current_destination_info.st_dev, current_destination_info.st_ino) != destination_directory_identity):

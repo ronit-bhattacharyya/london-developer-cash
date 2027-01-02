@@ -8,6 +8,7 @@ import os
 import shutil
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 import api.main as api_main
 import pytest
@@ -59,6 +60,19 @@ def test_build_index_rejects_case_alias_of_missing_live_database(tmp_path: Path,
 
     assert not live_db.exists()
     assert not alias.exists()
+
+
+@pytest.mark.parametrize("alias_name", ["lcc_search.db.", "lcc_search.db ", "ｌｃｃ_search.db"])
+def test_build_index_rejects_portable_normalization_aliases_of_live_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, alias_name: str
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    alias = tmp_path / "alternate" / alias_name
+
+    with pytest.raises(ValueError, match="staging database filename"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
+
+    assert not alias.parent.exists()
 
 
 def test_build_index_rejects_missing_live_database_mount_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -389,6 +403,68 @@ def test_build_index_does_not_publish_replaced_staged_name(
         assert conn.execute("SELECT value FROM meta WHERE key='fixture'").fetchone()[0] == "staged index"
 
 
+def test_build_index_places_private_stage_on_destination_filesystem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    target = tmp_path / "staging" / "same-filesystem.db"
+    target.parent.mkdir()
+    real_temporary_directory = retrieval_engine.tempfile.TemporaryDirectory
+    seen_dir: list[Path] = []
+
+    def track_temporary_directory(*args: Any, **kwargs: Any) -> Any:
+        seen_dir.append(Path(kwargs["dir"]))
+        return real_temporary_directory(*args, **kwargs)
+
+    def build_stub(conn: sqlite3.Connection, _parsed: Path, _lpas: Path, _hotspots: Path) -> dict[str, str]:
+        conn.execute("INSERT INTO meta VALUES ('fixture', 'same filesystem')")
+        return {}
+
+    monkeypatch.setattr(retrieval_engine.tempfile, "TemporaryDirectory", track_temporary_directory)
+    monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
+    retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert seen_dir == [target.parent]
+    assert target.is_file()
+    assert list(target.parent.iterdir()) == [target]
+
+
+def test_non_linux_posix_publication_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows uses native handle-relative publication")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path / "repo")
+    source_dir, destination_dir = tmp_path / "source", tmp_path / "destination"
+    source_dir.mkdir()
+    destination_dir.mkdir()
+    staged = source_dir / "staged.db"
+    staged.write_bytes(b"staged database")
+    source_dir_info = source_dir.stat()
+    staged_info = staged.stat()
+    destination_info = destination_dir.stat()
+    monkeypatch.setattr(retrieval_engine.sys, "platform", "darwin")
+
+    with pytest.raises(RuntimeError, match="Linux and Windows only"):
+        retrieval_engine._replace_staged_index(
+            staged,
+            destination_dir / "target.db",
+            staged_directory_identity=(source_dir_info.st_dev, source_dir_info.st_ino),
+            staged_file_identity=(staged_info.st_dev, staged_info.st_ino),
+            destination_directory_identity=(destination_info.st_dev, destination_info.st_ino),
+        )
+
+
+def test_windows_publication_entrypoint_rejects_non_windows_kernel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, target = tmp_path / "staged.db", tmp_path / "target.db"
+    monkeypatch.setattr(retrieval_engine.os, "name", "posix")
+
+    with pytest.raises(RuntimeError, match="only run on Windows"):
+        retrieval_engine._windows_replace_in_pinned_directory(source, target, (0, 0), (0, 0), (0, 0))
+
+
 def test_build_index_rename_uses_pinned_parent_if_path_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     if os.name == "nt":
         pytest.skip("Windows rename is pinned through a native directory handle")
@@ -464,7 +540,7 @@ def test_build_index_rejects_parent_swap_before_destination_is_pinned(
     assert not target.exists()
 
 
-def test_build_index_does_not_create_private_build_under_redirected_destination_parent(
+def test_build_index_cleans_private_stage_after_redirected_destination_parent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if os.name == "nt":
@@ -494,6 +570,7 @@ def test_build_index_does_not_create_private_build_under_redirected_destination_
         moved_parent.rename(target.parent)
 
     assert live_db.read_bytes() == b"live database"
+    assert list(live_db.parent.iterdir()) == [live_db]
     assert not target.exists()
 
 

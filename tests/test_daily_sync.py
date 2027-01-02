@@ -37,6 +37,17 @@ def test_staging_database_name_avoids_configured_live_database_basename(
     assert daily_sync._staging_database_name() != first_stage_name
 
 
+@pytest.mark.parametrize("alias", ["lcc_search.staging.db.", "lcc_search.staging.db ", "ｌｃｃ_search.staging.db"])
+def test_staging_database_name_normalizes_portable_filesystem_aliases(
+    alias: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LCC_DB_PATH", str(tmp_path / "live" / alias))
+    selected = daily_sync._staging_database_name()
+
+    assert selected != alias.rstrip(" .")
+    assert selected != "lcc_search.staging.db"
+
+
 def test_staging_database_name_avoids_resolved_configured_live_database_basename(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -302,6 +313,8 @@ def test_staging_manifest_pins_pair_and_blocks_concurrent_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _promotion_repo(tmp_path)
+    configured_live_db = tmp_path / "data" / "lcc_search.staging.db"
+    monkeypatch.setenv("LCC_DB_PATH", str(configured_live_db))
     monkeypatch.setattr(daily_sync, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(daily_sync, "run_step", _staging_fake_step)
     monkeypatch.setattr(sys, "argv", ["daily_sync.py", "--no-promote"])
@@ -309,6 +322,9 @@ def test_staging_manifest_pins_pair_and_blocks_concurrent_run(
     gen = json.loads((tmp_path / "data/staging_generation.json").read_text(encoding="utf-8"))
     assert set(gen["artifacts"]) == {"db", "eval_report"}
     staged_db_path = tmp_path / "data" / gen["artifacts"]["db"]["filename"]
+    assert staged_db_path.name != "lcc_search.db"
+    assert staged_db_path.name != configured_live_db.name
+    assert staged_db_path.resolve() != configured_live_db.resolve()
     assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(staged_db_path)
     assert gen["artifacts"]["eval_report"]["sha256"] == daily_sync._sha256_file(tmp_path / "data/staging_eval_report.json")
     marker = tmp_path / "data/.lcc-staging.in-progress"
