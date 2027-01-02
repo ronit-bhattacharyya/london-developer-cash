@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 
 import pytest
 import scripts.staging_workspace as staging_workspace
@@ -52,6 +53,38 @@ def test_cleanup_failure_is_logged_and_keeps_retryable_lease(tmp_path, monkeypat
             lease = next(tmp_path.glob(".lcc-stage-*.lock"))
     assert stage.exists() and lease.exists()
     assert "Could not remove staging workspace" in caplog.text
+
+
+def test_refresh_holds_legacy_promotion_lock_until_cleanup(tmp_path):
+    with refresh_workspace(tmp_path):
+        assert (tmp_path / ".lcc-promotion.lock").is_dir()
+    assert not (tmp_path / ".lcc-promotion.lock").exists()
+
+
+def test_existing_legacy_promotion_lock_blocks_refresh(tmp_path):
+    (tmp_path / ".lcc-promotion.lock").mkdir()
+    with pytest.raises(RuntimeError, match="Promotion lock exists"):
+        with refresh_workspace(tmp_path):
+            pass
+
+
+def test_unreadable_orphan_lease_is_logged_and_left_for_retry(tmp_path, monkeypatch, caplog):
+    stage_id = "b" * 32
+    stage = tmp_path / f".lcc-stage-{stage_id}"
+    lease = tmp_path / f".lcc-stage-{stage_id}.lock"
+    stage.mkdir()
+    lease.write_bytes(b"0")
+
+    @contextmanager
+    def fail_open(*_args, **_kwargs):
+        raise RuntimeError("unreadable lease")
+        yield False
+
+    monkeypatch.setattr(staging_workspace, "_file_lock", fail_open)
+    with caplog.at_level(logging.WARNING):
+        reclaim_abandoned_stages(tmp_path)
+    assert stage.exists() and lease.exists()
+    assert "unreadable lease" in caplog.text
 
 
 def test_lock_rejects_symlink_target(tmp_path):
