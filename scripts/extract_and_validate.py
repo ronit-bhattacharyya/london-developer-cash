@@ -1550,6 +1550,13 @@ def validate_record(
                         elif audit.ocr_required:
                             emit_raw_audit(f"[H1.2] {path}: cited page {p} is image-only/near-empty (ocr_required)")
 
+            amount_found_on_page = _amount_appears_on_page(float(amt), page_text)
+            prose_only_strategic_remainder = (
+                not is_derived
+                and path == "cil.para_1l_i_retained_in_year_strategic"
+                and not amount_found_on_page
+                and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
+            )
             city_amount_context = page_text
             if lpa_code == "E09000001" and p_ints:
                 city_amount_context = "\n".join(str(page_map[p]) for p in p_ints)
@@ -1558,7 +1565,6 @@ def validate_record(
                     previous_text = page_map.get(min(p_ints) - 1)
                     if previous_text and city_app_ref.group(0) in str(previous_text):
                         city_amount_context = f"{previous_text}\n{city_amount_context}"
-
             if is_derived:
                 formula = _derived_formula(str(obj.get("derivation_note") or ""))
                 if formula is None:
@@ -1570,12 +1576,9 @@ def validate_record(
                 for operand in operands:
                     if not _amount_appears_on_page(operand, page_text):
                         emit_raw_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
-            elif not _amount_appears_on_page(float(amt), page_text) and not _amount_in_pound_million_cell(
+            elif not amount_found_on_page and not _amount_in_pound_million_cell(
                 float(amt), lbl, page_text, data.get("reporting_year")
-            ) and not (
-                path == "cil.para_1l_i_retained_in_year_strategic"
-                and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)
-            ) and not (
+            ) and not prose_only_strategic_remainder and not (
                 lpa_code == "E09000011"
                 and path.startswith("pot[")
                 and _greenwich_transport_amount_in_prose(float(amt), lbl, page_text)
@@ -1599,9 +1602,9 @@ def validate_record(
                     )
 
             col_hdr, table_id, raw_cell_text = (cit.get(k) for k in ("col_header", "table_id", "raw_cell_text"))
-            if not is_derived and not all((col_hdr, table_id, raw_cell_text)):
+            if not is_derived and not prose_only_strategic_remainder and not all((col_hdr, table_id, raw_cell_text)):
                 emit_raw_audit(f"[H1.2] {path}: non-derived amount requires table_id, col_header, and raw_cell_text")
-            elif not is_derived and (doc_path := raw_paths_by_url.get(_source_url_key(src_url))):
+            elif not is_derived and not prose_only_strategic_remainder and (doc_path := raw_paths_by_url.get(_source_url_key(src_url))):
                 ckey = (doc_path, str(pnum), _source_url_key(src_url))
                 bundle_label = bundle_labels_by_url.get(_source_url_key(src_url), "")
                 is_bundled_page = ft == "html" and str(pnum).strip() == bundle_label and bool(bundle_label)
