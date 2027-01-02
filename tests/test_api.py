@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
 import sqlite3
 from pathlib import Path
@@ -41,6 +42,41 @@ def test_build_index_rejects_case_alias_of_live_database(tmp_path: Path, monkeyp
     live_db.parent.mkdir()
     live_db.write_bytes(b"existing database")
     alias = live_db.with_name("LCC_SEARCH.DB")
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
+
+    assert live_db.read_bytes() == b"existing database"
+
+
+def test_build_index_rejects_filesystem_alias_of_live_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"existing database")
+    alias = tmp_path / "mounted-data" / "lcc_search.db"
+    real_samefile = os.path.samefile
+
+    def samefile(left: str | os.PathLike[str], right: str | os.PathLike[str]) -> bool:
+        if Path(left) == alias and Path(right) == live_db:
+            return True
+        return real_samefile(left, right)
+
+    monkeypatch.setattr(retrieval_engine.os.path, "samefile", samefile)
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
+
+    assert live_db.read_bytes() == b"existing database"
+
+
+def test_build_index_rejects_windows_trailing_dot_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if os.name != "nt":
+        pytest.skip("Windows normalizes trailing dots in file names")
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"existing database")
+    alias = live_db.with_name("lcc_search.db.")
 
     with pytest.raises(ValueError, match="promotion lock"):
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", alias)
