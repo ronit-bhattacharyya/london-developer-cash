@@ -38,16 +38,17 @@ cp parsed/E09000001.json parsed/E09000002.json parsed/MDC-OPDC.json "$audit_dir/
 python -X utf8 scripts/extract_and_validate.py --parsed-dir "$audit_dir" --schema config/ifs_schema.json --raw-dir raw --audit-strict
 ```
 
-The local validator reported:
+The current head's local validator result is:
 
 ```text
 [PASS] E09000001 (City of London) — 23 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
 [PASS] E09000002 (Barking and Dagenham) — 8 transport pots
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
-[PASS] MDC-OPDC (Old Oak and Park Royal Development Corporation) — 19 transport pots
+[FAIL] MDC-OPDC (Old Oak and Park Royal Development Corporation) — MDC-OPDC.json
+   ERROR: [H1.2] cil.para_1l_i_retained_in_year_strategic: non-derived amount_gbp (£49,202.78) not found verbatim on cited page 7
    WARN: Flagged needs_human_review=true (quarantined from auto-promotion)
-Validated 3 LPA files: 3 passed, 0 failed.
+Validated 3 LPA files: 2 passed, 1 failed.
 ```
 
-This is a local record-level check, not a passing audit of all 35 authorities.
+The SHA-matched OPDC PDF page 7 states: “The remainder (£49,202.78) will be retained as strategic CIL.” The strict exact-amount validator currently rejects this parenthesized source form. This record-level audit therefore has one unresolved failure; no thresholds were changed.
