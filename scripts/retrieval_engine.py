@@ -563,6 +563,14 @@ def _replace_staged_index(
                     )
                 os.link(descriptor_dir / str(source_file_descriptor), target_path.name,
                         dst_dir_fd=target_directory, follow_symlinks=True)
+                published_file = os.stat(
+                    target_path.name, dir_fd=target_directory, follow_symlinks=False
+                )
+                if ((published_file.st_dev, published_file.st_ino)
+                        != (source_file.st_dev, source_file.st_ino)):
+                    raise RuntimeError(
+                        "Published index entry does not match the opened staged file."
+                    )
             finally:
                 os.close(target_directory)
         finally:
@@ -606,6 +614,23 @@ def _windows_replace_in_pinned_directory(
     class _IoStatusBlock(ctypes.Structure):
         _fields_ = [("Status", ctypes.c_void_p), ("Information", ctypes.c_size_t)]
 
+    class _UnicodeString(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.USHORT),
+            ("MaximumLength", wintypes.USHORT),
+            ("Buffer", wintypes.LPWSTR),
+        ]
+
+    class _ObjectAttributes(ctypes.Structure):
+        _fields_ = [
+            ("Length", wintypes.ULONG),
+            ("RootDirectory", wintypes.HANDLE),
+            ("ObjectName", ctypes.POINTER(_UnicodeString)),
+            ("Attributes", wintypes.ULONG),
+            ("SecurityDescriptor", wintypes.LPVOID),
+            ("SecurityQualityOfService", wintypes.LPVOID),
+        ]
+
     win_dll = getattr(ctypes, "WinDLL")  # noqa: B009
     win_error = getattr(ctypes, "WinError")  # noqa: B009
     get_last_error = getattr(ctypes, "get_last_error")  # noqa: B009
@@ -618,6 +643,14 @@ def _windows_replace_in_pinned_directory(
     get_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_FileInformation)]
     get_info.restype = wintypes.BOOL
     ntdll = win_dll("ntdll")
+    open_relative = ntdll.NtCreateFile
+    open_relative.argtypes = [
+        ctypes.POINTER(wintypes.HANDLE), wintypes.ULONG,
+        ctypes.POINTER(_ObjectAttributes), ctypes.POINTER(_IoStatusBlock),
+        wintypes.LPVOID, wintypes.ULONG, wintypes.ULONG, wintypes.ULONG,
+        wintypes.ULONG, wintypes.LPVOID, wintypes.ULONG,
+    ]
+    open_relative.restype = wintypes.LONG
     set_info = ntdll.NtSetInformationFile
     set_info.argtypes = [wintypes.HANDLE, ctypes.POINTER(_IoStatusBlock), wintypes.LPVOID,
                          wintypes.ULONG, wintypes.ULONG]
@@ -631,43 +664,59 @@ def _windows_replace_in_pinned_directory(
     open_existing, file_flag_backup_semantics = 3, 0x02000000
     file_list_directory, file_add_file, file_read_attributes = 0x1, 0x2, 0x80
     source = invalid_handle
+    source_directory = invalid_handle
     destination = invalid_handle
     verified_destination = invalid_handle
     try:
-        staged_directory_info = os.stat(staged_path.parent)
-        staged_info = os.stat(staged_path, follow_symlinks=False)
-        if (staged_directory_info.st_dev, staged_directory_info.st_ino) != staged_directory_identity:
-            raise ValueError("Staged index directory changed before publication.")
-        if (staged_info.st_dev, staged_info.st_ino) != staged_file_identity:
-            raise ValueError("Staged index file changed before publication.")
-        source = create_file(str(staged_path), 0x10000 | file_read_attributes, share_all,
-                             None, open_existing, 0x80, None)
-        if source == invalid_handle:
+        source_directory = create_file(
+            str(staged_path.parent), file_list_directory | file_read_attributes, share_all,
+            None, open_existing, file_flag_backup_semantics, None,
+        )
+        if source_directory == invalid_handle:
             raise win_error(get_last_error())
+        source_directory_info = _FileInformation()
+        if not get_info(source_directory, ctypes.byref(source_directory_info)):
+            raise win_error(get_last_error())
+        source_directory_identity = (
+            source_directory_info.dwVolumeSerialNumber,
+            (source_directory_info.nFileIndexHigh << 32) | source_directory_info.nFileIndexLow,
+        )
+        if source_directory_identity != staged_directory_identity:
+            raise ValueError("Staged index directory changed before publication.")
+
+        encoded_source_name = staged_path.name.encode("utf-16le")
+        source_name_buffer = ctypes.create_unicode_buffer(staged_path.name)
+        source_name = _UnicodeString(
+            len(encoded_source_name), len(encoded_source_name) + 2,
+            ctypes.cast(source_name_buffer, wintypes.LPWSTR),
+        )
+        source_attributes = _ObjectAttributes(
+            ctypes.sizeof(_ObjectAttributes), source_directory,
+            ctypes.pointer(source_name), 0x40, None, None,  # OBJ_CASE_INSENSITIVE
+        )
+        source_io_status = _IoStatusBlock()
+        source_handle = wintypes.HANDLE()
+        source_status = open_relative(
+            ctypes.byref(source_handle), 0x00100000 | 0x10000 | file_read_attributes,
+            ctypes.byref(source_attributes), ctypes.byref(source_io_status), None,
+            0, share_all, 1, 0x40 | 0x20 | 0x00200000, None, 0,
+            # FILE_OPEN, non-directory, synchronous, and open the entry itself.
+        )
+        if source_status != 0:
+            raise OSError(
+                f"Could not open staged index relative to its pinned directory "
+                f"(NTSTATUS 0x{source_status & 0xffffffff:08x})."
+            )
+        source = source_handle.value
         source_info = _FileInformation()
         if not get_info(source, ctypes.byref(source_info)):
             raise win_error(get_last_error())
         staged_native_identity = (source_info.dwVolumeSerialNumber,
-                                 source_info.nFileIndexHigh, source_info.nFileIndexLow)
-        verified_source = create_file(str(staged_path), file_read_attributes, share_all,
-                                      None, open_existing, 0x80, None)
-        if verified_source == invalid_handle:
-            raise win_error(get_last_error())
-        try:
-            verified_info = _FileInformation()
-            if not get_info(verified_source, ctypes.byref(verified_info)):
-                raise win_error(get_last_error())
-            verified_identity = (verified_info.dwVolumeSerialNumber,
-                                 verified_info.nFileIndexHigh, verified_info.nFileIndexLow)
-            current_directory_info = os.stat(staged_path.parent)
-            current_file_info = os.stat(staged_path, follow_symlinks=False)
-            current_identity = (current_file_info.st_dev, current_file_info.st_ino)
-            if staged_native_identity != verified_identity or current_identity != staged_file_identity:
-                raise ValueError("Staged index file changed before publication.")
-            if (current_directory_info.st_dev, current_directory_info.st_ino) != staged_directory_identity:
-                raise ValueError("Staged index directory changed before publication.")
-        finally:
-            close_handle(verified_source)
+                                 (source_info.nFileIndexHigh << 32) | source_info.nFileIndexLow)
+        if staged_native_identity != staged_file_identity:
+            raise ValueError("Staged index file changed before publication.")
+        if source_info.dwFileAttributes & (0x10 | 0x400):
+            raise ValueError("Staged index entry must be a regular file, not a directory or reparse point.")
 
         destination = create_file(str(target_path.parent),
                                   file_list_directory | file_add_file | file_read_attributes,
@@ -677,8 +726,12 @@ def _windows_replace_in_pinned_directory(
         destination_info = _FileInformation()
         if not get_info(destination, ctypes.byref(destination_info)):
             raise win_error(get_last_error())
-        destination_identity = (destination_info.dwVolumeSerialNumber,
-                                destination_info.nFileIndexHigh, destination_info.nFileIndexLow)
+        destination_identity = (
+            destination_info.dwVolumeSerialNumber,
+            (destination_info.nFileIndexHigh << 32) | destination_info.nFileIndexLow,
+        )
+        if destination_identity != destination_directory_identity:
+            raise ValueError("Destination directory changed before publication.")
         verified_destination = create_file(
             str(target_path.parent),
             file_list_directory | file_read_attributes,
@@ -695,14 +748,9 @@ def _windows_replace_in_pinned_directory(
             raise win_error(get_last_error())
         verified_destination_identity = (
             verified_destination_info.dwVolumeSerialNumber,
-            verified_destination_info.nFileIndexHigh,
-            verified_destination_info.nFileIndexLow,
+            (verified_destination_info.nFileIndexHigh << 32) | verified_destination_info.nFileIndexLow,
         )
         if destination_identity != verified_destination_identity:
-            raise ValueError("Destination directory changed before publication.")
-        current_destination_info = os.stat(target_path.parent)
-        current_destination_identity = (current_destination_info.st_dev, current_destination_info.st_ino)
-        if current_destination_identity != destination_directory_identity:
             raise ValueError("Destination directory changed before publication.")
         close_handle(verified_destination)
         verified_destination = invalid_handle
@@ -732,6 +780,8 @@ def _windows_replace_in_pinned_directory(
             close_handle(destination)
         if source != invalid_handle:
             close_handle(source)
+        if source_directory != invalid_handle:
+            close_handle(source_directory)
 
 
 def _build_index_at_path(
