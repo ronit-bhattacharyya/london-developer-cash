@@ -1463,7 +1463,11 @@ class LCCRetrievalEngine:
             raise ValueError(f"offset must be between 0 and {self.MAX_OFFSET}")
         query_clean = (query or "").strip()
         is_browse = not bool(query_clean)
-        effective_sort = sort_by or ("amount_desc" if is_browse else "relevance")
+        effective_sort = (
+            "amount_desc"
+            if (is_browse and (sort_by is None or sort_by == "relevance"))
+            else (sort_by or "relevance")
+        )
 
         has_explicit_borough = bool(borough and borough.strip())
         if has_explicit_borough:
@@ -1724,19 +1728,21 @@ class LCCRetrievalEngine:
             fused.sort(key=_relevance_key, reverse=True)
 
         # Measure coverage over the full ranked scope BEFORE applying the deadline
-        # window or top_k limit. Unknown and expired dates never count as upcoming,
-        # and stored index-age month offsets are not used.
+        # window or offset/top_k pagination. Unknown and expired dates never count
+        # as upcoming, and stored index-age month offsets are not used.
         deadline_coverage = _deadline_coverage([row for _, row in fused], today)
         if max_clawback_months is not None:
             end = _window_end(today, max_clawback_months)
-            fused = [
+            filtered_fused = [
                 (score, row)
                 for score, row in fused
                 if (expiry := _expiry_date(row["clawback_expiry_date"])) is not None
                 and today <= expiry <= end
             ]
+        else:
+            filtered_fused = fused
 
-        total_matches = len(fused)
+        total_matches = len(filtered_fused)
 
         headline_q_lpas: dict[str, int] = (
             {
@@ -1757,7 +1763,7 @@ class LCCRetrievalEngine:
             "Borough-wide Schedule 2 headline totals withheld pending council clarification."
         )
         results = []
-        for score, c in fused[offset : offset + top_k]:
+        for score, c in filtered_fused[offset : offset + top_k]:
             item: dict[str, Any] = {
                 "pot_id": c["pot_id"],
                 "score": round(score, 5),
