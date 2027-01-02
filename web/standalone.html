@@ -434,17 +434,18 @@
     let activeFoiCode = null;
     const isLegacy = (b) => Boolean(b && b.compliance_status === "legacy_transition");
     const formatHeadline = (b, v) => {
-      if (!b || isQuarantined(b) || b.compliance_status === "missing_2025_26" || v == null || Number.isNaN(Number(v))) {
+      if (!b || isLegacy(b) || isQuarantined(b) || b.compliance_status === "missing_2025_26" || v == null || Number.isNaN(Number(v))) {
         return UNKNOWN_FIGURE;
       }
       return gbp(v);
     };
-    const applySenderDetails = (rawDraft, name, org) => {
+    const applySenderDetails = (rawDraft, name, org, missingLabel = "") => {
       const cleanName = String(name || "").trim();
       const cleanOrg = String(org || "").trim();
       const sender = [cleanName, cleanOrg].filter(Boolean).join(", ");
-      if (!sender) return String(rawDraft || "");
-      const text = String(rawDraft || "");
+      let text = String(rawDraft || "");
+      if (missingLabel) text = `${text}\n\nSpecific evidence requested: ${missingLabel}.`;
+      if (!sender) return text;
       const placeholderRe = /\[(?:Local LCC Borough Group Coordinator[^\]]*|Your name[^\]]*|Sender[^\]]*)\]/i;
       if (placeholderRe.test(text)) return text.replace(placeholderRe, sender);
       return `${text}\n\n${sender}`;
@@ -582,22 +583,20 @@
       const version = ++foiVersion;
       activeFoiCode = code;
       targetEl.innerHTML = '<div class="status-note">Preparing request draft (nothing is sent automatically)&hellip;</div>';
-      let r;
+      let r, d;
       try {
         r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
+        if (version !== foiVersion) return;
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        d = await r.json();
       } catch {
         if (version !== foiVersion) return;
         targetEl.innerHTML = '<div class="status-note">The request draft could not be loaded right now. Please try again.</div>';
         return;
       }
       if (version !== foiVersion) return;
-      if (!r.ok) {
-        targetEl.innerHTML = '<div class="status-note">The request draft could not be loaded right now. Please try again.</div>';
-        return;
-      }
-      const d = await r.json();
-      if (version !== foiVersion) return;
       const baseDraft = String(d.foi_draft || "");
+      const initialDraft = applySenderDetails(baseDraft, "", "", missingLabel);
       const authorityLabel = `${d.lpa_name} (${d.lpa_code})`;
       const gapNote = missingLabel ? ` &bull; Missing evidence: ${esc(missingLabel)}` : "";
       const wrap = document.createElement("div");
@@ -613,10 +612,10 @@
           <label style="font-size:12px;">Your name <input type="text" class="foi-sender-name" placeholder="Optional — e.g. Alex Smith" style="margin-left:4px; padding:4px 8px; border:1px solid var(--border); border-radius:6px;" /></label>
           <label style="font-size:12px;">Organisation <input type="text" class="foi-sender-org" placeholder="Optional — e.g. Local cycling group" style="margin-left:4px; padding:4px 8px; border:1px solid var(--border); border-radius:6px;" /></label>
         </div>
-        <pre class="foi" id="foiPreview">${esc(baseDraft)}</pre>
+        <pre class="foi" id="foiPreview">${esc(initialDraft)}</pre>
         <label style="display:block; margin-top:8px; font-size:11.5px; color:var(--muted);">
           Manual copy fallback (select and paste into the council&rsquo;s FOI form or email):
-          <textarea readonly class="foi-manual" rows="6" style="display:block; width:100%; margin-top:4px; padding:8px; font-family:ui-monospace, SFMono-Regular, Consolas, monospace; font-size:11.5px; border:1px solid var(--amber-border); border-radius:8px; color:var(--text); background:#fff;">${esc(baseDraft)}</textarea>
+          <textarea readonly class="foi-manual" rows="6" style="display:block; width:100%; margin-top:4px; padding:8px; font-family:ui-monospace, SFMono-Regular, Consolas, monospace; font-size:11.5px; border:1px solid var(--amber-border); border-radius:8px; color:var(--text); background:#fff;">${esc(initialDraft)}</textarea>
         </label>
       `;
       targetEl.innerHTML = "";
@@ -627,7 +626,7 @@
       const manualEl = wrap.querySelector(".foi-manual");
       const copyBtn = wrap.querySelector("#copyFoiBtn");
       const syncDraft = () => {
-        const rendered = applySenderDetails(baseDraft, nameInput ? nameInput.value : "", orgInput ? orgInput.value : "");
+        const rendered = applySenderDetails(baseDraft, nameInput ? nameInput.value : "", orgInput ? orgInput.value : "", missingLabel);
         if (previewEl) previewEl.textContent = rendered;
         if (manualEl) manualEl.value = rendered;
         return rendered;
@@ -933,8 +932,8 @@
           <td class="mono">${esc(b.lpa_code)}</td>
           <td><strong>${esc(b.lpa_name)}</strong>${flagNote}</td>
           <td>${statusBadge(b)}</td>
-          <td class="num">${formatHeadline(b, b.unspent_borough_cil_gbp)}${!isQuarantined(b) && b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
-          <td class="num">${formatHeadline(b, b.retained_s106_gbp)}${!isQuarantined(b) && b.retained_s106_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${formatHeadline(b, b.unspent_borough_cil_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
+          <td class="num">${formatHeadline(b, b.retained_s106_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.retained_s106_gbp != null ? qCaveat : ""}</td>
           <td class="num">${esc(b.indexed_transport_pots)}</td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>

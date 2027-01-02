@@ -62,6 +62,7 @@ test('distinguishes all six coverage/search states without unsupported claims', 
   await ui.finish(0, {}, false, 503); await p;
   assert.match(fb.innerHTML, /data-state="service_failure".*Try again/s);
   assert.equal(vm.runInContext('gbp(null)', ui.ctx), 'Unknown'); assert.equal(vm.runInContext('gbp(0)', ui.ctx), '£0');
+  assert.equal(vm.runInContext('formatHeadline({compliance_status:"legacy_transition"}, 500)', ui.ctx), 'Unknown');
 });
 test('draft preserves legal text, edits sender locally, has manual fallback, and clears on borough switch', async () => {
   const ui = setup([{ lpa_code: 'E09000009', lpa_name: 'Ealing', compliance_status: 'missing_2025_26' }, { lpa_code: 'E09000007', lpa_name: 'Camden', compliance_status: 'missing_2025_26' }]);
@@ -73,12 +74,12 @@ test('draft preserves legal text, edits sender locally, has manual fallback, and
   const wrap = area.children[0];
   wrap.querySelector('.foi-sender-name').value = 'Alex Smith'; wrap.querySelector('.foi-sender-org').value = 'Ealing Cycling';
   await wrap.querySelector('.foi-sender-name').dispatch('input');
-  assert.match(wrap.querySelector('#foiPreview').textContent, /FOIA 2000 and EIR 2004.*Alex Smith, Ealing Cycling/s);
+  assert.match(wrap.querySelector('#foiPreview').textContent, /FOIA 2000 and EIR 2004.*Alex Smith, Ealing Cycling.*Specific evidence requested: 2025\/26 IFS/s);
   assert.equal(wrap.querySelector('.foi-manual').value, wrap.querySelector('#foiPreview').textContent);
   ui.get('boroughSelect').value = 'Camden'; await ui.get('boroughSelect').dispatch('change');
   assert.equal(area.innerHTML, '');
   const second = ui.ctx.loadFoiInto('E09000007', area, { missingLabel: '2025/26 IFS' });
-  await ui.finish(1, { lpa_code: 'E09000007', lpa_name: 'Camden', foi_draft: 'Under FOIA 2000, Camden please reply.' });
+  ui.reqs[1].resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } });
   await second;
-  assert.match(area.innerHTML, /Camden \(E09000007\)/); assert.doesNotMatch(area.innerHTML, /Ealing/);
+  assert.match(area.innerHTML, /could not be loaded right now/);
 });
