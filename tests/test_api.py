@@ -12,6 +12,7 @@ import api.main as api_main
 import pytest
 from eval.eval_retrieval import evaluate as evaluate_retrieval
 from fastapi.testclient import TestClient
+from scripts import retrieval_engine
 from scripts.retrieval_engine import LCCRetrievalEngine, build_index
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -20,6 +21,68 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 def _sample_parsed_dir(tmp_path: Path, verified_source_builder) -> Path:
     source = REPO_ROOT / "sample_data" / "parsed"
     return verified_source_builder["copy_parsed_dir"](source, tmp_path / "sample_parsed")
+
+
+def test_build_index_rejects_live_database_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"existing database")
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", live_db)
+
+    assert live_db.read_bytes() == b"existing database"
+
+
+def test_build_index_rejects_configured_live_database_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "custom" / "search.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"existing custom database")
+    monkeypatch.setenv("LCC_DB_PATH", str(live_db))
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", live_db)
+
+    assert live_db.read_bytes() == b"existing custom database"
+
+
+def test_build_index_rejects_existing_symlink_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db, target = tmp_path / "data" / "lcc_search.db", tmp_path / "data" / "staged.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+    try:
+        target.symlink_to(live_db)
+    except OSError:
+        pytest.skip("Creating symlinks is unavailable")
+
+    with pytest.raises(ValueError, match="symlink"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert live_db.read_bytes() == b"live database"
+
+
+def test_build_index_atomically_replaces_a_target_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    target = tmp_path / "data" / "staged.db"
+    live_db.parent.mkdir()
+    live_db.write_bytes(b"live database")
+
+    def build_stub(_parsed: Path, _lpas: Path, _hotspots: Path, staged: Path) -> dict[str, str]:
+        staged.write_bytes(b"replacement database")
+        try:
+            target.symlink_to(live_db)
+        except OSError:
+            pytest.skip("Creating symlinks is unavailable")
+        return {"db_path": str(staged)}
+
+    monkeypatch.setattr(retrieval_engine, "_build_index_at_path", build_stub)
+    retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
+
+    assert target.read_bytes() == b"replacement database" and live_db.read_bytes() == b"live database"
 
 
 @pytest.fixture(scope="module")

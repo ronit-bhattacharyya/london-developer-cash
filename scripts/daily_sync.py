@@ -713,6 +713,7 @@ def main() -> int:
             raise RuntimeError("Canonical parsed records must not contain symlinks")
 
     remote_events = []
+    # This is the supported live database writer; build_index rejects direct live-target writes.
     with promotion_lock(data_dir), refresh_workspace(data_dir) as temp_dir:
         if not args.no_promote:
             recover_pending_changelog(prod_db, changelog_path, pending_changelog_path, data_dir / "last_eval_report.json")

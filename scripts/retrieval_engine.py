@@ -23,8 +23,10 @@ import datetime as dt
 import importlib
 import json
 import math
+import os
 import re
 import sqlite3
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -48,6 +50,8 @@ if __package__:
     from .city_s106_exception import city_s106_exception_key
 else:
     from city_s106_exception import city_s106_exception_key
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 UNSPENT_QUERY_RE = re.compile(
     r"\b(?:unspent|unallocated|(?:have\s+|has\s+|are\s+|is\s+)?not\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|(?:haven't|hasn't|aren't|isn't|wasn't|weren't)\s+(?:(?:currently|yet)\s+)?(?:(?:to\s+be|been)\s+)?spent|yet\s+(?:to\s+be\s+)?spent)\b",
@@ -298,6 +302,30 @@ def build_index(
     hotspots_json: Path,
     db_path: Path,
     raw_dir: Path | None = None,
+) -> dict[str, Any]:
+    if db_path.is_symlink():
+        raise ValueError("Index build targets must not be symlinks.")
+    target_path = db_path.parent.resolve() / db_path.name
+    live_db_paths = {(REPO_ROOT / "data" / "lcc_search.db").resolve()}
+    if configured_db := os.environ.get("LCC_DB_PATH"):
+        live_db_paths.add(Path(configured_db).resolve())
+    if target_path in live_db_paths:
+        raise ValueError("Direct writes to the live database are disabled; use daily_sync.py's promotion lock.")
+
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{target_path.name}.", dir=target_path.parent) as directory:
+        staged_path = Path(directory) / target_path.name
+        summary = _build_index_at_path(parsed_dir, lpas_csv, hotspots_json, staged_path)
+        os.replace(staged_path, target_path)
+        summary["db_path"] = str(db_path)
+        return summary
+
+
+def _build_index_at_path(
+    parsed_dir: Path,
+    lpas_csv: Path,
+    hotspots_json: Path,
+    db_path: Path,
 ) -> dict[str, Any]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
