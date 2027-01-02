@@ -88,3 +88,12 @@ def test_negated_unspent_intent_excludes_unspent_records(engine, query: str) -> 
 def test_negated_unallocated_and_positive_unspent_are_both_applied(engine) -> None:
     result = engine.search("cycling funds not unallocated and unspent", borough="Southwark", top_k=10)
     assert {row["status"] for row in result["results"]} == {"allocated_unspent"}
+
+
+@pytest.mark.parametrize("query", [
+    "unallocated cycling that is not unallocated",
+    "unspent cycling that is not unspent",
+])
+def test_conflicting_positive_and_negated_status_terms_return_no_results(engine, query: str) -> None:
+    result = engine.search(query, borough="Southwark", top_k=10)
+    assert result["results"] == []

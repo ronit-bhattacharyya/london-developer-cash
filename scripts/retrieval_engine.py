@@ -676,15 +676,22 @@ class LCCRetrievalEngine:
             clauses.append("category = ?")
             params.append(category)
         if UNSPENT_QUERY_RE.search(query):
-            negated_unallocated = NEGATED_UNALLOCATED_QUERY_RE.search(query)
-            negated_unspent = NEGATED_UNSPENT_QUERY_RE.search(query)
+            negated_unallocated = list(NEGATED_UNALLOCATED_QUERY_RE.finditer(query))
+            negated_unspent = list(NEGATED_UNSPENT_QUERY_RE.finditer(query))
+
+            def has_positive_status_term(term: str, negations: list[re.Match[str]]) -> bool:
+                return any(
+                    not any(negation.start() <= word.start() < negation.end() for negation in negations)
+                    for word in re.finditer(rf"\b{term}\b", query, re.IGNORECASE)
+                )
+
             if negated_unallocated:
                 clauses.append("status != 'unallocated'")
-            elif re.search(r"\bunallocated\b", query, re.IGNORECASE):
+            if has_positive_status_term("unallocated", negated_unallocated):
                 clauses.append("status = 'unallocated'")
             if negated_unspent:
                 clauses.append("status NOT IN ('unallocated', 'allocated_unspent')")
-            elif re.search(r"\bunspent\b", query, re.IGNORECASE) or SPENT_NEGATION_QUERY_RE.search(query):
+            if has_positive_status_term("unspent", negated_unspent) or SPENT_NEGATION_QUERY_RE.search(query):
                 clauses.append("status IN ('unallocated', 'allocated_unspent')")
         if status:
             clauses.append("status = ?")
