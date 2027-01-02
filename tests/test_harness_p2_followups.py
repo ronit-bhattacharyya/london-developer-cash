@@ -121,6 +121,8 @@ def test_generic_tfl_elizabeth_line_project_and_exclusion_wording() -> None:
         "Total Borough CIL including Crossrail station levy receipts",
         "Total Borough CIL including Crossrail station: levy receipts £1,000",
         "Borough CIL total includes levy receipts remitted to TfL for Crossrail station",
+        "Borough CIL including Crossrail station contributions and payments",
+        "Borough CIL including Crossrail station £1.5m in levy receipts",
         "Total CIL receipts including Elizabeth Line contributions", "Total CIL receipts including Elizabeth Line",
         "Total CIL receipts excluding Mayoral CIL (which is included in the reported total)",
         "TfL pass-through not included in the administration subtotal but included in this pot",

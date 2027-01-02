@@ -82,9 +82,10 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:paid|transferred)\s+to\s+tfl)\b",
+    r"\b(?:levy|receipts?|revenue|income|contributions?|funds?|payments?|remitt(?:ed|ance|ances)|pass\s*-?\s*through|(?:paid|transferred)\s+to\s+tfl|(?<!borough )cil)\b",
     re.IGNORECASE,
 )
+_MCIL_CLAUSE_BOUNDARY_RE = re.compile(r";|\n|(?<!\d)\.(?!\d)")
 _COORD_BCIL_MCIL_RE = re.compile(r"\bborough(?:\s+cil)?\s*(?:and|&|\+|/)\s*(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?)\b", re.IGNORECASE)
 _UNAMB_NEG_BEFORE_RE = re.compile(
     r"(?:^|[\s.;:,()])(?:does\s+not\s+(?:currently\s+)?include|not\s+including|without(?:\s+any)?|exclud(?:e|es|ing)(?:\s+(?:all|any|the))?|exclusive\s+of(?:\s+(?:all|any|the))?|excl\.?(?:\s+(?:all|any|the))?)\s*$",
@@ -131,9 +132,10 @@ def _is_nonfinancial_project_reference(text: str, start: int, end: int) -> bool:
     if not _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80]):
         return False
 
-    clause_start = max(text.rfind(".", 0, start), text.rfind(";", 0, start), text.rfind("\n", 0, start)) + 1
-    clause_ends = [position for mark in (".", ";", "\n") if (position := text.find(mark, end)) >= 0]
-    clause_end = min(clause_ends) if clause_ends else len(text)
+    earlier_boundaries = list(_MCIL_CLAUSE_BOUNDARY_RE.finditer(text, 0, start))
+    clause_start = earlier_boundaries[-1].end() if earlier_boundaries else 0
+    next_boundary = _MCIL_CLAUSE_BOUNDARY_RE.search(text, end)
+    clause_end = next_boundary.start() if next_boundary else len(text)
     return not _MCIL_FINANCIAL_CONTEXT_RE.search(text[clause_start:clause_end])
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
