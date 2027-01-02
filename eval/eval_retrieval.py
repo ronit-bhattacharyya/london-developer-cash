@@ -44,10 +44,10 @@ GATES = {
 }
 
 
-def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tuple[dict, list[dict]]:
+def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path, require_refs: bool = False) -> tuple[dict, list[dict]]:
     refs = [case for case in cases if case.get("expect_abstain") and case.get("expected_pot_ids")]
     if not refs:
-        return {name: 1.0 for name in GATES if name.startswith("quarantine_")}, []
+        return {name: (0.0 if require_refs else 1.0) for name in GATES if name.startswith("quarantine_")}, []
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
         parsed = Path(tmp) / "parsed"
         shutil.copytree(parsed_dir, parsed)
@@ -91,7 +91,7 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
     }, reports
 
 
-def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "parsed") -> dict:
+def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "parsed", require_quarantine_references: bool = False) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
 
@@ -117,7 +117,7 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
                 borough=case.get("borough"),
                 funding_stream=case.get("funding_stream"),
                 category=case.get("category"),
-                status=case.get("status"),
+                status=case.get("shadow_status", case.get("status")),
                 max_clawback_months=case.get("max_clawback_months"),
                 max_hotspot_dist_m=case.get("max_hotspot_dist_m"),
                 top_k=5,
@@ -205,7 +205,7 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
     finally:
         engine.close()
 
-    reference_metrics, reference_reports = _evaluate_quarantine_references(golden["cases"], parsed_dir)
+    reference_metrics, reference_reports = _evaluate_quarantine_references(golden["cases"], parsed_dir, require_quarantine_references)
     case_reports.extend(reference_reports)
 
     lat_sorted = sorted(latencies)
@@ -259,7 +259,7 @@ def main() -> int:
     parser.add_argument("--report-out", type=Path, default=None)
     args = parser.parse_args()
 
-    report = evaluate(args.db, args.golden, args.parsed_dir)
+    report = evaluate(args.db, args.golden, args.parsed_dir, args.enforce_gates)
     if args.report_out:
         args.report_out.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
