@@ -482,6 +482,11 @@
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     tbody tr:hover th, tbody tr:hover td { background: var(--surface-alt); }
     tbody tr { view-transition-name: match-element; }
+    .mobile-sort-group { display: none; align-items: center; gap: 6px; }
+    @media (max-width: 660px) {
+      .mobile-sort-group { display: inline-flex; width: 100%; }
+      .mobile-sort-group select { flex: 1; }
+    }
     @media (prefers-reduced-motion: reduce) {
       ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
     }
@@ -637,9 +642,9 @@
   <div class="container">
     <header>
       <div>
-        <span class="badge-top">londonifs.org.uk &bull; Scheduled Daily Sync &bull; 2025/26</span>
+        <span class="badge-top">londonifs.org.uk &bull; 2025/26 &bull; Daily sync</span>
         <h1>London IFS Tracker</h1>
-        <p class="subtitle">Search indexed developer-funding records with source citations to council statements. Citations are shown for indexed rows; the tracker does not independently certify every classification.</p>
+        <p class="subtitle">Search London developer-funding records with direct citations to council Infrastructure Funding Statements.</p>
       </div>
       <div class="header-aside">
         <button type="button" id="themeToggle" class="btn btn-sm btn-outline theme-toggle">
@@ -647,7 +652,7 @@
           <span class="icon-to-light"><span aria-hidden="true">&#9728;</span><span class="visually-hidden">Switch to light theme</span><span aria-hidden="true">Light</span></span>
         </button>
         <div class="health-box" id="healthBox">
-          <div>Loading index status&hellip;</div>
+          <div>Loading index&hellip;</div>
         </div>
       </div>
     </header>
@@ -664,17 +669,17 @@
       <form id="searchForm" class="card">
         <div class="grid">
           <div>
-            <label for="boroughSelect">Choose your borough</label>
+            <label for="boroughSelect">Borough / LPA</label>
             <select id="boroughSelect">
               <option value="">All coverage entries</option>
             </select>
           </div>
           <div class="field">
-            <label for="queryInput">What are you looking for?</label>
+            <label for="queryInput">Search funding records</label>
             <div class="query-row">
               <input id="queryInput" type="text" required data-error="queryInputError" value="Mandela Way cycle infrastructure Old Kent Road S106"
                 placeholder="e.g. unspent cycling S106 near Old Kent Road, or ward NCIL..." />
-              <button id="searchBtn" class="btn" type="submit">Find funding</button>
+              <button id="searchBtn" class="btn" type="submit">Search</button>
             </div>
             <div id="queryInputError" class="error-msg"><span role="img" aria-label="Error">&#9888;</span> Enter a search term (e.g. cycle infrastructure, S106, or ward name).</div>
           </div>
@@ -722,31 +727,36 @@
       <section class="hero-card" aria-label="About the data">
         <h2>About the data</h2>
         <p class="hero-lead">
-          When property developers build in London, councils can require them to fund local improvements. This free, independent tracker maintains a coverage register of 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024). The register is not a claim that every authority has a published or indexed statement; see Compare boroughs for published, missing, and quarantined records. <strong>Cycling and transport pots are indexed today</strong>; wider categories (parks, walking, schools, housing, and air quality) are planned roadmap work. Statements report obligations agreed, receipts, allocations, expenditure, and retained balances separately — a retained balance is not necessarily unallocated or freely available for a new project, and any deadline or spending restriction depends on the source record and, for S106, the individual agreement terms.
+          Councils can require property developers to fund local infrastructure. This independent tracker covers 34 current London planning authorities plus 1 legacy transition entry (LLDC, whose planning powers returned to boroughs in December 2024).
         </p>
+        <ul style="margin:10px 0 0; padding-left:18px; font-size:13.5px; color:var(--muted); display:grid; gap:4px;">
+          <li><strong>Scope:</strong> Cycling and transport pots are indexed today; parks, walking, schools, housing, and air quality are on the roadmap.</li>
+          <li><strong>Verification:</strong> Citations link directly to council statements; classifications are not independently certified. Check <em>Compare boroughs</em> for published, missing, and quarantined authorities.</li>
+          <li><strong>Balances:</strong> Retained balances are not necessarily unallocated or available for new projects; spending deadlines depend on each source record and S106 agreement.</li>
+        </ul>
         <details class="legal-details">
           <summary>Plain-English legal guide (IFS, S106, CIL) &#9662;</summary>
           <div class="legal-grid">
             <div class="legal-item">
               <strong>Infrastructure Funding Statements (IFS)</strong>
-              Under <em>CIL Regulations 2010, Reg 121A (Schedule 2)</em>, <em>contribution receiving authorities</em> must publish an annual statement by 31 December following the reported financial year detailing developer contributions agreed, received, allocated, spent, and retained. Not every authority has published 2025/26 data; missing statements are flagged rather than estimated.
+              Under <em>CIL Regs 2010, Reg 121A (Schedule 2)</em>, receiving authorities publish annual figures on contributions agreed, received, allocated, spent, and retained by 31 December. Missing 2025/26 reports are flagged, never estimated.
             </div>
             <div class="legal-item">
               <strong>Section 106 (S106)</strong>
-              Under the <em>Town and Country Planning Act 1990, s.106</em>, planning obligations can require developers to carry out works or make financial contributions. For monetary obligations, any unspent repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s specific spending and repayment terms.
+              Under the <em>Town and Country Planning Act 1990, s.106</em>, agreements may require works or cash contributions. Any repayment (<strong>clawback</strong>) depends on that agreement&rsquo;s spending terms.
             </div>
             <div class="legal-item">
-              <strong>Community Infrastructure Levy (CIL &amp; NCIL)</strong>
-              Under the <em>CIL Regulations 2010</em>, a per-square-metre charge funds local infrastructure. A local share (Neighbourhood CIL, 15% subject to a statutory cap, or 25% where a neighbourhood plan was in place before the first planning permission for the development or permission was granted by a qualifying neighbourhood development order) passes to a local council where one exists, subject to the statutory exceptions; where there is no local council, the charging authority retains the share and must spend it to support development of the area that generated the receipts. Government guidance recommends engaging local communities on those spending decisions.
+              <strong>CIL &amp; Neighbourhood CIL</strong>
+              A per-square-metre charge under <em>CIL Regs 2010</em>. A local share (15% capped, or 25% with a qualifying neighbourhood plan or development order) supports the area generating receipts, with community engagement recommended.
             </div>
             <div class="legal-item">
-              <strong>Mayoral CIL handling (project policy)</strong>
-              Mayoral CIL (MCIL1/MCIL2) is collected on behalf of the Mayor for strategic transport infrastructure, including the Elizabeth line. The index filters rows it identifies as Mayoral CIL; this does not independently verify every differently labelled pass-through or every borough total.
+              <strong>Mayoral CIL (project policy)</strong>
+              MCIL1/MCIL2 funds strategic Mayor/TfL transport (including the Elizabeth line), not borough budgets. Rows identified as Mayoral CIL are filtered from searchable totals.
             </div>
           </div>
         </details>
         <div class="notice-bar" role="note">
-          <strong>Not an incident-reporting tool:</strong> London IFS Tracker tracks developer funding only — it does not accept road collision or near-miss reports. To report a road traffic incident or upload camera footage, visit the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London Police / British Transport Police where relevant), or call <strong>101</strong> for non-emergencies. In an emergency, always call <strong>999</strong>.
+          <strong>Not an incident-reporting tool:</strong> This site tracks developer funding only. To report a road collision or near miss, use the <a href="https://www.met.police.uk/" target="_blank" rel="noreferrer">Metropolitan Police website</a> (or City of London / British Transport Police), call <strong>101</strong> for non-emergencies, or <strong>999</strong> in an emergency.
         </div>
       </section>
     </section>
@@ -755,7 +765,7 @@
     <section id="tab-map" class="panel">
       <div class="card">
         <div class="filters" style="margin-top:0; margin-bottom:12px;">
-          <label for="mapBoroughFilter" style="margin:0;">Borough filter:</label>
+          <label for="mapBoroughFilter" style="margin:0;">Borough:</label>
           <select id="mapBoroughFilter">
             <option value="">All geocoded LPAs</option>
           </select>
@@ -774,7 +784,7 @@
           <span><span class="dot" style="background:#059669;"></span>Borough CIL</span>
           <span><span class="dot" style="background:#7c3aed;"></span>Neighbourhood CIL</span>
           <span><span class="dot" style="background:#dc2626; width:13px; height:13px; border-radius:3px;"></span>LCC Top 10 Danger Hotspots (2021–2025)</span>
-          <span style="margin-left:auto; color:var(--subtle);">Circle size scaled by GBP amount &bull; Click any marker for citation</span>
+          <span style="margin-left:auto; color:var(--subtle);">Circle size = funding amount &bull; Click any marker for source citation</span>
         </div>
       </div>
     </section>
@@ -783,12 +793,12 @@
     <section id="tab-scorecard" class="panel">
       <div class="card">
         <p class="status-note">
-          Authority counts include 34 current planning authorities and one legacy LLDC entry. Published statements under human review remain visible here but are excluded from search. Authority counts and indexed-pots counts are different measures.
+          34 London planning authorities plus 1 legacy entry (LLDC). Authorities under audit review stay listed with totals withheld from search.
           <button type="button" class="toggletip-btn" interestfor="tip-quarantine" popovertarget="tip-quarantine" popovertargetaction="show" aria-label="Why are some authorities quarantined?" style="vertical-align:middle; margin-inline-start:4px;">?</button>
           <span id="tip-quarantine" popover="hint" class="tooltip-popover">Authorities are quarantined automatically when reconciliation checks detect arithmetic drift above £1,000, missing source citations, or unresolved Schedule 2 flags. They stay listed with totals shown as Unknown until reviewed.</span>
         </p>
         <div class="filters" style="margin-top:0; margin-bottom:14px;">
-          <label for="scoreFilter" style="margin:0;">Filter status:</label>
+          <label for="scoreFilter" style="margin:0;">Status:</label>
           <select id="scoreFilter">
             <option value="">All coverage entries</option>
             <option value="published">Published 2025/26 (on time, late, or date unknown)</option>
@@ -796,6 +806,17 @@
             <option value="legacy_transition">Legacy transition</option>
             <option value="quarantined">Quarantined only</option>
           </select>
+          <span class="mobile-sort-group">
+            <label for="mobileSortSelect" style="margin:0;">Sort:</label>
+            <select id="mobileSortSelect" aria-label="Sort boroughs">
+              <option value="">Default order</option>
+              <option value="1:text:ascending">LPA Name (A–Z)</option>
+              <option value="5:number:descending">Indexed Pots (high–low)</option>
+              <option value="3:number:descending">Unspent Borough CIL (high–low)</option>
+              <option value="4:number:descending">Retained S106 (high–low)</option>
+              <option value="2:text:ascending">Status</option>
+            </select>
+          </span>
           <span class="borough-totals" id="scoreSummary"></span>
         </div>
         <div id="scorecardSortStatus" role="status" class="visually-hidden"></div>
@@ -823,8 +844,8 @@
     <!-- Tab 3: Daily Changelog -->
     <section id="tab-changelog" class="panel">
       <div class="card">
-        <h2 style="margin-top:0; font-size:18px;">CI-Gated Sync Changelog</h2>
-        <div id="changelogBody" class="status-note">Loading changelog&hellip;</div>
+        <h2 style="margin-top:0; font-size:18px;">Daily Sync History</h2>
+        <div id="changelogBody" class="status-note">Loading history&hellip;</div>
       </div>
     </section>
 
@@ -940,7 +961,7 @@
       const el = document.getElementById("boroughTotals");
       const b = state.boroughs.find((x) => x.lpa_name === sel);
       if (!b) {
-        el.textContent = "Searching across all non-quarantined LPAs";
+        el.textContent = "Searching all verified authorities";
         return;
       }
       const caveat = isQuarantined(b)
@@ -962,8 +983,8 @@
         ? publishedStatuses.reduce((sum, status) => sum + Number(cb[status] || 0), 0)
         : Number(h.published_lpas);
       document.getElementById("healthBox").innerHTML = `
-        <div><strong>Index built:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
-        <div><strong>Indexed Transport Pots:</strong> ${esc(h.pots_indexed)} (matching MCIL labels filtered: ${esc(h.skipped_mcil)})
+        <div><strong>Updated:</strong> ${esc(fmtDate(h.built_at_utc))}</div>
+        <div><strong>${esc(h.pots_indexed)}</strong> indexed transport pots &bull; ${esc(h.skipped_mcil)} MCIL filtered
           <button type="button" class="toggletip-btn" interestfor="tip-mcil" popovertarget="tip-mcil" popovertargetaction="show" aria-label="About Mayoral CIL filtering" style="vertical-align:middle; margin-inline-start:3px;">?</button>
           <span id="tip-mcil" popover="hint" class="tooltip-popover">Mayoral CIL (MCIL1/MCIL2) is collected for TfL and the Elizabeth line, not spendable borough budgets. Rows identified as MCIL are excluded from searchable totals.</span>
         </div>
@@ -1028,7 +1049,7 @@
           <div class="changelog-item">
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; align-items:center;">
               <strong>${esc(fmtDate(ts))}</strong>
-              <span class="pill ${gatesPassed ? "green" : "red"}">${gatesPassed ? "CI Gates Passed" : "Gates Failed"}</span>
+              <span class="pill ${gatesPassed ? "green" : "red"}">${gatesPassed ? "Verified" : "Blocked"}</span>
             </div>
             <div class="mono" style="color:var(--subtle); margin-top:4px;">source: ${esc(src)}</div>
             <div style="margin-top:4px; font-size:12px; color:var(--muted);">
@@ -1328,7 +1349,7 @@
         return;
       }
 
-      const meta = `<div class="results-meta" style="flex-wrap:wrap;gap:6px;"><span>Showing <strong>${hits.length}</strong> citation-backed pot${hits.length === 1 ? "" : "s"}${deadlineNote ? ` &bull; ${esc(deadlineNote)}` : ""}</span><span>Query latency: ${esc(data.latency_ms ?? "—")} ms</span></div>`;
+      const meta = `<div class="results-meta" style="flex-wrap:wrap;gap:6px;"><span><strong>${hits.length}</strong> cited pot${hits.length === 1 ? "" : "s"}${deadlineNote ? ` &bull; ${esc(deadlineNote)}` : ""}</span><span>${esc(data.latency_ms ?? "—")} ms</span></div>`;
       const potStatusPill = (st) => {
         if (st === "unallocated") return '<span class="pill green">Unallocated</span>';
         if (st === "allocated_unspent") return '<span class="pill amber">Allocated but unspent</span>';
@@ -1379,15 +1400,15 @@
             </div>
             ${hit.nearest_hotspot ? `
               <div class="hotspot">
-                <strong>Context — nearby danger hotspot:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away; proximity does not confirm eligibility)
+                <strong>Nearby LCC Danger Hotspot:</strong> ${esc(hit.nearest_hotspot.name)} (${Math.round(hit.nearest_hotspot.distance_m)}m away — proximity does not confirm eligibility)
               </div>` : ""}
             <div class="citation">
-              <span><strong>Audit Citation:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
+              <span><strong>Source:</strong> p.${esc(cit.page_number)}${tablePart} — &ldquo;${esc(cit.verbatim_row_label)}&rdquo;</span>
               <span style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
                 <button type="button" class="btn btn-sm btn-outline act-citation" data-pot-id="${esc(hit.pot_id)}">Inspect citation</button>
-                ${sharePath ? `<button type="button" class="btn btn-sm btn-outline act-share" data-share="${esc(sharePath)}">Copy finding link</button>` : ""}
-                ${reportIssueUrl ? `<a href="${esc(reportIssueUrl)}" target="_blank" rel="noopener noreferrer">Report data issue</a>` : ""}
-                ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Open Official Council Source &rarr;</a>` : ""}
+                ${sharePath ? `<button type="button" class="btn btn-sm btn-outline act-share" data-share="${esc(sharePath)}">Copy link</button>` : ""}
+                ${reportIssueUrl ? `<a href="${esc(reportIssueUrl)}" target="_blank" rel="noopener noreferrer">Report issue</a>` : ""}
+                ${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Official source &rarr;</a>` : ""}
               </span>
             </div>
           </article>
@@ -1434,15 +1455,15 @@
         const actionIssueLabel = (isQuarantined(b) || isHeadlineQuarantined(b)) ? "Validate" : (b.compliance_status === "missing_2025_26" ? "Submit URL" : "Report issue");
         const cilNum = !isLegacy(b) && !isQuarantined(b) && !isHeadlineQuarantined(b) && b.compliance_status !== "missing_2025_26" ? parseMoney(b.unspent_borough_cil_gbp) : null;
         const s106Num = !isLegacy(b) && !isQuarantined(b) && !isHeadlineQuarantined(b) && b.compliance_status !== "missing_2025_26" ? parseMoney(b.retained_s106_gbp) : null;
-        const potsNum = parseMoney(b.indexed_transport_pots) ?? 0;
+        const potsNum = parseMoney(b.indexed_transport_pots);
         return `
         <tr>
           <td class="mono" data-label="Code">${esc(b.lpa_code)}</td>
           <th scope="row">${esc(b.lpa_name)}${flagNote}${checkedNote}</th>
           <td data-label="Status">${statusBadge(b)}</td>
-          <td class="num" data-label="Unspent Borough CIL" data-value="${cilNum === null ? -1 : esc(cilNum)}">${formatHeadline(b, b.unspent_borough_cil_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
-          <td class="num" data-label="Retained S106" data-value="${s106Num === null ? -1 : esc(s106Num)}">${formatHeadline(b, b.retained_s106_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.retained_s106_gbp != null ? qCaveat : ""}</td>
-          <td class="num" data-label="Indexed Pots" data-value="${esc(potsNum)}">${esc(b.indexed_transport_pots)}</td>
+          <td class="num" data-label="Unspent Borough CIL" data-missing="${cilNum === null ? "true" : "false"}" data-value="${cilNum === null ? "" : esc(cilNum)}">${formatHeadline(b, b.unspent_borough_cil_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.unspent_borough_cil_gbp != null ? qCaveat : ""}</td>
+          <td class="num" data-label="Retained S106" data-missing="${s106Num === null ? "true" : "false"}" data-value="${s106Num === null ? "" : esc(s106Num)}">${formatHeadline(b, b.retained_s106_gbp)}${!isLegacy(b) && !isQuarantined(b) && b.retained_s106_gbp != null ? qCaveat : ""}</td>
+          <td class="num" data-label="Indexed Pots" data-missing="${potsNum === null ? "true" : "false"}" data-value="${potsNum === null ? "" : esc(potsNum)}">${esc(b.indexed_transport_pots ?? "Unknown")}</td>
           <td data-label="Actions" style="white-space:nowrap;">
             <button type="button" class="btn btn-sm btn-outline act-search" data-name="${esc(b.lpa_name)}">Search</button>
             <button type="button" class="btn btn-sm btn-outline act-foi" data-code="${esc(b.lpa_code)}" style="margin-left:4px;">FOI</button>
@@ -1899,23 +1920,33 @@
       const sortStatus = document.getElementById("scorecardSortStatus");
       if (table && tbody && table.tHead && table.tHead.rows && table.tHead.rows[0]) {
         const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-        const sortBy = (button) => {
-          const th = button.closest("th");
+        const sortTableByIndex = (idx, directionOverride) => {
+          const th = table.tHead.rows[0].cells[idx];
           if (!th) return;
-          const direction = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
+          const direction = directionOverride || (th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending");
           for (const header of table.tHead.rows[0].cells) header.removeAttribute("aria-sort");
           th.setAttribute("aria-sort", direction);
-          const idx = th.cellIndex;
           const type = th.dataset.type || "text";
           const factor = direction === "ascending" ? 1 : -1;
+          const isMissing = (row) => {
+            const cell = row.cells[idx];
+            if (!cell) return true;
+            if (cell.dataset && cell.dataset.missing === "true") return true;
+            return type === "number" && cell.dataset && cell.dataset.value === "";
+          };
           const valOf = (row) => {
             const cell = row.cells[idx];
             if (!cell) return "";
             return cell.dataset && cell.dataset.value !== undefined ? cell.dataset.value : String(cell.textContent || "").trim();
           };
-          const rows = Array.from(tbody.rows).sort((a, b) =>
-            factor * (type === "number" ? Number(valOf(a)) - Number(valOf(b)) : collator.compare(valOf(a), valOf(b)))
-          );
+          const rows = Array.from(tbody.rows).sort((a, b) => {
+            const aMissing = isMissing(a);
+            const bMissing = isMissing(b);
+            if (aMissing && bMissing) return 0;
+            if (aMissing) return 1;
+            if (bMissing) return -1;
+            return factor * (type === "number" ? Number(valOf(a)) - Number(valOf(b)) : collator.compare(valOf(a), valOf(b)));
+          });
           const reorder = () => {
             for (const row of rows) {
               if (typeof tbody.moveBefore === "function") tbody.moveBefore(row, null);
@@ -1928,8 +1959,12 @@
             reorder();
           }
           if (sortStatus) {
-            sortStatus.textContent = `Sorted by ${String(button.textContent || "").trim()}, ${direction}, ${rows.length} rows`;
+            sortStatus.textContent = `Sorted by ${String(th.textContent || "").trim()}, ${direction}, ${rows.length} rows`;
           }
+        };
+        const sortBy = (button) => {
+          const th = button.closest("th");
+          if (th) sortTableByIndex(th.cellIndex);
         };
         table.addEventListener("command", (event) => {
           if (event.command === "--sort" && event.source) sortBy(event.source);
@@ -1937,6 +1972,18 @@
         if (typeof HTMLButtonElement !== "undefined" && !("commandForElement" in HTMLButtonElement.prototype)) {
           table.tHead.querySelectorAll('button[command="--sort"]').forEach((btn) => {
             btn.addEventListener("click", () => sortBy(btn));
+          });
+        }
+        const mobileSort = document.getElementById("mobileSortSelect");
+        if (mobileSort) {
+          mobileSort.addEventListener("change", () => {
+            if (!mobileSort.value) {
+              renderScorecard();
+              for (const header of table.tHead.rows[0].cells) header.removeAttribute("aria-sort");
+              return;
+            }
+            const [idxStr, , dir] = mobileSort.value.split(":");
+            sortTableByIndex(Number(idxStr), dir);
           });
         }
       }
