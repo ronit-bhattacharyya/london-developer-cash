@@ -1,0 +1,38 @@
+{
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "run": {
+          "serviceId": "london-developer-cash",
+          "region": "europe-west2"
+        }
+      },
+      {
+        "source": "/favicon.ico",
+        "run": {
+          "serviceId": "london-developer-cash",
+          "region": "europe-west2"
+        }
+      }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow, noarchive"
+          }
+        ]
+      }
+    ],
+    "cleanUrls": true
+  }
+}

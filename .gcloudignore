@@ -11,7 +11,8 @@ web/node_modules
 web/.next
 web/src
 web/package.json
-data/foi_drafts
+.firebase
+public
 data/*.staging.db
 data/staging_eval_report.json
 data/geocode_cache.json

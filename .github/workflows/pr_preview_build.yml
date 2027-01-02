@@ -1,0 +1,29 @@
+name: "PR Preview Build"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+      vars.GCP_PREVIEW_SA != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Extract static standalone HTML
+        run: |
+          test -f web/standalone.html && test ! -L web/standalone.html
+          mkdir -p "${RUNNER_TEMP}/preview"
+          cp web/standalone.html "${RUNNER_TEMP}/preview/index.html"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pr-preview-html
+          path: ${{ runner.temp }}/preview/index.html
+          retention-days: 1
+          if-no-files-found: error
