@@ -699,7 +699,7 @@ def _richmond_cil_balance_after_placeholders(amount: float, label: str, page_tex
 
 
 def _city_amount_in_cited_row(amount: float, label: str, page_text: str) -> bool:
-    """Handle City table rows where PDF line breaks or a following empty cell split the amount."""
+    """Match City amounts only to the cited application and the same physical row."""
     if amount <= 0 or not label:
         return False
     lines = page_text.splitlines()
@@ -707,62 +707,89 @@ def _city_amount_in_cited_row(amount: float, label: str, page_text: str) -> bool
     app_ref = app_ref_match.group(0) if app_ref_match else None
     row_label = label.split("—", 1)[-1].strip() if app_ref and "—" in label else label
     row_label = re.sub(r"£\s*[\d,]+(?:\.\d{1,2})?\s*$", "", row_label).strip()
-    app_ref_lines = [i for i, line in enumerate(lines) if app_ref and app_ref in line]
-    if app_ref and not app_ref_lines:
+    if app_ref and not any(app_ref in line for line in lines):
         return False
 
     for index, line in enumerate(lines):
-        candidate = line.rstrip()
-        if re.search(r"\s+-\s*$", candidate):
-            candidate = re.sub(r"\s+-\s*$", "", candidate)
+        candidate = re.sub(r"\s+-\s*$", "", line.rstrip())
         if not _amount_appears_on_page(amount, candidate):
             continue
-
-        if app_ref_lines:
-            for start in app_ref_lines:
-                next_ref = next(
-                    (i for i in range(start + 1, len(lines)) if re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", lines[i])),
-                    len(lines),
-                )
-                if start <= index < next_ref and _label_token_overlap(row_label, " ".join(lines[start:next_ref])) >= 0.8:
-                    return True
+        if app_ref:
+            preceding_refs = [
+                ref
+                for prior_line in lines[: index + 1]
+                for ref in re.findall(r"\b\d{2}/\d{5}/[A-Z]+\b", prior_line)
+            ]
+            if not preceding_refs or preceding_refs[-1] != app_ref:
+                continue
+        candidate = re.sub(r"\b\d{2}/\d{5}/[A-Z]+\b", " ", candidate)
+        row_context = candidate
+        if _label_token_overlap(row_label, row_context) < 0.8 and index > 0:
+            statutory_label = bool(
+                re.match(r"\s*\d+\s*\.?\s*\([a-z0-9ivx]+\)", row_label, re.IGNORECASE)
+                or re.match(r"\s*\([a-z0-9ivx]+\)", row_label, re.IGNORECASE)
+            )
+            if statutory_label and not app_ref:
+                context_lines = [candidate]
+                for prior_index in range(index - 1, max(-1, index - 6), -1):
+                    prior_line = lines[prior_index]
+                    if re.search(r"£\s*[\d,]+(?:\.\d{1,2})?", prior_line):
+                        break
+                    if re.search(r"\b\d{2}/\d{5}/[A-Z]+\b", prior_line):
+                        break
+                    context_lines.insert(0, prior_line)
+                row_context = " ".join(context_lines)
+            else:
+                prior_line = lines[index - 1]
+                prior_ref = re.findall(r"\b\d{2}/\d{5}/[A-Z]+\b", prior_line)
+                same_application = not app_ref or not prior_ref or prior_ref[-1] == app_ref
+                if same_application and not re.search(r"£\s*[\d,]+(?:\.\d{1,2})?", prior_line) and not prior_ref:
+                    row_context = prior_line + " " + candidate
+        if _label_token_overlap(row_label, row_context) < 0.8:
             continue
-
-        context_start = max(0, index - 2)
-        for prior_index in range(context_start, index):
-            if re.search(r"£\s*[\d,]+(?:\.\d{1,2})?", lines[prior_index]):
-                context_start = prior_index + 1
-        context_lines = lines[context_start : index + 1]
-        if app_ref and any(
-            ref != app_ref
-            for context_line in context_lines
-            for ref in re.findall(r"\b\d{2}/\d{5}/[A-Z]+\b", context_line)
-        ):
-            continue
-        context = " ".join(context_lines)
-        if _label_token_overlap(row_label, context) >= 0.8:
-            return True
+        return True
     return False
 
 
-def _amount_in_pound_million_cell(amount: float, label: str | None, page_text: str) -> bool:
-    """Verify a GBP amount converted from a printed decimal cell under a £m heading."""
+def _amount_in_pound_million_cell(
+    amount: float,
+    label: str | None,
+    page_text: str,
+    reporting_year: str | None = None,
+) -> bool:
+    """Verify a decimal £m cell against its own row and reporting-year header."""
     if amount <= 0 or not label:
         return False
     target = Decimal(str(amount))
-    normalized = " ".join(page_text.casefold().split())
-    unit_headers = list(re.finditer(r"£\s*m\b", normalized))
-    if not unit_headers:
-        return False
+    number_pattern = re.compile(r"(?<![\w.,])(\d{1,3}\.\d{1,3})(?![\d.,])")
+    normalized_year = re.sub(r"\s+", "", reporting_year.casefold()) if reporting_year else None
 
-    for cell in re.finditer(r"(?<![\w.,])(\d{1,3}(?:\.\d{1,3})?)(?![\d.,])", normalized):
-        if Decimal(cell.group(1)) * Decimal(1_000_000) != target:
+    for line_index, raw_line in enumerate(page_text.splitlines()):
+        line = raw_line.casefold()
+        unit_headers = list(re.finditer(r"£\s*m\b", line))
+        if not unit_headers:
             continue
-        nearby_headers = [header for header in unit_headers if 0 <= cell.start() - header.end() <= 250]
-        if not nearby_headers:
-            continue
-        row_context = normalized[nearby_headers[-1].end() : cell.start()]
-        if _label_token_overlap(label, row_context) >= 0.8:
+        numbers = list(number_pattern.finditer(line))
+        for cell_index, cell in enumerate(numbers):
+            if Decimal(cell.group(1)) * Decimal(1_000_000) != target:
+                continue
+            headers = [header for header in unit_headers if header.end() <= cell.start()]
+            if not headers:
+                continue
+            header = headers[-1]
+            prior_cells = [prior for prior in numbers[:cell_index] if prior.start() >= header.end()]
+            row_start = prior_cells[-1].end() if prior_cells else header.end()
+            row_context = line[row_start : cell.start()]
+            if _label_token_overlap(label, row_context) < 0.8:
+                continue
+            if normalized_year:
+                header_index = unit_headers.index(header)
+                header_start = unit_headers[header_index - 1].end() if header_index else max(0, header.start() - 40)
+                year_context = line[header_start : header.start()]
+                if header_index == 0 and line_index:
+                    year_context += " " + page_text.splitlines()[line_index - 1].casefold()
+                if normalized_year not in re.sub(r"\s+", "", year_context):
+                    continue
             return True
     return False
 
@@ -1465,7 +1492,7 @@ def validate_record(
                     if not _amount_appears_on_page(operand, page_text):
                         emit_audit(f"[H1.2] {path}: derivation component (£{operand:,.2f}) not found on cited page {pnum}")
             elif not _amount_appears_on_page(float(amt), page_text) and not _amount_in_pound_million_cell(
-                float(amt), lbl, page_text
+                float(amt), lbl, page_text, data.get("reporting_year")
             ) and not (
                 path == "cil.para_1l_i_retained_in_year_strategic"
                 and _positive_strategic_remainder_in_prose(float(amt), lbl, page_text)

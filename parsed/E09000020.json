@@ -435,7 +435,7 @@
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": 45492.0,
     "arithmetic_passed": false,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
       "MAYORAL_CIL_TOTAL_NOT_REPORTED: p.5 notes £12,965 admin fee collected for MCIL only",
       "S106_RETAINED_TABLE_15_GAP_45492: para_3i (p.8) reports £42,348,821 retained vs Table 15 (pp.28-29) 17-category Unspent balance sum £42,303,329 (diff £45,492.00); Table 15 Allocated (£13,261,614) + Unallocated (£29,041,676) = £42,303,290 (diff £39 on Health row: £906,229 vs £447,903 + £458,287 = £906,190; diff vs para_3i £45,531)",

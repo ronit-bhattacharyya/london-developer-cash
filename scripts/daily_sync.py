@@ -81,7 +81,7 @@ else:
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 EXPECTED_LPAS = frozenset(f"E090000{i:02d}" for i in range(1, 34)) | {"MDC-OPDC", "MDC-LLDC"}
-GOLDEN_SHA256 = "56e745f7741d1a91217612b0bc2cc36497fc36a512cab8e6d7d3445adbcb2413"
+GOLDEN_SHA256 = "b6e63e8ad4da239c4c1a8c4fecd442dc58e445f787d142937dd8e98b7afdabc4"
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:

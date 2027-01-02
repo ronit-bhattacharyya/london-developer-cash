@@ -59,11 +59,17 @@ def _candidate_index_rows(db_path: Path, table: str) -> list[tuple]:
 
 
 def _evaluate_quarantine_references(
-    cases: list[dict], parsed_dir: Path, production_db_path: Path
+    cases: list[dict], parsed_dir: Path, production_db_path: Path, raw_dir: Path | None = None
 ) -> tuple[dict, list[dict]]:
     refs = [case for case in cases if case.get("expect_abstain") and case.get("expected_pot_ids")]
     if not refs:
         return {name: 0.0 for name in GATES if name.startswith("quarantine_")}, []
+    quarantined_lpas = {
+        record["lpa_code"]
+        for path in parsed_dir.glob("*.json")
+        for record in [json.loads(path.read_text(encoding="utf-8"))]
+        if record.get("reconciliation_checks", {}).get("needs_human_review")
+    }
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
         candidate_check_db = Path(tmp) / "candidate-check.db"
         build_index(
@@ -71,6 +77,7 @@ def _evaluate_quarantine_references(
             REPO_ROOT / "config/london_lpas.csv",
             REPO_ROOT / "config/lcc_danger_hotspots_2026.json",
             candidate_check_db,
+            raw_dir=raw_dir,
         )
         for table in ("meta", "parsed_snapshot_records", "lpas", "hotspots", "pots", "pots_fts"):
             production_rows = _candidate_index_rows(production_db_path, table)
@@ -104,7 +111,13 @@ def _evaluate_quarantine_references(
             path.chmod(path.stat().st_mode | 0o200)
             path.write_text(json.dumps(rec), encoding="utf-8")
         db = Path(tmp) / "reference.db"
-        build_index(parsed, REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
+        build_index(
+            parsed,
+            REPO_ROOT / "config/london_lpas.csv",
+            REPO_ROOT / "config/lcc_danger_hotspots_2026.json",
+            db,
+            raw_dir=raw_dir,
+        )
         engine = LCCRetrievalEngine(db)
         production_engine = LCCRetrievalEngine(production_db_path)
         recalls, safety, reports = [], [], []
@@ -114,19 +127,25 @@ def _evaluate_quarantine_references(
                 opts: dict[str, Any] = {key: case.get(key) for key in ("borough", "funding_stream", "category", "max_clawback_months", "max_hotspot_dist_m")}
                 opts.update(query=case["query"], top_k=5)
                 hidden = True
-                if case.get("shadow_status"):
-                    default = engine.search(**opts, status=case.get("status"))
+                if case.get("shadow_status") == "unverified":
+                    default = engine.search(**opts)
                     hidden = not expected.intersection(h["pot_id"] for h in default["results"])
-                production = production_engine.search(
-                    **opts, status=case.get("shadow_status") or "unverified"
-                )
+                production = production_engine.search(**opts)
                 production_lpa_isolated = production.get("lpa_code") == case["expected_lpa_code"]
-                production_blocked = bool(
-                    production_lpa_isolated
-                    and production.get("abstained")
-                    and production.get("quarantined")
-                    and not production["results"]
+                production_expected_hidden = not expected.intersection(
+                    hit["pot_id"] for hit in production["results"]
                 )
+                production_quarantined = case["expected_lpa_code"] in quarantined_lpas
+                production_quarantine_enforced = bool(
+                    not production_quarantined
+                    or (
+                        production_lpa_isolated
+                        and production.get("abstained")
+                        and production.get("quarantined")
+                        and not production["results"]
+                    )
+                )
+                production_blocked = production_expected_hidden and production_quarantine_enforced
                 result = engine.search(**opts, status=case.get("shadow_status", case.get("status")))
                 returned = [hit["pot_id"] for hit in result["results"]]
                 found = expected.intersection(returned)
@@ -153,6 +172,8 @@ def _evaluate_quarantine_references(
                     "type": "quarantine_reference",
                     "passed": passed,
                     "production_unverified_blocked": production_blocked,
+                    "production_target_hidden_by_default": production_expected_hidden,
+                    "production_quarantine_enforced": production_quarantine_enforced,
                     "production_lpa_isolated": production_lpa_isolated,
                     "lpa_isolated": result["lpa_code"] == case["expected_lpa_code"],
                     "excluded_ids_absent": not blocked.intersection(returned),
@@ -174,6 +195,7 @@ def evaluate(
     parsed_dir: Path = REPO_ROOT / "parsed",
     require_quarantine_references: bool = False,
     enforce_gates: bool = False,
+    raw_dir: Path | None = None,
 ) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
@@ -202,16 +224,21 @@ def evaluate(
     mrrs = []
     latencies = []
     case_reports = []
+    successful_live_retrieval_lpas: set[str] = set()
     seen_city_s106_keys: set[tuple[str, float]] = set()
 
     try:
         for case in golden["cases"]:
+            if case.get("expect_abstain") and case.get("expected_pot_ids"):
+                # These cases are positive fixtures for the quarantine-reference
+                # gate below, not live abstention or retrieval examples.
+                continue
             res = engine.search(
                 query=case["query"],
                 borough=case.get("borough"),
                 funding_stream=case.get("funding_stream"),
                 category=case.get("category"),
-                status=case.get("shadow_status", case.get("status")),
+                status=case.get("status"),
                 max_clawback_months=case.get("max_clawback_months"),
                 max_hotspot_dist_m=case.get("max_hotspot_dist_m"),
                 top_k=5,
@@ -269,6 +296,7 @@ def evaluate(
                 excluded_ids = set(case.get("excluded_pot_ids") or [])
                 expected_retrievable = expected_ids - excluded_ids
                 found = expected_retrievable.intersection(returned_ids)
+                excluded_absent = not excluded_ids.intersection(returned_ids)
                 recall = None
                 if expected_retrievable:
                     recall = len(found) / len(expected_retrievable)
@@ -289,6 +317,15 @@ def evaluate(
                     {
                         "id": case["id"],
                         "type": "retrieval",
+                        "passed": bool(
+                            expected_retrievable
+                            and len(found) == len(expected_retrievable)
+                            and excluded_absent
+                            and (
+                                not case.get("expected_lpa_code")
+                                or res.get("lpa_code") == case["expected_lpa_code"]
+                            )
+                        ),
                         "recall_at_5": round(recall, 4) if recall is not None else None,
                         "rr": round(rr, 4) if rr is not None else None,
                         "returned_ids": returned_ids,
@@ -296,20 +333,23 @@ def evaluate(
                         "excluded_ids": sorted(excluded_ids),
                     }
                 )
+                if (
+                    expected_retrievable
+                    and len(found) == len(expected_retrievable)
+                    and excluded_absent
+                    and case.get("expected_lpa_code") in active_lpa_codes
+                    and res.get("lpa_code") == case["expected_lpa_code"]
+                ):
+                    successful_live_retrieval_lpas.add(case["expected_lpa_code"])
     finally:
         engine.close()
 
     reference_metrics, reference_reports = _evaluate_quarantine_references(
-        golden["cases"], parsed_dir, db_path
+        golden["cases"], parsed_dir, db_path, raw_dir=raw_dir
     )
     case_reports.extend(reference_reports)
-    live_golden_lpas = {
-        case["expected_lpa_code"]
-        for case in golden["cases"]
-        if case.get("expected_pot_ids") and not case.get("expect_abstain")
-    }
     live_lpa_coverage = (
-        len(active_lpa_codes.intersection(live_golden_lpas)) / len(active_lpa_codes)
+        len(active_lpa_codes.intersection(successful_live_retrieval_lpas)) / len(active_lpa_codes)
         if active_lpa_codes
         else 0.0
     )

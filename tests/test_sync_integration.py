@@ -118,13 +118,28 @@ def test_real_gates_promote_a_synthetic_snapshot(tmp_path: Path) -> None:
         assert connection.execute("PRAGMA quick_check").fetchone()[0] == "ok"
 
 
-def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path) -> None:
+def test_quarantined_lpas_keep_positive_queries_with_full_corpus(
+    tmp_path: Path, verified_source_builder
+) -> None:
     from eval.eval_retrieval import evaluate
     from scripts.retrieval_engine import build_index
 
+    parsed_dir = verified_source_builder["copy_parsed_dir"](REPO_ROOT / "parsed", tmp_path / "verified_parsed")
     db = tmp_path / "production.db"
-    build_index(REPO_ROOT / "parsed", REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
-    report = evaluate(db, REPO_ROOT / "eval/golden_queries.json", require_quarantine_references=True)
+    build_index(
+        parsed_dir,
+        REPO_ROOT / "config/london_lpas.csv",
+        REPO_ROOT / "config/lcc_danger_hotspots_2026.json",
+        db,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
+    report = evaluate(
+        db,
+        REPO_ROOT / "eval/golden_queries.json",
+        parsed_dir=parsed_dir,
+        require_quarantine_references=True,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
     assert report["metrics"]["quarantine_reference_recall_at_5"] == 1.0
     assert report["metrics"]["quarantine_reference_safety"] == 1.0
     assert report["metrics"]["live_retrieval_lpa_coverage"] == 1.0
@@ -134,25 +149,50 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
     assert all(case["production_lpa_isolated"] for case in references)
     assert all(case["lpa_isolated"] and case["excluded_ids_absent"] for case in references)
     assert all(case["hotspot_within_bound"] for case in references)
+    retrievals = [case for case in report["cases"] if case["type"] == "retrieval"]
+    brent_positive = next(case for case in retrievals if case["id"] == "L40_brent_grand_union_canal_bridge_spent")
+    assert brent_positive["passed"]
+    assert "E09000005-POT-007" in brent_positive["returned_ids"]
+    assert any(
+        case["id"] == "L07_brent_grand_union_canal_bridge" and case["passed"]
+        for case in references
+    )
 
     canonical = json.loads((REPO_ROOT / "eval/golden_queries.json").read_text(encoding="utf-8"))
     limited_cases = [case for case in canonical["cases"] if case["id"] in {
         "L07_brent_grand_union_canal_bridge",
-        "L30_greenwich_highways_unspent_inferred",
+        "L40_brent_grand_union_canal_bridge_spent",
     }]
     limited_golden = tmp_path / "limited-live-coverage.json"
     limited_golden.write_text(json.dumps({"cases": limited_cases}), encoding="utf-8")
     limited = evaluate(
         db,
         limited_golden,
+        parsed_dir=parsed_dir,
         require_quarantine_references=True,
         enforce_gates=True,
+        raw_dir=verified_source_builder["raw_dir"],
     )
     assert limited["metrics"]["live_retrieval_lpa_coverage"] < 1.0
     assert limited["gates"]["live_retrieval_lpa_coverage"]["passed"] is False
 
+    failed_positive_cases = json.loads(json.dumps(limited_cases))
+    failed_positive = next(case for case in failed_positive_cases if not case.get("expect_abstain"))
+    failed_positive["expected_pot_ids"] = ["missing-expected-pot"]
+    failed_positive_golden = tmp_path / "failed-positive-coverage.json"
+    failed_positive_golden.write_text(json.dumps({"cases": failed_positive_cases}), encoding="utf-8")
+    failed_positive_report = evaluate(
+        db,
+        failed_positive_golden,
+        parsed_dir=parsed_dir,
+        require_quarantine_references=True,
+        enforce_gates=True,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
+    assert failed_positive_report["metrics"]["live_retrieval_lpa_coverage"] == 0.0
+
     tampered_parsed = tmp_path / "tampered-parsed"
-    shutil.copytree(REPO_ROOT / "parsed", tampered_parsed)
+    shutil.copytree(parsed_dir, tampered_parsed)
     wandsworth = tampered_parsed / "E09000032.json"
     wandsworth_record = json.loads(wandsworth.read_text(encoding="utf-8"))
     wandsworth_record["transport_and_active_travel_pots"][0]["description"] += " fixture-only snapshot change"
@@ -163,6 +203,7 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
             REPO_ROOT / "eval/golden_queries.json",
             tampered_parsed,
             require_quarantine_references=True,
+            raw_dir=verified_source_builder["raw_dir"],
         )
     except ValueError as exc:
         assert "production index content differs from parsed snapshot in table " in str(exc)
@@ -182,7 +223,9 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
         evaluate(
             tampered_db,
             REPO_ROOT / "eval/golden_queries.json",
+            parsed_dir=parsed_dir,
             require_quarantine_references=True,
+            raw_dir=verified_source_builder["raw_dir"],
         )
     except ValueError as exc:
         assert "production index content differs from parsed snapshot in table pots" in str(exc)
@@ -191,8 +234,14 @@ def test_quarantined_lpas_keep_positive_queries_with_full_corpus(tmp_path: Path)
 
     empty_golden = tmp_path / "empty-golden.json"
     empty_golden.write_text(json.dumps({"cases": []}), encoding="utf-8")
-    optional = evaluate(db, empty_golden)
+    optional = evaluate(db, empty_golden, parsed_dir=parsed_dir, raw_dir=verified_source_builder["raw_dir"])
     assert optional["metrics"]["quarantine_reference_recall_at_5"] == 0.0
     assert optional["gates"]["quarantine_reference_recall_at_5"]["passed"] is None
-    required = evaluate(db, empty_golden, require_quarantine_references=True)
+    required = evaluate(
+        db,
+        empty_golden,
+        parsed_dir=parsed_dir,
+        require_quarantine_references=True,
+        raw_dir=verified_source_builder["raw_dir"],
+    )
     assert required["gates"]["quarantine_reference_recall_at_5"]["passed"] is False

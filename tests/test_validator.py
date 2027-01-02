@@ -83,10 +83,20 @@ def test_amount_verifier_rejects_scaled_or_negative_lookalikes(amount: float, pa
 
 def test_amount_verifier_accepts_printed_million_cell_with_row_and_unit_header() -> None:
     page_text = "2025/26 £m Section 106 Income 1.509 Section 106 Expenditure 0.603"
-    assert _amount_in_pound_million_cell(1_509_000.0, "Section 106 Income", page_text)
-    assert _amount_in_pound_million_cell(603_000.0, "Section 106 Expenditure", page_text)
-    assert not _amount_in_pound_million_cell(1_509_000.0, "Other income", page_text)
-    assert not _amount_in_pound_million_cell(1_509_500.0, "Section 106 Income", page_text)
+    assert _amount_in_pound_million_cell(1_509_000.0, "Section 106 Income", page_text, "2025/26")
+    assert _amount_in_pound_million_cell(603_000.0, "Section 106 Expenditure", page_text, "2025/26")
+    assert not _amount_in_pound_million_cell(603_000.0, "Section 106 Income", page_text, "2025/26")
+    assert not _amount_in_pound_million_cell(1_509_000.0, "Other income", page_text, "2025/26")
+    assert not _amount_in_pound_million_cell(1_509_500.0, "Section 106 Income", page_text, "2025/26")
+    assert not _amount_in_pound_million_cell(
+        1_509_000.0,
+        "Section 106 Income",
+        "2024/25 £m Section 106 Income 1.509",
+        "2025/26",
+    )
+    two_reporting_years = "2024/25 £m Section 106 Income 1.234 2025/26 £m Section 106 Income 1.509"
+    assert _amount_in_pound_million_cell(1_509_000.0, "Section 106 Income", two_reporting_years, "2025/26")
+    assert not _amount_in_pound_million_cell(1_509_000.0, "Section 106 Income", two_reporting_years, "2024/25")
 
 
 def test_amount_verifier_accepts_printed_million_prose_precision() -> None:
@@ -206,7 +216,7 @@ def test_havering_gross_s106_allocations_are_not_labeled_unspent() -> None:
     assert north_street["amount_gbp"] == 15_480.15
     assert north_street["status"] == "allocated_unspent"
     assert north_street["citation"]["page_number"] == 18
-    assert record["reconciliation_checks"]["needs_human_review"] is False
+    assert record["reconciliation_checks"]["needs_human_review"] is True
     assert record["reconciliation_checks"]["arithmetic_passed"] is False
     assert record["reconciliation_checks"]["s106_retained_sum_diff_gbp"] is None
     assert any(
@@ -264,7 +274,7 @@ def test_rbkc_pot_rows_can_be_retrieved_with_aggregate_gap_preserved() -> None:
 
     record = json.loads((REPO_ROOT / "parsed" / "E09000020.json").read_text(encoding="utf-8"))
     recon = record["reconciliation_checks"]
-    assert recon["needs_human_review"] is False
+    assert recon["needs_human_review"] is True
     assert recon["arithmetic_passed"] is False
     assert recon["s106_retained_sum_diff_gbp"] == 45_492.0
     assert any(
@@ -367,6 +377,21 @@ def test_city_row_matcher_requires_the_exact_cited_row() -> None:
         14_000.0,
         "Cycling Parking Contribution",
         "Cycling Parking Contribution\nDescription only\nMore description\n£14,000 -",
+    )
+    two_rows_for_one_application = (
+        "24/01262/FULMAJ\n"
+        "Cycle Hire Contribution £120,000\n"
+        "LTSJB - Contribution £617,315"
+    )
+    assert _city_amount_in_cited_row(
+        120_000.0,
+        "24/01262/FULMAJ — Cycle Hire Contribution £120,000",
+        two_rows_for_one_application,
+    )
+    assert not _city_amount_in_cited_row(
+        617_315.0,
+        "24/01262/FULMAJ — Cycle Hire Contribution £120,000",
+        two_rows_for_one_application,
     )
 
 

@@ -67,9 +67,10 @@
       "borough": "Brent",
       "expected_lpa_code": "E09000005",
       "expected_pot_ids": [
-        "E09000005-POT-007"
+        "E09000005-POT-001"
       ],
-      "status": "spent_in_year"
+      "expect_abstain": true,
+      "shadow_status": "unverified"
     },
     {
       "id": "L08_bromley_cycle_pedestrian_s106",
@@ -108,7 +109,9 @@
       "status": "allocated_unspent",
       "expected_pot_ids": [
         "E09000016-POT-001"
-      ]
+      ],
+      "expect_abstain": true,
+      "shadow_status": "allocated_unspent"
     },
     {
       "id": "L13_hounslow_priority_cycle_lanes",
@@ -128,7 +131,9 @@
       "status": "allocated_unspent",
       "expected_pot_ids": [
         "E09000020-POT-008"
-      ]
+      ],
+      "expect_abstain": true,
+      "shadow_status": "allocated_unspent"
     },
     {
       "id": "L15_kingston_canbury_contraflow",
@@ -209,11 +214,12 @@
       "id": "L25_havering_hornchurch_cycle_parking",
       "query": "Cycle Parking Improvements at Hornchurch Station S106 allocation",
       "borough": "Havering",
-      "status": "unverified",
       "expected_lpa_code": "E09000016",
       "expected_pot_ids": [
         "E09000016-POT-005"
-      ]
+      ],
+      "expect_abstain": true,
+      "shadow_status": "unverified"
     },
     {
       "id": "L26_richmond_school_streets_allocated",
@@ -321,7 +327,8 @@
       "expected_pot_ids": [
         "E09000020-POT-006"
       ],
-      "max_hotspot_dist_m": 900
+      "max_hotspot_dist_m": 900,
+      "expect_abstain": true
     },
     {
       "id": "L36_greenwich_cycle_training_spent",
@@ -355,7 +362,8 @@
       "expected_lpa_code": "E09000016",
       "expected_pot_ids": [
         "E09000016-POT-006"
-      ]
+      ],
+      "expect_abstain": true
     },
     {
       "id": "L39_greenwich_gngf_quarantined",
@@ -367,6 +375,16 @@
       ],
       "shadow_status": "unverified",
       "expect_abstain": true
+    },
+    {
+      "id": "L40_brent_grand_union_canal_bridge_spent",
+      "query": "Grand Union Canal Bridge Alperton SCIL spent in 2025/26",
+      "borough": "Brent",
+      "status": "spent_in_year",
+      "expected_lpa_code": "E09000005",
+      "expected_pot_ids": [
+        "E09000005-POT-007"
+      ]
     }
   ]
 }

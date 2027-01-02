@@ -381,7 +381,7 @@
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
     "arithmetic_passed": false,
-    "needs_human_review": false,
+    "needs_human_review": true,
     "flags": [
       "HAVERING_1L_II_CONFLICT: PDF p.21 labels £7,424,710.14 as prior-years retained, while p.5 identifies that same amount as the total HCIL retained at year end. The previous £6,818,702.46 value subtracted current-year retained from that total and matched the opening balance rounded in p.6; it does not establish the prior-vintage balance at year end. The structured field remains unreported pending clarification.",
       "HAVERING_1C_PLUS_1F_COMPARISON: PDF p.20 reports £3,474,591.10 prior unallocated and £4,461,106.51 allocated not spent, summing to £7,935,697.61. PDF p.5 reports £7,424,710.14 HCIL retained, a £510,987.47 difference; the source does not establish whether the categories have directly comparable scopes.",
