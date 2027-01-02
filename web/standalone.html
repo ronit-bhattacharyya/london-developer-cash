@@ -245,6 +245,7 @@
         </div>
       </form>
 
+      <p id="searchState" class="status-note" role="status" aria-live="polite">Choose a borough and search.</p>
       <div id="searchFeedback"></div>
       <div id="resultsContainer"></div>
     </section>
@@ -322,6 +323,9 @@
 
   <script>
     const state = { boroughs: [], health: null, changelog: [], mapData: null, map: null, mapInitialized: false };
+    let searchVersion = 0;
+    let foiVersion = 0;
+    let example = { borough: "Southwark", query: document.getElementById("queryInput").value };
 
     const esc = (v) => String(v ?? "")
       .replace(/&/g, "&amp;")
@@ -456,13 +460,16 @@
     }
 
     async function loadFoiInto(code, targetEl) {
+      const version = ++foiVersion;
       targetEl.innerHTML = '<div class="status-note">Generating FOIA 2000 / EIR 2004 / CIL Reg 121A request&hellip;</div>';
       const r = await fetch(`/api/boroughs/${encodeURIComponent(code)}/foi`);
+      if (version !== foiVersion) return;
       if (!r.ok) {
         targetEl.innerHTML = '<div class="status-note">Unable to load FOI draft.</div>';
         return;
       }
       const d = await r.json();
+      if (version !== foiVersion) return;
       const wrap = document.createElement("div");
       wrap.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
@@ -476,36 +483,57 @@
       wrap.querySelector("#copyFoiBtn").addEventListener("click", (e) => copyText(d.foi_draft, e.target));
     }
 
+    function invalidateSearch(message = "Search changed. Press Search to apply your changes.", { clearFoi = false } = {}) {
+      searchVersion++;
+      document.getElementById("searchFeedback").innerHTML = "";
+      document.getElementById("resultsContainer").innerHTML = "";
+      if (clearFoi) {
+        foiVersion++;
+        document.getElementById("scorecardFoiArea").innerHTML = "";
+      }
+      document.getElementById("searchState").textContent = message;
+      const btn = document.getElementById("searchBtn");
+      btn.disabled = false;
+      btn.textContent = "Search";
+    }
+
     async function runSearch(e) {
       if (e) e.preventDefault();
+      invalidateSearch();
+      const version = searchVersion;
       const btn = document.getElementById("searchBtn");
       const query = document.getElementById("queryInput").value.trim();
-      if (!query) return;
+      if (!query) {
+        document.getElementById("searchState").textContent = "Enter a search term, then press Search.";
+        return;
+      }
       const borough = document.getElementById("boroughSelect").value || null;
       const funding_stream = document.getElementById("streamFilter").value || null;
       const status = document.getElementById("statusFilter").value || null;
       const claw = document.getElementById("clawbackFilter").value;
       const max_clawback_months = claw ? Number(claw) : null;
-
+      const filters = [funding_stream, status, claw ? `within ${claw} months` : null].filter(Boolean);
+      const summary = `${borough || "All coverage entries"} — “${query}”${filters.length ? ` (${filters.join(", ")})` : ""}`;
       btn.disabled = true;
       btn.textContent = "Searching...";
-      document.getElementById("searchFeedback").innerHTML = "";
-      document.getElementById("resultsContainer").innerHTML = "";
-
+      document.getElementById("searchState").textContent = `Searching: ${summary}`;
       try {
         const res = await fetch("/api/search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query, borough, funding_stream, status, max_clawback_months, top_k: 10 }),
         });
+        if (!res.ok) throw new Error(`Search failed (${res.status}).`);
         const data = await res.json();
+        if (version !== searchVersion) return;
+        document.getElementById("searchState").textContent = `Applied search: ${summary}`;
         renderSearchResults(data);
       } catch (err) {
+        if (version !== searchVersion) return;
+        document.getElementById("searchState").textContent = "Search failed. Please try again.";
         document.getElementById("searchFeedback").innerHTML =
           `<div class="banner amber"><h2>Search error</h2><p>${esc(err.message)}</p></div>`;
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Search";
+        if (version === searchVersion) { btn.disabled = false; btn.textContent = "Search"; }
       }
     }
 
@@ -639,9 +667,11 @@
       tbody.querySelectorAll(".act-search").forEach((btn) => {
         btn.addEventListener("click", () => {
           const name = btn.dataset.name;
+          invalidateSearch(undefined, {clearFoi:true});
           switchTab("search");
           document.getElementById("boroughSelect").value = name;
           document.getElementById("queryInput").value = `unspent cycling S106 and CIL in ${name}`;
+          example = { borough: name, query: document.getElementById("queryInput").value };
           document.getElementById("streamFilter").value = "";
           document.getElementById("statusFilter").value = "";
           document.getElementById("clawbackFilter").value = "";
@@ -866,14 +896,30 @@
 
     document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     document.getElementById("searchForm").addEventListener("submit", runSearch);
-    document.getElementById("boroughSelect").addEventListener("change", updateBoroughTotals);
+    document.getElementById("boroughSelect").addEventListener("change", (event) => {
+      const input = document.getElementById("queryInput");
+      if (example && event.target.value !== example.borough && input.value === example.query) input.value = "";
+      example = null;
+      invalidateSearch(undefined, {clearFoi:true});
+      updateBoroughTotals();
+    });
+    document.getElementById("queryInput").addEventListener("input", () => { example = null; invalidateSearch(); });
+    ["streamFilter", "statusFilter", "clawbackFilter"].forEach((id) =>
+      document.getElementById(id).addEventListener("change", () => {
+        const input = document.getElementById("queryInput");
+        if (example && input.value === example.query) input.value = "";
+        example = null;
+        invalidateSearch();
+      }));
     document.getElementById("scoreFilter").addEventListener("change", renderScorecard);
     document.getElementById("mapBoroughFilter").addEventListener("change", () => renderMapLayers(true));
     document.getElementById("mapStreamFilter").addEventListener("change", () => renderMapLayers(false));
     document.querySelectorAll("#quickChips .chip").forEach((chip) => {
       chip.addEventListener("click", () => {
+        invalidateSearch(undefined, {clearFoi:true});
         document.getElementById("boroughSelect").value = chip.dataset.borough || "";
         document.getElementById("queryInput").value = chip.dataset.query || "";
+        example = { borough: chip.dataset.borough || "", query: chip.dataset.query || "" };
         document.getElementById("streamFilter").value = chip.dataset.stream || "";
         document.getElementById("statusFilter").value = "";
         document.getElementById("clawbackFilter").value = "";

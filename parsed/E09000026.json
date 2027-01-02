@@ -23,7 +23,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.2.1",
         "table_ref": "Section 2.2 CIL Report",
-        "verbatim_row_label": "total amount of CIL, including Borough CIL and Mayoral CIL, set out in all demand notices is £4,564,049"
+        "verbatim_row_label": "The total amount of CIL, including Borough CIL and Mayoral CIL, set out in all demand notices issued in the reporting year is £4,564,049"
       }
     },
     "para_1b_receipts_in_year": {
@@ -34,7 +34,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.3",
         "table_ref": "Section 2.4.3 Admin Table",
-        "verbatim_row_label": "Redbridge CIL — Total CIL collected (£2,041,178.35)"
+        "verbatim_row_label": "Redbridge CIL"
       }
     },
     "para_1c_prior_receipts_unallocated": {
@@ -45,7 +45,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.2.3",
         "table_ref": "Section 2.2 CIL Report",
-        "verbatim_row_label": "before the reporting year but which have not been allocated is £0"
+        "verbatim_row_label": "The total amount of CIL receipts, collected by the authority, or by another person on its behalf, before the reporting year but which have not been allocated is £0"
       }
     },
     "para_1d_prior_receipts_allocated_in_year": {
@@ -56,18 +56,18 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.2.4",
         "table_ref": "Section 2.2 CIL Report",
-        "verbatim_row_label": "before the reporting year and which have been allocated in the reporting year is £6,789,000"
+        "verbatim_row_label": "The total amount of CIL receipts, collected by Redbridge Council, before the reporting year and which have been allocated in the reporting year is £6,789,000"
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": 607000.0,
-      "reporting_basis": "in_year",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.1",
         "table_ref": "Section 2.4.1 Expenditure",
-        "verbatim_row_label": "Total — 2025/26 £0.607m (excl. NCIL £0.123m)"
+        "verbatim_row_label": "Total"
       }
     },
     "para_1f_allocated_not_spent": {
@@ -89,7 +89,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.3",
         "table_ref": "Section 2.4.3 Admin Table",
-        "verbatim_row_label": "Redbridge CIL Administrative costs (£102,058.91, 5.00%)"
+        "verbatim_row_label": "Redbridge CIL"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -100,18 +100,18 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.4",
         "table_ref": "Section 2.4.4",
-        "verbatim_row_label": "A total of £1.026m of CIL receipts from the reporting year ... was retained"
+        "verbatim_row_label": "A total of £1.026m of CIL receipts from the reporting year, excluding Neighbourhood CIL or the proportion retained for CIL admin, was retained."
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": 6789000.0,
-      "reporting_basis": "cumulative",
-      "excludes_mayoral_cil": true,
+      "amount_gbp": null,
+      "reporting_basis": "not_reported",
+      "excludes_mayoral_cil": null,
       "citation": {
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.5",
         "table_ref": "Section 2.4.5",
-        "verbatim_row_label": "A total of £6.789m of CIL receipts from previous years were retained"
+        "verbatim_row_label": "A total of £6.789m of CIL receipts from previous years were retained at the end of the reporting year."
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -122,7 +122,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.6",
         "table_ref": "Section 2.4.6",
-        "verbatim_row_label": "Regulation 59F (Neighbourhood CIL) retained at the end of the reporting year: £0.200m"
+        "verbatim_row_label": "CIL receipts for the reporting year to which Regulation 59F (Neighbourhood CIL) retained at the end of the reporting year: £0.200m"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -133,12 +133,18 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 2.4.7",
         "table_ref": "Section 2.4.7",
-        "verbatim_row_label": "Regulation 59F (Neighbourhood CIL) retained from previous years: £1.187m"
+        "verbatim_row_label": "CIL receipts for previous years to which Regulation 59F (Neighbourhood CIL) retained at the end of the reporting year: £1.187m"
       }
     },
     "mayoral_cil_excluded_gbp": 1182549.77,
-    "total_unspent_borough_cil_gbp": 9202000.0,
-    "ncil_open_bidding_window": "Redbridge Borough-wide NCIL (£1.387m retained, pp.2.4.6-2.4.7)"
+    "total_unspent_borough_cil_gbp": null,
+    "ncil_open_bidding_window": null,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
+      "page_number": "Section 2.4.3",
+      "table_ref": "Section 2.4.3 CIL administrative expenses",
+      "verbatim_row_label": "Mayoral CIL"
+    }
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
@@ -149,7 +155,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 3.2.1",
         "table_ref": "Section 3.2 S106 entered into",
-        "verbatim_row_label": "Financial Obligations — £922,235"
+        "verbatim_row_label": "Financial Obligations"
       }
     },
     "para_3b_received_in_year": {
@@ -160,7 +166,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 3.1.1",
         "table_ref": "Section 3.1.1 S106 received",
-        "verbatim_row_label": "Total — 2025/26 £1.509m"
+        "verbatim_row_label": "Total"
       }
     },
     "para_3c_prior_received_unallocated": {
@@ -193,7 +199,7 @@
         "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
         "page_number": "Section 3.3.1",
         "table_ref": "Section 3.3.1 S106 spending",
-        "verbatim_row_label": "Total — 2025/26 £0.603m"
+        "verbatim_row_label": "Total"
       }
     },
     "para_3i_total_retained_end_of_year": {
@@ -209,78 +215,26 @@
     }
   },
   "transport_and_active_travel_pots": [
-    {
-      "funding_stream": "Borough_CIL",
-      "category": "healthy_streets_public_realm",
-      "status": "spent_in_year",
-      "amount_gbp": 107000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Redbridge CIL expenditure in 2025/26 on Ilford Arrival.",
-      "citation": {
-        "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
-        "page_number": "Section 2.4.1",
-        "table_ref": "Section 2.4.1 Expenditure",
-        "verbatim_row_label": "Ilford Arrival"
-      }
-    },
-    {
-      "funding_stream": "Neighbourhood_CIL",
-      "category": "cycling_active_travel",
-      "status": "spent_in_year",
-      "amount_gbp": 16471.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "Active at Goodmayes NCIL grant including Learn to Cycle for children over 10 to promote active travel.",
-      "citation": {
-        "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
-        "page_number": "Section 2.5.4",
-        "table_ref": "Section 2.5.4 NCIL Highlights",
-        "verbatim_row_label": "Ekota Academy — Active at Goodmayes"
-      }
-    },
-    {
-      "funding_stream": "S106",
-      "category": "highways_junctions",
-      "status": "unverified",
-      "amount_gbp": 37000.0,
-      "planning_ref": null,
-      "site_address": null,
-      "postcode": null,
-      "ward": null,
-      "lat": null,
-      "lon": null,
-      "clawback_expiry_date": null,
-      "description": "S106 Highways receipts received in 2025/26 (£0.037m; £0 spent in 2025/26).",
-      "citation": {
-        "source_url": "https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/",
-        "page_number": "Section 3.1.1",
-        "table_ref": "Section 3.1.1 S106 received",
-        "verbatim_row_label": "Highways — 2025/26 £0.037m"
-      },
-      "source_table_type": "in_year_receipts"
-    }
   ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": 0.0,
+    "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
       "HTML_IFS_2025_26",
-      "MCIL_STRIPPED_1182549_77: Section 2.4.3 (£47,302 admin fee 4.00%)",
-      "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL",
-      "DEMAND_NOTICES_INCL_MCIL"
+      "MCIL_EXCLUDED_FIELD_CITED_1182549_77: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Section 2.4.3 row 'Mayoral CIL' reports total CIL collected £1,182,549.77; the scalar mayoral_cil_excluded_gbp has matching field-level citation metadata.",
+      "DEMAND_NOTICES_INCL_MCIL: Section 2.2.1 (£4,564,049) includes Borough CIL and Mayoral CIL",
+      "PARA_1E_TOTAL_NOT_REPORTED: source_url=https://www.redbridge.gov.uk/planning-and-building/planning-policies/infrastructure-funding-statement/infrastructure-funding-statement-202526/ | Section 2.4.1 reports Borough CIL expenditure rounded to £0.607m and excludes NCIL and administration; Section 2.5.2 reports NCIL expenditure total £123,251; Section 2.4.3 reports Redbridge CIL administration £102,058.91 and Mayoral CIL administration £47,302. The source does not publish a penny-precise complete Borough CIL + NCIL expenditure total, so para_1e remains null/not_reported and no replacement estimate is stored.",
+      "PARA_1F_OMITTED_BY_COUNCIL: HTML IFS does not report Reg 121A Sch 2 para 1(f) cumulative CIL allocated but not spent.",
+      "S106_RETAINED_TOTAL_OMITTED_BY_COUNCIL: HTML IFS omits S106 para 3(c), 3(e), and 3(i) balances.",
+      "S106_HIGHWAYS_37000_FLOW_ONLY_REMOVED: Section 3.1.1 reports £0.037m (£37,000) Highways S106 receipts received in 2025/26 (with '-' spent in Section 3.3.1); because Redbridge omits S106 allocation status and retained balances, this single-year flow is removed from unallocated spendable pots.",
+      "ROUNDING_NOTE: Sections 2.3.2, 2.4.1, 3.1.1, and 3.3.1 report some figures rounded to £0.001m; no penny-precise reconciliation difference is stored.",
+      "TOTAL_UNSPENT_BOROUGH_CIL_NOT_REPORTED: Section 2.4.4 reports £1.026m of current-year retained CIL excluding NCIL and administration; section 2.4.5 reports £6.789m retained from prior years but does not say whether NCIL is excluded; sections 2.4.6 and 2.4.7 separately report current-year and prior-year NCIL. The scope of the prior-year £6.789m is unresolved, so the figures are not summed and no complete total is stored.",
+      "PRIOR_RETAINED_CIL_CATEGORY_UNCLEAR: Section 2.4.5 reports prior-year CIL retained but does not establish whether the figure excludes NCIL; para_1l_ii remains null/not_reported because section 2.4.7 separately reports prior-year NCIL.",
+      "GOODMAYES_MIXED_ACTIVITY_PROGRAM_OMITTED: Section 2.5.4 reports the Active at Goodmayes grant for a programme spanning multiple sports, fitness, mentoring, and Learn to Cycle; it states no transport share, so the whole programme is omitted from transport pots.",
+      "NCIL_BIDDING_WINDOW_NOT_REPORTED: Sections 2.4.6 and 2.4.7 report retained NCIL balances only; the verified IFS does not state an open application or bidding period, so ncil_open_bidding_window is null.",
+      "ILFORD_ARRIVAL_SCOPE_UNVERIFIED: Section 2.4.1 lists Ilford Arrival CIL expenditure but provides no description establishing a transport share; omitted from transport pots."
     ]
   }
 }
