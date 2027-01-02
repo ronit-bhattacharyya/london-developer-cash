@@ -2,64 +2,85 @@
   "lpa_code": "E09000030",
   "lpa_name": "Tower Hamlets",
   "reporting_year": "2025/26",
-  "extracted_at_utc": "2026-12-30T15:28:39Z",
-  "compliance_status": "missing_2025_26",
-  "publication_date": null,
-  "source_documents": [],
+  "extracted_at_utc": "2027-01-02T00:27:10Z",
+  "compliance_status": "published_on_time",
+  "publication_date": "2026-12-18",
+  "source_documents": [
+    {
+      "url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+      "file_type": "docx",
+      "sha256": "744d01d488958670171ade963ebb0ca49302e41fd83b00fb70809acd07f26dd3",
+      "local_path": "raw/E09000030/ifs_2025_26.docx",
+      "doc_role": "main_ifs"
+    }
+  ],
   "cil_schedule_2_para_1": {
     "para_1a_demand_notices_issued": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 23168759.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "total value of CIL in demand notices for the year 2025/26"
       }
     },
     "para_1b_receipts_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 12127869.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
-      }
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "Borough CIL Mayoral CIL NCIL"
+      },
+      "is_derived": true,
+      "derivation_note": "\u00a39,323,510 + \u00a32,804,359 = \u00a312,127,869 (Borough CIL + NCIL; Mayoral CIL \u00a39,711,989 excluded)"
     },
     "para_1c_prior_receipts_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 57106400.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "total amount of CIL receipts collected before the year 2025/2026 which have not been allocated"
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 31427112.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "total value of CIL expenditure (including NCIL) for the year 2025/26"
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 16405201.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "total amount of CIL receipts allocated but not spent during the year (2025/2026)"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 656483.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "Borough \u2013 5%"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -67,10 +88,10 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "Not split separately in Table 3.1"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -78,21 +99,21 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 9,
+        "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+        "verbatim_row_label": "Not split separately in Table 3.1"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 2804359.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 12,
+        "table_ref": "Table 3.4 NCIL Income Received for the Year 2025/2026",
+        "verbatim_row_label": "Total"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -100,94 +121,242 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 12,
+        "table_ref": "Table 3.4 NCIL Income Received for the Year 2025/2026",
+        "verbatim_row_label": "Not reported separately"
       }
     },
-    "mayoral_cil_excluded_gbp": null,
+    "mayoral_cil_excluded_gbp": 9711989.0,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+      "page_number": 9,
+      "table_ref": "Table 3.1 CIL Summary of Income and Expenditure 2025/2026",
+      "verbatim_row_label": "Borough CIL Mayoral CIL NCIL"
+    },
     "total_unspent_borough_cil_gbp": null,
     "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 23609600.0,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 5,
+        "table_ref": "Table 2.1",
+        "verbatim_row_label": "total amount of money secured through s106 during 2025/26."
       }
     },
     "para_3b_received_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 15028634.0,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 5,
+        "table_ref": "Table 2.1",
+        "verbatim_row_label": "total amount received through s106 during 2025/26"
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 83691381.0,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 5,
+        "table_ref": "Table 2.1",
+        "verbatim_row_label": "total amount of s106 receipts collected before 2025-26 but which have not been allocated"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 51535008.0,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 5,
+        "table_ref": "Table 2.1",
+        "verbatim_row_label": "the total amount of s106 money that was allocated in 2025/26 but not spent during 2025/26"
       }
     },
     "para_3f_spent_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 17250302.0,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 5,
+        "table_ref": "Table 2.1",
+        "verbatim_row_label": "total amount of s106 money spent in the year 2025/26"
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 140881978.0,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 5,
+        "table_ref": "Table 2.1",
+        "verbatim_row_label": "total amount of s106 money received during any year which was retained at the end of the 2025/26"
       }
     }
   },
-  "transport_and_active_travel_pots": [],
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 100000.0,
+      "description": "New Walking and Cycling Plan and a Road Safety Plan to Support the Transport Strategy Update (Table 2.3 allocated not spent in 2025/26).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 7,
+        "table_ref": "Table 2.3 - Total s106 Allocated, but not Spent in 2025/2026",
+        "verbatim_row_label": "New Walking and Cycling Plan and a Road Safety Plan to Support the Transport Strategy Update"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 6056110.0,
+      "description": "Public Realm Improvements (Table 2.3 allocated not spent in 2025/26).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 6,
+        "table_ref": "Table 2.3 - Total s106 Allocated, but not Spent in 2025/2026",
+        "verbatim_row_label": "Public Realm Improvements"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 70000.0,
+      "description": "Mayer Parry Bridge (Table 2.3 allocated not spent in 2025/26).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 7,
+        "table_ref": "Table 2.3 - Total s106 Allocated, but not Spent in 2025/2026",
+        "verbatim_row_label": "Mayer Parry Bridge"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 30000.0,
+      "description": "Connectivity Study in Leamouth (Table 2.3 allocated not spent in 2025/26).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 7,
+        "table_ref": "Table 2.3 - Total s106 Allocated, but not Spent in 2025/2026",
+        "verbatim_row_label": "Connectivity Study in Leamouth"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 594569.0,
+      "description": "Cycle Station Hubs transferred to TfL in 2025/26 (Table 2.5).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 8,
+        "table_ref": "Table 2.5 Total s106 funding transferred to TfL by Infrastructure Type 2025/2026",
+        "verbatim_row_label": "Cycle Station Hubs"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "unverified",
+      "source_table_type": "gross_allocation",
+      "amount_gbp": 223533.0,
+      "description": "Thames Path CIL allocation 2025/26 (Table 3.3 gross allocation; remaining unspent balance not separately stated).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 11,
+        "table_ref": "Table 3.3 CIL Allocations 2025/2026",
+        "verbatim_row_label": "Thames Path"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "unverified",
+      "source_table_type": "gross_allocation",
+      "amount_gbp": 1410.0,
+      "description": "Improvements to Road Safety (Chrisp Street and Morris Road Corridor) CIL allocation 2025/26 (Table 3.3 gross allocation; remaining unspent balance not separately stated).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 11,
+        "table_ref": "Table 3.3 CIL Allocations 2025/2026",
+        "verbatim_row_label": "Improvements to Road Safety (Chrisp Street and Morris Road Corridor)"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "unverified",
+      "source_table_type": "gross_allocation",
+      "amount_gbp": 190665.0,
+      "description": "Bigland Street and Walburg Street CIL allocation 2025/26 (Table 3.3 gross allocation; remaining unspent balance not separately stated).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 11,
+        "table_ref": "Table 3.3 CIL Allocations 2025/2026",
+        "verbatim_row_label": "Bigland Street and Walburg Street"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "unverified",
+      "source_table_type": "gross_allocation",
+      "amount_gbp": 50000.0,
+      "description": "Blackwall Way CIL allocation 2025/26 (Table 3.3 gross allocation; remaining unspent balance not separately stated).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 11,
+        "table_ref": "Table 3.3 CIL Allocations 2025/2026",
+        "verbatim_row_label": "Blackwall Way"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "unverified",
+      "source_table_type": "gross_allocation",
+      "amount_gbp": 25000.0,
+      "description": "School Super Zone CIL allocation 2025/26 (Table 3.3 gross allocation; remaining unspent balance not separately stated).",
+      "citation": {
+        "source_url": "https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx",
+        "page_number": 11,
+        "table_ref": "Table 3.3 CIL Allocations 2025/2026",
+        "verbatim_row_label": "School Super Zone"
+      }
+    }
+  ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "s106_retained_sum_diff_gbp": 5655589.0,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
-      "MISSING_2025_26_IFS_ENQUEUE_FOI",
-      "CHECKED_TOWER_HAMLETS_INFRASTRUCTURE_DELIVERY_PAGE_NO_2025_26_IFS_LINKED",
-      "LLDC_POST_DEC_2024_TRANSFER_AREA_CHECK_EX_LLDC_BALANCES_ON_FOI_RESPONSE"
+      "MCIL_STRIPPED_9711989: Table 3.1 (p.9) \u00a39,711,989 Mayoral CIL excluded; \u00a3388,480 4% MCIL admin fee noted separately.",
+      "ADMIN_CAP_EXCEEDED: Table 3.1 Borough 5% admin \u00a3656,483 is 5.41% of BCIL+NCIL (\u00a312,127,869; 5% cap \u00a3606,393) \u2014 check prior-year reserve or rounding.",
+      "TABLE_3_1_VS_3_3_MINOR_DIFF_100: Table 3.1 reports \u00a347,832,212 allocated vs Table 3.3 total \u00a347,832,312 (\u00a3100 typo).",
+      "DOCX_APPROX_PAGINATION: OOXML pagination counted across tables and paragraphs; verify against Word PDF export."
     ]
   }
 }

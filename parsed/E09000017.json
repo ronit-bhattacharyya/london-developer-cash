@@ -2,191 +2,294 @@
   "lpa_code": "E09000017",
   "lpa_name": "Hillingdon",
   "reporting_year": "2025/26",
-  "extracted_at_utc": "2026-12-30T15:34:30Z",
-  "compliance_status": "missing_2025_26",
-  "publication_date": null,
-  "source_documents": [],
+  "extracted_at_utc": "2027-01-02T00:27:10Z",
+  "compliance_status": "published_on_time",
+  "publication_date": "2026-12-17",
+  "source_documents": [
+    {
+      "url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+      "file_type": "pdf",
+      "sha256": "aff89fdd2645938bd9969ad411a7593d60b7177bb8cdb6cc496ca7d7fa093e58",
+      "local_path": "raw/E09000017/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
   "cil_schedule_2_para_1": {
     "para_1a_demand_notices_issued": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 7309070.78,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 5,
+        "table_ref": "Section 2, Para 2.8",
+        "verbatim_row_label": "total value of Demand Notices issued in the reported year"
       }
     },
     "para_1b_receipts_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 2830644.39,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Section 2, Para 2.13",
+        "verbatim_row_label": "total amount of HCIL collected in 2025/26"
       }
     },
     "para_1c_prior_receipts_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 5,
+        "table_ref": "Section 2, Para 2.10",
+        "verbatim_row_label": "of which \u00a30.00 was retained/ carried forward to 2026/27"
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 2836323.82,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "Hillingdon CIL Spend 2025/26 (i+ii+iii+iv+v)"
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "HCIL not used and retained (carried forward to 2026/27)"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 141532.17,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "Administration Fee (5%)"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 0.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "HCIL not used and retained (carried forward to 2026/27)"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "HCIL not used and retained (carried forward to 2026/27)"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 0.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "NCIL not used and retained (carried forward to 2026/27)"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 8,
+        "table_ref": "Table 4 \u2013 Hillingdon CIL Spend",
+        "verbatim_row_label": "NCIL not used and retained (carried forward to 2026/27)"
       }
     },
-    "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": null,
-    "ncil_open_bidding_window": null
+    "mayoral_cil_excluded_gbp": 2039232.6,
+    "mayoral_cil_excluded_gbp_citation": {
+      "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+      "page_number": 11,
+      "table_ref": "Table 5: MCIL 2025/26",
+      "verbatim_row_label": "Totals"
+    },
+    "total_unspent_borough_cil_gbp": 0.0,
+    "total_unspent_borough_cil_gbp_citation": {
+      "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+      "page_number": 5,
+      "table_ref": "Section 2, Para 2.10",
+      "verbatim_row_label": "of which \u00a30.00 was retained/ carried forward to 2026/27"
+    },
+    "ncil_open_bidding_window": "Chrysalis Programme (2026/27 transitions to Area Regeneration Officers)"
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 2981322.48,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 12,
+        "table_ref": "Table 6: S106 Financial Obligations Agreed by Category",
+        "verbatim_row_label": "Total"
       }
     },
     "para_3b_received_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 4914676.64,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 13,
+        "table_ref": "Table 7: S106 Balances",
+        "verbatim_row_label": "Total income for the year 2025/26"
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 17205758.86,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 13,
+        "table_ref": "Section 3, Para 3.7",
+        "verbatim_row_label": "amount available to be allocated towards new projects is \u00a317,205,758.86"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 8913198.51,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 13,
+        "table_ref": "Section 3, Para 3.7",
+        "verbatim_row_label": "\u00a38,913,198.51 that is already allocated towards projects"
       }
     },
     "para_3f_spent_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 7061533.88,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 13,
+        "table_ref": "Table 7: S106 Balances",
+        "verbatim_row_label": "Total expenditure for the year 2025/26"
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 26118957.37,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 13,
+        "table_ref": "Table 7: S106 Balances",
+        "verbatim_row_label": "Closing balance 31st March 2026"
       }
     }
   },
-  "transport_and_active_travel_pots": [],
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 187304.0,
+      "description": "Improvements to the Grand Union Canal Towpath in Hayes (Printing House Lane to Station Road): \u00a3187,304.00 unspent of \u00a3192,620.00 allocated June 2025.",
+      "citation": {
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 10",
+        "verbatim_row_label": "Improvements to the Grand Union Canal Towpath in Hayes. Printing House Lane to Station Road"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 137318.19,
+      "description": "Improvements to road safety & cycle provision at Stockley Roundabout: \u00a3137,318.19 unspent of \u00a3329,231.00 allocated July 2025.",
+      "citation": {
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 10",
+        "verbatim_row_label": "Improvements to road safety & cycle provision at Stockley Roundabout"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 38000.0,
+      "description": "Pedestrian accessibility improvements in Yiewsley/West Drayton: \u00a338,000.00 unspent (allocated Nov 2025).",
+      "citation": {
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 14,
+        "table_ref": "Table 10",
+        "verbatim_row_label": "Pedestrian accessibility improvements in Yiewsley/West Drayton"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 191912.81,
+      "description": "Improvements to road safety and cycle provision at Stockley Road roundabout, Hillingdon (spent in 2025/26).",
+      "citation": {
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 16,
+        "table_ref": "Table 11",
+        "verbatim_row_label": "Improvements to road safety and cycle provision at Stockley Road roundabout, Hillingdon"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 5316.0,
+      "description": "Grand Union Canal Quiet Way between Printing House Lane and Station Road, Hayes (spent in 2025/26).",
+      "citation": {
+        "source_url": "https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf",
+        "page_number": 17,
+        "table_ref": "Table 11",
+        "verbatim_row_label": "Grand Union Canal Quiet Way between Printing House Lane and Station Road, Hayes"
+      }
+    }
+  ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": null,
+    "cil_retained_sum_diff_gbp": 0.0,
+    "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "MISSING_2025_26_IFS_ENQUEUE_FOI",
-      "CABINET_APPROVED_DEC_2026_PDF_NOT_POSTED_ON_CIL_PAGE"
+      "MCIL_STRIPPED_2039232_60: Table 5 (p.11) \u00a31,965,390.70 paid to TfL + \u00a373,841.90 4% admin retained.",
+      "S106_EXACT_RECONCILIATION: 3c \u00a317,205,758.86 + 3e \u00a38,913,198.51 = 3i \u00a326,118,957.37 (diff \u00a30.00).",
+      "HILLINGDON_CABINET_APPROVED: Cabinet 17 Dec 2026 (Item 9); website pre.hillingdon.gov.uk still links 2024/25 as of 2 Jan 2027."
     ]
   }
 }

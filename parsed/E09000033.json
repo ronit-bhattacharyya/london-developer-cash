@@ -2,10 +2,18 @@
   "lpa_code": "E09000033",
   "lpa_name": "Westminster",
   "reporting_year": "2025/26",
-  "extracted_at_utc": "2026-12-30T15:34:30Z",
-  "compliance_status": "missing_2025_26",
+  "extracted_at_utc": "2027-01-02T00:27:10Z",
+  "compliance_status": "published_on_time",
   "publication_date": null,
-  "source_documents": [],
+  "source_documents": [
+    {
+      "url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+      "file_type": "pdf",
+      "sha256": "0604566d3d93cfb546c7f847c18ce7a81f0e02f55d6d87ad822bfa699675e107",
+      "local_path": "raw/E09000033/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
   "cil_schedule_2_para_1": {
     "para_1a_demand_notices_issued": {
       "amount_gbp": null,
@@ -178,15 +186,102 @@
       }
     }
   },
-  "transport_and_active_travel_pots": [],
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 6769.0,
+      "description": "Golden Jubilee Footbridge Improvements: remaining allocation as listed in Table 3.1a; quarantined pending reconciliation.",
+      "citation": {
+        "source_url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Table 3.1a: S106 Allocated but not yet spent by contributing development",
+        "verbatim_row_label": "Golden Jubilee Footbridge Improvements"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 465000.0,
+      "description": "Sackville Street and Vigo Street Public Realm: remaining allocation as listed in Table 3.1a; quarantined pending reconciliation.",
+      "citation": {
+        "source_url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Table 3.1a: S106 Allocated but not yet spent by contributing development",
+        "verbatim_row_label": "Sackville Street and Vigo Street Public Realm"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 68540.62,
+      "description": "Soho Square Replacement Paths: remaining allocation as listed in Table 3.1a; quarantined pending reconciliation.",
+      "citation": {
+        "source_url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Table 3.1a: S106 Allocated but not yet spent by contributing development",
+        "verbatim_row_label": "Soho Square Replacement Paths"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "highways_junctions",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 59911.0,
+      "description": "Terminus Place Pedestrian Safety: remaining allocation as listed in Table 3.1a; quarantined pending reconciliation.",
+      "citation": {
+        "source_url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Table 3.1a: S106 Allocated but not yet spent by contributing development",
+        "verbatim_row_label": "Terminus Place Pedestrian Safety"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 85392.41,
+      "description": "CYCLE PARKING 2021/22 (Funded In 2026): remaining allocation as listed in Table 3.1a; quarantined pending reconciliation.",
+      "citation": {
+        "source_url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Table 3.1a: S106 Allocated but not yet spent by contributing development",
+        "verbatim_row_label": "CYCLE PARKING 2021/22 (Funded In 2026)"
+      }
+    },
+    {
+      "funding_stream": "S106",
+      "category": "healthy_streets_public_realm",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 1993500.17,
+      "description": "Grosvenor Square Public Realm Scheme: remaining allocation as listed in Table 3.1a; quarantined pending reconciliation.",
+      "citation": {
+        "source_url": "https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 36,
+        "table_ref": "Table 3.1a: S106 Allocated but not yet spent by contributing development",
+        "verbatim_row_label": "Grosvenor Square Public Realm Scheme"
+      }
+    }
+  ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
     "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
-      "MISSING_2025_26_IFS_ENQUEUE_FOI",
-      "SEARCH_RESOLVED_ONLY_TO_2022_23_PDF"
+      "Publication date unknown: HTTP Last-Modified does not establish when the statement became public.",
+      "CIL p.23: admin expenditure is 7.20% of current-year receipts; the council says it includes reserve admin funds. Assess treatment under the audit gate.",
+      "S106 p.33: opening, allocated-but-unspent and closing figures need reconciliation and clarification of their reporting bases.",
+      "S106 spending table pp.37-41 contains dates with years outside the reporting period, including 2152, 2278, 3541 and 4046."
     ]
   }
 }

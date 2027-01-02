@@ -2,191 +2,289 @@
   "lpa_code": "E09000027",
   "lpa_name": "Richmond upon Thames",
   "reporting_year": "2025/26",
-  "extracted_at_utc": "2026-12-30T15:34:30Z",
-  "compliance_status": "missing_2025_26",
+  "extracted_at_utc": "2027-01-02T00:27:10Z",
+  "compliance_status": "published_on_time",
   "publication_date": null,
-  "source_documents": [],
+  "source_documents": [
+    {
+      "url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+      "file_type": "pdf",
+      "sha256": "bb6ef05e24c115efb0a2f7118ec35aecfa3f0c27ca73a5fc6d2119b1175520ed",
+      "local_path": "raw/E09000027/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
   "cil_schedule_2_para_1": {
     "para_1a_demand_notices_issued": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 2600066.44,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 2,
+        "table_ref": "Table 4: Demand Notices Issued 2025/26",
+        "verbatim_row_label": "Total Demand Notices/Invoices issued in 2025/26 (includes NCIL, SCIL, Administration Fee)"
       }
     },
     "para_1b_receipts_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 4299004.26,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 2,
+        "table_ref": "Table 1: Income vs Expenditure",
+        "verbatim_row_label": "CIL Income"
       }
     },
     "para_1c_prior_receipts_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 38603.85,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 2,
+        "table_ref": "Table 2: Allocations of CIL up to end of 2025/26",
+        "verbatim_row_label": "Total"
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 1348375.05,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 2,
+        "table_ref": "Table 1: Income vs Expenditure",
+        "verbatim_row_label": "CIL Expenditure"
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 1054854.07,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 3,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "Total"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 214950.21,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 2,
+        "table_ref": "Table 3: Expenditure in 2025/26",
+        "verbatim_row_label": "Administrative Expenses"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 3433116.38,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 3,
+        "table_ref": "Table 5: Cumulative Strategic CIL and Expenditure to end of 2025/26",
+        "verbatim_row_label": "2025/26"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 4475906.27,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 3,
+        "table_ref": "Table 5: Cumulative Strategic CIL and Expenditure to end of 2025/26",
+        "verbatim_row_label": "2025/26"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 650937.7,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 5,
+        "table_ref": "Table 12: Neighbourhood CIL retained at end 2025/26",
+        "verbatim_row_label": "Total"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 1050664.17,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 5,
+        "table_ref": "Table 12: Neighbourhood CIL retained at end 2025/26",
+        "verbatim_row_label": "Total"
       }
     },
     "mayoral_cil_excluded_gbp": null,
-    "total_unspent_borough_cil_gbp": null,
+    "total_unspent_borough_cil_gbp": 9610624.46,
+    "total_unspent_borough_cil_gbp_citation": {
+      "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+      "page_number": 2,
+      "table_ref": "Table 1: Income vs Expenditure",
+      "verbatim_row_label": "CIL Outstanding Balance"
+    },
     "ncil_open_bidding_window": null
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 13222366.85,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Table 15: S106 Financial Contributions secured, allocated or unallocated",
+        "verbatim_row_label": "Total secured through S106 agreements signed in year"
       }
     },
     "para_3b_received_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 1551392.14,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Table 14: S106 Income vs Expenditure",
+        "verbatim_row_label": "S106 Income"
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 0.0,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Table 15: S106 Financial Contributions secured, allocated or unallocated",
+        "verbatim_row_label": "S106 contributions unallocated from previous years"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 24910744.52,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Table 15: S106 Financial Contributions secured, allocated or unallocated",
+        "verbatim_row_label": "Total allocated contributions unspent at end of year"
       }
     },
     "para_3f_spent_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 277764.69,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Table 16 : Expenditure in 2025/26, summary of projects",
+        "verbatim_row_label": "Total"
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 24910744.52,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 6,
+        "table_ref": "Table 14: S106 Income vs Expenditure",
+        "verbatim_row_label": "S106 Outstanding Balance"
       }
     }
   },
-  "transport_and_active_travel_pots": [],
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 54699.0,
+      "description": "School Streets (part RCES) allocated in 2025/26 and unspent at year end (Table 7; not double-counted with prior-year spend of \u00a323,720.46 in Table 6).",
+      "citation": {
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 3,
+        "table_ref": "Table 7: Strategic CIL Allocations made in 2025/26 unspent in year",
+        "verbatim_row_label": "School Streets (part RCES)"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 23720.46,
+      "description": "School Streets (part RCES) Strategic CIL expenditure in 2025/26 (prior-year receipts).",
+      "citation": {
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 3,
+        "table_ref": "Table 6: Strategic CIL Expenditure in 2025/26 by project",
+        "verbatim_row_label": "School Streets (part RCES)"
+      }
+    },
+    {
+      "funding_stream": "Borough_CIL",
+      "category": "highways_junctions",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 173239.01,
+      "description": "20mph scheme - Phase 2 Strategic CIL expenditure in 2025/26 (prior-year receipts).",
+      "citation": {
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 3,
+        "table_ref": "Table 6: Strategic CIL Expenditure in 2025/26 by project",
+        "verbatim_row_label": "20mph scheme - Phase 2"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "unverified",
+      "source_table_type": "gross_allocation",
+      "amount_gbp": 4047.0,
+      "description": "East \u2014 Richmond Town Centre Improvements NCIL allocated in 2025/26 (Table 13 gross allocation; remaining unspent balance not separately stated).",
+      "citation": {
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 5,
+        "table_ref": "Table 13: Neighbouhood CIL allocated to projects in 2025/26",
+        "verbatim_row_label": "Richmond Town Centre Improvements"
+      }
+    },
+    {
+      "funding_stream": "Neighbourhood_CIL",
+      "category": "healthy_streets_public_realm",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 40046.92,
+      "description": "East \u2014 Richmond Town Centre Improvements NCIL expenditure in 2025/26.",
+      "citation": {
+        "source_url": "https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf",
+        "page_number": 5,
+        "table_ref": "Table 11: Neighbourhood CIL Expenditure by project in 2025/26",
+        "verbatim_row_label": "Richmond Town Centre Improvements"
+      }
+    }
+  ],
   "reconciliation_checks": {
-    "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": null,
+    "cil_retained_sum_diff_gbp": 0.06,
+    "s106_retained_sum_diff_gbp": 0.0,
     "arithmetic_passed": true,
     "needs_human_review": false,
     "flags": [
-      "MISSING_2025_26_IFS_ENQUEUE_FOI",
-      "COMMITTEE_APPROVED_NOV_2026_HUB_404_NOT_POSTED"
+      "Publication date unknown: webpage updated 30 Dec 2026; HTTP Last-Modified 18 Dec 2026.",
+      "CIL retained sum (1l_i+1l_ii+1l_iii+1l_iv = \u00a39,610,624.52) vs Table 1 balance \u00a39,610,624.46 (\u00a30.06 rounding).",
+      "RICHMOND_S106_CIRCULAR_NOTE: para_3i (\u00a324,910,744.52) equals para_3e because para_3c unallocated is \u00a30.00 (Table 15).",
+      "SCHOOL_STREETS_SPLIT: School Streets (part RCES) shows \u00a323,720.46 spent from prior-year receipts (Table 6) and \u00a354,699.00 new 2025/26 allocation unspent (Table 7)."
     ]
   }
 }

@@ -2,64 +2,83 @@
   "lpa_code": "E09000010",
   "lpa_name": "Enfield",
   "reporting_year": "2025/26",
-  "extracted_at_utc": "2026-12-30T18:24:00Z",
-  "compliance_status": "missing_2025_26",
+  "extracted_at_utc": "2027-01-02T00:27:10Z",
+  "compliance_status": "published_on_time",
   "publication_date": null,
-  "source_documents": [],
+  "source_documents": [
+    {
+      "url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+      "file_type": "pdf",
+      "sha256": "67d026333a4aad55e0098f306358b27f371eedd651f27dfdfaa179ffb1b1d44f",
+      "local_path": "raw/E09000010/ifs_2025_26.pdf",
+      "doc_role": "main_ifs"
+    }
+  ],
   "cil_schedule_2_para_1": {
     "para_1a_demand_notices_issued": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 2414985.83,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Total value of CIL set out in all demand notices issued in the reported year"
       }
     },
     "para_1b_receipts_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 1091402.52,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts for the reported year"
       }
     },
     "para_1c_prior_receipts_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 177446.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts collected before the reported year which have not been allocated"
       }
     },
     "para_1e_expenditure_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 2157258.49,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Total amount of CIL expenditure for the reported year"
       }
     },
     "para_1f_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
-      "excludes_mayoral_cil": null,
+      "amount_gbp": 1320000.0,
+      "reporting_basis": "cumulative",
+      "excludes_mayoral_cil": true,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Total amount of CIL receipts, whenever collected, allocated but not spent during the reported year"
+      }
+    },
+    "para_1g_iii_admin_expenses": {
+      "amount_gbp": 107607.0,
+      "reporting_basis": "in_year",
+      "excludes_mayoral_cil": true,
+      "citation": {
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Amount of CIL spent on administrative expenses pursuant to Regulation 61"
       }
     },
     "para_1l_i_retained_in_year_strategic": {
@@ -67,10 +86,10 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Not extracted pending MCIL admin reconciliation"
       }
     },
     "para_1l_ii_retained_prior_strategic": {
@@ -78,10 +97,10 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Not extracted pending MCIL admin reconciliation"
       }
     },
     "para_1l_iii_retained_in_year_ncil": {
@@ -89,10 +108,10 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Not extracted pending MCIL admin reconciliation"
       }
     },
     "para_1l_iv_retained_prior_ncil": {
@@ -100,10 +119,10 @@
       "reporting_basis": "not_reported",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 3,
+        "table_ref": "Appendix A: CIL summary 2025/26",
+        "verbatim_row_label": "Not extracted pending MCIL admin reconciliation"
       }
     },
     "mayoral_cil_excluded_gbp": null,
@@ -112,81 +131,143 @@
   },
   "s106_schedule_2_para_3": {
     "para_3a_secured_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 9656491.45,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 12,
+        "table_ref": "Appendix G: Section 106 obligation collection and spend figures in 2025/26",
+        "verbatim_row_label": "the total amount of money to be provided under any planning obligations which were entered into during the reported year;"
       }
     },
     "para_3b_received_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 1491241.4,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 12,
+        "table_ref": "Appendix G: Section 106 obligation collection and spend figures in 2025/26",
+        "verbatim_row_label": "the total amount of money under any planning obligations which was received during the reported year;"
       }
     },
     "para_3c_prior_received_unallocated": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 4083475.3,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 12,
+        "table_ref": "Appendix G: Section 106 obligation collection and spend figures in 2025/26",
+        "verbatim_row_label": "the total amount of money under any planning obligations which was received before the reported year which has not been allocated by the authority;"
       }
     },
     "para_3e_allocated_not_spent": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 1271544.91,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 12,
+        "table_ref": "Appendix G: Section 106 obligation collection and spend figures in 2025/26",
+        "verbatim_row_label": "the total amount of money (received under any planning obligations) which was allocated but not spent during the reported year for funding infrastructure;"
       }
     },
     "para_3f_spent_in_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 2197011.95,
+      "reporting_basis": "in_year",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 12,
+        "table_ref": "Appendix G: Section 106 obligation collection and spend figures in 2025/26",
+        "verbatim_row_label": "the total amount of money (received under any planning obligations) which was spent by the authority (including transferring it to another person to spend);"
       }
     },
     "para_3i_total_retained_end_of_year": {
-      "amount_gbp": null,
-      "reporting_basis": "not_reported",
+      "amount_gbp": 8770670.54,
+      "reporting_basis": "cumulative",
       "excludes_mayoral_cil": null,
       "citation": {
-        "source_url": "",
-        "page_number": null,
-        "table_ref": "Schedule 2 Summary",
-        "verbatim_row_label": null
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 12,
+        "table_ref": "Appendix G: Section 106 obligation collection and spend figures in 2025/26",
+        "verbatim_row_label": "the total amount of money (received under any planning obligations) during any year which was retained at the end of the reported year"
       }
     }
   },
-  "transport_and_active_travel_pots": [],
+  "transport_and_active_travel_pots": [
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 51548.0,
+      "description": "Delta Works Site, 116 Millmarsh Lane \u2014 Walking and Cycling projects (spent 2025/26).",
+      "citation": {
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 34,
+        "table_ref": "Appendix O: S106 spend 2025/26",
+        "verbatim_row_label": "Walking and Cycling projects"
+      },
+      "planning_ref": "TP/99/0560"
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "spent_in_year",
+      "source_table_type": "in_year_spend",
+      "amount_gbp": 51416.97,
+      "description": "New Southgate Station Palmers Green Cycling Route (spent 2025/26).",
+      "citation": {
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 32,
+        "table_ref": "Appendix O: S106 spend 2025/26",
+        "verbatim_row_label": "New Southgate Station Palmers Green Cycling Route"
+      },
+      "planning_ref": "20/03448/FUL"
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycling_active_travel",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 37780.53,
+      "description": "Land End and Bush Hill \u2014 Pedestrian and cycle contribution.",
+      "citation": {
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 38,
+        "table_ref": "Appendix N/P",
+        "verbatim_row_label": "Pedestrian and cycle"
+      },
+      "planning_ref": "20/03530/FUL"
+    },
+    {
+      "funding_stream": "S106",
+      "category": "cycle_parking_hangars",
+      "status": "allocated_unspent",
+      "source_table_type": "remaining_balance",
+      "amount_gbp": 19139.39,
+      "description": "100 Church St \u2014 Cycle parking contribution.",
+      "citation": {
+        "source_url": "https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf",
+        "page_number": 38,
+        "table_ref": "Appendix N/P",
+        "verbatim_row_label": "Cycle parking"
+      },
+      "planning_ref": "20/02858/FUL"
+    }
+  ],
   "reconciliation_checks": {
     "cil_retained_sum_diff_gbp": null,
-    "s106_retained_sum_diff_gbp": null,
-    "arithmetic_passed": true,
-    "needs_human_review": false,
+    "s106_retained_sum_diff_gbp": 3415650.33,
+    "arithmetic_passed": false,
+    "needs_human_review": true,
     "flags": [
-      "MISSING_2025_26_IFS_ENQUEUE_FOI",
-      "HUMAN_BROWSER_VERIFIED_2026_12_30_LATEST_IS_2024_25: enfield.gov.uk/services/planning/planning-obligations hosts 2024/25 IFS + Statutory Appendices only; governance.enfield.gov.uk search returned only KD 5909 (NCIL allocations 25/26), no statutory 2025/26 IFS"
+      "ADMIN_CAP_EXCEEDED_LIKELY_MCIL_FEE: para_1g_iii \u00a3107,607 exceeds 5% of para_1b \u00a31,091,402.52 (\u00a354,570.13); likely includes 4% MCIL admin fee.",
+      "S106_INTERNAL_CONTRADICTION: Appendix G (p.12) itself notes 'Figures subject to reconciliation and will be updated'; para_3e \u00a31,271,544.91 vs row g \u00a31,868,193.8.",
+      "Publication date unknown: covers 2025/26; pages 1-2 are image-only cover pages."
     ]
   }
 }
