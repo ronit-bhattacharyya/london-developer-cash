@@ -54,7 +54,6 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     wrong_page["cil_schedule_2_para_1"]["para_1a_demand_notices_issued"]["citation"]["source_url"] = B
     ok, errors, _ = validate_record(wrong_page, raw_dir=raw, manifest=manifest, audit_strict=True)
     assert not ok and any("not found verbatim" in error for error in errors)
-
     lowercase_bundle = raw / "E09000099" / "lowercase.html"
     lowercase_bundle.write_text(_bundle().replace("<!-- PAGE:", "<!-- page:"), encoding="utf-8")
     lowercase_source = dict(source, local_path="raw/E09000099/lowercase.html")
@@ -65,9 +64,6 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     root_only_manifest = {"E09000099": dict(lowercase_source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=root_only_manifest, audit_strict=True)
     assert not ok and any("citation source_url does not match" in error for error in errors)
-    no_allowlist_manifest = {"E09000099": dict(lowercase_source)}
-    ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=no_allowlist_manifest, audit_strict=True)
-    assert not ok and any("HTML bundle requires matching source and manifest provenance" in error for error in errors)
 
     subpage_forgery_path = raw / "E09000099" / "subpage.html"
     subpage_forgery_path.write_text(_page(A, "income £111"), encoding="utf-8")
@@ -75,7 +71,7 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
         "url": A, "file_type": "html", "local_path": "raw/E09000099/subpage.html",
         "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
-    aliases = (f"{A}#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"))
+    aliases = (f"{A}#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"), A.replace("/income", "/unused/../income"))
     for sources in ([subpage_forgery], [source, subpage_forgery], *([dict(subpage_forgery, url=url)] for url in aliases)):
         forged_record = copy.deepcopy(record)
         forged_record["source_documents"] = sources
@@ -107,6 +103,6 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     unmarked_manifest = {"E09000099": dict(unmarked_source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(unmarked_record, raw_dir=raw, manifest=unmarked_manifest, audit_strict=True)
     assert not ok and any("HTML bundle pages do not match manifest subpages" in error for error in errors)
-    for bad_manifest in (None, {"E09000099": dict(source, sha256="0" * 64)}):
-        ok, errors, _ = validate_record(record, raw_dir=raw, manifest=bad_manifest, audit_strict=True)
-        assert not ok and any("HTML bundle requires matching source and manifest provenance" in error for error in errors)
+    for bad_manifest, bad_record in ((None, record), (None, unmarked_record), ({"E09000099": dict(source, sha256="0" * 64)}, record), ({"E09000099": dict(source)}, record)):
+        ok, errors, _ = validate_record(bad_record, raw_dir=raw, manifest=bad_manifest, audit_strict=True)
+        assert not ok and any("[H1.2]" in error for error in errors)

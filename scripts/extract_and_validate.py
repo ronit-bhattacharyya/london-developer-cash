@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import posixpath
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -288,8 +289,9 @@ def _source_url_key(url: str) -> str:
         netloc = parts.netloc.rsplit("@", 1)[-1].casefold()
         if scheme == "https" and parts.port == 443:
             netloc = netloc.rsplit(":", 1)[0]
+        path = posixpath.normpath(_normalize_url_component(parts.path)) if parts.path else ""
         return parts._replace(
-            scheme=scheme, netloc=netloc, path=_normalize_url_component(parts.path),
+            scheme=scheme, netloc=netloc, path=path,
             query=_normalize_url_component(parts.query), fragment="",
         ).geturl()
     except ValueError:
@@ -885,6 +887,9 @@ def validate_record(
 
             m_entry_value = manifest.get(lpa_code) if isinstance(manifest, dict) else None
             m_entry = m_entry_value if isinstance(m_entry_value, dict) else None
+            if file_type.lower() == "html" and m_entry is None:
+                emit_audit(f"[H1.2] source_documents[{doc_idx}]: HTML source requires raw/manifest.json provenance")
+                continue
             manifest_matches_document = False
             if m_entry is not None:
                 m_sha = m_entry.get("sha256")
