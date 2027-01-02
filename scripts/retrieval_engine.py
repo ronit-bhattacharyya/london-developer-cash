@@ -567,13 +567,10 @@ def _replace_staged_index(
                     raise RuntimeError(
                         "Safe Linux publication requires an available /proc/self/fd mount."
                     )
-                # A staged database is immutable once it enters publication. The
-                # supported refresh writer owns this private workspace and does not
-                # keep a writable handle open while publishing.
-                os.fchmod(source_file_descriptor, stat.S_IMODE(source_file.st_mode) & ~0o222)
-                source_file = os.fstat(source_file_descriptor)
-                if source_file.st_mode & 0o222:
-                    raise RuntimeError("Could not make the staged index read-only before publication.")
+                # The supported refresh writer owns this private staging workspace
+                # and serializes later SQLite writes with promotion_lock. Keep the
+                # staged file writable because daily_sync performs a SQLite backup
+                # into this artifact before it promotes the production snapshot.
                 source_digest = _sha256_file_descriptor(source_file_descriptor)
                 target_link_created = False
                 try:

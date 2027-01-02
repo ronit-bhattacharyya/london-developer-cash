@@ -440,7 +440,6 @@ def test_build_index_removes_destination_if_staged_content_changes_after_link(
     target = tmp_path / "staging" / "changed-stage.db"
     target.parent.mkdir()
     real_link = os.link
-    real_fchmod = os.fchmod
     writer_handle: list[int] = []
     mutation_confirmed = {"same_inode": False, "digest_changed": False}
 
@@ -451,6 +450,7 @@ def test_build_index_removes_destination_if_staged_content_changes_after_link(
     def link_then_mutate(source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object) -> None:
         source_before = os.stat(source)
         digest_before = hashlib.sha256(Path(source).read_bytes()).digest()
+        writer_handle.append(os.open(source, os.O_WRONLY))
         real_link(source, destination, **kwargs)
         published_before = os.stat(destination, dir_fd=kwargs.get("dst_dir_fd"), follow_symlinks=False)
         assert (source_before.st_dev, source_before.st_ino) == (published_before.st_dev, published_before.st_ino)
@@ -464,11 +464,6 @@ def test_build_index_removes_destination_if_staged_content_changes_after_link(
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "link", link_then_mutate)
-    def open_writer_before_readonly(fd: int, mode: int) -> None:
-        writer_handle.append(os.open(Path("/proc/self/fd") / str(fd), os.O_WRONLY))
-        real_fchmod(fd, mode)
-
-    monkeypatch.setattr(retrieval_engine.os, "fchmod", open_writer_before_readonly)
     try:
         with pytest.raises(RuntimeError, match="content changed during publication"):
             retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
@@ -490,7 +485,6 @@ def test_build_index_detects_staged_content_change_between_prelink_hash_and_link
     target = tmp_path / "staging" / "changed-before-link.db"
     target.parent.mkdir()
     real_hash = retrieval_engine._sha256_file_descriptor
-    real_fchmod = os.fchmod
     writer_handle: list[int] = []
     hash_calls = 0
 
@@ -503,16 +497,12 @@ def test_build_index_detects_staged_content_change_between_prelink_hash_and_link
         digest = real_hash(file_descriptor)
         hash_calls += 1
         if hash_calls == 1:
+            writer_handle.append(os.open(Path("/proc/self/fd") / str(file_descriptor), os.O_WRONLY))
             os.pwrite(writer_handle[0], b"\x00", 0)
         return digest
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine, "_sha256_file_descriptor", hash_then_mutate)
-    def open_writer_before_readonly(fd: int, mode: int) -> None:
-        writer_handle.append(os.open(Path("/proc/self/fd") / str(fd), os.O_WRONLY))
-        real_fchmod(fd, mode)
-
-    monkeypatch.setattr(retrieval_engine.os, "fchmod", open_writer_before_readonly)
     try:
         with pytest.raises(RuntimeError, match="content changed during publication"):
             retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
@@ -741,8 +731,6 @@ def test_build_index_places_private_stage_on_destination_filesystem(
     assert seen_dir == [target.parent]
     assert target.is_file()
     assert list(target.parent.iterdir()) == [target]
-    if sys.platform.startswith("linux"):
-        assert target.stat().st_mode & 0o222 == 0
 
 
 def test_non_linux_posix_publication_fails_closed(
