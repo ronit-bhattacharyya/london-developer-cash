@@ -492,6 +492,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     ).json()
     assert len(spent["results"]) >= 1
     assert spent["lpa_code"] == "E09000027"
+    assert any(result["pot_id"] == "E09000027-POT-003" for result in spent["results"])
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
     spent_draft = spent["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
