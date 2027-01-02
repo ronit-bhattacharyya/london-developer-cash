@@ -64,8 +64,18 @@ except ImportError:
         stamp_promotion_id,
     )
 if __package__:
+    from .extract_and_validate import (
+        _all_monetary_fields_withheld,
+        quarantine_record_for_verification,
+        validate_record,
+    )
     from .extraction.fetch_provenance import safe_urlopen
 else:
+    from extract_and_validate import (
+        _all_monetary_fields_withheld,
+        quarantine_record_for_verification,
+        validate_record,
+    )
     from extraction.fetch_provenance import safe_urlopen
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -550,6 +560,71 @@ def finalize_sqlite(path: Path) -> None:
     verify_closed_sqlite(path)
 
 
+def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) -> int:
+    """Auto-quarantine individual LPAs failing strict raw audit while failing closed on hard errors."""
+    schema_obj = json.loads(schema_path.read_text(encoding="utf-8"))
+    manifest_path = raw_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
+    clean_count = 0
+    isolated_count = 0
+    for fpath in sorted(parsed_dir.glob("*.json")):
+        rec = json.loads(fpath.read_text(encoding="utf-8"))
+        status = rec.get("compliance_status")
+        recon = rec.get("reconciliation_checks") or {}
+        is_auto_quarantined = any(
+            str(flag).startswith("AUTO_QUARANTINED_FOR_VERIFICATION:")
+            for flag in (recon.get("flags") or [])
+        )
+        if is_auto_quarantined and not _all_monetary_fields_withheld(rec):
+            raise RuntimeError(
+                f"Previously auto-quarantined record {fpath.name} still retains monetary fields"
+            )
+        strict_ok, strict_errors, _ = validate_record(
+            rec,
+            schema_obj,
+            audit_strict=True,
+            raw_dir=raw_dir if raw_dir.exists() else None,
+            manifest=manifest,
+        )
+        if strict_ok:
+            if (
+                status in ("published_on_time", "published_late")
+                and not recon.get("needs_human_review")
+                and not is_auto_quarantined
+                and not _all_monetary_fields_withheld(rec)
+            ):
+                clean_count += 1
+            continue
+        if status == "missing_2025_26":
+            raise RuntimeError(
+                f"missing_2025_26 record {fpath.name} failed validation; refusing auto-quarantine: {strict_errors[0]}"
+            )
+        orig_base_ok, orig_base_errors, _ = validate_record(rec, schema_obj, audit_strict=False)
+        if not orig_base_ok:
+            raise RuntimeError(
+                f"Original record {fpath.name} failed base schema/MCIL/citation validation: {orig_base_errors[0]}"
+            )
+        quarantine_record_for_verification(rec, strict_errors)
+        if not _all_monetary_fields_withheld(rec):
+            raise RuntimeError(f"Quarantined record {fpath.name} still retains monetary fields")
+        recheck_ok, recheck_errors, _ = validate_record(
+            rec,
+            schema_obj,
+            audit_strict=True,
+            raw_dir=raw_dir if raw_dir.exists() else None,
+            manifest=manifest,
+        )
+        if not recheck_ok:
+            raise RuntimeError(
+                f"Quarantined record {fpath.name} still failed strict raw audit: {recheck_errors[0]}"
+            )
+        fpath.write_text(json.dumps(rec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        isolated_count += 1
+    if clean_count == 0:
+        raise RuntimeError("Zero LPAs passed strict audit; refusing wholesale auto-quarantine")
+    return isolated_count
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Daily LCC Developer Cash sync + gated index promotion")
     parser.add_argument("--parsed-dir", default="parsed", type=str)
@@ -563,6 +638,11 @@ def main() -> int:
     parser.add_argument("--cache", default="data/geocode_cache.json", type=str, help="Geocode cache JSON path")
     parser.add_argument("--check-remote", action="store_true", help="Issue HEAD checks against seeded council URLs")
     parser.add_argument("--no-promote", action="store_true", help="Evaluate a staging index without replacing production")
+    parser.add_argument(
+        "--isolate-discrepant-lpas",
+        action="store_true",
+        help="Auto-quarantine individual LPAs failing strict raw audit so verified LPAs still publish safely",
+    )
     parser.add_argument(
         "--staging-out-dir",
         default=None,
@@ -661,6 +741,9 @@ def main() -> int:
         snapshot_cache = snapshot / "geocode_cache.json"
         if cache_path.is_file():
             shutil.copy2(cache_path, snapshot_cache)
+        if args.isolate_discrepant_lpas and not is_fixture_run:
+            isolated = isolate_discrepant_lpas(snapshot_parsed, schema, snapshot_raw)
+            print(f">>> [Open-Data Guard] Isolated {isolated} LPA(s) with audit discrepancies for verification.")
         inputs = [snapshot_parsed, schema, lpas, hotspots, golden]
         inputs.extend(path for path in (snapshot_raw, snapshot_cache) if path.exists())
         for path in inputs:
@@ -674,7 +757,8 @@ def main() -> int:
 
         for cmd, label in build_stage2_validation_commands(
             snapshot_parsed, snapshot_raw, snapshot_cache,
-            is_fixture_run=is_fixture_run, require_raw_audit=not args.no_promote, schema_path=schema,
+            is_fixture_run=is_fixture_run, require_raw_audit=not args.no_promote,
+            schema_path=schema,
         ):
             run_step(cmd, label)
         if snapshot_digest(inputs, snapshot) != captured_digest:

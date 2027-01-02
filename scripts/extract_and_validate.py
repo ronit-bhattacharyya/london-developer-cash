@@ -1327,6 +1327,66 @@ def validate_record(
     return len(errors) == 0, errors, warnings
 
 
+def _all_monetary_fields_withheld(data: dict[str, Any]) -> bool:
+    """Return True when every headline, Schedule 2 row amount, reconciliation diff, and transport pot is withheld."""
+    cil = data.get("cil_schedule_2_para_1") or {}
+    s106 = data.get("s106_schedule_2_para_3") or {}
+    recon = data.get("reconciliation_checks") or {}
+    if (
+        cil.get("total_unspent_borough_cil_gbp") is not None
+        or cil.get("mayoral_cil_excluded_gbp") is not None
+        or cil.get("ncil_open_bidding_window") is not None
+        or recon.get("cil_retained_sum_diff_gbp") is not None
+        or recon.get("s106_retained_sum_diff_gbp") is not None
+        or data.get("transport_and_active_travel_pots") != []
+    ):
+        return False
+    for sec in (cil, s106):
+        for val in sec.values():
+            if isinstance(val, dict) and "amount_gbp" in val and val.get("amount_gbp") is not None:
+                return False
+    return True
+
+
+def quarantine_record_for_verification(data: dict[str, Any], strict_errors: list[str]) -> None:
+    """Quarantine an LPA record in a staging snapshot, withholding all monetary figures and recording audit items."""
+    empty_cit = {
+        "source_url": "",
+        "page_number": None,
+        "table_ref": "Schedule 2 Summary",
+        "verbatim_row_label": None,
+    }
+    cil = data.setdefault("cil_schedule_2_para_1", {})
+    cil["total_unspent_borough_cil_gbp"] = None
+    cil.pop("total_unspent_borough_cil_gbp_citation", None)
+    cil["mayoral_cil_excluded_gbp"] = None
+    cil.pop("mayoral_cil_excluded_gbp_citation", None)
+    cil["ncil_open_bidding_window"] = None
+    for sec in (cil, data.setdefault("s106_schedule_2_para_3", {})):
+        for val in sec.values():
+            if isinstance(val, dict) and "amount_gbp" in val:
+                val.update(
+                    amount_gbp=None,
+                    reporting_basis="not_reported",
+                    excludes_mayoral_cil=None,
+                    citation=dict(empty_cit),
+                )
+                val.pop("is_derived", None)
+                val.pop("derivation_note", None)
+    data["transport_and_active_travel_pots"] = []
+    recon = data.setdefault("reconciliation_checks", {})
+    recon["cil_retained_sum_diff_gbp"] = None
+    recon["s106_retained_sum_diff_gbp"] = None
+    recon["needs_human_review"] = True
+    recon["arithmetic_passed"] = False
+    flags = list(recon.get("flags") or [])
+    for err in strict_errors:
+        tag = f"AUTO_QUARANTINED_FOR_VERIFICATION: {err}"
+        if tag not in flags:
+            flags.append(tag)
+    recon["flags"] = flags
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate parsed London IFS JSON files.")
     parser.add_argument("--parsed-dir", required=True, type=Path)
