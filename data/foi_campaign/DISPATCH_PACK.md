@@ -22,12 +22,8 @@
 | **Lambeth** | `E09000022` | [Open on WDTK](https://www.whatdotheyknow.com/new/lambeth_borough_council) | `data/foi_drafts/E09000022_foi_draft.txt` | `foi@lambeth.gov.uk` |
 | **Lewisham** | `E09000023` | [Open on WDTK](https://www.whatdotheyknow.com/new/lewisham_borough_council) | `data/foi_drafts/E09000023_foi_draft.txt` | `foi@lewisham.gov.uk` |
 | **Merton** | `E09000024` | [Open on WDTK](https://www.whatdotheyknow.com/new/merton_borough_council) | `data/foi_drafts/E09000024_foi_draft.txt` | [Merton FOI](https://www.merton.gov.uk/council-and-local-democracy/freedom-of-information/make-a-freedom-of-information-request) |
-| **Newham** | `E09000025` | [Open on WDTK](https://www.whatdotheyknow.com/new/newham_council) | `data/foi_drafts/E09000025_foi_draft.txt` | [Newham FOI Portal](https://my.newham.gov.uk/pages/Service.aspx?i=Freedom-of-Information-Request) |
+| **Newham** | `E09000025` | [Open on WDTK](https://www.whatdotheyknow.com/new/newham_council) | `data/foi_drafts/E09000025_foi_draft.txt` | [Newham Council](https://www.newham.gov.uk/) |
 | **Sutton** | `E09000029` | [Open on WDTK](https://www.whatdotheyknow.com/new/sutton_borough_council) | `data/foi_drafts/E09000029_foi_draft.txt` | `foi@sutton.gov.uk` |
-
-## Retired Wave 1 Overdue Drafts
-
-Five previously queued overdue drafts (`E09000010` Enfield, `E09000017` Hillingdon, `E09000027` Richmond upon Thames, `E09000030` Tower Hamlets, `E09000033` Westminster) were removed from `data/foi_drafts/` because their `parsed/*.json` records already reflect published 2025/26 Infrastructure Funding Statements.
 
 ## Overdue Internal Review Template (Day 21+)
 
