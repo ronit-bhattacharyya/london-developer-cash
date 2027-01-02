@@ -592,6 +592,7 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
                 and not recon.get("needs_human_review")
                 and not is_auto_quarantined
                 and recon.get("arithmetic_passed") is True
+                and not _all_monetary_fields_withheld(rec)
             ):
                 clean_count += 1
             continue
@@ -620,7 +621,7 @@ def isolate_discrepant_lpas(parsed_dir: Path, schema_path: Path, raw_dir: Path) 
             )
         fpath.write_text(json.dumps(rec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         isolated_count += 1
-    if clean_count == 0:
+    if isolated_count > 0 and clean_count == 0:
         raise RuntimeError("Zero LPAs passed strict audit; refusing wholesale auto-quarantine")
     return isolated_count
 

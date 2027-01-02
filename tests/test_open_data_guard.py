@@ -252,13 +252,17 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
     with pytest.raises(RuntimeError, match="Zero LPAs passed strict audit"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
 
-    # A valid all-null published record with arithmetic_passed=True IS clean and allows isolating discrepant LPAs.
+    # An all-null published record (even with arithmetic_passed=True) must NOT mask wholesale quarantine
+    # when substantive LPAs are being isolated, though it passes cleanly when nothing is isolated.
     empty_pub["reconciliation_checks"]["arithmetic_passed"] = True
     (parsed_dir / "E09000016.json").write_text(json.dumps(empty_pub), encoding="utf-8")
     (parsed_dir / "E09000028.json").write_text(json.dumps(clean_rec), encoding="utf-8")
-    isolated = daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
-    assert isolated == 1
-    for name in ("E09000033.json", "E09000015.json", "E09000016.json"):
+    with pytest.raises(RuntimeError, match="Zero LPAs passed strict audit"):
+        daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)
+    (parsed_dir / "E09000028.json").unlink()
+    (parsed_dir / "E09000033.json").unlink()
+    assert daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir) == 0
+    for name in ("E09000015.json", "E09000016.json"):
         (parsed_dir / name).unlink()
 
     # Original record base-validation failure in a headline must fail closed before quarantine clears it.
@@ -271,7 +275,7 @@ def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quara
         "citation": {"source_url": "", "page_number": None, "table_ref": "T", "verbatim_row_label": None},
     }
     (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": bad_hl_m}), encoding="utf-8")
-    (parsed_dir / "E09000028.json").unlink()
+    (parsed_dir / "E09000028.json").unlink(missing_ok=True)
     (parsed_dir / "E09000032.json").write_text(json.dumps(bad_hl_rec), encoding="utf-8")
     with pytest.raises(RuntimeError, match="Original record .* failed base schema/MCIL/citation validation"):
         daily_sync.isolate_discrepant_lpas(parsed_dir, SCHEMA_PATH, raw_dir)

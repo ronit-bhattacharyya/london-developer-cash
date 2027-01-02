@@ -43,7 +43,7 @@ FOI_DRAFTS_DIR = REPO_ROOT / "data" / "foi_drafts"
 GITHUB_ISSUES_NEW_URL = "https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/new"
 _FOI_CHECK_RE = re.compile(
     r"check of the Council's public webpages on (?P<date>\d{1,2} [A-Z][a-z]+ \d{4}), "
-    r"(?P<detail>.+?)(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)\.(?:\s*\n|\s*$|\s+(?=[A-Z]))",
+    r"(?P<detail>.+?)(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)(?<!\bSt)(?<!\bMr)(?<!\bMrs)(?<!\bMs)(?<!\bDr)(?<!\bNo)(?<!\bRef)(?<!\betc)\.(?:\s*\n|\s*$|\s+(?=[A-Z]))",
     re.DOTALL,
 )
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
