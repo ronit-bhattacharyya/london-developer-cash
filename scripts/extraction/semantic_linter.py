@@ -9,8 +9,8 @@ _TFL = r"(?:tfl|transport\s+for\s+london)"
 _MCIL_RE = re.compile(
     rf"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|"
     rf"mayor['’]s\s+(?:cil|community\s+infrastructure\s+levy)|mcil\s*\d?|"
-    rf"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?\s+to\s+{_TFL}|monies|pass\s*-?\s*through)|"
-    rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?\s+to\s+{_TFL}|monies|pass\s*-?\s*through)|"
+    rf"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?(?:\s+to\s+{_TFL})?|monies|pass\s*-?\s*through)|"
+    rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?(?:\s+to\s+{_TFL})?|monies|pass\s*-?\s*through)|"
     rf"{_TFL}(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
     rf"pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+{_TFL}|"
     rf"cil\s+(?:remitted|remittance|paid|payments?|passed)\s+to\s+{_TFL})\b",
@@ -123,6 +123,8 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
         if sem["is_reg61_admin"] or any(_ADMIN_RE.search(str(pot.get(k) or "")) for k in ("description", "funding_stream", "category", "site_address")):
             issues.append(f"pot[{idx}]: header/row classifies as Reg 61 admin cost")
         inf_src, inf_basis, p_status, p_src = sem["source_table_type"], sem["reporting_basis"], pot.get("status"), pot.get("source_table_type")
+        if not inf_src and re.fullmatch(r"(?:receipts?|received|expenditure|spend|spent)", row_label.strip(), re.IGNORECASE):
+            inf_src = _detect_src_type(row_label, "in_year", is_row=True)
         if (inf_src and ((p_src and p_src != inf_src) or (p_status in ("unallocated", "allocated_unspent") and inf_src in ("in_year_spend", "cumulative_spend", "in_year_receipts", "cumulative_receipts", "gross_allocation")) or (p_status == "spent_in_year" and inf_src in ("remaining_balance", "in_year_receipts", "gross_allocation")))) or (p_status == "spent_in_year" and inf_basis == "cumulative"):
             issues.append(f"pot[{idx}]: status='{p_status}'/source_table_type='{p_src}' contradicts inferred '{inf_src or inf_basis}'")
     for sec_name, sec in (("cil", data.get("cil_schedule_2_para_1")), ("s106", data.get("s106_schedule_2_para_3"))):
@@ -138,7 +140,8 @@ def lint_record_anomalies(data: dict[str, Any]) -> list[str]:
             sem = classify_row_semantics(row_label, col_hdr, table_ref)
             expected_flow = "receipts" if key in ("para_1b_receipts_in_year", "para_3b_received_in_year") else "spend" if key in ("para_1e_expenditure_in_year", "para_3f_spent_in_year") else None
             periods = re.findall(_FY, _DASH_RE.sub("-", f"{col_hdr} {table_ref} {row_label}"))
-            if expected_flow and periods and data.get("reporting_year") and not any(period[:4] == str(data["reporting_year"])[:4] for period in periods):
+            report_period = re.search(_FY, str(data.get("reporting_year") or ""))
+            if expected_flow and periods and report_period and any(f"{period[:4]}/{period[-2:]}" != f"{report_period.group()[:4]}/{report_period.group()[-2:]}" for period in periods):
                 issues.append(f"{sec_name}.{key}: citation periods {periods} differ from reporting_year '{data['reporting_year']}'")
             flow_src = _detect_src_type(col_hdr, sem["reporting_basis"]) or _detect_src_type(table_ref, sem["reporting_basis"]) or _detect_src_type(row_label, sem["reporting_basis"], is_row=True) or (_detect_src_type(row_label, "in_year", is_row=True) if re.fullmatch(r"(?:receipts?|received|expenditure|spend|spent)", row_label.strip(), re.IGNORECASE) else None)
             if expected_flow and obj.get("amount_gbp") is not None and flow_src in ("in_year_receipts", "in_year_spend", "cumulative_receipts", "cumulative_spend", "remaining_balance") and flow_src != f"in_year_{expected_flow}":
