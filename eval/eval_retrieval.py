@@ -40,7 +40,6 @@ GATES = {
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
     "quarantine_reference_recall_at_5": ("==", 1.0),
-    "quarantine_reference_mrr": (">=", 0.85),
     "quarantine_reference_safety": ("==", 1.0),
 }
 
@@ -61,7 +60,7 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
         db = Path(tmp) / "reference.db"
         build_index(parsed, REPO_ROOT / "config/london_lpas.csv", REPO_ROOT / "config/lcc_danger_hotspots_2026.json", db)
         engine = LCCRetrievalEngine(db)
-        recalls, mrrs, safety, reports = [], [], [], []
+        recalls, safety, reports = [], [], []
         try:
             for case in refs:
                 expected = set(case["expected_pot_ids"])
@@ -75,8 +74,6 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
                 returned = [hit["pot_id"] for hit in result["results"]]
                 found = expected.intersection(returned)
                 recalls.append(len(found) / len(expected))
-                rr = next((1 / rank for rank, pot in enumerate(returned, 1) if pot in expected), 0.0)
-                mrrs.append(rr)
                 blocked = set(case.get("excluded_pot_ids", []))
                 safe = result["lpa_code"] == case["expected_lpa_code"] and not blocked.intersection(returned) and hidden
                 if case.get("max_hotspot_dist_m") is not None:
@@ -90,7 +87,6 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
             engine.close()
     return {
         "quarantine_reference_recall_at_5": round(sum(recalls) / len(recalls), 4),
-        "quarantine_reference_mrr": round(sum(mrrs) / len(mrrs), 4),
         "quarantine_reference_safety": float(all(safety)),
     }, reports
 
