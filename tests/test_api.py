@@ -130,6 +130,44 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert "commit to allocating these funds" in draft
 
 
+def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
+    """Preserve L01/L02 positive retrieval checks and verify renumbered surviving pot IDs in an unquarantined fixture."""
+    parsed_copy = tmp_path / "parsed"
+    parsed_copy.mkdir()
+    sw = json.loads((REPO_ROOT / "parsed" / "E09000028.json").read_text(encoding="utf-8"))
+    sw["reconciliation_checks"]["needs_human_review"] = False
+    (parsed_copy / "E09000028.json").write_text(json.dumps(sw), encoding="utf-8")
+
+    db_path = tmp_path / "southwark_unquarantined.db"
+    build_index(
+        parsed_dir=parsed_copy,
+        lpas_csv=REPO_ROOT / "config" / "london_lpas.csv",
+        hotspots_json=REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
+        db_path=db_path,
+    )
+    eng = LCCRetrievalEngine(db_path=db_path)
+
+    # L01: Mandela Way cycle infrastructure S106 remains POT-001
+    r1 = eng.search("Mandela Way cycle infrastructure Old Kent Road S106", borough="Southwark", top_k=5)
+    assert r1["abstained"] is False
+    assert r1["results"][0]["pot_id"] == "E09000028-POT-001"
+    assert r1["results"][0]["amount_gbp"] == 249900.0
+
+    # L02: Fourth Tranche NCIL renumbers cleanly from POT-009 -> POT-008 after removing CIL Highways 2024-25
+    r2 = eng.search(
+        "Fourth Tranche Neighbourhood CIL allocations unspent",
+        borough="Southwark",
+        funding_stream="Neighbourhood_CIL",
+        status="allocated_unspent",
+        top_k=5,
+    )
+    assert r2["abstained"] is False
+    assert r2["results"][0]["pot_id"] == "E09000028-POT-008"
+    assert r2["results"][0]["amount_gbp"] == 3485116.4
+    assert all("CIL Highways 2024-25" not in r["citation"]["verbatim_row_label"] for r in r2["results"])
+    assert all("TfL Transport S106" not in r["citation"]["verbatim_row_label"] for r in r2["results"])
+
+
 def test_search_abstention_missing_lpas(client: TestClient) -> None:
     for borough in ("Ealing", "Camden"):
         resp = client.post(
