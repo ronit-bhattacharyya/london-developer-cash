@@ -511,30 +511,6 @@ def main() -> int:
             return 0
 
         in_progress_marker = data_dir / ".lcc-promotion.in-progress"
-        if in_progress_marker.exists():
-            raise RuntimeError(f"Interrupted or concurrent promotion marker exists: {in_progress_marker}")
-        old_snap = snapshot_db_summary(prod_db)
-        new_snap = snapshot_db_summary(staging_db)
-        diff = compute_diff(old_snap, new_snap)
-        history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
-        history.insert(0, {
-            "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
-            "gates_passed": True,
-            "remote_events": remote_events,
-            "diff": diff,
-        })
-        staged_changelog = snapshot / "changelog.json"
-        staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
-        reject_destination_sidecars(prod_db)
-        report_dst = data_dir / "last_eval_report.json"
-        manifest_dst = data_dir / "generation.json"
-        staged_manifest = snapshot / "generation.json"
-        stage_generation_manifest(staged_manifest, {
-            "db": (prod_db.name, staging_db),
-            "changelog": (changelog_path.name, staged_changelog),
-            "eval_report": (report_dst.name, staging_report),
-        })
         try:
             fd = os.open(in_progress_marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError as exc:
@@ -543,6 +519,28 @@ def main() -> int:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as marker_file:
                 marker_file.write(dt.datetime.now(dt.timezone.utc).isoformat())
+            old_snap = snapshot_db_summary(prod_db)
+            new_snap = snapshot_db_summary(staging_db)
+            diff = compute_diff(old_snap, new_snap)
+            history = json.loads(changelog_path.read_text(encoding="utf-8")) if changelog_path.exists() else []
+            history.insert(0, {
+                "run_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "parsed_source": str(parsed_dir.relative_to(REPO_ROOT)),
+                "gates_passed": True,
+                "remote_events": remote_events,
+                "diff": diff,
+            })
+            staged_changelog = snapshot / "changelog.json"
+            staged_changelog.write_text(json.dumps(history[:90], indent=2), encoding="utf-8")
+            reject_destination_sidecars(prod_db)
+            report_dst = data_dir / "last_eval_report.json"
+            manifest_dst = data_dir / "generation.json"
+            staged_manifest = snapshot / "generation.json"
+            stage_generation_manifest(staged_manifest, {
+                "db": (prod_db.name, staging_db),
+                "changelog": (changelog_path.name, staged_changelog),
+                "eval_report": (report_dst.name, staging_report),
+            })
             replace_with_rollback([
                 (staging_db, prod_db),
                 (staged_changelog, changelog_path),

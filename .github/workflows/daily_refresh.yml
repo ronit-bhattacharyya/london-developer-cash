@@ -29,6 +29,7 @@ jobs:
       - name: Run Stage 2 Daily Sync, Hybrid Index Build & Blocking CI Gates
         run: |
           python scripts/daily_sync.py --parsed-dir parsed --no-promote
+          python scripts/coverage_snapshot.py --db data/lcc_search.staging.db --out data/coverage_snapshot.json
 
       - name: Verify Staging Artifact Pair Exists
         run: |
@@ -44,3 +45,4 @@ jobs:
             data/lcc_search.staging.db
             data/staging_eval_report.json
             data/staging_generation.json
+            data/coverage_snapshot.json
