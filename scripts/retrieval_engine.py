@@ -309,7 +309,17 @@ def build_index(
     live_db_paths = {(REPO_ROOT / "data" / "lcc_search.db").resolve()}
     if configured_db := os.environ.get("LCC_DB_PATH"):
         live_db_paths.add(Path(configured_db).resolve())
+
+    def normalized_path(path: Path) -> str:
+        normalized = os.path.normcase(os.path.abspath(path))
+        if os.name == "nt":
+            drive, tail = os.path.splitdrive(normalized)
+            normalized = drive + os.sep.join(part.rstrip(" .") for part in tail.split(os.sep))
+        return normalized
+
     def aliases_live_database(live_path: Path) -> bool:
+        if normalized_path(target_path) == normalized_path(live_path):
+            return True
         try:
             return os.path.samefile(target_path, live_path)
         except (FileNotFoundError, NotADirectoryError):

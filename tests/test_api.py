@@ -36,6 +36,17 @@ def test_build_index_rejects_live_database_write(tmp_path: Path, monkeypatch: py
     assert live_db.read_bytes() == b"existing database"
 
 
+def test_build_index_rejects_missing_live_database_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
+    live_db = tmp_path / "data" / "lcc_search.db"
+    live_db.parent.mkdir()
+
+    with pytest.raises(ValueError, match="promotion lock"):
+        retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", live_db)
+
+    assert not live_db.exists()
+
+
 def test_build_index_rejects_case_alias_of_live_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path)
     live_db = tmp_path / "data" / "lcc_search.db"
