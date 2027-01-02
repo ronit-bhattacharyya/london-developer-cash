@@ -59,11 +59,11 @@ def _file_lock(path: Path, *, blocking: bool = True) -> Iterator[bool]:
                     )
                     acquired = True
                 except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK) and getattr(exc, "winerror", None) not in (33, 36):
+                        raise
                     if not blocking:
                         yield False
                         return
-                    if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK) and getattr(exc, "winerror", None) not in (33, 36):
-                        raise
                     time.sleep(0.1)
         else:
             flags = _module_attribute(lock_module, "LOCK_EX") | (

@@ -122,3 +122,17 @@ def test_lock_rejects_symlink_replaced_during_open(tmp_path, monkeypatch):
         with staging_workspace._file_lock(lock):
             pass
     assert target.read_bytes() == b""
+
+
+def test_nonblocking_windows_lock_surfaces_unexpected_errors(tmp_path, monkeypatch):
+    lock = tmp_path / ".lease.lock"
+    class MsvcrtStub:
+        LK_NBLCK = 1
+
+        def locking(self, *_args):
+            raise OSError("unexpected lock error")
+
+    monkeypatch.setattr(staging_workspace.os, "name", "nt")
+    monkeypatch.setattr(staging_workspace.importlib, "import_module", lambda _: MsvcrtStub)
+    with pytest.raises(OSError, match="unexpected lock error"), staging_workspace._file_lock(lock, blocking=False):
+        pass
