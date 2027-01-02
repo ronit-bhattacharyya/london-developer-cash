@@ -64,14 +64,13 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     root_only_manifest = {"E09000099": dict(lowercase_source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(root_cited_record, raw_dir=raw, manifest=root_only_manifest, audit_strict=True)
     assert not ok and any("citation source_url does not match" in error for error in errors)
-
     subpage_forgery_path = raw / "E09000099" / "subpage.html"
     subpage_forgery_path.write_text(_page(A, "income £111"), encoding="utf-8")
     subpage_forgery = {
         "url": A, "file_type": "html", "local_path": "raw/E09000099/subpage.html",
         "sha256": hashlib.sha256(subpage_forgery_path.read_bytes()).hexdigest(),
     }
-    aliases = (f"{A}?receipt=1#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"), A.replace("/income", "/unused/../income"), A.replace("council.example", "council.example."))
+    aliases = (f"{A}?receipt=1#receipt", A.replace("council.example", "council.example:0443"), A.replace("income", "%69ncome"), A.replace("/income", "/unused/../income"), A.replace("council.example", "council.example."), A + "/")
     for sources in ([subpage_forgery], [source, subpage_forgery], *([dict(subpage_forgery, url=url)] for url in aliases)):
         forged_record = copy.deepcopy(record)
         forged_record["source_documents"] = sources
@@ -95,6 +94,6 @@ def test_strict_audit_requires_manifest_hash_and_correct_bundled_page(tmp_path: 
     unmarked_manifest = {"E09000099": dict(unmarked_source, subpage_urls=[A, B])}
     ok, errors, _ = validate_record(unmarked_record, raw_dir=raw, manifest=unmarked_manifest, audit_strict=True)
     assert not ok and any("HTML bundle pages do not match manifest subpages" in error for error in errors)
-    for bad_manifest, bad_record in ((None, record), (None, unmarked_record), ({"E09000099": dict(source, sha256="0" * 64)}, record), ({"E09000099": dict(source)}, record)):
+    for bad_manifest, bad_record in ((None, record), (None, unmarked_record), ({"E09000099": dict(source, sha256="0" * 64)}, record), ({"E09000099": dict(source)}, record), (manifest, dict(record, source_documents=[dict(subpage_forgery, url="https://council.example/unlisted")]))):
         ok, errors, _ = validate_record(bad_record, raw_dir=raw, manifest=bad_manifest, audit_strict=True)
         assert not ok and any("[H1.2]" in error for error in errors)
