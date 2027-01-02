@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -93,6 +94,16 @@ REQUIRED_INDEX_COLUMNS = {
     "pots_fts": {"pot_id", "lpa_code", "lpa_name", "ward", "site_address", "postcode", "category", "funding_stream",
                  "nearest_hotspot_name", "description", "verbatim_row_label"},
 }
+_VALIDATED_INDEX_SIGNATURES: dict[str, tuple[int, int, int]] = {}
+
+
+def _fts_rows_match_pots(engine: LCCRetrievalEngine) -> bool:
+    pots = engine.conn.execute("SELECT pot_id FROM pots ORDER BY pot_id")
+    indexed = engine.conn.execute("SELECT pot_id FROM pots_fts ORDER BY pot_id")
+    return all(
+        pot is not None and fts is not None and pot[0] == fts[0]
+        for pot, fts in itertools.zip_longest(pots, indexed)
+    )
 
 
 def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
@@ -110,15 +121,21 @@ def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
                  if re.search(rf"(?:^|[\s,(])(?:{re.escape(name)}|[\"'`]{re.escape(name)}[\"'`]|\[{re.escape(name)}\])\s+UNINDEXED\b", sql, re.IGNORECASE)}
     if unindexed != {"pot_id", "lpa_code"}:
         raise sqlite3.DatabaseError("Index search columns are not fully indexed")
-    populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
-    if populated and not engine.conn.execute("SELECT 1 FROM pots_fts LIMIT 1").fetchone():
+    info = engine.db_path.stat()
+    signature = (info.st_size, info.st_mtime_ns, info.st_ino)
+    index_key = str(engine.db_path.resolve())
+    needs_fts_validation = _VALIDATED_INDEX_SIGNATURES.get(index_key) != signature
+    if needs_fts_validation and not _fts_rows_match_pots(engine):
         raise sqlite3.DatabaseError("Index search table is incomplete")
+    populated = engine.conn.execute("SELECT 1 FROM pots LIMIT 1").fetchone()
     metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
     if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or (populated and not engine.idf) or any(
         not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
         for value in engine.idf.values()
     ):
         raise sqlite3.DatabaseError("Invalid index scoring metadata")
+    if needs_fts_validation:
+        _VALIDATED_INDEX_SIGNATURES[index_key] = signature
 
 def _get_engine() -> LCCRetrievalEngine:
     if not DB_PATH.exists():
