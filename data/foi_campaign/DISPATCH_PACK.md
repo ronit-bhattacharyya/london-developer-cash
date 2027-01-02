@@ -1,7 +1,7 @@
 # London 2025/26 IFS FOI / EIR Campaign — Wave 1 Dispatch Pack
 
-> **Scope:** London boroughs with `compliance_status: missing_2025_26` in `parsed/*.json` (Story #103), covering the statutory 2025/26 Infrastructure Funding Statement under Regulation 121A and Schedule 2 of the CIL Regulations 2010 (as amended).  
-> **Channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) — publishes requests and responses under permanent public URLs and tracks the statutory 20-working-day FOIA s.10(1) / EIR reg. 5(2) clock automatically.
+> **Scope:** London boroughs with `compliance_status: missing_2025_26` in `parsed/*.json` (Story #103), covering the statutory 2025/26 Infrastructure Funding Statement under Regulation 121A and Schedule 2 of the CIL Regulations 2010 (as amended by SI 2019/1103).  
+> **Channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) — publishes requests under public URLs and sends 20-working-day response reminders (requesters remain responsible for monitoring FOIA s.10(1) / EIR reg. 5(2) deadlines and filing internal reviews).
 
 ## Pre-Flight Checklist
 
