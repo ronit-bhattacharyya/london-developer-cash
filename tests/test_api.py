@@ -604,6 +604,47 @@ def test_windows_sidecar_check_uses_pinned_destination_handle(tmp_path: Path) ->
             moved_destination.rename(destination)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows no-replace rename check")
+def test_windows_publication_refuses_target_created_after_pinned_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(retrieval_engine, "REPO_ROOT", tmp_path / "repo")
+    staged_directory = tmp_path / "staged"
+    destination_directory = tmp_path / "destination"
+    staged_directory.mkdir()
+    destination_directory.mkdir()
+    staged_path = staged_directory / "candidate.db"
+    target_path = destination_directory / "candidate.db"
+    staged_path.write_bytes(b"built database")
+    staged_directory_info = staged_directory.stat()
+    staged_file_info = staged_path.stat()
+    destination_directory_info = destination_directory.stat()
+
+    def create_target_after_check(_directory_handle: int, name: str) -> None:
+        assert name == target_path.name
+        target_path.write_bytes(b"concurrent writer")
+
+    monkeypatch.setattr(
+        retrieval_engine,
+        "_windows_reject_unsafe_database_replacement_at",
+        create_target_after_check,
+    )
+    with pytest.raises(OSError, match="Pinned Windows index replacement failed"):
+        retrieval_engine._replace_staged_index(
+            staged_path,
+            target_path,
+            staged_directory_identity=(staged_directory_info.st_dev, staged_directory_info.st_ino),
+            staged_file_identity=(staged_file_info.st_dev, staged_file_info.st_ino),
+            destination_directory_identity=(
+                destination_directory_info.st_dev,
+                destination_directory_info.st_ino,
+            ),
+        )
+
+    assert target_path.read_bytes() == b"concurrent writer"
+    assert staged_path.read_bytes() == b"built database"
+
+
 @pytest.fixture(scope="module")
 def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
     """Build an isolated SQLite index in a temp dir so data/lcc_search.db is never mutated."""

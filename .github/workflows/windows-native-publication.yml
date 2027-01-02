@@ -1,0 +1,32 @@
+name: Windows Native Publication Tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/retrieval_engine.py"
+      - "scripts/sqlite_publication.py"
+      - "scripts/daily_sync.py"
+      - "tests/**"
+      - ".github/workflows/windows-native-publication.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run full test suite on Windows
+        run: python -m pytest -q

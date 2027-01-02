@@ -83,6 +83,24 @@ def test_pending_recovery_requires_active_promotion_lock(tmp_path):
     assert pending.exists()
 
 
+def test_promotion_lock_rejects_replaced_lock_directory(tmp_path):
+    lock = tmp_path / ".lcc-promotion.lock"
+    displaced_lock = tmp_path / ".lcc-promotion.lock.displaced"
+    try:
+        with promotion_lock(tmp_path):
+            lock.rename(displaced_lock)
+            lock.mkdir()
+            with pytest.raises(RuntimeError, match="active promotion_lock"):
+                publication._require_promotion_lock(tmp_path)
+
+        assert lock.is_dir(), "cleanup must not remove a replacement lock directory"
+    finally:
+        if lock.exists():
+            lock.rmdir()
+        if displaced_lock.exists():
+            displaced_lock.rmdir()
+
+
 def test_child_process_cannot_inherit_promotion_lock_authority(tmp_path):
     lock_dir = tmp_path / "lock-child"
     lock_dir.mkdir()

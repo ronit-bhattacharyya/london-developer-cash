@@ -558,7 +558,7 @@ def _windows_replace_in_pinned_directory(
 
     class _FileRenameInfo(ctypes.Structure):
         _fields_ = [
-            ("Flags", wintypes.DWORD),
+            ("ReplaceIfExists", wintypes.BOOLEAN),
             ("RootDirectory", wintypes.HANDLE),
             ("FileNameLength", wintypes.DWORD),
             ("FileName", ctypes.c_wchar * 1),
@@ -684,7 +684,7 @@ def _windows_replace_in_pinned_directory(
         filename_offset = _FileRenameInfo.FileName.offset
         buffer = ctypes.create_string_buffer(filename_offset + len(encoded_name))
         rename_info = ctypes.cast(buffer, ctypes.POINTER(_FileRenameInfo)).contents
-        rename_info.Flags = 0  # Refuse any destination entry created after the pinned check.
+        rename_info.ReplaceIfExists = False
         rename_info.RootDirectory = destination
         rename_info.FileNameLength = len(encoded_name)
         ctypes.memmove(ctypes.addressof(buffer) + filename_offset, encoded_name, len(encoded_name))
