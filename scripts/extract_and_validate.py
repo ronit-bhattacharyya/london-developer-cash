@@ -83,7 +83,7 @@ _MCIL_PROJECT_DESCRIPTOR_RE = re.compile(
     re.IGNORECASE,
 )
 _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
-    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl)\b",
+    r"\b(?:mayoral|levy|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through|(?:to|from)\s+tfl|amounts?\s+collected\s+on\s+behalf\s+of\s+(?:the\s+)?mayor)\b",
     re.IGNORECASE,
 )
 _MCIL_PROJECT_FINANCIAL_CONTEXT_RE = re.compile(
@@ -97,18 +97,22 @@ _UNAMB_NEG_BEFORE_RE = re.compile(
     re.IGNORECASE,
 )
 _UNAMB_NEG_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
+_UNAMBIG_EXCLUSION_CONTRADICTION_RE = re.compile(
+    r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b"
+    r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
+    r"|\bbut\s+(?:is\s+|are\s+)?included\b"
+    r"|(?<!not\s)\b(?:(?:which|that)\s+(?:is|are)\s+included|included\s+in\s+(?:this|the)\b)",
+    re.IGNORECASE,
+)
 
 
-def _is_unambiguously_excluded(text: str, start: int, end: int) -> bool:
-    prefix, tail = text[max(0, start - 45) : start], text[end:]
-    if re.search(
-        r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b"
-        r"|\bdoes\s+not\s+exclude\b|\bnot\s+only\b"
-        r"|\bbut\s+(?:is\s+|are\s+)?included\b"
-        r"|(?<!not\s)\b(?:(?:which|that)\s+(?:is|are)\s+included|included\s+in\s+(?:this|the)\b)",
-        prefix + " " + tail,
-        re.IGNORECASE,
-    ):
+def _is_unambiguously_excluded(
+    text: str, start: int, end: int, clause_end: int, contradiction_positions: list[int]
+) -> bool:
+    prefix, tail = text[max(0, start - 45) : start], text[end : min(clause_end, end + 80)]
+    if _UNAMBIG_EXCLUSION_CONTRADICTION_RE.search(prefix + " " + tail[:80]) or bisect_left(
+        contradiction_positions, end
+    ) < len(contradiction_positions):
         return False
     if re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
         return False
@@ -125,6 +129,7 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
         return True
     boundaries = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(norm)]
     clause_contexts: dict[int, tuple[bool, list[int]]] = {}
+    contradiction_contexts: dict[int, list[int]] = {}
     boundary_index = 0
     clause_start = 0
     for m in _MCIL_TERM_RE.finditer(norm):
@@ -136,7 +141,15 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
             norm, m.start(), m.end(), clause_start, clause_end, boundary_index, clause_contexts
         ):
             continue
-        if not _is_unambiguously_excluded(norm, m.start(), m.end()):
+        if boundary_index not in contradiction_contexts:
+            clause_text = norm[clause_start:clause_end]
+            contradiction_contexts[boundary_index] = [
+                clause_start + match.start()
+                for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(clause_text)
+            ]
+        if not _is_unambiguously_excluded(
+            norm, m.start(), m.end(), clause_end, contradiction_contexts[boundary_index]
+        ):
             return True
     return False
 
@@ -770,6 +783,7 @@ def validate_record(
                         continue
                 errors.append(f"pot[{idx}]: Mayoral CIL contamination detected ('{bad}')")
         tfl_contaminated = False
+        tfl_contradiction_contexts: dict[str, list[int]] = {}
         field_boundary = len(desc_norm) + 1
         for m_tfl in TFL_PASSTHROUGH_RE.finditer(text_blob):
             if m_tfl.start() < field_boundary < m_tfl.end():
@@ -778,8 +792,16 @@ def validate_record(
             in_description = m_tfl.end() <= len(desc_norm)
             field_text = desc_norm if in_description else lbl_norm
             field_offset = 0 if in_description else field_boundary
+            if field_text not in tfl_contradiction_contexts:
+                tfl_contradiction_contexts[field_text] = [
+                    match.start() for match in _UNAMBIG_EXCLUSION_CONTRADICTION_RE.finditer(field_text)
+                ]
             if not _is_unambiguously_excluded(
-                field_text, m_tfl.start() - field_offset, m_tfl.end() - field_offset
+                field_text,
+                m_tfl.start() - field_offset,
+                m_tfl.end() - field_offset,
+                len(field_text),
+                tfl_contradiction_contexts[field_text],
             ):
                 tfl_contaminated = True
                 break
