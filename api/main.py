@@ -101,8 +101,13 @@ def _validate_index_schema(engine: LCCRetrievalEngine) -> None:
         if not required.issubset(columns):
             raise sqlite3.DatabaseError("Incomplete index schema")
     definition = engine.conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='pots_fts'").fetchone()
-    if not definition or not re.search(r"\bUSING\s+fts5\s*\(", definition[0] or "", re.IGNORECASE):
+    sql = definition[0] or "" if definition else ""
+    if not re.match(r"^\s*CREATE\s+VIRTUAL\s+TABLE\s+pots_fts\s+USING\s+fts5\s*\(", sql, re.IGNORECASE):
         raise sqlite3.DatabaseError("Index search table is not FTS5")
+    unindexed = {name for name in REQUIRED_INDEX_COLUMNS["pots_fts"]
+                 if re.search(rf"\b{re.escape(name)}\s+UNINDEXED\b", sql, re.IGNORECASE)}
+    if unindexed != {"pot_id", "lpa_code"}:
+        raise sqlite3.DatabaseError("Index search columns are not fully indexed")
     metadata = engine.conn.execute("SELECT value FROM meta WHERE key='idf_json'").fetchone()
     if metadata is None or metadata[0] is None or not isinstance(engine.idf, dict) or any(
         not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
@@ -121,7 +126,7 @@ def _get_engine() -> LCCRetrievalEngine:
         engine = LCCRetrievalEngine(DB_PATH, consistent_snapshot=True)
         _validate_index_schema(engine)
         return engine
-    except (sqlite3.DatabaseError, ValueError, TypeError) as exc:
+    except (sqlite3.DatabaseError, ValueError, TypeError, OverflowError) as exc:
         if engine is not None:
             engine.close()
         raise HTTPException(status_code=503, detail="Search index is unavailable or not yet initialized.") from exc
