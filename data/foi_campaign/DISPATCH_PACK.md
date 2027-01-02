@@ -1,25 +1,25 @@
-# London 2025/26 IFS FOI / EIR Campaign — Dispatch Pack
+# London 2025/26 IFS FOI / EIR Campaign — Wave 1 Dispatch Pack
 
-> **Active targets in register:** 11 London LPAs (**11 WAVE1**).  
-> **Registry scope:** `config/wdtk_authorities.json` covers all 34 current London LPAs (32 London boroughs + City of London Corporation + `MDC-OPDC`). The 35th authority in `config/london_lpas.csv` (`MDC-LLDC`) is `legacy_transition` following the 1 December 2024 return of planning powers to Hackney, Newham, Tower Hamlets, and Waltham Forest.  
+> **Active Wave 1 targets:** 11 overdue 2025/26 London LPAs (`compliance_status: missing_2025_26`).  
+> **Registry scope:** `config/wdtk_authorities.json` covers all 34 current London LPAs from `config/london_lpas.csv` (32 London boroughs + City of London Corporation + `MDC-OPDC`). The 35th entry (`MDC-LLDC`) has `status: legacy_transition` following the 1 December 2024 return of planning powers.  
 > **Primary channel:** [WhatDoTheyKnow.com](https://www.whatdotheyknow.com/) (requests and applicant names are permanently public and attributable).  
-> **Worked clock example (FOIA s.10(1) & s.10(6) / EIR reg. 5(2)):** Under FOIA s.10(6), UK-wide bank holidays (including Scotland's 2nd January substitute on Mon 4 Jan 2027) are non-working days, and Day 0 is the date of actual authority receipt. A request received on **Sat 2 Jan – Mon 4 Jan 2027** starts Day 1 on **Tue 05 Jan 2027** → indicative due date **Mon 01 Feb 2027**; received **Tue 5 Jan 2027** → Day 1 **Wed 06 Jan 2027** → indicative due date **Tue 02 Feb 2027**. Record `--received-date` once the authority acknowledges receipt to switch `deadline_basis` from `indicative_from_submission` to `confirmed_from_receipt`.
+> **Worked clock example (FOIA s.10(1) & s.10(6) / EIR reg. 5(2)):** Under FOIA s.10(6), UK-wide bank holidays (including Scotland's 2nd January substitute on Mon 4 Jan 2027) are non-working days, and Day 0 is actual authority receipt. A request received **Sat 2 Jan – Mon 4 Jan 2027** starts Day 1 on **Tue 05 Jan 2027** → due **Mon 01 Feb 2027**; received **Tue 5 Jan 2027** → Day 1 **Wed 06 Jan 2027** → due **Tue 02 Feb 2027**. Log `--received-date` once acknowledged to switch `deadline_basis` from `indicative_from_submission` to `confirmed_from_receipt`.
 
 ## Pre-Flight Legal & Operational Checklist
 
 1. **Real name & public permanence (FOIA 2000 s.8(1)(b)):** Sign in to WhatDoTheyKnow using your real name (or a real coordinator's name); your display name and correspondence will be permanently public. Run `python scripts/foi_campaign.py prefill --lpa <LPA_CODE>` for the full `default_letter` URL or stripped body text (without duplicate `Dear ...` / `Yours faithfully` lines).
-2. **Compact launch links (< 400 chars):** Every link below carries space-separated Alaveteli tags (`london_ifs_2025_26 lcc_foi <wave> lpa:<code>`) and validated titles (<= 180 chars) to avoid HTTP 414/431 errors.
-3. **Web-form pushback notice (Bexley & Hillingdon):** Both `E09000004` (Bexley) and `E09000017` (Hillingdon) carry WhatDoTheyKnow's official warning that requests sent via WDTK email are legally valid under FOIA s.8 — do **not** re-submit via a council web-form if pushed back; cite ICO guidance and escalate if refused.
-4. **Rate pacing & public-repo privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Never paste private caseworker emails or personal details into `--notes` (the register CSV is public).
+2. **Compact launch links (< 400 chars):** Every link in both this pack and `campaign_register.csv` (`wdtk_launch_url`) carries space-separated Alaveteli tags (`london_ifs_2025_26 lcc_foi wave1 lpa:<code>`) and validated titles (<= 180 chars).
+3. **Web-form pushback notice (Bexley & Hillingdon):** Both `E09000004` (Bexley) and `E09000017` (Hillingdon) are flagged in `config/wdtk_authorities.json` with `wdtk_webform_pushback_warning: true`; requests sent via WDTK email remain legally valid under FOIA s.8 per ICO guidance.
+4. **Rate pacing & public-repo privacy:** Submit in small daily batches (5–8/day) to respect WhatDoTheyKnow anti-spam controls. Never paste private caseworker emails or personal details into `--notes` or `--ref` (the register CSV is public).
 5. **Log every sent request immediately:**
    ```bash
    python scripts/foi_campaign.py prefill --lpa E09000009
    python scripts/foi_campaign.py log --lpa E09000009 --date 2027-01-04 --received-date 2027-01-04 --wdtk-url https://www.whatdotheyknow.com/request/<slug>
    python scripts/foi_campaign.py status
-   python scripts/foi_campaign.py check-deadlines
+   python scripts/foi_campaign.py check-deadlines --as-of 2027-02-02
    ```
 
-## Wave 1 — Overdue 2025/26 IFS (Statutory Deadline Missed) (11 LPAs — P0)
+## Wave 1 — Overdue 2025/26 IFS (11 LPAs — P0)
 
 | Priority | LPA | Status | Statutory Due | WhatDoTheyKnow Launch | Draft File | Fallback / Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -35,6 +35,18 @@
 | P0 | **Newham** (`E09000025`) | `ready_to_send` | — | [Open on WDTK](https://www.whatdotheyknow.com/new/newham_council?title=Overdue+2025%2F26+Infrastructure+Funding+Statement+%26+Unspent+S106%2FCIL+Transport+Contributions+%28London+Borough+of+Newham%29&tags=london_ifs_2025_26+lcc_foi+wave1+lpa%3Ae09000025) | `data/foi_drafts/E09000025_foi_draft.txt` | [Portal](https://my.newham.gov.uk/pages/Service.aspx?i=Freedom-of-Information-Request) |
 | P0 | **Sutton** (`E09000029`) | `ready_to_send` | — | [Open on WDTK](https://www.whatdotheyknow.com/new/sutton_borough_council?title=Overdue+2025%2F26+Infrastructure+Funding+Statement+%26+Unspent+S106%2FCIL+Transport+Contributions+%28London+Borough+of+Sutton%29&tags=london_ifs_2025_26+lcc_foi+wave1+lpa%3Ae09000029) | `data/foi_drafts/E09000029_foi_draft.txt` | `foi@sutton.gov.uk` |
 
+## Retired Wave 1 Overdue Drafts (2025/26 IFS Already Published)
+
+The following 5 legacy overdue drafts were retired from `data/foi_drafts/` because each authority's 2025/26 IFS is already recorded in `parsed/*.json`:
+
+| LPA | Compliance Status in `parsed/*.json` | Published 2025/26 Source URL |
+| --- | --- | --- |
+| **Enfield** (`E09000010`) | `published_date_unknown` | https://www.enfield.gov.uk/__data/assets/pdf_file/0024/147246/Infrastructure-funding-statement-2025-to-2026-Planning.pdf |
+| **Hillingdon** (`E09000017`) | `published_on_time` | https://modgov.hillingdon.gov.uk/documents/s68662/Appendix%20-%20Infrastructure%20Funding%20Statement%202025-26.pdf |
+| **Richmond upon Thames** (`E09000027`) | `published_date_unknown` | https://www.richmond.gov.uk/media/paikgwhq/richmond-council-infrastructure-funding-statement-2025-26.pdf |
+| **Tower Hamlets** (`E09000030`) | `published_on_time` | https://www.towerhamlets.gov.uk/Documents/Planning-and-building-control/LLDC/2025-26-Infrastructure-Funding-Statement.docx |
+| **Westminster** (`E09000033`) | `published_date_unknown` | https://www.westminster.gov.uk/sites/default/files/media/documents/infrastructure-funding-statement-2025-26.pdf |
+
 ## Overdue Chaser & Internal Review Template (Day 21+)
 
 Use this template on WhatDoTheyKnow if an authority fails to respond by its confirmed `statutory_due_date` (20 working days from authority receipt under FOIA s.10(1) / EIR reg. 5(2)):
@@ -48,7 +60,7 @@ I am writing to request an internal review of [Authority Name]'s handling of my 
 
 By law, under Section 10(1) of the Freedom of Information Act 2000 and Regulation 5(2) of the Environmental Information Regulations 2004, the authority should have responded promptly and in any event within 20 working days (by [Statutory Due Date]). As of today, no substantive response has been received.
 
-Please provide the requested information without further delay and confirm when the overdue 2025/26 Infrastructure Funding Statement / reconciliation will be published. If a response is not received within 10 working days, I will refer the delay to the Information Commissioner's Office (ICO).
+Please provide the requested information without further delay and confirm when the overdue 2025/26 Infrastructure Funding Statement will be published. If a response is not received within 10 working days, I will refer the delay to the Information Commissioner's Office (ICO).
 
 Yours faithfully,
 [Applicant Name]
