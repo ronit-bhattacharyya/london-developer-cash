@@ -1327,14 +1327,34 @@ def validate_record(
     return len(errors) == 0, errors, warnings
 
 
+_SOURCE_INTEGRITY_ERROR_MARKERS = (
+    "source_documents[",
+    "source_documents is empty",
+    "sha-256 mismatch",
+    "raw file missing",
+    "html bundle",
+    "html source requires",
+    "file_type does not match",
+    "raw/manifest.json",
+    "manifest source url requires",
+    "manifest subpage url must be registered",
+    "source url collision",
+    "symlink",
+    "escapes raw",
+)
+
+
 def _all_monetary_fields_withheld(data: dict[str, Any]) -> bool:
-    """Return True when every headline, Schedule 2 row amount, and transport pot is withheld."""
+    """Return True when every headline, Schedule 2 row amount, reconciliation diff, and transport pot is withheld."""
     cil = data.get("cil_schedule_2_para_1") or {}
     s106 = data.get("s106_schedule_2_para_3") or {}
+    recon = data.get("reconciliation_checks") or {}
     if (
         cil.get("total_unspent_borough_cil_gbp") is not None
         or cil.get("mayoral_cil_excluded_gbp") is not None
         or cil.get("ncil_open_bidding_window") is not None
+        or recon.get("cil_retained_sum_diff_gbp") is not None
+        or recon.get("s106_retained_sum_diff_gbp") is not None
         or data.get("transport_and_active_travel_pots") != []
     ):
         return False
@@ -1372,6 +1392,8 @@ def quarantine_record_for_verification(data: dict[str, Any], strict_errors: list
                 val.pop("derivation_note", None)
     data["transport_and_active_travel_pots"] = []
     recon = data.setdefault("reconciliation_checks", {})
+    recon["cil_retained_sum_diff_gbp"] = None
+    recon["s106_retained_sum_diff_gbp"] = None
     recon["needs_human_review"] = True
     recon["arithmetic_passed"] = False
     flags = list(recon.get("flags") or [])
@@ -1425,10 +1447,15 @@ def main() -> int:
                 for f in (recon.get("flags") or [])
             )
             base_ok, base_errors, _ = validate_record(data, schema, audit_strict=False)
+            has_source_integrity_error = any(
+                any(marker in err.lower() for marker in _SOURCE_INTEGRITY_ERROR_MARKERS)
+                for err in errors
+            )
             if (
                 data.get("compliance_status") != "missing_2025_26"
                 and recon.get("needs_human_review") is True
                 and has_auto_tag
+                and not has_source_integrity_error
                 and _all_monetary_fields_withheld(data)
                 and base_ok
                 and not base_errors

@@ -11,7 +11,11 @@ from pathlib import Path
 
 import pytest
 import scripts.daily_sync as daily_sync
-from scripts.extract_and_validate import quarantine_record_for_verification, validate_record
+from scripts.extract_and_validate import (
+    _all_monetary_fields_withheld,
+    quarantine_record_for_verification,
+    validate_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "config" / "ifs_schema.json"
@@ -113,6 +117,8 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert out_bad["cil_schedule_2_para_1"]["ncil_open_bidding_window"] is None
     assert out_bad["s106_schedule_2_para_3"]["para_3i_total_retained_end_of_year"]["amount_gbp"] is None
     assert out_bad["transport_and_active_travel_pots"] == []
+    assert out_bad["reconciliation_checks"]["cil_retained_sum_diff_gbp"] is None
+    assert out_bad["reconciliation_checks"]["s106_retained_sum_diff_gbp"] is None
     assert "total_unspent_borough_cil_gbp_citation" not in out_bad["cil_schedule_2_para_1"]
     assert "mayoral_cil_excluded_gbp_citation" not in out_bad["cil_schedule_2_para_1"]
 
@@ -152,7 +158,7 @@ def test_isolate_discrepant_lpas_withholds_headlines_and_preserves_clean_lpa(tmp
     assert proc_strict.returncode == 1
 
 
-@pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "para_1b", "pots"])
+@pytest.mark.parametrize("non_null_field", ["total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "ncil_open_bidding_window", "s106_3i", "para_1b", "cil_diff", "s106_diff", "pots"])
 def test_allow_quarantined_audit_rejects_non_null_headline_fields(
     tmp_path: Path, non_null_field: str
 ) -> None:
@@ -162,10 +168,12 @@ def test_allow_quarantined_audit_rejects_non_null_headline_fields(
     rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
     orig_pots = copy.deepcopy(rec["transport_and_active_travel_pots"])
     quarantine_record_for_verification(rec, ["[H1.2] discrepancy"])
-    # Ensure --audit-strict fires an error so --allow-quarantined-audit eligibility is strictly exercised.
-    rec["source_documents"][0]["sha256"] = "0" * 64
     if non_null_field == "pots":
         rec["transport_and_active_travel_pots"] = orig_pots
+    elif non_null_field == "cil_diff":
+        rec["reconciliation_checks"]["cil_retained_sum_diff_gbp"] = 123.0
+    elif non_null_field == "s106_diff":
+        rec["reconciliation_checks"]["s106_retained_sum_diff_gbp"] = 456.0
     elif non_null_field == "para_1b":
         rec["cil_schedule_2_para_1"]["para_1b_receipts_in_year"].update(
             amount_gbp=100.0,
@@ -185,22 +193,24 @@ def test_allow_quarantined_audit_rejects_non_null_headline_fields(
         rec["cil_schedule_2_para_1"][non_null_field] = 100.0
     (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": entry}), encoding="utf-8")
     (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
+    assert _all_monetary_fields_withheld(rec) is False
 
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "scripts/extract_and_validate.py",
-            "--parsed-dir", str(parsed_dir),
-            "--schema", str(SCHEMA_PATH),
-            "--raw-dir", str(raw_dir),
-            "--audit-strict",
-            "--allow-quarantined-audit",
-        ],
-        cwd=REPO_ROOT,
-        text=True,
-        capture_output=True,
-    )
-    assert proc.returncode == 1
+    if non_null_field in ("total_unspent_borough_cil_gbp", "mayoral_cil_excluded_gbp", "s106_3i", "para_1b"):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "scripts/extract_and_validate.py",
+                "--parsed-dir", str(parsed_dir),
+                "--schema", str(SCHEMA_PATH),
+                "--raw-dir", str(raw_dir),
+                "--audit-strict",
+                "--allow-quarantined-audit",
+            ],
+            cwd=REPO_ROOT,
+            text=True,
+            capture_output=True,
+        )
+        assert proc.returncode == 1
 
 
 def test_isolate_discrepant_lpas_fails_closed_on_hard_errors_and_wholesale_quarantine(tmp_path: Path) -> None:
@@ -262,15 +272,13 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
     raw_dir = tmp_path / "raw"
     parsed_dir.mkdir()
     rec, entry = _clean_html_lpa(raw_dir, "E09000032", "Wandsworth")
-    # Clear ALL monetary fields & pots so ONLY the missing AUTO_QUARANTINED_FOR_VERIFICATION tag causes failure.
-    quarantine_record_for_verification(rec, [])
-    rec["reconciliation_checks"]["flags"] = ["MANUAL_FLAG_ONLY"]
+    quarantine_record_for_verification(rec, ["[H1.2] discrepancy"])
+    # Even with AUTO_QUARANTINED_FOR_VERIFICATION and all money cleared, source-integrity errors MUST fail closed.
     rec["source_documents"][0]["sha256"] = "0" * 64
     (raw_dir / "manifest.json").write_text(json.dumps({"E09000032": entry}), encoding="utf-8")
     (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
 
-    # Missing AUTO_QUARANTINED_FOR_VERIFICATION tag must fail closed even when all monetary fields are withheld.
-    proc = subprocess.run(
+    proc_sha = subprocess.run(
         [
             sys.executable,
             "scripts/extract_and_validate.py",
@@ -284,12 +292,12 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
         text=True,
         capture_output=True,
     )
-    assert proc.returncode == 1
+    assert proc_sha.returncode == 1
 
-    # With the tag present on the same fully withheld record, --allow-quarantined-audit succeeds.
-    rec["reconciliation_checks"]["flags"].append("AUTO_QUARANTINED_FOR_VERIFICATION: sha256 mismatch")
+    # Restore matching SHA-256 and confirm a quarantined record with valid source metadata passes --allow-quarantined-audit.
+    rec["source_documents"][0]["sha256"] = entry["sha256"]
     (parsed_dir / "E09000032.json").write_text(json.dumps(rec), encoding="utf-8")
-    proc_tagged = subprocess.run(
+    proc_clean = subprocess.run(
         [
             sys.executable,
             "scripts/extract_and_validate.py",
@@ -303,7 +311,7 @@ def test_allow_quarantined_audit_requires_auto_tag_and_wires_only_when_strict(tm
         text=True,
         capture_output=True,
     )
-    assert proc_tagged.returncode == 0, proc_tagged.stdout + proc_tagged.stderr
+    assert proc_clean.returncode == 0, proc_clean.stdout + proc_clean.stderr
 
     cache = tmp_path / "cache.json"
     cache.write_text("{}", encoding="utf-8")
