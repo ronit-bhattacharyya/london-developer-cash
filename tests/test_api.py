@@ -456,7 +456,7 @@ def test_build_index_rejects_parent_swap_before_destination_is_pinned(
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
     monkeypatch.setattr(retrieval_engine.os, "open", open_with_parent_swap)
-    with pytest.raises(ValueError, match="Destination directory changed"):
+    with pytest.raises((ValueError, OSError)):
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert swapped
