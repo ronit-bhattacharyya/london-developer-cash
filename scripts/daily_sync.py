@@ -463,11 +463,36 @@ def build_stage2_validation_commands(
                     "--cache",
                     str(cache_path),
                     "--verify-cache",
+                    "--check-sync",
                 ],
-                "Stage 2.2b Geocode Cache Provenance (--verify-cache)",
+                "Stage 2.2b Geocode Cache Provenance & Sync (--verify-cache --check-sync)",
             )
         )
     return steps
+
+
+def verify_map_boundaries_sync(boundaries_path: Path, lpas_csv: Path) -> None:
+    """Fail closed if bundled map boundaries omit or add any active non-legacy LPA."""
+    with lpas_csv.open(encoding="utf-8", newline="") as handle:
+        active_codes = {
+            row["lpa_code"]
+            for row in csv.DictReader(handle)
+            if (row.get("status") or "").strip() != "legacy_transition"
+        }
+    data = json.loads(boundaries_path.read_text(encoding="utf-8"))
+    if data.get("type") != "FeatureCollection" or not isinstance(data.get("features"), list):
+        raise RuntimeError(f"Invalid GeoJSON FeatureCollection at {boundaries_path}")
+    geo_codes = {
+        str((feat.get("properties") or {}).get("lpa_code") or "")
+        for feat in data["features"]
+        if isinstance(feat, dict)
+    }
+    missing = sorted(active_codes - geo_codes)
+    extra = sorted(geo_codes - active_codes)
+    if missing or extra:
+        raise RuntimeError(
+            f"Map boundaries out of sync with LPA manifest (missing={missing}, extra={extra})"
+        )
 
 
 def verify_lpa_inventory(parsed_dir: Path, lpas_csv: Path) -> None:
@@ -797,6 +822,24 @@ def _run_daily_sync(args: argparse.Namespace | None = None) -> int:
         snapshot_cache = snapshot / "geocode_cache.json"
         if cache_path.is_file():
             shutil.copy2(cache_path, snapshot_cache)
+        boundaries_src = REPO_ROOT / "config" / "london_lpa_boundaries.geojson"
+        if boundaries_src.is_file() and not is_fixture_run:
+            if not args.no_promote:
+                reject_redirected_input(boundaries_src)
+            verify_map_boundaries_sync(boundaries_src, lpas)
+        if snapshot_cache.is_file() and not is_fixture_run:
+            run_step(
+                [
+                    sys.executable,
+                    "scripts/geocode_pots.py",
+                    "--parsed-dir",
+                    str(snapshot_parsed),
+                    "--cache",
+                    str(snapshot_cache),
+                    "--offline-only",
+                ],
+                "Stage 2.1b Sync Cached Map Coordinates (--offline-only)",
+            )
         if args.isolate_discrepant_lpas and not is_fixture_run:
             isolated = isolate_discrepant_lpas(snapshot_parsed, schema, snapshot_raw)
             print(f">>> [Open-Data Guard] Isolated {isolated} LPA(s) with audit discrepancies for verification.")
