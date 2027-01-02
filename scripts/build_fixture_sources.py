@@ -179,7 +179,12 @@ def main() -> int:
         return 0
 
     if written:
-        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # write_bytes, not write_text: write_text translates "\n" to os.linesep, which made
+        # the output CRLF on Windows and LF on Linux, so the pinned files could never be
+        # byte-identical across platforms.
+        manifest_path.write_bytes(
+            (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        )
     print(f"{written} fixture source(s) rebuilt, {len(manifest)} manifest entries")
     return 0
 
