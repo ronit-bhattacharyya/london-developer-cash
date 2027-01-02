@@ -97,15 +97,7 @@
   },
   "nom:E09000011:land located at nathan way pettman crescent and hadden road plumstead, greenwich, london, uk": null,
   "nom:E09000011:love lane woolwich central phases 3 and 4, greenwich, london, uk": null,
-  "nom:E09000012:hoxton shoreditch, hackney, london, uk": {
-    "admin_district": "Hackney",
-    "display_name": "Janets Uk, 86-90, Paul Street, Shoreditch, London Borough of Hackney, Greater London, England, EC2A 4NE, United Kingdom",
-    "lat": 51.525601,
-    "lon": -0.083665,
-    "postcode": "EC2A 4NE",
-    "source": "nominatim+postcodes.io",
-    "ward": "Hoxton East & Shoreditch"
-  },
+  "nom:E09000012:hoxton shoreditch, hackney, london, uk": null,
   "nom:E09000012:post-dec-2024 ex-lldc transferred area, hackney, london, uk": null,
   "nom:E09000013:king street public realm, hammersmith and fulham, london, uk": null,
   "nom:E09000016:at hornchurch station, havering, london, uk": null,
@@ -424,6 +416,22 @@
     "ward": "North Walworth"
   },
   "rev:51.4980,0.0039": null,
+  "rev:51.5107,-0.0861": {
+    "admin_district": "City of London",
+    "postcode": "EC4R 9AD",
+    "ward": "Candlewick",
+    "nearest_distance_m": 1.73,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5107, longitude=-0.0861",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5121,-0.0848": {
+    "admin_district": "City of London",
+    "postcode": "EC3V 0HR",
+    "ward": "Langbourn",
+    "nearest_distance_m": 3.83,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5121, longitude=-0.0848",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
   "rev:51.5125,-0.0868": {
     "admin_district": "City of London",
     "postcode": "EC3V 9LJ",
@@ -433,6 +441,54 @@
     "admin_district": "City of London",
     "postcode": "EC4V 6JJ",
     "ward": "Farringdon Within"
+  },
+  "rev:51.5134,-0.1043": {
+    "admin_district": "City of London",
+    "postcode": "EC4V 6AL",
+    "ward": "Castle Baynard",
+    "nearest_distance_m": 19.71,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5134, longitude=-0.1043",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5135,-0.1045": {
+    "admin_district": "City of London",
+    "postcode": "EC4V 6AL",
+    "ward": "Castle Baynard",
+    "nearest_distance_m": 2.29,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5135, longitude=-0.1045",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5140,-0.0824": {
+    "admin_district": "City of London",
+    "postcode": "EC3A 8EE",
+    "ward": "Lime Street",
+    "nearest_distance_m": 5.21,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5140, longitude=-0.0824",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5150,-0.0841": {
+    "admin_district": "City of London",
+    "postcode": "EC2N 1DP",
+    "ward": "Cornhill",
+    "nearest_distance_m": 3.48,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5150, longitude=-0.0841",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5153,-0.0804": {
+    "admin_district": "City of London",
+    "postcode": "EC3A 8AA",
+    "ward": "Lime Street",
+    "nearest_distance_m": 6.25,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5153, longitude=-0.0804",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5159,-0.0824": {
+    "admin_district": "City of London",
+    "postcode": "EC2M 3XD",
+    "ward": "Cornhill",
+    "nearest_distance_m": 5.72,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5159, longitude=-0.0824",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5181,-0.2143": {
     "admin_district": "Kensington and Chelsea",
@@ -449,10 +505,34 @@
     "postcode": "EC1A 4JP",
     "ward": "Aldersgate"
   },
+  "rev:51.5209,-0.2618": {
+    "admin_district": "Ealing",
+    "postcode": "W3 6RT",
+    "ward": "North Acton",
+    "nearest_distance_m": 1.29,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5209, longitude=-0.2618",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
   "rev:51.5217,-0.0944": {
     "admin_district": "City of London",
     "postcode": "EC1Y 0AD",
     "ward": "Cripplegate"
+  },
+  "rev:51.5226,-0.2591": {
+    "admin_district": "Ealing",
+    "postcode": "W3 6UL",
+    "ward": "North Acton",
+    "nearest_distance_m": 1.36,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5226, longitude=-0.2591",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
+  "rev:51.5230,-0.2623": {
+    "admin_district": "Ealing",
+    "postcode": "W3 6AB",
+    "ward": "North Acton",
+    "nearest_distance_m": 3.04,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5230, longitude=-0.2623",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5236,-0.2598": {
     "admin_district": "Ealing",
@@ -464,10 +544,26 @@
     "postcode": "EC2A 4NE",
     "ward": "Hoxton East & Shoreditch"
   },
+  "rev:51.5273,-0.2831": {
+    "admin_district": "Ealing",
+    "postcode": "W3 0TA",
+    "ward": "North Acton",
+    "nearest_distance_m": 3.48,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5273, longitude=-0.2831",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
+  },
   "rev:51.5281,-0.0177": {
     "admin_district": "Tower Hamlets",
     "postcode": "E3 3BP",
     "ward": "Bromley North"
+  },
+  "rev:51.5297,-0.2839": {
+    "admin_district": "Brent",
+    "postcode": "NW10 7HQ",
+    "ward": "Stonebridge",
+    "nearest_distance_m": 6.6,
+    "source": "postcodes.io POST /postcodes reverse, latitude=51.5297, longitude=-0.2839",
+    "verified_at_utc": "2027-01-01T22:40:29Z"
   },
   "rev:51.5327,0.0799": {
     "admin_district": "Barking and Dagenham",
@@ -484,6 +580,11 @@
     "admin_district": "Havering",
     "postcode": "RM11 1TB",
     "ward": "St Andrew's"
+  },
+  "rev:51.5791,0.1799": {
+    "admin_district": "Havering",
+    "postcode": "RM1 1BP",
+    "ward": "St Edward's"
   },
   "rev:51.5900,-0.0128": {
     "admin_district": "Waltham Forest",
