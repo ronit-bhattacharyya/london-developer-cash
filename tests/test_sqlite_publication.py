@@ -6,6 +6,7 @@ import pytest
 import scripts.sqlite_publication as publication
 from scripts.sqlite_publication import (
     atomic_write_json,
+    backup_snapshot,
     backup_snapshot_with_recovery,
     locked_live_target,
     open_read_snapshot,
@@ -36,11 +37,13 @@ def test_backup_preserves_wal_reader_snapshot(tmp_path):
     atomic_write_json(pending, {"promotion_id": "new", "entry": entry, "report": report})
     with open_read_snapshot(staged) as source, locked_live_target(live) as target:
         target.commit()
-        backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
+        with pytest.raises(TimeoutError, match="published, but active WAL readers"):
+            backup_snapshot_with_recovery(source, target, live, changelog, pending, report_path)
         reader.close()
         assert not pending.exists()
         assert json.loads(changelog.read_text(encoding="utf-8"))[0] == entry
         assert json.loads(report_path.read_text(encoding="utf-8")) == report
+        backup_snapshot(source, target)
     with closing(sqlite3.connect(live)) as conn:
         assert conn.execute("SELECT value FROM state").fetchone()[0] == "after" and conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
         assert conn.execute("SELECT value FROM meta WHERE key='sync_promotion_id'").fetchone()[0] == "new"

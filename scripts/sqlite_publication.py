@@ -84,7 +84,7 @@ def backup_snapshot(source: sqlite3.Connection, target: sqlite3.Connection, *, t
     target.commit()
     target.execute("PRAGMA busy_timeout=1000")
     if (checkpoint := target.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()) and (checkpoint[0] != 0 or checkpoint[1] != checkpoint[2]):
-        raise TimeoutError("Active WAL readers prevented publication checkpoint")
+        raise TimeoutError("Snapshot was published, but active WAL readers prevented the checkpoint")
 
 
 def _fsync_directory(path: Path) -> None:
@@ -166,10 +166,5 @@ def backup_snapshot_with_recovery(
     except TimeoutError:
         if target.in_transaction:
             target.rollback()
-        published = False
-        if pending.exists():
-            journal = json.loads(pending.read_text(encoding="utf-8"))
-            published = isinstance(journal, dict) and _promotion_id(production) == journal.get("promotion_id")
         recover_pending_changelog(production, changelog, pending, report_path)
-        if not published:
-            raise
+        raise
