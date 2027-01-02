@@ -30,11 +30,17 @@ jobs:
         run: |
           python scripts/daily_sync.py --parsed-dir parsed --no-promote
 
+      - name: Verify Staging Artifact Pair Exists
+        run: |
+          test -s data/lcc_search.staging.db
+          test -s data/staging_eval_report.json
+
       - name: Upload Evaluated Staging Artifacts
         if: success()
         uses: actions/upload-artifact@v7
         with:
           name: lcc-offline-staging-artifacts
+          if-no-files-found: error
           path: |
             data/lcc_search.staging.db
             data/staging_eval_report.json

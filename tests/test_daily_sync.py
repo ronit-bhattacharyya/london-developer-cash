@@ -179,6 +179,10 @@ def test_production_requires_each_gate_and_promotes_the_evaluated_snapshot(
         with closing(sqlite3.connect(tmp_path / "data/lcc_search.db")) as conn:
             assert conn.execute("SELECT value FROM marker").fetchone()[0] == "evaluated"
         assert any("--verify-cache" in cmd for cmd in seen)
+        gen = json.loads((tmp_path / "data/generation.json").read_text(encoding="utf-8"))
+        assert set(gen["artifacts"]) == {"db", "changelog", "eval_report"}
+        assert gen["artifacts"]["db"]["sha256"] == daily_sync._sha256_file(tmp_path / "data/lcc_search.db")
+        assert not (tmp_path / "data/.lcc-promotion.in-progress").exists()
     else:
         with pytest.raises(RuntimeError):
             daily_sync.main()
