@@ -419,9 +419,8 @@
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
 
-    const gbp = (v) => (v == null || Number.isNaN(Number(v)))
-      ? "Unknown"
-      : "£" + Math.round(Number(v)).toLocaleString("en-GB");
+    const parseMoney = (v) => (typeof v === "number" && Number.isFinite(v)) ? v : (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
+    const gbp = (v) => { const n = parseMoney(v); return n === null ? "Unknown" : "£" + Math.round(n).toLocaleString("en-GB"); };
 
     const fmtDate = (iso) => {
       if (!iso) return "—";
@@ -434,9 +433,7 @@
     let activeFoiCode = null;
     const isLegacy = (b) => Boolean(b && b.compliance_status === "legacy_transition");
     const formatHeadline = (b, v) => {
-      if (!b || isLegacy(b) || isQuarantined(b) || b.compliance_status === "missing_2025_26" || v == null || Number.isNaN(Number(v))) {
-        return UNKNOWN_FIGURE;
-      }
+      if (!b || isLegacy(b) || isQuarantined(b) || b.compliance_status === "missing_2025_26" || parseMoney(v) === null) return UNKNOWN_FIGURE;
       return gbp(v);
     };
     const applySenderDetails = (rawDraft, name, org, missingLabel = "") => {
@@ -589,6 +586,7 @@
         if (version !== foiVersion) return;
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         d = await r.json();
+        if (!d || typeof d !== "object" || typeof d.foi_draft !== "string") throw new Error("Invalid draft");
       } catch {
         if (version !== foiVersion) return;
         targetEl.innerHTML = '<div class="status-note">The request draft could not be loaded right now. Please try again.</div>';
@@ -723,8 +721,8 @@
       const missingHeadlineStreams = (meta) => {
         if (!meta || isLegacy(meta) || meta.compliance_status === "missing_2025_26" || isQuarantined(meta)) return [];
         const gaps = [];
-        if (meta.unspent_borough_cil_gbp == null) gaps.push("Unspent Borough CIL");
-        if (meta.retained_s106_gbp == null) gaps.push("Retained S106");
+        if (parseMoney(meta.unspent_borough_cil_gbp) === null) gaps.push("Unspent Borough CIL");
+        if (parseMoney(meta.retained_s106_gbp) === null) gaps.push("Retained S106");
         return gaps;
       };
       const appendAskBanner = (target, stateName, heading, body, flagsHtml, missingLabel, code, emptyText) => {

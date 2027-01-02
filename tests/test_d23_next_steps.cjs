@@ -61,7 +61,7 @@ test('distinguishes all six coverage/search states without unsupported claims', 
   const p = ui.get('searchForm').dispatch('submit');
   await ui.finish(0, {}, false, 503); await p;
   assert.match(fb.innerHTML, /data-state="service_failure".*Try again/s);
-  assert.equal(vm.runInContext('gbp(null)', ui.ctx), 'Unknown'); assert.equal(vm.runInContext('gbp(0)', ui.ctx), '£0');
+  assert.equal(vm.runInContext('gbp(null)', ui.ctx), 'Unknown'); assert.equal(vm.runInContext('gbp("")', ui.ctx), 'Unknown'); assert.equal(vm.runInContext('gbp(false)', ui.ctx), 'Unknown'); assert.equal(vm.runInContext('gbp(0)', ui.ctx), '£0');
   assert.equal(vm.runInContext('formatHeadline({compliance_status:"legacy_transition"}, 500)', ui.ctx), 'Unknown');
 });
 test('draft preserves legal text, edits sender locally, has manual fallback, and clears on borough switch', async () => {
