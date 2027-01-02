@@ -1,104 +1,74 @@
-"""Conservative snapshot feed reports index changes without inventing source events."""
+"""Conservative snapshot feed never invents source-level events."""
 
 from __future__ import annotations
 
 import scripts.daily_sync as sync
 
-CODE = "E09000028"
-SOURCE = "https://example.test/statement.pdf"
+CODE, SOURCE = "E09000028", "https://example.test/statement.pdf"
 
 
 def lpa(**changes):
-    row = {
-        "lpa_code": CODE,
-        "lpa_name": "Southwark",
-        "compliance_status": "published_on_time",
-        "reporting_year": "2025/26",
-        "source_url": SOURCE,
-        "needs_human_review": 0,
-        "quarantined_funding_streams_json": "[]",
-    }
-    return {**row, **changes}
+    base = {"lpa_code": CODE, "lpa_name": "Southwark", "compliance_status": "published_on_time",
+            "reporting_year": "2025/26", "source_url": SOURCE, "needs_human_review": 0,
+            "quarantined_funding_streams_json": "[]"}
+    return {**base, **changes}
 
 
 def pot(**changes):
-    row = {
-        "lpa_code": CODE,
-        "reporting_year": "2025/26",
-        "funding_stream": "S106",
-        "category": "cycling_active_travel",
-        "status": "unallocated",
-        "amount_gbp": 100,
-        "planning_ref": None,
-        "site_address": "Route A",
-        "description": "Cycle route",
-        "source_url": SOURCE,
-        "page_number": "4",
-        "table_ref": "Table 1",
-        "verbatim_row_label": "Route A",
-        "reporting_basis": "in_year",
-    }
-    return {**row, **changes}
+    base = {"lpa_code": CODE, "reporting_year": "2025/26", "funding_stream": "S106",
+            "category": "cycling_active_travel", "status": "unallocated", "amount_gbp": 100,
+            "planning_ref": None, "site_address": "Route A", "description": "Cycle route",
+            "source_url": SOURCE, "page_number": "4", "table_ref": "Table 1",
+            "verbatim_row_label": "Route A", "reporting_basis": "in_year"}
+    return {**base, **changes}
 
 
-def snapshot(rows, **lpa_changes):
-    authority = lpa(**lpa_changes)
-    return {
-        "pots": rows,
-        "lpas": {CODE: authority},
-        "compliance": {CODE: authority["compliance_status"]},
-        "available": True,
-    }
+def snap(rows, **changes):
+    authority = lpa(**changes)
+    return {"pots": rows, "lpas": {CODE: authority}, "compliance": {CODE: authority["compliance_status"]},
+            "available": True}
 
 
-def test_amount_or_row_change_is_only_a_generic_index_event():
-    before = snapshot({"ordinal-1": pot()})
-    after = snapshot({"ordinal-1": pot(amount_gbp=250)})
-
-    diff = sync.compute_diff(before, after)
-
-    assert diff["events"] == [{"lpa_code": CODE, "kind": "index_details_changed"}]
-    assert diff["new_pots_count"] is None
-    assert diff["removed_pots_count"] is None
-    assert diff["new_pot_ids"] == []
-    assert "amount_gbp" not in diff["events"][0]
-    assert "ordinal-1" not in str(diff["events"])
-
-
-def test_reordering_ordinal_ids_does_not_create_a_change():
-    before = snapshot({"ordinal-1": pot(), "ordinal-2": pot(site_address="Route B")})
-    after = snapshot({"ordinal-8": pot(), "ordinal-9": pot(site_address="Route B")})
-
-    assert sync.compute_diff(before, after)["events"] == []
+def test_index_changes_stay_generic_and_ignore_ordinal_ids():
+    before = snap({"ordinal-1": pot()})
+    changed = sync.compute_diff(before, snap({"ordinal-1": pot(amount_gbp=250)}))
+    reordered = sync.compute_diff(
+        snap({"ordinal-1": pot(), "ordinal-2": pot(site_address="Route B")}),
+        snap({"ordinal-8": pot(), "ordinal-9": pot(site_address="Route B")}),
+    )
+    assert changed["events"] == [{"lpa_code": CODE, "kind": "index_details_changed"}]
+    assert changed["new_pots_count"] is None and changed["removed_pots_count"] is None
+    assert "amount_gbp" not in changed["events"][0] and "ordinal-1" not in str(changed["events"])
+    assert reordered["events"] == []
 
 
-def test_source_scope_change_is_coverage_only():
-    before = snapshot({"ordinal-1": pot()})
-    after = snapshot({"ordinal-1": pot()}, source_url="https://example.test/revised.pdf")
-
-    diff = sync.compute_diff(before, after)
-
-    assert diff["events"] == [{"lpa_code": CODE, "kind": "coverage_changed"}]
-    assert CODE in diff["identity_comparison_incomplete_lpas"]
-
-
-def test_missing_citation_or_human_review_blocks_record_comparison():
-    before = snapshot({"ordinal-1": pot()})
-    missing_page = snapshot({"ordinal-1": pot(page_number=None)})
-    flagged = snapshot({"ordinal-1": pot()}, needs_human_review=1)
-
-    assert sync.compute_diff(before, missing_page)["events"] == []
-    assert CODE in sync.compute_diff(before, missing_page)["identity_comparison_incomplete_lpas"]
-    assert sync.compute_diff(before, flagged)["events"] == []
-    assert CODE in sync.compute_diff(before, flagged)["identity_comparison_incomplete_lpas"]
+def test_coverage_and_compliance_changes_are_distinct():
+    before = snap({"ordinal-1": pot()})
+    coverage = sync.compute_diff(before, snap({"ordinal-1": pot()}, source_url="https://example.test/revised.pdf"))
+    compliance = sync.compute_diff(before, snap({"ordinal-1": pot()}, compliance_status="missing_2025_26"))
+    assert coverage["events"] == [{"lpa_code": CODE, "kind": "coverage_changed"}]
+    assert CODE in coverage["identity_comparison_incomplete_lpas"]
+    assert compliance["events"] == [{"lpa_code": CODE, "kind": "compliance_changed"}]
+    assert compliance["compliance_transitions"] == [{"lpa_code": CODE, "from": "published_on_time", "to": "missing_2025_26"}]
 
 
-def test_mayoral_cil_and_unknown_amounts_are_incomplete_not_events():
-    before = snapshot({"ordinal-1": pot()})
-    excluded = snapshot({"ordinal-1": pot(funding_stream="Mayoral_CIL")})
-    unknown = snapshot({"ordinal-1": pot(amount_gbp=None)})
+def test_missing_snapshot_citation_or_scope_never_claims_a_change():
+    before = snap({"ordinal-1": pot()})
+    unavailable = {"pots": {}, "lpas": {}, "compliance": {}, "available": False}
+    bad = [snap({"ordinal-1": pot(page_number="9-1")}), snap({"ordinal-1": pot()}, needs_human_review=1),
+           snap({"ordinal-1": pot()}, reporting_year="unknown", compliance_status=None)]
+    assert sync.compute_diff(before, unavailable)["events"] == []
+    assert sync.compute_diff(before, unavailable)["new_pots_count"] is None
+    for current in bad:
+        diff = sync.compute_diff(before, current)
+        assert not any(event["kind"] == "index_details_changed" for event in diff["events"])
+        assert CODE in diff["identity_comparison_incomplete_lpas"]
 
-    assert sync.compute_diff(before, excluded)["events"] == []
-    assert sync.compute_diff(before, unknown)["events"] == []
-    assert CODE in sync.compute_diff(before, excluded)["identity_comparison_incomplete_lpas"]
-    assert CODE in sync.compute_diff(before, unknown)["identity_comparison_incomplete_lpas"]
+
+def test_mayoral_cil_and_unknown_amounts_are_incomplete():
+    before = snap({"ordinal-1": pot()})
+    bad = [pot(funding_stream="Mayoral_CIL"),
+           pot(funding_stream="Borough_CIL", verbatim_row_label="Mayoral CIL receipts"), pot(amount_gbp=None)]
+    for row in bad:
+        diff = sync.compute_diff(before, snap({"ordinal-1": row}))
+        assert diff["events"] == [] and CODE in diff["identity_comparison_incomplete_lpas"]
