@@ -1427,10 +1427,25 @@ class LCCRetrievalEngine:
         max_clawback_months: float | None = None,
         max_hotspot_dist_m: float | None = None,
         top_k: int = 5,
+        offset: int = 0,
         sort_by: str | None = None,
     ) -> dict[str, Any]:
+        """Search or browse verified public transport funding pots.
+
+        When ``query`` is blank, enters browse mode: skips FTS5/TF-IDF scoring,
+        enforces the same SQL authority/quarantine/status filters, and defaults
+        to ``sort_by="amount_desc"``. ``deadline_asc`` orders upcoming expiry
+        dates soonest first, then past deadlines, then records without a
+        recorded deadline (breaking ties by ``amount_gbp`` descending).
+
+        ``total_matches`` counts records remaining after all active filters
+        (including ``max_clawback_months``) and before ``offset``/``top_k``
+        pagination, whereas ``deadline_coverage`` measures the full ranked scope
+        before the ``max_clawback_months`` filter.
+        """
         t0 = time.perf_counter()
         today = dt.date.today()
+        offset = max(0, int(offset))
         query_clean = (query or "").strip()
         is_browse = not bool(query_clean)
 
@@ -1707,7 +1722,7 @@ class LCCRetrievalEngine:
             "Borough-wide Schedule 2 headline totals withheld pending council clarification."
         )
         results = []
-        for score, c in fused[:top_k]:
+        for score, c in fused[offset : offset + top_k]:
             item: dict[str, Any] = {
                 "pot_id": c["pot_id"],
                 "score": round(score, 5),
@@ -1759,6 +1774,7 @@ class LCCRetrievalEngine:
             "abstained": False,
             "foi_recommended": False,
             "sort_by": effective_sort,
+            "offset": offset,
             "total_matches": total_matches,
             "results": results,
             "deadline_coverage": deadline_coverage,

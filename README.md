@@ -1,4 +1,4 @@
-# London IFS Tracker (`ifs-tracker.org.uk`)
+# London IFS Tracker (`londonifs.org.uk`)
 
 An independent, citation-backed tracker and search engine for London's statutory **Infrastructure Funding Statements (IFS)**. Its coverage register has **34 current London Local Planning Authorities (LPAs)** and **1 legacy transition entry** (LLDC, whose planning powers returned to boroughs in December 2024); this is a register count, not a claim that every authority has a published or indexed statement. The snapshot below separates the authority counts from searchable pot counts and identifies quarantined authorities as a subset of published statements. **Cycling & transport pots are indexed today** (joined to **2026 LCC Danger Hotspots**); wider categories (housing, parks, walking, schools, air quality) and a versioned public API are planned roadmap work (see [#153](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/153) and [#154](https://github.com/ronit-bhattacharyya/london-ifs-tracker/issues/154)).
 
