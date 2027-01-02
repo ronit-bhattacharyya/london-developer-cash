@@ -4,9 +4,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
+_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
 _MCIL_RE = re.compile(
-    r"\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|crossrail\s+(?:cil|levy)|"
-    r"elizabeth\s+line\s+(?:cil|levy)|tfl(?:\s+cil)?\s+pass\s*-?\s*through)\b",
+    r"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|mcil\d?|"
+    r"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies|pass\s*-?\s*through)|"
+    r"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|monies)|"
+    r"tfl(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
+    r"pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+tfl|"
+    r"cil\s+(?:remitted|remittance|paid|passed)\s+to\s+tfl)\b",
     re.IGNORECASE,
 )
 _EXCL_BEFORE_RE = re.compile(
@@ -16,7 +21,7 @@ _EXCL_BEFORE_RE = re.compile(
 )
 _EXCL_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
 _QUAL_EXCL_RE = re.compile(
-    r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|"
+    r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|"
     r"\b(?:but\s+(?:is\s+)?included|included\s+in\s+this)\b",
     re.IGNORECASE,
 )
@@ -49,10 +54,12 @@ _YEAR_CONTEXT_RE = re.compile(
 
 
 def _has_unexcluded_mcil(text: str) -> bool:
-    for match in _MCIL_RE.finditer(text):
-        prefix = text[max(0, match.start() - 45) : match.start()]
-        tail = text[match.end() : match.end() + 60]
-        if _QUAL_EXCL_RE.search(prefix + " " + tail) or re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
+    norm = _DASH_RE.sub("-", text)
+    for match in _MCIL_RE.finditer(norm):
+        prefix, tail = norm[max(0, match.start() - 45) : match.start()], norm[match.end() :]
+        if _QUAL_EXCL_RE.search(prefix + " " + tail[:60]) or re.match(r"^\s*(?:only\s+)?(?:in\s+part|partially|partly)\b", tail, re.IGNORECASE):
+            return True
+        if re.search(r"^\s*(?:is\s+)?(?:not\s+excluded|(?:excluded|excl\.?|not\s+included)\s+(?:in\s+part|partially|partly|(?:from|in)\s+(?!this\s+(?:pot|total|amount|figure)\b)))\b", tail, re.IGNORECASE):
             return True
         if _EXCL_BEFORE_RE.search(prefix) or _EXCL_AFTER_RE.search(tail):
             continue

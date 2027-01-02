@@ -40,6 +40,7 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     s4 = classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")
     assert s4["is_mcil_or_tfl_passthrough"] is True
     assert not classify_row_semantics("Total CIL receipts excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"]
+    assert not classify_row_semantics("Total receipts including non-Mayoral CIL")["is_mcil_or_tfl_passthrough"]
 
 
 def test_detect_malformed_years_catches_westminster_and_avoids_fps() -> None:
