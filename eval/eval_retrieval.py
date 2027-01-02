@@ -38,7 +38,7 @@ GATES = {
 }
 
 
-def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path | None = None) -> dict:
+def evaluate(db_path: Path, golden_path: Path) -> dict:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     engine = LCCRetrievalEngine(db_path)
 
