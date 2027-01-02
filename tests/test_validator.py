@@ -909,7 +909,8 @@ def test_h1_2_raw_dir_catches_fabricated_hackney_35_sha_mismatch_and_docx_table_
     mayoral_headline = copy.deepcopy(rec)
     mayoral_sha = hashlib.sha256(html_file.read_bytes()).hexdigest()
     mayoral_headline["source_documents"][0]["sha256"] = mayoral_sha
-    mayoral_manifest = {"E09000099": dict(mayoral_headline["source_documents"][0])}
+    mayoral_manifest = copy.deepcopy(manifest)
+    mayoral_manifest["E09000033"]["sha256"] = mayoral_sha
     ok_mayoral, mayoral_errors, _ = validate_record(
         mayoral_headline, SCHEMA, audit_strict=True, raw_dir=raw_dir, manifest=mayoral_manifest
     )
