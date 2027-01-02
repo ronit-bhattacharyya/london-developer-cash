@@ -30,11 +30,8 @@ PLACEHOLDER_KEY = "REPLACE_WITH_OPENAI_API_KEY"
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 DEFAULT_VERTEX_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017-maas"
 DEFAULT_VERTEX_LOCATION = "global"
-METADATA_TOKEN_URL = (
-    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
-)
-_GCP_PROJECT_RE = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
-_GCP_LOCATION_RE = re.compile(r"^(global|[a-z]+-[a-z]+\d+)$")
+METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+_GCP_PROJECT_RE, _GCP_LOCATION_RE = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$"), re.compile(r"^(global|[a-z]+-[a-z]+\d+)$")
 _VERTEX_TOKEN_CACHE: dict[str, Any] = {"token": "", "expires_at": 0.0}
 
 SYSTEM_PROMPT = """You are a hostile, zero-trust adversarial PR reviewer for the London IFS Tracker (`london-ifs-tracker`).
@@ -124,45 +121,37 @@ class ReviewRequest(BaseModel):
     raw_manifest_status: Literal["trusted_main", "fetch_failed", "not_supplied"] = "not_supplied"
 
 
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip() or default
+
+
 def _review_provider() -> str:
-    return os.environ.get("REVIEW_PROVIDER", "openai").strip().lower() or "openai"
+    return _env("REVIEW_PROVIDER", "openai").lower()
+
+
+def _escalation_provider() -> str:
+    return _env("ESCALATION_PROVIDER", _review_provider()).lower()
 
 
 def _openai_key() -> str:
     return os.environ.get("OPENAI_API_KEY", "").strip()
 
 
-def _vertex_project_id() -> str:
-    return os.environ.get("VERTEX_PROJECT_ID", "").strip()
+def _vertex_endpoint_url() -> str:
+    pid, loc = _env("VERTEX_PROJECT_ID"), _env("VERTEX_LOCATION", DEFAULT_VERTEX_LOCATION).lower()
+    if not (_GCP_PROJECT_RE.fullmatch(pid) and _GCP_LOCATION_RE.fullmatch(loc)):
+        raise HTTPException(status_code=503, detail="VERTEX_PROJECT_ID or VERTEX_LOCATION is invalid or not configured.")
+    host = "aiplatform.googleapis.com" if loc == "global" else f"{loc}-aiplatform.googleapis.com"
+    return f"https://{host}/v1/projects/{pid}/locations/{loc}/endpoints/openapi/chat/completions"
 
 
-def _vertex_location() -> str:
-    return os.environ.get("VERTEX_LOCATION", DEFAULT_VERTEX_LOCATION).strip().lower() or DEFAULT_VERTEX_LOCATION
+def _providers_config_ok() -> bool:
+    provs = {_review_provider(), _escalation_provider()}
+    return provs.issubset({"openai", "vertex_maas"}) and ("vertex_maas" not in provs or bool(_GCP_PROJECT_RE.fullmatch(_env("VERTEX_PROJECT_ID")) and _GCP_LOCATION_RE.fullmatch(_env("VERTEX_LOCATION", DEFAULT_VERTEX_LOCATION).lower())))
 
 
-def _vertex_model() -> str:
-    return os.environ.get("VERTEX_MODEL", DEFAULT_VERTEX_MODEL).strip() or DEFAULT_VERTEX_MODEL
-
-
-def _vertex_fast_model() -> str:
-    return os.environ.get("VERTEX_FAST_MODEL", "").strip() or _vertex_model()
-
-
-def _vertex_reasoning_effort() -> str:
-    return os.environ.get("VERTEX_REASONING_EFFORT", "").strip().lower()
-
-
-def _vertex_access_token_override() -> str:
-    return os.environ.get("VERTEX_ACCESS_TOKEN", "").strip()
-
-
-def _vertex_endpoint_url(project_id: str, location: str) -> str:
-    if not _GCP_PROJECT_RE.fullmatch(project_id):
-        raise HTTPException(status_code=503, detail="VERTEX_PROJECT_ID is invalid or not configured.")
-    if not _GCP_LOCATION_RE.fullmatch(location):
-        raise HTTPException(status_code=503, detail="VERTEX_LOCATION is invalid.")
-    host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
-    return f"https://{host}/v1/projects/{project_id}/locations/{location}/endpoints/openapi/chat/completions"
+def _effective_escalation() -> tuple[str, str, str]:
+    return ("vertex_maas", _env("VERTEX_MODEL", DEFAULT_VERTEX_MODEL), _env("VERTEX_REASONING_EFFORT", "default").lower()) if _escalation_provider() == "vertex_maas" else ("openai", _escalation_model(), _escalation_reasoning_effort())
 
 
 def _hmac_secret() -> str:
@@ -226,30 +215,17 @@ def _escalation_category(path: str) -> str | None:
 
 
 def _select_initial_model(changed_files: list[str]) -> tuple[str, str, str, str]:
-    if _review_provider() == "vertex_maas":
-        v_model = _vertex_model()
-        v_fast = _vertex_fast_model()
-        v_effort = _vertex_reasoning_effort() or "default"
-        if not _tiered_enabled() or v_fast == v_model:
-            return v_model, v_effort, "single", "vertex_maas_single_model"
-        hits = [(p, cat) for p in sorted(changed_files) if (cat := _escalation_category(p)) is not None]
-        if hits:
-            cats = sorted({cat for _, cat in hits})
-            sample_paths = ",".join(p for p, _ in hits[:3])
-            return v_model, v_effort, "escalated_direct", f"direct_vertex[{','.join(cats)}]:{sample_paths}"
-        return v_fast, v_effort, "fast", "routine_pr_pass1"
+    esc_prov, esc_model, esc_effort = _effective_escalation()
+    v_model, v_effort = _env("VERTEX_MODEL", DEFAULT_VERTEX_MODEL), _env("VERTEX_REASONING_EFFORT", "default").lower()
     if not _tiered_enabled():
-        return _model(), _reasoning_effort(), "single", "tiered_routing_disabled"
+        return (v_model, v_effort, "single", "tiered_routing_disabled") if _review_provider() == "vertex_maas" else (_model(), _reasoning_effort(), "single", "tiered_routing_disabled")
     hits = [(p, cat) for p in sorted(changed_files) if (cat := _escalation_category(p)) is not None]
     if hits:
         cats = sorted({cat for _, cat in hits})
-        sample_paths = ",".join(p for p, _ in hits[:3])
-        return (
-            _escalation_model(),
-            _escalation_reasoning_effort(),
-            "escalated_direct",
-            f"direct_sol[{','.join(cats)}]:{sample_paths}",
-        )
+        tag = "direct_vertex" if esc_prov == "vertex_maas" else "direct_sol"
+        return esc_model, esc_effort, "escalated_direct", f"{tag}[{','.join(cats)}]:{','.join(p for p, _ in hits[:3])}"
+    if _review_provider() == "vertex_maas":
+        return v_model, v_effort, "fast", "routine_pr_pass1"
     return _fast_model(), _fast_reasoning_effort(), "fast", "routine_pr_pass1"
 
 
@@ -986,327 +962,86 @@ def _precheck_deterministic_blocks(
 
 @app.get("/health")
 def health() -> JSONResponse:
-    provider, key, require_mount, tiered = _review_provider(), _openai_key(), _require_raw_mount(), _tiered_enabled()
-    vertex_project = _vertex_project_id()
-    vertex_location = _vertex_location()
-    vertex_model = _vertex_model()
+    provider, esc_prov, key, require_mount, tiered = _review_provider(), _escalation_provider(), _openai_key(), _require_raw_mount(), _tiered_enabled()
+    _, esc_model, esc_effort = _effective_escalation()
+    v_model, v_effort = _env("VERTEX_MODEL", DEFAULT_VERTEX_MODEL), _env("VERTEX_REASONING_EFFORT", "default").lower()
     corpus = raw_reader.get_corpus_status(verify_digests=require_mount)
     unexpected = corpus.get("raw_unexpected_files") or []
-    mount_ok = (not require_mount) or bool(
-        corpus.get("raw_lpas_declared", 0) > 0
-        and corpus.get("raw_lpas_verified", 0) == corpus.get("raw_lpas_declared", 0)
-        and not unexpected
-    )
-    active_model = vertex_model if provider == "vertex_maas" else (_escalation_model() if tiered else _model())
-    active_effort = (
-        (_vertex_reasoning_effort() or "default")
-        if provider == "vertex_maas"
-        else (_escalation_reasoning_effort() if tiered else _reasoning_effort())
-    )
+    healthy = _providers_config_ok() and ((not require_mount) or bool(
+        corpus.get("raw_lpas_declared", 0) > 0 and corpus.get("raw_lpas_verified", 0) == corpus.get("raw_lpas_declared", 0) and not unexpected
+    ))
     payload = {
-        "status": "ok" if mount_ok else "degraded", "provider": provider, "model": active_model,
-        "reasoning_effort": active_effort,
-        "tiered_review_enabled": tiered, "fast_model": _vertex_fast_model() if provider == "vertex_maas" else _fast_model(),
-        "fast_reasoning_effort": (_vertex_reasoning_effort() or "default") if provider == "vertex_maas" else _fast_reasoning_effort(),
-        "escalation_model": vertex_model if provider == "vertex_maas" else _escalation_model(),
-        "escalation_reasoning_effort": (_vertex_reasoning_effort() or "default") if provider == "vertex_maas" else _escalation_reasoning_effort(),
+        "status": "ok" if healthy else "degraded", "provider": provider, "escalation_provider": esc_prov,
+        "model": esc_model if tiered else (v_model if provider == "vertex_maas" else _model()),
+        "reasoning_effort": esc_effort if tiered else (v_effort if provider == "vertex_maas" else _reasoning_effort()),
+        "tiered_review_enabled": tiered, "fast_model": v_model if provider == "vertex_maas" else _fast_model(),
+        "fast_reasoning_effort": v_effort if provider == "vertex_maas" else _fast_reasoning_effort(),
+        "escalation_model": esc_model, "escalation_reasoning_effort": esc_effort,
         "verdict_policy": "block_on_findings_or_incomplete_evidence", "never_commits_fixes": True,
         "required_checks": list(REQUIRED_CHECKS), "openai_key_configured": bool(key and key != PLACEHOLDER_KEY),
-        "vertex_project_configured": bool(_GCP_PROJECT_RE.fullmatch(vertex_project)),
-        "vertex_location": vertex_location, "vertex_model": vertex_model,
+        "vertex_project_configured": bool(_GCP_PROJECT_RE.fullmatch(_env("VERTEX_PROJECT_ID"))),
+        "vertex_location": _env("VERTEX_LOCATION", DEFAULT_VERTEX_LOCATION).lower(), "vertex_model": v_model,
         "raw_mount_required": require_mount, **corpus,
     }
-    return JSONResponse(status_code=200 if mount_ok else 503, content=payload)
-
-
-def _raw_tools_to_chat_completions() -> list[dict[str, Any]]:
-    return [
-        {
-            "type": "function",
-            "function": {
-                "name": tool["name"],
-                "description": tool["description"],
-                "parameters": tool["parameters"],
-                "strict": tool.get("strict", True),
-            },
-        }
-        for tool in raw_reader.RAW_TOOLS
-    ]
+    return JSONResponse(status_code=200 if healthy else 503, content=payload)
 
 
 async def _get_vertex_access_token(client: httpx.AsyncClient, deadline: float) -> str:
-    override = _vertex_access_token_override()
-    if override:
+    if override := _env("VERTEX_ACCESS_TOKEN"):
         return override
-    now = time.monotonic()
-    cached_token = str(_VERTEX_TOKEN_CACHE.get("token") or "")
-    expires_at = float(_VERTEX_TOKEN_CACHE.get("expires_at") or 0.0)
-    if cached_token and now < expires_at - 60.0:
-        return cached_token
-    remaining = deadline - time.monotonic()
-    if remaining <= 1.0:
-        raise HTTPException(status_code=502, detail="Review timed out acquiring GCP access token.")
-    req_timeout = min(10.0, max(1.0, remaining))
+    if (tok := str(_VERTEX_TOKEN_CACHE.get("token") or "")) and time.monotonic() < float(_VERTEX_TOKEN_CACHE.get("expires_at") or 0.0) - 60.0:
+        return tok
+    req_timeout = min(10.0, max(1.0, deadline - time.monotonic()))
     try:
-        resp = await asyncio.wait_for(
-            client.get(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"}, timeout=req_timeout),
-            timeout=req_timeout,
-        )
+        resp = await asyncio.wait_for(client.get(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"}, timeout=req_timeout), timeout=req_timeout)
+        data = resp.json() if resp.status_code == 200 else None
     except Exception as exc:
-        logger.warning("Failed to fetch GCE metadata access token: %s", type(exc).__name__)
-        raise HTTPException(status_code=503, detail="Failed to acquire GCP access token from metadata server.") from exc
-    if resp.status_code != 200:
-        raise HTTPException(status_code=503, detail=f"GCP metadata token server returned HTTP {resp.status_code}.")
-    try:
-        data = resp.json()
-    except ValueError as exc:
-        raise HTTPException(status_code=503, detail="Invalid JSON from GCP metadata token server.") from exc
+        raise HTTPException(status_code=503, detail="Failed to acquire GCP access token.") from exc
     token = data.get("access_token") if isinstance(data, dict) else None
     expires_in = data.get("expires_in") if isinstance(data, dict) else None
     if not isinstance(token, str) or not token.strip():
         raise HTTPException(status_code=503, detail="Missing access_token from GCP metadata server.")
     ttl = float(expires_in) if isinstance(expires_in, (int, float)) and not isinstance(expires_in, bool) else 300.0
-    _VERTEX_TOKEN_CACHE["token"] = token.strip()
-    _VERTEX_TOKEN_CACHE["expires_at"] = time.monotonic() + max(60.0, ttl)
+    _VERTEX_TOKEN_CACHE.update({"token": token.strip(), "expires_at": time.monotonic() + max(60.0, ttl)})
     return token.strip()
 
 
 def _parse_chat_completion_envelope(payload: dict[str, Any]) -> tuple[list[dict[str, str]], str, bool]:
-    """Strictly validate an OpenAI-compatible Chat Completions response envelope."""
-    if payload.get("error") is not None:
-        return [], "", False
     choices = payload.get("choices")
-    if not isinstance(choices, list) or len(choices) != 1:
+    if payload.get("error") is not None or not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
         return [], "", False
-    choice = choices[0]
-    if not isinstance(choice, dict):
+    fr, msg = choices[0].get("finish_reason"), choices[0].get("message")
+    if not isinstance(msg, dict) or msg.get("role") != "assistant":
         return [], "", False
-    finish_reason = choice.get("finish_reason")
-    if finish_reason not in ("stop", "tool_calls"):
-        return [], "", False
-    message = choice.get("message")
-    if not isinstance(message, dict) or message.get("role") != "assistant":
-        return [], "", False
-
-    raw_tool_calls = message.get("tool_calls")
-    if raw_tool_calls is not None:
-        if not isinstance(raw_tool_calls, list):
-            return [], "", False
-        if raw_tool_calls:
-            calls: list[dict[str, str]] = []
-            for item in raw_tool_calls:
-                if not isinstance(item, dict) or item.get("type") != "function":
-                    return [], "", False
-                call_id = item.get("id")
-                fn = item.get("function")
-                if not isinstance(call_id, str) or not call_id or not isinstance(fn, dict):
-                    return [], "", False
-                name, arguments = fn.get("name"), fn.get("arguments")
-                if not (isinstance(name, str) and name and isinstance(arguments, str)):
-                    return [], "", False
-                calls.append({"call_id": call_id, "name": name, "arguments": arguments})
-            return calls, "", True
-
-    if finish_reason != "stop":
-        return [], "", False
-    content = message.get("content")
-    if not isinstance(content, str) or not content.strip():
-        return [], "", False
-    return [], content.strip("\r\n"), True
-
-
-async def _run_model_review_vertex(
-    *, endpoint_url: str, model: str, effort: str, user_prompt: str, use_raw_tools: bool,
-    allowed_lpas: set[str], allow_mounted_fallback: bool, req: ReviewRequest,
-    max_rounds: int, max_calls: int, deadline: float,
-) -> tuple[ReviewAnalysis, dict[str, int], int, bool, set[str], list[str]]:
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_prompt},
-    ]
-    chat_tools = _raw_tools_to_chat_completions() if use_raw_tools else []
-    total_tool_calls, rounds_used = 0, 0
-    finalize_without_tools, incomplete_budget = False, False
-    tool_inspected_lpas: set[str] = set()
-    tool_verification_errors: list[str] = []
-    total_usage: dict[str, int] = {}
-    analysis_text = ""
-
-    async with httpx.AsyncClient(timeout=100.0) as client:
-        for _round in range(max_rounds + 2):
-            rounds_used = _round + 1
-            remaining = deadline - time.monotonic()
-            if remaining <= 1.0:
-                raise HTTPException(status_code=502, detail="Review timed out during source inspection.")
-            token = await _get_vertex_access_token(client, deadline)
-
-            body: dict[str, Any] = {
-                "model": model,
-                "messages": messages,
-                "max_tokens": _max_output_tokens(),
-                "response_format": {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "adversarial_pr_review",
-                        "strict": True,
-                        "schema": REVIEW_OUTPUT_SCHEMA,
-                    },
-                },
-            }
-            if effort and effort != "default":
-                body["reasoning_effort"] = effort
-            if chat_tools and not finalize_without_tools:
-                body["tools"] = chat_tools
-
-            req_timeout = min(100.0, max(1.0, deadline - time.monotonic()))
-            try:
-                resp = await asyncio.wait_for(
-                    client.post(
-                        endpoint_url,
-                        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                        json=body,
-                        timeout=req_timeout,
-                    ),
-                    timeout=req_timeout,
-                )
-            except (httpx.TimeoutException, asyncio.TimeoutError) as exc:
-                raise HTTPException(status_code=502, detail="Upstream provider timed out.") from exc
-
-            if deadline - time.monotonic() <= 0.0:
-                raise HTTPException(status_code=502, detail="Review exceeded deadline.")
-            if resp.status_code >= 400:
-                logger.warning("Vertex MaaS API error for PR #%s (model=%s): status=%s", req.pr_number, model, resp.status_code)
-                raise HTTPException(status_code=502, detail=f"Upstream review provider returned HTTP {resp.status_code}.")
-
-            try:
-                payload = resp.json()
-            except ValueError as exc:
-                raise HTTPException(status_code=502, detail="Invalid upstream response.") from exc
-            if not isinstance(payload, dict):
-                raise HTTPException(status_code=502, detail="Invalid upstream response.")
-
-            usage_chunk = payload.get("usage")
-            if isinstance(usage_chunk, dict):
-                for uk, uv in usage_chunk.items():
-                    if isinstance(uv, int) and not isinstance(uv, bool):
-                        total_usage[uk] = total_usage.get(uk, 0) + uv
-                prompt_details = usage_chunk.get("prompt_tokens_details")
-                if isinstance(prompt_details, dict):
-                    cached = prompt_details.get("cached_tokens")
-                    if isinstance(cached, int) and not isinstance(cached, bool):
-                        total_usage["cached_tokens"] = total_usage.get("cached_tokens", 0) + cached
-
-            calls, content_text, env_ok = _parse_chat_completion_envelope(payload)
-            if not env_ok:
-                raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
-
-            if calls:
-                if not chat_tools or finalize_without_tools:
-                    raise HTTPException(status_code=502, detail="Tool budget exceeded.")
-                assistant_msg = payload["choices"][0]["message"]
-                messages.append(
-                    {
-                        "role": "assistant",
-                        "content": assistant_msg.get("content"),
-                        "tool_calls": assistant_msg.get("tool_calls"),
-                    }
-                )
-                remaining_calls = max_calls - total_tool_calls
-                if _round >= max_rounds or remaining_calls <= 0:
-                    incomplete_budget, finalize_without_tools = True, True
-                    for call in calls:
-                        messages.append(
-                            {
-                                "role": "tool",
-                                "tool_call_id": call["call_id"],
-                                "content": json.dumps({"ok": False, "error": "Tool budget reached; finalize review."}),
-                            }
-                        )
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": "Primary-source tool call budget reached. Emit your final strict-schema JSON review now without calling tools.",
-                        }
-                    )
-                    continue
-                to_run, skipped = calls[:remaining_calls], calls[remaining_calls:]
-                total_tool_calls += len(to_run)
-                for call in to_run:
-                    tool_rem = deadline - time.monotonic()
-                    if tool_rem <= 1.0:
-                        raise HTTPException(status_code=502, detail="Review timed out during tool call.")
-                    try:
-                        tool_result = await asyncio.wait_for(
-                            asyncio.to_thread(
-                                raw_reader.execute_tool,
-                                call["name"],
-                                call["arguments"],
-                                req.raw_manifest,
-                                allowed_lpas=allowed_lpas,
-                                allow_mounted_fallback=allow_mounted_fallback,
-                                deadline=deadline,
-                            ),
-                            timeout=tool_rem,
-                        )
-                    except (asyncio.TimeoutError, TimeoutError) as exc:
-                        raise HTTPException(status_code=502, detail="Review timed out during tool call.") from exc
-                    if tool_result.get("ok"):
-                        lpa_hit = tool_result.get("lpa_code")
-                        has_ev = (call["name"] == "read_raw_page" and bool(str(tool_result.get("content") or "").strip())) or (
-                            call["name"] == "search_raw_text" and int(tool_result.get("match_count") or 0) > 0
-                        )
-                        if has_ev and isinstance(lpa_hit, str) and lpa_hit:
-                            tool_inspected_lpas.add(lpa_hit)
-                    elif tool_result.get("verification_error"):
-                        err_msg = str(tool_result.get("error") or "Primary-source verification failed during tool call.")
-                        if err_msg not in tool_verification_errors:
-                            tool_verification_errors.append(err_msg)
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call["call_id"],
-                            "content": json.dumps(tool_result, ensure_ascii=False),
-                        }
-                    )
-                for call in skipped:
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call["call_id"],
-                            "content": json.dumps({"ok": False, "error": "Skipped due to tool budget; finalize review."}),
-                        }
-                    )
-                if skipped:
-                    incomplete_budget, finalize_without_tools = True, True
-                continue
-
-            analysis_text = content_text
-            if not analysis_text:
-                raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
-            logger.info(
-                "PR #%s Vertex MaaS pass completed: model=%s effort=%s rounds=%s tool_calls=%s incomplete_budget=%s",
-                req.pr_number, model, effort, rounds_used, total_tool_calls, incomplete_budget,
-            )
-            break
-        else:
-            raise HTTPException(status_code=502, detail="Tool rounds exceeded.")
-
-    try:
-        analysis = ReviewAnalysis.model_validate_json(analysis_text)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail="Invalid upstream review.") from exc
-    return analysis, total_usage, total_tool_calls, incomplete_budget, tool_inspected_lpas, tool_verification_errors
+    raw_tc = msg.get("tool_calls")
+    if fr == "tool_calls" and isinstance(raw_tc, list) and raw_tc:
+        calls: list[dict[str, str]] = []
+        for it in raw_tc:
+            fn = it.get("function") if isinstance(it, dict) and it.get("type") == "function" else None
+            if not (isinstance(it, dict) and isinstance(it.get("id"), str) and it["id"] and isinstance(fn, dict) and isinstance(fn.get("name"), str) and fn["name"] and isinstance(fn.get("arguments"), str)):
+                return [], "", False
+            calls.append({"call_id": it["id"], "name": fn["name"], "arguments": fn["arguments"]})
+        return calls, "", True
+    if fr == "stop" and raw_tc is None and isinstance(msg.get("content"), str) and msg["content"].strip():
+        return [], msg["content"].strip("\r\n"), True
+    return [], "", False
 
 
 async def _run_model_review(
     *, key: str, model: str, effort: str, user_prompt: str, use_raw_tools: bool,
     allowed_lpas: set[str], allow_mounted_fallback: bool, req: ReviewRequest,
     max_rounds: int, max_calls: int, deadline: float,
+    provider: str = "openai", vertex_endpoint: str = "",
 ) -> tuple[ReviewAnalysis, dict[str, int], int, bool, set[str], list[str]]:
     conversation_input: list[dict[str, Any]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
     ]
+    is_vertex = provider == "vertex_maas"
+    chat_tools = (
+        [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"], "strict": t.get("strict", True)}} for t in raw_reader.RAW_TOOLS]
+        if (is_vertex and use_raw_tools) else []
+    )
     total_tool_calls, rounds_used = 0, 0
     finalize_without_tools, incomplete_budget = False, False
     tool_inspected_lpas: set[str] = set()
@@ -1321,28 +1056,34 @@ async def _run_model_review(
             if remaining <= 1.0:
                 raise HTTPException(status_code=502, detail="Review timed out during source inspection.")
 
-            body: dict[str, Any] = {
-                "model": model, "store": False, "reasoning": {"effort": effort},
-                "max_output_tokens": _max_output_tokens(),
-                "text": {"format": {"type": "json_schema", "name": "adversarial_pr_review", "strict": True, "schema": REVIEW_OUTPUT_SCHEMA}},
-                "input": conversation_input,
-            }
-            if use_raw_tools and not finalize_without_tools:
-                body["tools"] = raw_reader.RAW_TOOLS
+            if is_vertex:
+                url, auth_val = vertex_endpoint, f"Bearer {await _get_vertex_access_token(client, deadline)}"
+                body: dict[str, Any] = {"model": model, "messages": conversation_input, "max_tokens": _max_output_tokens(), "response_format": {"type": "json_schema", "json_schema": {"name": "adversarial_pr_review", "strict": True, "schema": REVIEW_OUTPUT_SCHEMA}}}
+                if effort and effort != "default":
+                    body["reasoning_effort"] = effort
+                if chat_tools and not finalize_without_tools:
+                    body["tools"] = chat_tools
+            else:
+                url, auth_val = OPENAI_RESPONSES_URL, f"Bearer {key}"
+                body = {"model": model, "store": False, "reasoning": {"effort": effort}, "max_output_tokens": _max_output_tokens(), "text": {"format": {"type": "json_schema", "name": "adversarial_pr_review", "strict": True, "schema": REVIEW_OUTPUT_SCHEMA}}, "input": conversation_input}
+                if use_raw_tools and not finalize_without_tools:
+                    body["tools"] = raw_reader.RAW_TOOLS
 
-            req_timeout = min(100.0, max(1.0, remaining))
+            req_timeout = min(100.0, max(1.0, deadline - time.monotonic()))
             try:
                 resp = await asyncio.wait_for(
-                    client.post(OPENAI_RESPONSES_URL, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, json=body, timeout=req_timeout),
+                    client.post(url, headers={"Authorization": auth_val, "Content-Type": "application/json"}, json=body, timeout=req_timeout),
                     timeout=req_timeout,
                 )
             except (httpx.TimeoutException, asyncio.TimeoutError) as exc:
                 raise HTTPException(status_code=502, detail="Upstream provider timed out.") from exc
+            except httpx.RequestError as exc:
+                raise HTTPException(status_code=502, detail="Upstream review provider connection failed.") from exc
 
             if deadline - time.monotonic() <= 0.0:
                 raise HTTPException(status_code=502, detail="Review exceeded deadline.")
             if resp.status_code >= 400:
-                logger.warning("OpenAI API error for PR #%s (model=%s): status=%s", req.pr_number, model, resp.status_code)
+                logger.warning("Upstream API error for PR #%s (provider=%s model=%s): status=%s", req.pr_number, provider, model, resp.status_code)
                 raise HTTPException(status_code=502, detail=f"Upstream review provider returned HTTP {resp.status_code}.")
 
             try:
@@ -1351,35 +1092,53 @@ async def _run_model_review(
                 raise HTTPException(status_code=502, detail="Invalid upstream response.") from exc
             if not isinstance(payload, dict):
                 raise HTTPException(status_code=502, detail="Invalid upstream response.")
-            if payload.get("status") != "completed" or payload.get("incomplete_details") is not None:
-                raise HTTPException(status_code=502, detail="Incomplete upstream response.")
-            if payload.get("error") is not None:
-                raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
 
             usage_chunk = payload.get("usage")
             if isinstance(usage_chunk, dict):
                 for uk, uv in usage_chunk.items():
                     if isinstance(uv, int) and not isinstance(uv, bool):
                         total_usage[uk] = total_usage.get(uk, 0) + uv
+                if is_vertex and isinstance(usage_chunk.get("prompt_tokens_details"), dict):
+                    cached = usage_chunk["prompt_tokens_details"].get("cached_tokens")
+                    if isinstance(cached, int) and not isinstance(cached, bool):
+                        total_usage["cached_tokens"] = total_usage.get("cached_tokens", 0) + cached
 
-            calls, env_ok = _extract_function_calls(payload)
+            if is_vertex:
+                calls, vertex_text, env_ok = _parse_chat_completion_envelope(payload)
+            else:
+                if payload.get("status") != "completed" or payload.get("incomplete_details") is not None:
+                    raise HTTPException(status_code=502, detail="Incomplete upstream response.")
+                if payload.get("error") is not None:
+                    raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
+                calls, env_ok = _extract_function_calls(payload)
+                vertex_text = ""
             if not env_ok:
                 raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
 
             if calls:
                 if not use_raw_tools or finalize_without_tools:
                     raise HTTPException(status_code=502, detail="Tool budget exceeded.")
+                if is_vertex:
+                    amsg = payload["choices"][0]["message"]
+                    replay: dict[str, Any] = {"role": "assistant", "content": amsg.get("content"), "tool_calls": amsg.get("tool_calls")}
+                    if "reasoning_content" in amsg:
+                        replay["reasoning_content"] = amsg["reasoning_content"]
+                    conversation_input.append(replay)
+                else:
+                    conversation_input.extend(payload.get("output") or [])
+
+                def _tool_out(cid: str, out_json: str) -> dict[str, Any]:
+                    return {"role": "tool", "tool_call_id": cid, "content": out_json} if is_vertex else {"type": "function_call_output", "call_id": cid, "output": out_json}
+
                 remaining_calls = max_calls - total_tool_calls
                 if _round >= max_rounds or remaining_calls <= 0:
                     incomplete_budget, finalize_without_tools = True, True
-                    conversation_input.extend(payload.get("output") or [])
                     for call in calls:
-                        conversation_input.append({"type": "function_call_output", "call_id": call["call_id"], "output": json.dumps({"ok": False, "error": "Tool budget reached; finalize review."})})
+                        conversation_input.append(_tool_out(call["call_id"], json.dumps({"ok": False, "error": "Tool budget reached; finalize review."})))
                     conversation_input.append({"role": "user", "content": "Primary-source tool call budget reached. Emit your final strict-schema JSON review now without calling tools."})
                     continue
                 to_run, skipped = calls[:remaining_calls], calls[remaining_calls:]
                 total_tool_calls += len(to_run)
-                conversation_input.extend(payload.get("output") or [])
                 for call in to_run:
                     tool_rem = deadline - time.monotonic()
                     if tool_rem <= 1.0:
@@ -1402,17 +1161,17 @@ async def _run_model_review(
                         err_msg = str(tool_result.get("error") or "Primary-source verification failed during tool call.")
                         if err_msg not in tool_verification_errors:
                             tool_verification_errors.append(err_msg)
-                    conversation_input.append({"type": "function_call_output", "call_id": call["call_id"], "output": json.dumps(tool_result, ensure_ascii=False)})
+                    conversation_input.append(_tool_out(call["call_id"], json.dumps(tool_result, ensure_ascii=False)))
                 for call in skipped:
-                    conversation_input.append({"type": "function_call_output", "call_id": call["call_id"], "output": json.dumps({"ok": False, "error": "Skipped due to tool budget; finalize review."})})
+                    conversation_input.append(_tool_out(call["call_id"], json.dumps({"ok": False, "error": "Skipped due to tool budget; finalize review."})))
                 if skipped:
                     incomplete_budget, finalize_without_tools = True, True
                 continue
 
-            analysis_text = _extract_response_text(payload)
+            analysis_text = vertex_text if is_vertex else _extract_response_text(payload)
             if not analysis_text:
                 raise HTTPException(status_code=502, detail="Invalid upstream response envelope.")
-            logger.info("PR #%s pass completed: model=%s effort=%s rounds=%s tool_calls=%s incomplete_budget=%s", req.pr_number, model, effort, rounds_used, total_tool_calls, incomplete_budget)
+            logger.info("PR #%s pass completed: provider=%s model=%s effort=%s rounds=%s tool_calls=%s incomplete_budget=%s", req.pr_number, provider, model, effort, rounds_used, total_tool_calls, incomplete_budget)
             break
         else:
             raise HTTPException(status_code=502, detail="Tool rounds exceeded.")
@@ -1434,19 +1193,17 @@ async def review_pr(request: Request) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid ReviewRequest payload: {exc}") from exc
 
-    provider = _review_provider()
-    if provider not in ("openai", "vertex_maas"):
-        raise HTTPException(status_code=503, detail=f"Unsupported REVIEW_PROVIDER: {provider}")
-
-    key = _openai_key()
-    vertex_endpoint = ""
-    if provider == "vertex_maas":
-        vertex_endpoint = _vertex_endpoint_url(_vertex_project_id(), _vertex_location())
-    elif not key or key == PLACEHOLDER_KEY:
-        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured yet in Secret Manager.")
+    base_provider, esc_provider = _review_provider(), _escalation_provider()
+    if not {base_provider, esc_provider}.issubset({"openai", "vertex_maas"}):
+        raise HTTPException(status_code=503, detail=f"Unsupported provider: {base_provider}/{esc_provider}")
 
     deadline = time.monotonic() + _review_timeout_seconds()
     model, effort, tier, routing_reason = _select_initial_model(req.changed_files)
+    initial_provider = esc_provider if tier == "escalated_direct" else base_provider
+    key = _openai_key()
+    vertex_endpoint = _vertex_endpoint_url() if "vertex_maas" in (initial_provider, esc_provider) else ""
+    if initial_provider == "openai" and (not key or key == PLACEHOLDER_KEY):
+        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured yet in Secret Manager.")
     chunk_max = _review_chunk_max_chars()
     max_chunks = _max_diff_chunks()
     truncated, blocking_notes, advisory_notes = _precheck_deterministic_blocks(req, chunk_max * max_chunks, allow_chunked_diff=False)
@@ -1532,18 +1289,12 @@ async def review_pr(request: Request) -> dict[str, Any]:
             raise HTTPException(status_code=502, detail=f"Review timed out checking sources (chunk {c_idx}/{len(chunks)}).") from exc
         chunk_ctx.append((user_prompt, use_raw_tools, chunk_lpas))
 
-        if provider == "vertex_maas":
-            c_analysis, c_usage, c_tools, c_budget, c_inspected, c_ver_errors = await _run_model_review_vertex(
-                endpoint_url=vertex_endpoint, model=model, effort=effort, user_prompt=user_prompt,
-                use_raw_tools=use_raw_tools, allowed_lpas=chunk_lpas, allow_mounted_fallback=allow_mounted_fallback,
-                req=req, max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
-            )
-        else:
-            c_analysis, c_usage, c_tools, c_budget, c_inspected, c_ver_errors = await _run_model_review(
-                key=key, model=model, effort=effort, user_prompt=user_prompt, use_raw_tools=use_raw_tools,
-                allowed_lpas=chunk_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
-                max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
-            )
+        c_analysis, c_usage, c_tools, c_budget, c_inspected, c_ver_errors = await _run_model_review(
+            key=key, model=model, effort=effort, user_prompt=user_prompt, use_raw_tools=use_raw_tools,
+            allowed_lpas=chunk_lpas, allow_mounted_fallback=allow_mounted_fallback, req=req,
+            max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
+            provider=initial_provider, vertex_endpoint=vertex_endpoint,
+        )
         _record_model(model, effort)
         for uk, uv in c_usage.items():
             total_usage[uk] = total_usage.get(uk, 0) + uv
@@ -1560,30 +1311,19 @@ async def review_pr(request: Request) -> dict[str, Any]:
     final_findings = list(pass1_all)
     fast_blockers = [f for f in pass1_all if f.severity in ("P0", "P1")]
     if _tiered_enabled() and tier == "fast" and fast_blockers:
-        if provider == "vertex_maas":
-            esc_model, esc_effort = _vertex_model(), (_vertex_reasoning_effort() or "default")
-        else:
-            esc_model, esc_effort = _escalation_model(), _escalation_reasoning_effort()
-        if esc_model != model or esc_effort != effort:
+        esc_prov, esc_model, esc_effort = _effective_escalation()
+        if esc_prov != initial_provider or esc_model != model or esc_effort != effort:
             esc_all: list[ReviewFinding] = []
             try:
                 for c_idx, (c_prompt, c_tools_on, c_lpas) in enumerate(chunk_ctx, start=1):
-                    if provider == "vertex_maas":
-                        esc_analysis, esc_usage, esc_tools, esc_budget, esc_inspected, esc_ver_errors = await _run_model_review_vertex(
-                            endpoint_url=vertex_endpoint, model=esc_model, effort=esc_effort,
-                            user_prompt=_build_escalation_prompt(c_prompt, model, fast_blockers),
-                            use_raw_tools=c_tools_on, allowed_lpas=c_lpas,
-                            allow_mounted_fallback=allow_mounted_fallback, req=req,
-                            max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
-                        )
-                    else:
-                        esc_analysis, esc_usage, esc_tools, esc_budget, esc_inspected, esc_ver_errors = await _run_model_review(
-                            key=key, model=esc_model, effort=esc_effort,
-                            user_prompt=_build_escalation_prompt(c_prompt, model, fast_blockers),
-                            use_raw_tools=c_tools_on, allowed_lpas=c_lpas,
-                            allow_mounted_fallback=allow_mounted_fallback, req=req,
-                            max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
-                        )
+                    esc_analysis, esc_usage, esc_tools, esc_budget, esc_inspected, esc_ver_errors = await _run_model_review(
+                        key=key, model=esc_model, effort=esc_effort,
+                        user_prompt=_build_escalation_prompt(c_prompt, model, fast_blockers),
+                        use_raw_tools=c_tools_on, allowed_lpas=c_lpas,
+                        allow_mounted_fallback=allow_mounted_fallback, req=req,
+                        max_rounds=max_rounds, max_calls=max_calls, deadline=deadline,
+                        provider=esc_prov, vertex_endpoint=vertex_endpoint,
+                    )
                     _record_model(esc_model, esc_effort)
                     for uk, uv in esc_usage.items():
                         total_usage[uk] = total_usage.get(uk, 0) + uv

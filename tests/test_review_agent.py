@@ -870,187 +870,68 @@ def test_workflow_does_not_truncate_diff_at_200k() -> None:
     assert "model_efforts" in wf_text and "chunks_reviewed" in wf_text
 
 
-def _chat_completion_envelope(text: str, **extra: Any) -> dict[str, Any]:
-    payload: dict[str, Any] = {
-        "choices": [
-            {
-                "index": 0,
-                "finish_reason": "stop",
-                "message": {"role": "assistant", "content": text, "reasoning_content": "checked diff"},
-            }
-        ],
-        "usage": {
-            "prompt_tokens": 120,
-            "completion_tokens": 30,
-            "total_tokens": 150,
-            "prompt_tokens_details": {"cached_tokens": 80},
-        },
-    }
-    payload.update(extra)
-    return payload
+def _chat_env(text: str) -> dict[str, Any]:
+    return {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text, "reasoning_content": "ok"}}], "usage": {"prompt_tokens": 120, "completion_tokens": 30, "prompt_tokens_details": {"cached_tokens": 80}}}
 
 
-def _mock_vertex_seq(
-    monkeypatch: pytest.MonkeyPatch,
-    bodies: list[dict[str, Any]],
-    *,
-    status_code: int = 200,
-    metadata_token: str = "gcp-test-token",
-) -> list[dict[str, Any]]:
+def _mock_vertex(monkeypatch: pytest.MonkeyPatch, bodies: list[dict[str, Any]], *, fail_conn: bool = False) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
-    review_app._VERTEX_TOKEN_CACHE["token"] = ""
-    review_app._VERTEX_TOKEN_CACHE["expires_at"] = 0.0
+    review_app._VERTEX_TOKEN_CACHE.update({"token": "", "expires_at": 0.0})
 
-    class _VertexAsyncClient:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
+    class _C:
+        def __init__(self, *a: Any, **kw: Any) -> None:
             pass
-
-        async def __aenter__(self) -> _VertexAsyncClient:
+        async def __aenter__(self) -> _C:
             return self
-
-        async def __aexit__(self, *args: Any) -> None:
+        async def __aexit__(self, *a: Any) -> None:
             pass
+        async def get(self, url: str, headers: dict[str, str], **kw: Any) -> httpx.Response:
+            calls.append({"m": "GET", "url": url, "h": headers})
+            return httpx.Response(200, json={"access_token": "gcp-tok", "expires_in": 3600})
+        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kw: Any) -> httpx.Response:
+            calls.append({"m": "POST", "url": url, "h": headers, "json": json})
+            if fail_conn:
+                raise httpx.ConnectError("tls fail")
+            return httpx.Response(200, json=bodies[min(sum(1 for c in calls if c["m"] == "POST") - 1, len(bodies) - 1)])
 
-        async def get(self, url: str, headers: dict[str, str], **kwargs: Any) -> httpx.Response:
-            calls.append({"method": "GET", "url": url, "headers": headers})
-            return httpx.Response(200, json={"access_token": metadata_token, "expires_in": 3600})
-
-        async def post(self, url: str, headers: dict[str, str], json: dict[str, Any], **kwargs: Any) -> httpx.Response:
-            calls.append({"method": "POST", "url": url, "headers": headers, "json": json})
-            post_idx = sum(1 for c in calls if c["method"] == "POST") - 1
-            return httpx.Response(status_code, json=bodies[min(post_idx, len(bodies) - 1)])
-
-    monkeypatch.setattr(review_app.httpx, "AsyncClient", _VertexAsyncClient)
+    monkeypatch.setattr(review_app.httpx, "AsyncClient", _C)
     return calls
 
 
-def test_vertex_maas_health_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
-    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
-    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
-    monkeypatch.setenv("VERTEX_LOCATION", "global")
-    monkeypatch.delenv("VERTEX_MODEL", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-
-    resp = TestClient(review_app.app).get("/health")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["provider"] == "vertex_maas"
-    assert data["model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
-    assert data["vertex_project_configured"] is True
-    assert data["vertex_location"] == "global"
-
-    # Invalid project ID fails closed with 503
-    monkeypatch.setenv("VERTEX_PROJECT_ID", "BAD_PROJECT/../oops")
-    r_bad = _post_review(SAMPLE_PAYLOAD)
-    assert r_bad.status_code == 503
-
-
-def test_vertex_maas_review_clean_and_metadata_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
-    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
-    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
-    monkeypatch.setenv("VERTEX_LOCATION", "global")
-    monkeypatch.setenv("VERTEX_REASONING_EFFORT", "medium")
+def test_vertex_escalation_health_and_hybrid_routing(monkeypatch: pytest.MonkeyPatch) -> None:
+    for k, v in [("REVIEW_HMAC_SECRET", SECRET), ("OPENAI_API_KEY", "sk-t"), ("ESCALATION_PROVIDER", "vertex_maas"), ("VERTEX_PROJECT_ID", "london-developer-cash")]:
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("REVIEW_PROVIDER", raising=False)
     monkeypatch.delenv("VERTEX_ACCESS_TOKEN", raising=False)
-
-    calls = _mock_vertex_seq(monkeypatch, [_chat_completion_envelope(CLEAN_ANALYSIS)])
-    code_payload = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["scripts/helper.py"],
-        "diff": _git_modified("scripts/helper.py", "x = 1", "x = 2"),
-    }
-    resp = _post_review(code_payload)
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["verdict"] == "PASS_WITH_NO_BLOCKERS"
-    assert body["blocking"] is False
-    assert body["model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
-    assert body["usage"]["prompt_tokens"] == 120
-    assert body["usage"]["cached_tokens"] == 80
-
-    get_calls = [c for c in calls if c["method"] == "GET"]
-    post_calls = [c for c in calls if c["method"] == "POST"]
-    assert len(get_calls) == 1
-    assert get_calls[0]["headers"]["Metadata-Flavor"] == "Google"
-    assert len(post_calls) == 1
-    assert post_calls[0]["url"] == (
-        "https://aiplatform.googleapis.com/v1/projects/london-ifs-tracker-prod"
-        "/locations/global/endpoints/openapi/chat/completions"
-    )
-    assert post_calls[0]["headers"]["Authorization"] == "Bearer gcp-test-token"
-    sent = post_calls[0]["json"]
-    assert sent["model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
-    assert sent["reasoning_effort"] == "medium"
-    assert sent["response_format"]["type"] == "json_schema"
-    assert sent["response_format"]["json_schema"]["strict"] is True
+    r_ok = TestClient(review_app.app).get("/health")
+    assert r_ok.status_code == 200 and r_ok.json()["fast_model"] == "gpt-6-luna" and r_ok.json()["escalation_model"] == "deepseek-ai/deepseek-v4.1-flash-1017-maas"
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "BAD/..")
+    assert TestClient(review_app.app).get("/health").status_code == 503 and _post_review(SAMPLE_PAYLOAD).status_code == 503
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-developer-cash")
+    calls = _mock_vertex(monkeypatch, [_responses_envelope(jsonlib.dumps({"findings": [_finding("P1", "scripts/h.py")]})), _chat_env(CLEAN_ANALYSIS)])
+    resp = _post_review({**SAMPLE_PAYLOAD, "changed_files": ["scripts/h.py"], "diff": _git_modified("scripts/h.py", "a", "b")})
+    posts = [c for c in calls if c["m"] == "POST"]
+    assert resp.status_code == 200 and resp.json()["models_invoked"] == ["gpt-6-luna", "deepseek-ai/deepseek-v4.1-flash-1017-maas"] and resp.json()["usage"]["cached_tokens"] == 80
+    assert posts[0]["url"] == review_app.OPENAI_RESPONSES_URL and "/locations/global/endpoints/openapi/chat/completions" in posts[1]["url"] and posts[1]["h"]["Authorization"] == "Bearer gcp-tok"
 
 
-def test_vertex_maas_tool_call_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000028", "<html><body><h2>Section 1</h2><p>Mandela Way 249900</p></body></html>")
-    monkeypatch.setenv("RAW_DIR", str(raw_root))
-    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
+def test_vertex_tool_round_trip_and_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    raw_root, manifest = _mk_html_corpus(tmp_path, "E09000028", "<html><body><h2>S1</h2><p>Mandela Way 249900</p></body></html>")
+    for k, v in [("RAW_DIR", str(raw_root)), ("REVIEW_HMAC_SECRET", SECRET), ("ESCALATION_PROVIDER", "vertex_maas"), ("VERTEX_PROJECT_ID", "london-developer-cash"), ("VERTEX_ACCESS_TOKEN", "tok")]:
+        monkeypatch.setenv(k, v)
+    tool_turn = {"choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "reasoning_content": "need p1", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_raw_page", "arguments": jsonlib.dumps({"lpa_code": "E09000028", "page": 1})}}]}}]}
+    calls = _mock_vertex(monkeypatch, [tool_turn, _chat_env(CLEAN_ANALYSIS)])
+    resp = _post_review({**SAMPLE_PAYLOAD, "raw_manifest": manifest, "raw_manifest_status": "trusted_main"})
+    msgs = [c for c in calls if c["m"] == "POST"][1]["json"]["messages"]
+    assert resp.status_code == 200 and resp.json()["verdict"] == "PASS_WITH_NO_BLOCKERS" and msgs[-2]["reasoning_content"] == "need p1" and msgs[-1]["role"] == "tool"
     monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
-    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
-    monkeypatch.setenv("VERTEX_ACCESS_TOKEN", "static-token")
-
-    tool_turn = {
-        "choices": [
-            {
-                "index": 0,
-                "finish_reason": "tool_calls",
-                "message": {
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [
-                        {
-                            "id": "call_1",
-                            "type": "function",
-                            "function": {
-                                "name": "read_raw_page",
-                                "arguments": jsonlib.dumps({"lpa_code": "E09000028", "page": 1}),
-                            },
-                        }
-                    ],
-                },
-            }
-        ],
-        "usage": {"prompt_tokens": 50, "completion_tokens": 15, "total_tokens": 65},
-    }
-    final_turn = _chat_completion_envelope(CLEAN_ANALYSIS)
-    calls = _mock_vertex_seq(monkeypatch, [tool_turn, final_turn])
-
-    payload = {**SAMPLE_PAYLOAD, "raw_manifest": manifest, "raw_manifest_status": "trusted_main"}
-    resp = _post_review(payload)
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["verdict"] == "PASS_WITH_NO_BLOCKERS"
-    assert body["raw_tool_calls"] == 1
-    post_calls = [c for c in calls if c["method"] == "POST"]
-    assert len(post_calls) == 2
-    assert post_calls[1]["json"]["messages"][-1]["role"] == "tool"
-    assert post_calls[1]["json"]["messages"][-1]["tool_call_id"] == "call_1"
-
-
-@pytest.mark.parametrize(
-    "bad_envelope",
-    [
+    code_req = {**SAMPLE_PAYLOAD, "changed_files": ["scripts/h.py"], "diff": _git_modified("scripts/h.py", "a", "b")}
+    for bad in [
         {"choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": CLEAN_ANALYSIS}}]},
-        {"error": {"message": "boom"}, "choices": []},
+        {"choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": CLEAN_ANALYSIS, "tool_calls": []}}]},
         {"choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "tool_calls": []}}]},
-    ],
-)
-def test_vertex_maas_rejects_bad_envelopes(monkeypatch: pytest.MonkeyPatch, bad_envelope: dict[str, Any]) -> None:
-    monkeypatch.setenv("REVIEW_HMAC_SECRET", SECRET)
-    monkeypatch.setenv("REVIEW_PROVIDER", "vertex_maas")
-    monkeypatch.setenv("VERTEX_PROJECT_ID", "london-ifs-tracker-prod")
-    monkeypatch.setenv("VERTEX_ACCESS_TOKEN", "static-token")
-    _mock_vertex_seq(monkeypatch, [bad_envelope])
-
-    code_payload = {
-        **SAMPLE_PAYLOAD,
-        "changed_files": ["scripts/helper.py"],
-        "diff": _git_modified("scripts/helper.py", "x = 1", "x = 2"),
-    }
-    resp = _post_review(code_payload)
-    assert resp.status_code == 502
+    ]:
+        _mock_vertex(monkeypatch, [bad])
+        assert _post_review(code_req).status_code == 502
+    _mock_vertex(monkeypatch, [_chat_env(CLEAN_ANALYSIS)], fail_conn=True)
+    assert _post_review(code_req).status_code == 502

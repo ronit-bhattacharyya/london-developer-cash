@@ -26,15 +26,13 @@ Primary council IFS documents (PDF, DOCX, HTML) are stored in the private Cloud 
 Use a dedicated Cloud Run runtime service account with minimal permissions:
 - **Cloud Storage:** `roles/storage.objectViewer` scoped strictly to `gs://london-developer-cash-ifs-raw` (read-only; no object create/delete/admin permissions).
 - **Secret Manager:** `roles/secretmanager.secretAccessor` scoped strictly to:
+  - `openai-api-key` → mounted as `OPENAI_API_KEY` (only when `openai` is used)
   - `review-hmac-secret` → mounted as `REVIEW_HMAC_SECRET`
-  - *(only when `REVIEW_PROVIDER=openai`)* `openai-api-key` → mounted as `OPENAI_API_KEY`
-- **Vertex AI MaaS (`REVIEW_PROVIDER=vertex_maas`, recommended):**
-  - Grant `roles/aiplatform.user` to the dedicated Cloud Run runtime service account on `<PROJECT_ID>`.
-  - No external LLM API key secret is needed — `review_agent` acquires short-lived bearer tokens from the GCE metadata server (`Metadata-Flavor: Google`) and calls the OpenAI-compatible Vertex AI endpoint `https://aiplatform.googleapis.com/v1/projects/<PROJECT_ID>/locations/global/endpoints/openapi/chat/completions`.
+- **Vertex AI MaaS (`ESCALATION_PROVIDER=vertex_maas` or `REVIEW_PROVIDER=vertex_maas`):** grant `roles/aiplatform.user` to the runtime SA (uses GCE metadata tokens; calls `https://aiplatform.googleapis.com/v1/projects/<PROJECT_ID>/locations/global/endpoints/openapi/chat/completions`).
 - **No GitHub credentials** are stored in the Cloud Run service.
 - **No public unauthenticated bypass** of request signing: every `POST /review` request requires a valid `X-Review-Signature: sha256=...` HMAC-SHA256 signature computed over the raw JSON body.
 
-Example out-of-band Cloud Run deployment flags using **DeepSeek-V4.1-Flash on Vertex AI MaaS** (for operator use only; **do not run automatically from CI or code PRs**):
+Example out-of-band Cloud Run deployment flags (for operator use only; **do not run automatically from CI or code PRs**):
 
 ```bash
 gcloud run deploy pr-review-agent \
@@ -44,7 +42,7 @@ gcloud run deploy pr-review-agent \
   --service-account=<REVIEWER_SA_EMAIL> \
   --add-volume=name=raw-ifs,type=cloud-storage,bucket=london-developer-cash-ifs-raw,readonly=true \
   --add-volume-mount=volume=raw-ifs,mount-path=/raw \
-  --update-env-vars=RAW_DIR=/raw,RAW_REQUIRE_MOUNT=true,REVIEW_PROVIDER=vertex_maas,VERTEX_PROJECT_ID=<PROJECT_ID>,VERTEX_LOCATION=global,VERTEX_MODEL=deepseek-ai/deepseek-v4.1-flash-1017-maas,REVIEW_CHUNK_MAX_CHARS=100000,MAX_DIFF_CHUNKS=20 \
+  --update-env-vars=RAW_DIR=/raw,RAW_REQUIRE_MOUNT=true,TIERED_REVIEW_ENABLED=true,OPENAI_FAST_MODEL=gpt-6-luna,OPENAI_FAST_REASONING_EFFORT=high,ESCALATION_PROVIDER=vertex_maas,VERTEX_PROJECT_ID=<PROJECT_ID>,VERTEX_LOCATION=global,VERTEX_MODEL=deepseek-ai/deepseek-v4.1-flash-1017-maas,REVIEW_CHUNK_MAX_CHARS=100000,MAX_DIFF_CHUNKS=20 \
   --quiet
 ```
 
@@ -52,17 +50,15 @@ gcloud run deploy pr-review-agent \
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
-| `REVIEW_PROVIDER` | `openai` | `openai` (Responses API) or `vertex_maas` (OpenAI-compatible Chat Completions on Vertex AI) |
-| `VERTEX_PROJECT_ID` | *(unset)* | Required GCP project ID when `REVIEW_PROVIDER=vertex_maas` |
-| `VERTEX_LOCATION` | `global` | Vertex AI MaaS location (`global` or region like `europe-west2`) |
-| `VERTEX_MODEL` | `deepseek-ai/deepseek-v4.1-flash-1017-maas` | Primary Vertex AI MaaS model ID |
-| `VERTEX_FAST_MODEL` | *(same as `VERTEX_MODEL`)* | Optional pass-1 Vertex AI model; when equal to `VERTEX_MODEL`, runs single-model mode |
-| `VERTEX_REASONING_EFFORT` | *(unset)* | Optional `low` / `medium` / `high` sent when explicitly configured |
-| `TIERED_REVIEW_ENABLED` | `true` | Enables Luna → Terra routing and escalation (OpenAI mode) or `VERTEX_FAST_MODEL` → `VERTEX_MODEL` |
-| `OPENAI_FAST_MODEL` | `gpt-6-luna` | Pass-1 model for ordinary PRs (OpenAI mode) |
-| `OPENAI_FAST_REASONING_EFFORT` | `high` | Reasoning effort for ordinary PRs (OpenAI mode) |
-| `OPENAI_ESCALATION_MODEL` | `gpt-6.1-terra` | Direct model for data, security/control, and legal/sensitive PRs; escalation adjudicator on P0/P1 findings (OpenAI mode) |
-| `OPENAI_ESCALATION_REASONING_EFFORT` | `medium` | Reasoning effort for escalation model (OpenAI mode) |
+| `REVIEW_PROVIDER` | `openai` | Pass-1 / single-tier provider (`openai` or `vertex_maas`) |
+| `ESCALATION_PROVIDER` | *(same as `REVIEW_PROVIDER`)* | Escalation provider (`openai` or `vertex_maas`) |
+| `VERTEX_PROJECT_ID` / `VERTEX_LOCATION` | *(unset)* / `global` | GCP project ID & location for Vertex AI MaaS |
+| `VERTEX_MODEL` / `VERTEX_REASONING_EFFORT` | `deepseek-ai/deepseek-v4.1-flash-1017-maas` / *(unset)* | Vertex AI MaaS model ID & optional effort |
+| `TIERED_REVIEW_ENABLED` | `true` | Enables Luna → Sol routing and escalation |
+| `OPENAI_FAST_MODEL` | `gpt-6-luna` | Pass-1 model for ordinary PRs |
+| `OPENAI_FAST_REASONING_EFFORT` | `high` | Reasoning effort for ordinary PRs |
+| `OPENAI_ESCALATION_MODEL` | `gpt-6.1-terra` | Direct model for data, security/control, and legal/sensitive PRs; escalation adjudicator on P0/P1 findings |
+| `OPENAI_ESCALATION_REASONING_EFFORT` | `medium` | Reasoning effort for Sol |
 | `REVIEW_CHUNK_MAX_CHARS` | `100000` | Maximum characters per lossless diff chunk |
 | `MAX_DIFF_CHUNKS` | `20` | Hard cap on chunk count (fails closed if exceeded) |
 | `REVIEW_TIMEOUT_SECONDS` | `240` | Wall-clock deadline across extraction, tool calls, and model calls |
