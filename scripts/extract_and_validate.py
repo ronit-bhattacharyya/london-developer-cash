@@ -848,7 +848,13 @@ def validate_record(
 
             if "all" in page_map:
                 anchor = str(pnum).strip()
-                page_text = str(page_map[anchor]) if anchor in page_map else str(page_map["all"])
+                if anchor in page_map:
+                    page_text = str(page_map[anchor])
+                elif ft == "html" and (len(page_map) > 1 or not anchor.isdigit()):
+                    emit_audit(f"[H1.2] {path}: cited HTML anchor '{anchor}' not found in source document")
+                    return
+                else:
+                    page_text = str(page_map["all"])
             else:
                 p_ints = _parse_cited_page_numbers(pnum)
                 if not p_ints:
