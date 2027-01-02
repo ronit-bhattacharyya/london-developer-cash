@@ -98,7 +98,7 @@ def test_child_process_cannot_inherit_promotion_lock_authority(tmp_path):
     assert "active promotion_lock" in result.stderr
 
 
-def test_forked_child_cannot_inherit_promotion_lock_authority(tmp_path):
+def test_forked_child_cannot_inherit_or_release_promotion_lock(tmp_path):
     if not hasattr(os, "fork"):
         pytest.skip("Fork is unavailable on this platform")
 
@@ -108,9 +108,11 @@ def test_forked_child_cannot_inherit_promotion_lock_authority(tmp_path):
             try:
                 publication._require_promotion_lock(tmp_path)
             except RuntimeError:
-                os._exit(0)
-            os._exit(1)
+                raise SystemExit(0) from None
+            raise SystemExit(1)
         _, wait_status = os.waitpid(child_pid, 0)
+        assert (tmp_path / ".lcc-promotion.lock").is_dir()
+        publication._require_promotion_lock(tmp_path)
 
     assert os.WIFEXITED(wait_status)
     assert os.WEXITSTATUS(wait_status) == 0

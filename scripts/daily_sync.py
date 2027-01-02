@@ -30,6 +30,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import urllib.request
 import uuid
 from collections import Counter
@@ -82,6 +83,26 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 RAW_DOC_EXTENSIONS = (".pdf", ".docx", ".html", ".xlsx", ".csv")
 EXPECTED_LPAS = frozenset(f"E090000{i:02d}" for i in range(1, 34)) | {"MDC-OPDC", "MDC-LLDC"}
 GOLDEN_SHA256 = "36ab6351422d03d769af6c06fb0889b98490057090f84360618872bad854ae28"
+
+
+def _normalized_database_name(name: str) -> str:
+    normalized = unicodedata.normalize("NFKC", name).casefold()
+    return normalized.rstrip(" .") if os.name == "nt" else normalized
+
+
+def _staging_database_name() -> str:
+    """Choose a stage filename distinct from every configured production DB."""
+    live_names = {_normalized_database_name("lcc_search.db")}
+    if configured_db := os.environ.get("LCC_DB_PATH"):
+        live_names.add(_normalized_database_name(Path(configured_db).name))
+
+    candidate = "lcc_search.staging.db"
+    if _normalized_database_name(candidate) not in live_names:
+        return candidate
+    while True:
+        candidate = f"lcc_search.staging.{uuid.uuid4().hex}.db"
+        if _normalized_database_name(candidate) not in live_names:
+            return candidate
 
 
 def has_downloaded_raw_files(raw_dir: Path) -> bool:
@@ -683,7 +704,8 @@ def main() -> int:
         reject_redirected_input(staging_out_dir)
     else:
         staging_out_dir = data_dir
-    staging_artifact = staging_out_dir / "lcc_search.staging.db"
+    staging_db_name = _staging_database_name()
+    staging_artifact = staging_out_dir / staging_db_name
     prod_db = REPO_ROOT / "data" / "lcc_search.db"
     changelog_path = REPO_ROOT / "data" / "daily_changelog.json"
     pending_changelog_path = data_dir / ".daily_changelog.pending.json"
@@ -756,7 +778,7 @@ def main() -> int:
                 if item.is_file():
                     item.chmod(item.stat().st_mode & ~0o222)
         captured_digest = snapshot_digest(inputs, snapshot)
-        staging_db = snapshot / "lcc_search.staging.db"
+        staging_db = snapshot / staging_db_name
         staging_report = snapshot / "eval_report.json"
         promotion_id = uuid.uuid4().hex
 

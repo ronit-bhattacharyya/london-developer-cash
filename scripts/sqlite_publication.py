@@ -19,6 +19,7 @@ _ACTIVE_PROMOTION_LOCKS: contextvars.ContextVar[tuple[int, frozenset[Path]]] = c
 @contextlib.contextmanager
 def promotion_lock(data_dir: Path) -> Iterator[None]:
     """Serialize canonical and configured production writers in this process."""
+    lock_owner_pid = os.getpid()
     lock_dirs = {data_dir.resolve()}
     if configured_db := os.environ.get("LCC_DB_PATH"):
         lock_dirs.add(Path(configured_db).resolve().parent)
@@ -44,8 +45,11 @@ def promotion_lock(data_dir: Path) -> Iterator[None]:
         finally:
             _ACTIVE_PROMOTION_LOCKS.reset(token)
     finally:
-        for lock in reversed(created):
-            lock.rmdir()
+        # A fork inherits the context-manager stack, including `created`. Only
+        # the process that made the directories may remove the parent's locks.
+        if os.getpid() == lock_owner_pid:
+            for lock in reversed(created):
+                lock.rmdir()
 
 
 def _require_promotion_lock(data_dir: Path) -> None:

@@ -441,6 +441,9 @@ def _replace_staged_index(
             target_directory = os.open(target_path.parent, directory_flags)
             try:
                 _reject_unsafe_database_replacement_at(target_directory, target_path.name)
+                # An SQLite writer creates the main entry before its sidecars.
+                # If one races this check, the no-replace link below fails on
+                # that entry instead of pairing its WAL or journal with ours.
                 descriptor_dir = Path("/proc/self/fd" if sys.platform.startswith("linux") else "/dev/fd")
                 if not descriptor_dir.is_dir():
                     raise RuntimeError("Safe staged-file publication requires descriptor-based hard links.")
@@ -573,6 +576,9 @@ def _windows_replace_in_pinned_directory(
         )
         if current_destination_identity != destination_identity:
             raise ValueError("Destination directory changed before publication.")
+        # The native rename below is no-replace. A concurrent SQLite writer
+        # must create the main entry before any sidecar, so it makes the rename
+        # fail rather than pairing its WAL or journal with this staged file.
         _reject_unsafe_database_replacement(target_path)
 
         encoded_name = target_path.name.encode("utf-16le")

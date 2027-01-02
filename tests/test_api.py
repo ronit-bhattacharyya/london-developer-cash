@@ -320,6 +320,7 @@ def test_build_index_does_not_overwrite_target_created_after_final_check(
         source: str | os.PathLike[str], destination: str | os.PathLike[str], **kwargs: object
     ) -> None:
         target.write_bytes(b"concurrent database")
+        Path(f"{target}-wal").write_bytes(b"concurrent writer WAL")
         real_link(source, destination, **kwargs)
 
     monkeypatch.setattr(retrieval_engine, "_populate_index", build_stub)
@@ -328,6 +329,7 @@ def test_build_index_does_not_overwrite_target_created_after_final_check(
         retrieval_engine.build_index(tmp_path, tmp_path / "lpas.csv", tmp_path / "hotspots.json", target)
 
     assert target.read_bytes() == b"concurrent database"
+    assert Path(f"{target}-wal").read_bytes() == b"concurrent writer WAL"
 
 
 def test_build_index_does_not_publish_replaced_staged_name(

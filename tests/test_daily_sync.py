@@ -26,6 +26,17 @@ class _DummyHeadResponse:
         return None
 
 
+def test_staging_database_name_avoids_configured_live_database_basename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LCC_DB_PATH", str(tmp_path / "live" / "lcc_search.staging.db"))
+    first_stage_name = daily_sync._staging_database_name()
+    assert first_stage_name != "lcc_search.staging.db"
+
+    monkeypatch.setenv("LCC_DB_PATH", str(tmp_path / "live" / first_stage_name))
+    assert daily_sync._staging_database_name() != first_stage_name
+
+
 def test_h5_1_check_remote_headers_preserves_sha256_and_local_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
