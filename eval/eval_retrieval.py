@@ -21,6 +21,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 # Allow running from repo root or eval/
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -62,7 +63,7 @@ def _evaluate_quarantine_references(cases: list[dict]) -> tuple[dict, list[dict]
         try:
             for case in refs:
                 expected = set(case["shadow_expected_pot_ids"])
-                opts = {key: case.get(key) for key in ("borough", "funding_stream", "category", "max_clawback_months", "max_hotspot_dist_m")}
+                opts: dict[str, Any] = {key: case.get(key) for key in ("borough", "funding_stream", "category", "max_clawback_months", "max_hotspot_dist_m")}
                 opts.update(query=case["query"], top_k=5)
                 hidden = True
                 if case.get("shadow_status"):
