@@ -21,6 +21,7 @@ COPY scripts/sqlite_publication.py ./scripts/sqlite_publication.py
 COPY scripts/retrieval_engine.py ./scripts/retrieval_engine.py
 COPY scripts/publication_provenance.py ./scripts/publication_provenance.py
 COPY web/standalone.html ./web/standalone.html
+COPY config/london_lpa_boundaries.geojson ./config/london_lpa_boundaries.geojson
 COPY data/lcc_search.db ./data/lcc_search.db
 COPY data/daily_changelog.json ./data/daily_changelog.json
 COPY data/foi_drafts ./data/foi_drafts
