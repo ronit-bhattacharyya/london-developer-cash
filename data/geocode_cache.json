@@ -45,18 +45,6 @@
     "source": "nominatim+postcodes.io",
     "ward": "Langbourn"
   },
-  "nom:E09000001:moorgate, city of london, london, uk": {
-    "admin_district": "City of London",
-    "class": "place",
-    "display_name": "Moorgate, City of London, Greater London, England, EC2Y 5JA, United Kingdom",
-    "lat": 51.517412,
-    "lon": -0.088764,
-    "postcode": "EC2M 6SA",
-    "source": "nominatim+postcodes.io",
-    "type": "quarter",
-    "validation_rules_version": 2,
-    "ward": "Coleman Street"
-  },
   "nom:E09000001:museum of london rotunda highways, city of london, london, uk": null,
   "nom:E09000001:st paul's gyratory greyfriars square, city of london, london, uk": null,
   "nom:E09000001:west smithfield and charterhouse street, city of london, london, uk": null,
@@ -98,14 +86,11 @@
     "reason": "district_mismatch:None",
     "rejected": true
   },
-  "nom:E09000008:270r connecting kenley godstone road - public realm, croydon, london, uk": null,
-  "nom:E09000008:299 kenley highway, croydon, london, uk": null,
   "nom:E09000008:305 lloyd park coombe road walking and, croydon, london, uk": null,
   "nom:E09000008:363 cil - pampisford road purley - road safety issues, croydon, london, uk": null,
   "nom:E09000008:367 cil - portland road clifford road, croydon, london, uk": null,
   "nom:E09000008:380 cil lmp - road safety education, croydon, london, uk": null,
   "nom:E09000008:404 cil highways capital, croydon, london, uk": null,
-  "nom:E09000010:new southgate station palmers green cycling route, enfield, london, uk": null,
   "nom:E09000011:former connaught morris walk and maryon road & grove estates, greenwich, london, uk": null,
   "nom:E09000011:gmv phases 3 4 and 5 peartree way, greenwich, london, uk": null,
   "nom:E09000011:greenwich peninsula, greenwich, london, uk": {
@@ -161,20 +146,7 @@
     "source": "nominatim+postcodes.io",
     "ward": "St Andrew's"
   },
-  "nom:E09000017:grand union canal quiet way between printing house lane and station road hayes, hillingdon, london, uk": null,
-  "nom:E09000017:to road safety & cycle provision at stockley roundabout, hillingdon, london, uk": null,
-  "nom:E09000017:to road safety and cycle provision at stockley road roundabout hillingdon, hillingdon, london, uk": null,
-  "nom:E09000017:to the grand union canal towpath in hayes. printing house lane to station road, hillingdon, london, uk": null,
   "nom:E09000018:a4 ealing road junction, hounslow, london, uk": null,
-  "nom:E09000018:brentford high street, hounslow, london, uk": {
-    "candidate_count": 5,
-    "class": "highway",
-    "display_name": "Brentford High Street, London Borough of Hounslow, Greater London, England, TW8 0BD, United Kingdom",
-    "max_spread_m": 1025.9,
-    "reason": "ambiguous_intra_borough_match",
-    "rejected": true,
-    "type": "primary"
-  },
   "nom:E09000020:bassett road, kensington and chelsea, london, uk": {
     "admin_district": "Kensington and Chelsea",
     "display_name": "Bassett Road, Silchester Estate, North Kensington, Royal Borough of Kensington and Chelsea, Greater London, England, W10 6LB, United Kingdom",
@@ -212,13 +184,10 @@
     "source": "nominatim+postcodes.io",
     "ward": "Surbiton Hill"
   },
-  "nom:E09000021:kingston town centre highways renegeration - hostile vehicle mitigation, kingston upon thames, london, uk": null,
   "nom:E09000021:kingston town centre highways renegeration, kingston upon thames, london, uk": null,
   "nom:E09000021:nw 5 cambridge road gocycle, kingston upon thames, london, uk": null,
   "nom:E09000021:seething wells highway, kingston upon thames, london, uk": null,
   "nom:E09000026:ekota academy active at goodmayes, redbridge, london, uk": null,
-  "nom:E09000027:richmond town centre, richmond upon thames, london, uk": null,
-  "nom:E09000027:school streets part rces, richmond upon thames, london, uk": null,
   "nom:E09000028:elephant & castle, southwark, london, uk": {
     "admin_district": "Southwark",
     "display_name": "Elephant & Castle, Elephant and Castle, London Borough of Southwark, Greater London, England, SE1 6BN, United Kingdom",
@@ -241,21 +210,6 @@
     "source": "nominatim+postcodes.io",
     "ward": "Faraday"
   },
-  "nom:E09000030:bigland street and walburg street, tower hamlets, london, uk": null,
-  "nom:E09000030:blackwall way, tower hamlets, london, uk": {
-    "candidate_count": 5,
-    "class": "highway",
-    "display_name": "Blackwall Way, Blackwall, London Borough of Tower Hamlets, Greater London, England, E14 9FN, United Kingdom",
-    "max_spread_m": 615.3,
-    "reason": "ambiguous_intra_borough_match",
-    "rejected": true,
-    "type": "residential"
-  },
-  "nom:E09000030:cycle station hubs, tower hamlets, london, uk": null,
-  "nom:E09000030:mayer parry bridge, tower hamlets, london, uk": null,
-  "nom:E09000030:new walking and cycling plan and a road safety plan to support the transport strategy update, tower hamlets, london, uk": null,
-  "nom:E09000030:school super zone, tower hamlets, london, uk": null,
-  "nom:E09000030:to road safety chrisp street and morris road corridor, tower hamlets, london, uk": null,
   "nom:E09000031:forest rd, waltham forest, london, uk": {
     "admin_district": "Waltham Forest",
     "display_name": "Forest Road, Upper Walthamstow, Hale End, London Borough of Waltham Forest, Greater London, England, E17 3UD, United Kingdom",
@@ -316,10 +270,6 @@
     "ward": "St Mary's"
   },
   "nom:E09000032:wandsworth town centre, wandsworth, london, uk": null,
-  "nom:E09000033:grosvenor square public realm, westminster, london, uk": null,
-  "nom:E09000033:sackville street and vigo street public realm, westminster, london, uk": null,
-  "nom:E09000033:soho square replacement paths, westminster, london, uk": null,
-  "nom:E09000033:terminus place pedestrian safety, westminster, london, uk": null,
   "nom:MDC-OPDC:harlesden canalside grand union canal, london, uk": null,
   "nom:MDC-OPDC:north acton gyratory, london, uk": null,
   "nom:MDC-OPDC:north acton playing field and acton cemetery, london, uk": null,
@@ -338,7 +288,6 @@
   "nom:MDC-OPDC:victoria road and old oak lane north acton, london, uk": null,
   "nom:MDC-OPDC:victoria road old oak mile, london, uk": null,
   "nom:MDC-OPDC:wesley estate park royal industrial cpz, london, uk": null,
-  "ovp:E09000001:st paul's|greyfriars square": null,
   "ovp:E09000005:willesden lane|cavendish road|the avenue": {
     "admin_district": "Brent",
     "class": "highway",
@@ -502,60 +451,15 @@
     "postcode": "SW18 1AY",
     "ward": "St Mary's"
   },
-  "rev:51.4830,-0.3087": {
-    "admin_district": "Hounslow",
-    "postcode": "TW8 8EW",
-    "ward": "Syon & Brentford Lock"
-  },
   "rev:51.4832,-0.0859": {
     "admin_district": "Southwark",
     "postcode": "SE5 0PX",
     "ward": "Faraday"
   },
-  "rev:51.4835,-0.3062": {
-    "admin_district": "Hounslow",
-    "postcode": "TW8 0JG",
-    "ward": "Brentford West"
-  },
-  "rev:51.4850,-0.3015": {
-    "admin_district": "Hounslow",
-    "postcode": "TW8 0JQ",
-    "ward": "Brentford West"
-  },
-  "rev:51.4858,-0.2993": {
-    "admin_district": "Hounslow",
-    "postcode": "TW8 0JS",
-    "ward": "Brentford East"
-  },
-  "rev:51.4870,-0.2953": {
-    "admin_district": "Hounslow",
-    "postcode": "TW8 0BD",
-    "ward": "Brentford East"
-  },
-  "rev:51.4925,-0.2289": {
-    "admin_district": "Hammersmith and Fulham",
-    "postcode": "W6 9XB",
-    "ward": "Hammersmith Broadway"
-  },
-  "rev:51.4925,-0.2298": {
-    "admin_district": "Hammersmith and Fulham",
-    "postcode": "W6 9JG",
-    "ward": "Hammersmith Broadway"
-  },
-  "rev:51.4926,-0.2285": {
-    "admin_district": "Hammersmith and Fulham",
-    "postcode": "W6 9HY",
-    "ward": "Hammersmith Broadway"
-  },
   "rev:51.4929,-0.2253": {
     "admin_district": "Hammersmith and Fulham",
     "postcode": "W6 0QA",
     "ward": "Hammersmith Broadway"
-  },
-  "rev:51.4934,-0.2450": {
-    "admin_district": "Hounslow",
-    "postcode": "W4 1TH",
-    "ward": "Chiswick Homefields"
   },
   "rev:51.4949,-0.1006": {
     "admin_district": "Southwark",
@@ -563,31 +467,6 @@
     "ward": "North Walworth"
   },
   "rev:51.4980,0.0039": null,
-  "rev:51.5060,-0.0062": {
-    "admin_district": "Tower Hamlets",
-    "postcode": "E14 9EH",
-    "ward": "Blackwall & Cubitt Town"
-  },
-  "rev:51.5076,-0.0057": {
-    "admin_district": "Tower Hamlets",
-    "postcode": "E14 9FN",
-    "ward": "Blackwall & Cubitt Town"
-  },
-  "rev:51.5084,-0.0036": {
-    "admin_district": "Tower Hamlets",
-    "postcode": "E14 2DP",
-    "ward": "Blackwall & Cubitt Town"
-  },
-  "rev:51.5095,-0.0011": {
-    "admin_district": "Tower Hamlets",
-    "postcode": "E14 9GN",
-    "ward": "Blackwall & Cubitt Town"
-  },
-  "rev:51.5098,0.0004": {
-    "admin_district": "Tower Hamlets",
-    "postcode": "E14 9QS",
-    "ward": "Blackwall & Cubitt Town"
-  },
   "rev:51.5107,-0.0861": {
     "admin_district": "City of London",
     "nearest_distance_m": 1.73,
@@ -661,11 +540,6 @@
     "source": "postcodes.io POST /postcodes reverse, latitude=51.5159, longitude=-0.0824",
     "verified_at_utc": "2027-01-01T22:40:29Z",
     "ward": "Cornhill"
-  },
-  "rev:51.5174,-0.0888": {
-    "admin_district": "City of London",
-    "postcode": "EC2M 6SA",
-    "ward": "Coleman Street"
   },
   "rev:51.5181,-0.2143": {
     "admin_district": "Kensington and Chelsea",
