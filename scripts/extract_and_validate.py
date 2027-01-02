@@ -89,6 +89,7 @@ _MCIL_DIRECT_FINANCIAL_CONTEXT_RE = re.compile(
     rf"\b(?:mayoral|levy|surcharges?|receipts?|revenue|income|remitt(?:ed|ance|ances)|transfers?|pass\s*-?\s*through"
     rf"|(?:to|from)\s+(?:tfl|transport\s+for\s+london)|contributions?\s+from"
     rf"|(?:collected|received|remitted|paid)\s+(?:for|to|from|on\s+behalf\s+of)\s+{_MCIL_AUTHORITY_RE}"
+    rf"|(?:money|monies|funds?|payments?|amounts?)\s+payable\s+to\s+{_MCIL_AUTHORITY_RE}"
     rf"|on\s+behalf\s+of\s+{_MCIL_AUTHORITY_RE})\b",
     re.IGNORECASE,
 )
@@ -118,6 +119,10 @@ _MCIL_CROSS_CLAUSE_INCLUSION_RE = re.compile(
     r"(?:it|that|this|they|these|those|(?:its|their)\s+(?:receipts?|funds?|monies|amounts?|contributions?|levy)|the\s+(?:above|latter|levy))"
     r"\s+(?:(?:is|are|was|were|remains?|still|also|partially|continues?\s+to\s+be)\s+){1,4}"
     r"(?:included|counted|retained|part\s+of\b|in\s+(?:this|the)\s+(?:pot|total|figure|amount|balance|receipts?|borough\s+cil)\b)",
+    re.IGNORECASE,
+)
+_MCIL_PARENTHETICAL_INCLUSION_RE = re.compile(
+    r"\(\s*(?:it|this|that|they|these|those)\s+(?:(?:is|are|was|were|remains?|still|also)\s+){1,3}included\b",
     re.IGNORECASE,
 )
 
@@ -158,6 +163,8 @@ def _is_unambiguously_excluded(
         return False
     if re.match(r"^\s*(?:(?:is|are|remains?|still)\s+)?included\s+in\s+(?:this|the)\b", tail, re.IGNORECASE):
         return False
+    if _MCIL_PARENTHETICAL_INCLUSION_RE.search(tail[:80]):
+        return False
     if has_later_inclusion:
         return False
     if _UNAMB_NEG_BEFORE_RE.search(prefix):
@@ -171,7 +178,7 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
         return True
     boundaries = [(m.start(), m.end()) for m in _MCIL_CLAUSE_BOUNDARY_RE.finditer(norm)]
     last_reversal = _last_cross_clause_inclusion(norm, boundaries)
-    clause_contexts: dict[int, tuple[bool, list[tuple[int, int]]]] = {}
+    clause_contexts: dict[int, tuple[bool, bool]] = {}
     contradiction_contexts: dict[int, list[int]] = {}
     boundary_index = 0
     clause_start = 0
@@ -189,14 +196,17 @@ def _has_mcil_inclusion_contradiction(label: str) -> bool:
             contradiction_contexts[boundary_index] = _exclusion_contradiction_positions(clause_text, clause_start)
         if not _is_unambiguously_excluded(
             norm, m.start(), m.end(), clause_end, contradiction_contexts[boundary_index],
-            boundary_index <= last_reversal,
+            boundary_index == last_reversal,
         ):
             return True
     return False
 
 
-def _is_borough_cil_funding_match(clause_text: str, rel_start: int, rel_end: int) -> bool:
-    before, after = clause_text[:rel_start], clause_text[rel_end:]
+def _is_borough_cil_funding_match(
+    clause_text: str, rel_start: int, rel_end: int, has_borough_cil_for: bool | None = None
+) -> bool:
+    before = clause_text[max(0, rel_start - 40) : rel_start]
+    after = clause_text[rel_end : rel_end + 100]
     if (
         re.search(r"\bborough\s+cil\s+$", before, re.IGNORECASE)
         and not re.match(r"^\s+from\b", after, re.IGNORECASE)
@@ -204,12 +214,14 @@ def _is_borough_cil_funding_match(clause_text: str, rel_start: int, rel_end: int
         return True
     if clause_text[rel_start:rel_end].casefold() not in {"fund", "funds", "funding"}:
         return False
+    if has_borough_cil_for is None:
+        has_borough_cil_for = bool(re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE))
     return bool(
         re.match(r"^\s+(?:from|via|through)\s+borough\s+cil\b", after, re.IGNORECASE)
         or (
             re.search(r"\bwith\s+$", before, re.IGNORECASE)
             and re.match(r"^\s+of\b", after, re.IGNORECASE)
-            and re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE)
+            and has_borough_cil_for
         )
     )
 
@@ -221,28 +233,30 @@ def _is_nonfinancial_project_reference(
     clause_start: int,
     clause_end: int,
     clause_index: int,
-    clause_contexts: dict[int, tuple[bool, list[tuple[int, int]]]],
+    clause_contexts: dict[int, tuple[bool, bool]],
 ) -> bool:
     if text[start:end].casefold() not in {"crossrail", "elizabeth line"}:
         return False
     if not _MCIL_PROJECT_DESCRIPTOR_RE.match(text[end : end + 80]):
         return False
 
-    clause_text = text[clause_start:clause_end]
     if clause_index not in clause_contexts:
+        clause_text = text[clause_start:clause_end]
         has_direct_financial_context = bool(_MCIL_DIRECT_FINANCIAL_CONTEXT_RE.search(clause_text))
+        has_borough_cil_for = bool(re.search(r"\bborough\s+cil\s+for\b", clause_text, re.IGNORECASE))
         project_financial_spans = [
-            (clause_start + match.start(), clause_start + match.end())
+            (match.start(), match.end())
             for match in _MCIL_PROJECT_FINANCIAL_CONTEXT_RE.finditer(clause_text)
         ]
-        clause_contexts[clause_index] = (has_direct_financial_context, project_financial_spans)
-    has_direct_financial_context, project_financial_spans = clause_contexts[clause_index]
+        has_safe_project_funding = all(
+            _is_borough_cil_funding_match(clause_text, span_start, span_end, has_borough_cil_for)
+            for span_start, span_end in project_financial_spans
+        )
+        clause_contexts[clause_index] = (has_direct_financial_context, has_safe_project_funding)
+    has_direct_financial_context, has_safe_project_funding = clause_contexts[clause_index]
     if has_direct_financial_context:
         return False
-    return not any(
-        not _is_borough_cil_funding_match(clause_text, span_start - clause_start, span_end - clause_start)
-        for span_start, span_end in project_financial_spans
-    )
+    return has_safe_project_funding
 
 # H1.2: Bracketed editorial commentary / formulas forbidden inside verbatim_row_label
 EDITORIAL_LABEL_RE = re.compile(
@@ -569,7 +583,7 @@ def _amount_appears_on_page(amount: float, page_text: str) -> bool:
                     left.endswith("-")
                     or raw_left.endswith(("\u2013", "\u2014", "\u2015"))
                     or after.startswith(("-", "\u2013", "\u2014", "\u2015"))
-                    or re.match(r"^\s+-(?:$|[†‡*¹²³⁴⁵⁶⁷⁸⁹⁰,.;:)]|\s+[\d£(])", after)
+                    or re.match(r"^\s+-", after)
                     or re.match(r"^\s+\u2212", space_text[m.end() : m.end() + 12])
                 ):
                     continue
@@ -943,7 +957,7 @@ def validate_record(
                 rel_end,
                 clause_end,
                 contradiction_contexts[boundary_index],
-                boundary_index <= last_reversal,
+                boundary_index == last_reversal,
             ):
                 tfl_contaminated = True
                 break
