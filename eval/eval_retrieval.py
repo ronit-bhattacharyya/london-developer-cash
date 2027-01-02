@@ -40,14 +40,15 @@ GATES = {
     "mrr": (">=", 0.85),
     "p95_latency_ms": ("<=", 150.0),
     "quarantine_reference_recall_at_5": ("==", 1.0),
+    "quarantine_reference_mrr": (">=", 0.85),
     "quarantine_reference_safety": ("==", 1.0),
 }
 
 
-def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tuple[dict, list[dict], list[float], list[float]]:
+def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tuple[dict, list[dict]]:
     refs = [case for case in cases if case.get("expect_abstain") and case.get("expected_pot_ids")]
     if not refs:
-        return {name: 1.0 for name in GATES if name.startswith("quarantine_")}, [], [], []
+        return {name: 1.0 for name in GATES if name.startswith("quarantine_")}, []
     with tempfile.TemporaryDirectory(prefix="lcc-reference-") as tmp:
         parsed = Path(tmp) / "parsed"
         shutil.copytree(parsed_dir, parsed)
@@ -78,6 +79,10 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
                 mrrs.append(rr)
                 blocked = set(case.get("excluded_pot_ids", []))
                 safe = result["lpa_code"] == case["expected_lpa_code"] and not blocked.intersection(returned) and hidden
+                if case.get("max_hotspot_dist_m") is not None:
+                    target = next((h for h in result["results"] if h["pot_id"] in expected), None)
+                    nearest = target.get("nearest_hotspot") if target else None
+                    safe = safe and bool(nearest and nearest["distance_m"] <= case["max_hotspot_dist_m"])
                 passed = len(found) == len(expected) and safe
                 safety.append(safe)
                 reports.append({"id": case["id"], "type": "quarantine_reference", "passed": passed})
@@ -85,8 +90,9 @@ def _evaluate_quarantine_references(cases: list[dict], parsed_dir: Path) -> tupl
             engine.close()
     return {
         "quarantine_reference_recall_at_5": round(sum(recalls) / len(recalls), 4),
+        "quarantine_reference_mrr": round(sum(mrrs) / len(mrrs), 4),
         "quarantine_reference_safety": float(all(safety)),
-    }, reports, recalls, mrrs
+    }, reports
 
 
 def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "parsed") -> dict:
@@ -203,9 +209,7 @@ def evaluate(db_path: Path, golden_path: Path, parsed_dir: Path = REPO_ROOT / "p
     finally:
         engine.close()
 
-    reference_metrics, reference_reports, reference_recalls, reference_mrrs = _evaluate_quarantine_references(golden["cases"], parsed_dir)
-    recalls.extend(reference_recalls)
-    mrrs.extend(reference_mrrs)
+    reference_metrics, reference_reports = _evaluate_quarantine_references(golden["cases"], parsed_dir)
     case_reports.extend(reference_reports)
 
     lat_sorted = sorted(latencies)
