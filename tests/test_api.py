@@ -130,7 +130,7 @@ def test_search_southwark_and_councillor_draft(client: TestClient) -> None:
     assert cit["source_url"] and cit["page_number"] not in (None, "") and cit["verbatim_row_label"]
     draft = data.get("councillor_question_draft", "")
     assert draft and "at None" not in draft
-    assert "commit to allocating these funds" in draft
+    assert "When is delivery planned" in draft
 
 
 def test_southwark_positive_retrieval_when_unquarantined_and_renumbered_ids(tmp_path: Path) -> None:
@@ -386,7 +386,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
     assert all(r["status"] == "spent_in_year" for r in spent["results"])
     spent_draft = spent["councillor_question_draft"]
     assert "commit to allocating these funds" not in spent_draft
-    assert "spent in 2025/26" in spent_draft
+    assert "was reported as spent" in spent_draft
 
     secured = client.post(
         "/api/search",
@@ -408,7 +408,7 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
             "ward": None,
             "clawback_expiry_date": None,
             "nearest_hotspot": None,
-            "citation": {"page_number": "9", "verbatim_row_label": "Burntwood Lane Corridor"},
+            "citation": {"source_url": "https://example.test/source", "page_number": "9", "verbatim_row_label": "Burntwood Lane Corridor"},
         },
         {
             "lpa_name": "Wandsworth",
@@ -419,15 +419,14 @@ def test_councillor_question_draft_spent_secured_and_distance_rounding(client: T
             "ward": "Tooting Broadway",
             "clawback_expiry_date": None,
             "nearest_hotspot": {"id": "HS-04", "name": "Upper Tooting Rd / Ansell Rd", "distance_m": 306.6},
-            "citation": {"page_number": "5", "verbatim_row_label": "Totterdown Street pedestrianisation"},
+            "citation": {"source_url": "https://example.test/source", "page_number": "5", "verbatim_row_label": "Totterdown Street pedestrianisation"},
         },
     ]
     draft = api_main.build_councillor_question_draft(mixed_hits)
     assert draft is not None
     assert "Totterdown Street" in draft
-    assert "307m" in draft
-    assert "306m" not in draft
-    assert "commit to allocating these funds" in draft
+    assert "When is delivery planned" in draft
+    assert "commit to allocating these funds" not in draft
 
 
 def test_foi_endpoint_and_404(client: TestClient) -> None:

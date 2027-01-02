@@ -14,11 +14,14 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -180,57 +183,111 @@ def list_boroughs():
 
 
 def build_councillor_question_draft(results: list[dict[str, Any]]) -> str | None:
-    """
-    H4.3: Build a status-aware councillor question draft preferring unspent pots
-    and using round(distance_m) to match UI hotspot distance rounding.
-    """
+    """Build a question for a cited record without asserting a current balance."""
     if not results:
         return None
-    spendable = next((r for r in results if r.get("status") in ("unallocated", "allocated_unspent")), None)
-    target = spendable if spendable is not None else results[0]
+    questions = {
+        "allocated_unspent": (
+            "was reported as allocated but unspent.",
+            "When is delivery planned, and does the commitment remain in place?",
+        ),
+        "unallocated": (
+            "was reported as unallocated.",
+            "What uses, if any, are eligible for this funding, and how could it be used?",
+        ),
+        "spent_in_year": (
+            "was reported as spent.",
+            "What was delivered with this expenditure, and when?",
+        ),
+        "secured_not_received": (
+            "was reported as secured but not yet received.",
+            "When and under what conditions does the council expect to collect this contribution?",
+        ),
+        "allocation_reported": (
+            "was reported as allocated, but the source does not state whether it remained unspent at year end.",
+            "What was delivered or is planned, and what is the current status of the allocation?",
+        ),
+        "unverified": (
+            "was reported, but its status and remaining balance have not been verified.",
+            "Can the council clarify the status and reconcile any remaining balance?",
+        ),
+    }
+    eligible = []
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        citation = result.get("citation")
+        if not isinstance(citation, dict):
+            continue
+        source_url = citation.get("source_url")
+        page_number = citation.get("page_number")
+        row_label = citation.get("verbatim_row_label")
+        try:
+            parsed_source_url = urlsplit(source_url.strip()) if isinstance(source_url, str) else None
+            if parsed_source_url is not None:
+                _ = parsed_source_url.port
+        except ValueError:
+            parsed_source_url = None
+        page_text = str(page_number).strip() if isinstance(page_number, (str, int)) and not isinstance(page_number, bool) else ""
+        try:
+            valid_page = page_text.isdecimal() and int(page_text) > 0
+        except ValueError:
+            valid_page = False
+        valid_citation = (
+            parsed_source_url is not None
+            and parsed_source_url.scheme in ("http", "https")
+            and bool(parsed_source_url.hostname)
+            and valid_page
+            and isinstance(row_label, str)
+            and bool(row_label.strip())
+        )
+        amount = result.get("amount_gbp")
+        valid_amount = amount is None or (
+            type(amount) is int or (type(amount) is float and math.isfinite(amount))
+        )
+        status = result.get("status")
+        lpa_name = result.get("lpa_name")
+        if isinstance(lpa_name, str) and lpa_name.strip() and isinstance(status, str) and status in questions and valid_citation and valid_amount:
+            eligible.append(result)
+    if not eligible:
+        return None
+    target = next((r for r in eligible if r.get("status") in ("unallocated", "allocated_unspent")), eligible[0])
+    citation = target["citation"]
+    status_text = questions.get(str(target.get("status") or ""))
+    if not status_text:
+        return None
 
-    hs = target.get("nearest_hotspot")
-    hs_note = (
-        f" — located {round(float(hs['distance_m']))}m from LCC Danger Hotspot '{hs['name']}'"
-        if hs and hs.get("distance_m") is not None
+    year = target.get("reporting_year")
+    year_text = f" for {year}" if year else ""
+    source_url = citation["source_url"].strip()
+    page_number = citation["page_number"].strip() if isinstance(citation["page_number"], str) else citation["page_number"]
+    row_label = citation["verbatim_row_label"].strip()
+    stream = str(target.get("funding_stream") or "").replace("_", " ")
+    amount = target.get("amount_gbp")
+    amount_text = f"£{Decimal(str(amount)).normalize():,f} in " if amount is not None else ""
+    funding = f"{amount_text}{stream + ' ' if stream else ''}funding"
+    expiry = target.get("clawback_expiry_date")
+    deadline_note = f"The record lists a clawback expiry date of {expiry}. " if expiry else ""
+    raw_hotspot = target.get("nearest_hotspot")
+    hotspot = raw_hotspot if isinstance(raw_hotspot, dict) else {}
+    raw_distance_m = hotspot.get("distance_m")
+    distance_m = (
+        raw_distance_m
+        if isinstance(raw_distance_m, (int, float)) and not isinstance(raw_distance_m, bool)
+        else None
+    )
+    hotspot_note = (
+        f"The index places this record about {round(distance_m)}m from LCC Danger Hotspot "
+        f"'{hotspot.get('name') or 'nearest'}'. "
+        if distance_m is not None and math.isfinite(distance_m)
         else ""
     )
-    claw_note = (
-        f" (clawback deadline: {target['clawback_expiry_date']})"
-        if target.get("clawback_expiry_date")
-        else ""
-    )
-    loc = target.get("site_address") or target.get("ward") or target["citation"]["verbatim_row_label"]
-    stream = str(target["funding_stream"]).replace("_", " ")
-    pot_status = str(target.get("status") or "")
-    header = (
-        f"According to {target['lpa_name']}'s 2025/26 Infrastructure Funding Statement "
-        f"(p.{target['citation']['page_number']}, '{target['citation']['verbatim_row_label']}'), "
-        f"£{target['amount_gbp']:,.0f} in {stream} funding"
-    )
-
-    if pot_status == "spent_in_year":
-        return (
-            f"{header} was reported as spent in 2025/26 at {loc}{hs_note}. "
-            f"Can the Cabinet Member publish the itemised delivery audit and confirm what LTN 1/20-compliant "
-            f"cycling infrastructure was delivered on-street with this expenditure?"
-        )
-    if pot_status == "secured_not_received":
-        return (
-            f"{header} has been secured under planning obligations (not yet received) at {loc}{hs_note}{claw_note}. "
-            f"Can the Cabinet Member confirm the development trigger date for collecting this contribution "
-            f"and ringfence it for LTN 1/20-compliant cycle safety improvements upon receipt?"
-        )
-    if pot_status == "unverified":
-        return (
-            f"{header} appears in an in-year or gross-allocation table at {loc}, but its spendable year-end balance "
-            f"has not been verified. Can the Cabinet Member publish the reconciliation showing how much remains "
-            f"available for new cycle safety improvements?"
-        )
     return (
-        f"{header} is currently {pot_status.replace('_', ' ')} at {loc}{hs_note}{claw_note}. "
-        f"Ahead of the March capital budget vote, will the Cabinet Member commit to allocating these funds "
-        f"to LTN 1/20-compliant cycle safety improvements?"
+        f"According to {target['lpa_name']}'s Infrastructure Funding Statement{year_text}, "
+        f"{funding} recorded in row '{row_label}' {status_text[0]} {status_text[1]} "
+        f"{deadline_note}"
+        f"{hotspot_note}"
+        f"Source: {source_url}; page {page_number}; row: {row_label}."
     )
 
 
@@ -309,6 +366,9 @@ def search_pots(req: SearchRequest):
         )
         for result in out["results"]:
             _decorate_finding(result)
+            record_draft = build_councillor_question_draft([result])
+            if record_draft:
+                result["councillor_question_draft"] = record_draft
         draft = build_councillor_question_draft(out.get("results") or [])
         if draft:
             out["councillor_question_draft"] = draft
