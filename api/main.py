@@ -51,10 +51,15 @@ _FOI_CHECK_RE = re.compile(
     re.DOTALL,
 )
 STANDALONE_UI_PATH = REPO_ROOT / "web" / "standalone.html"
+BOUNDARIES_PATH = REPO_ROOT / "config" / "london_lpa_boundaries.geojson"
+AREA_HINT_RE = re.compile(
+    r"\b(area|corridor|town\s+centre|neighbourhood|leamouth|seething\s+wells|peninsula)\b",
+    re.IGNORECASE,
+)
 CORS_ORIGINS = [
     o.strip() for o in os.environ.get("LCC_CORS_ORIGINS", "*").split(",") if o.strip()
 ] or ["*"]
-CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map"}
+CACHEABLE_GET_PATHS = {"/api/health", "/api/boroughs", "/api/changes", "/api/map", "/api/map/boundaries"}
 _FTS_VALIDATION_LOCK = threading.Lock()
 _FTS_VALIDATED_SNAPSHOTS: set[tuple[str, str | None, tuple[tuple[int, int, int, int] | None, ...]]] = set()
 PUBLISHED_STATUSES = ("published_on_time", "published_late", "published_date_unknown")
@@ -801,6 +806,17 @@ Yours faithfully,
         eng.close()
 
 
+@app.get("/api/map/boundaries")
+def map_boundaries():
+    if not BOUNDARIES_PATH.exists():
+        raise HTTPException(status_code=404, detail="London LPA boundaries GeoJSON not found.")
+    return FileResponse(
+        BOUNDARIES_PATH,
+        media_type="application/geo+json",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.get("/api/map")
 def map_data(include_unverified: bool = False):
     eng = _get_engine()
@@ -826,6 +842,11 @@ def map_data(include_unverified: bool = False):
         for r in pot_rows:
             if r["status"] in ("unverified", "allocation_reported") and not include_unverified:
                 continue
+            has_coords = r["lat"] is not None and r["lon"] is not None
+            loc_text = f"{r['site_address'] or ''} {r['verbatim_row_label'] or ''}"
+            location_scope = (
+                "unmapped" if not has_coords else ("area_hint" if AREA_HINT_RE.search(loc_text) else "point")
+            )
             record: dict[str, Any] = {
                 "pot_id": r["pot_id"],
                 "lpa_code": r["lpa_code"],
@@ -840,6 +861,7 @@ def map_data(include_unverified: bool = False):
                 "postcode": r["postcode"],
                 "lat": r["lat"],
                 "lon": r["lon"],
+                "location_scope": location_scope,
                 "clawback_expiry_date": r["clawback_expiry_date"],
                 "clawback_months_left": r["clawback_months_left"],
                 "nearest_hotspot_id": r["nearest_hotspot_id"],
@@ -871,6 +893,62 @@ def map_data(include_unverified: bool = False):
             """
         ).fetchall()
         hotspots = [dict(r) for r in hs_rows]
+
+        lpa_select_cols = [
+            "lpa_code", "lpa_name", "authority_type", "compliance_status",
+            "needs_human_review", "reconciliation_flags_json", "source_url",
+        ]
+        for opt_col in ("headline_needs_review", "pots_verified_for_search"):
+            if opt_col in lpa_cols:
+                lpa_select_cols.append(opt_col)
+        boroughs_meta = []
+        for lpa_row in eng.conn.execute(
+            f"SELECT {', '.join(lpa_select_cols)} FROM lpas ORDER BY lpa_name"
+        ).fetchall():
+            lpa = dict(lpa_row)
+            raw_flags = lpa.get("reconciliation_flags_json")
+            flags: list[str] = []
+            malformed_flags = False
+            if isinstance(raw_flags, str) and raw_flags.strip():
+                try:
+                    parsed_flags = json.loads(raw_flags)
+                    if isinstance(parsed_flags, list):
+                        flags = [str(f) for f in parsed_flags]
+                    else:
+                        malformed_flags = True
+                except json.JSONDecodeError:
+                    malformed_flags = True
+            if malformed_flags:
+                flags.append("MALFORMED_RECONCILIATION_FLAGS_JSON")
+            pots_verified = bool(lpa.get("pots_verified_for_search")) and not malformed_flags
+            quarantined = malformed_flags or (bool(lpa.get("needs_human_review")) and not pots_verified)
+            headline_q = malformed_flags or bool(lpa.get("headline_needs_review") or lpa.get("needs_human_review"))
+            comp = str(lpa.get("compliance_status") or "")
+            # Explicit precedence: missing/legacy reflect statutory status; unknown statuses fail closed to quarantined.
+            if comp == "missing_2025_26":
+                map_cat = "missing_ifs"
+            elif comp == "legacy_transition":
+                map_cat = "legacy"
+            elif quarantined or comp not in PUBLISHED_STATUSES:
+                map_cat = "quarantined"
+            else:
+                map_cat = "published"
+            open_meta = _borough_open_data_metadata(lpa, flags)
+            boroughs_meta.append({
+                "lpa_code": lpa["lpa_code"],
+                "lpa_name": lpa["lpa_name"],
+                "authority_type": lpa.get("authority_type"),
+                "compliance_status": comp,
+                "map_category": map_cat,
+                "quarantined": quarantined,
+                "headline_quarantined": headline_q,
+                "pots_verified_for_search": pots_verified,
+                "source_url": _safe_http_url(lpa.get("source_url")),
+                "status_caveat": open_meta.get("status_caveat"),
+                "submit_source_issue_url": open_meta.get("submit_source_issue_url"),
+                "validate_issue_url": open_meta.get("validate_issue_url"),
+            })
+
         return {
             "counts": {
                 "records": len(records),
@@ -880,7 +958,9 @@ def map_data(include_unverified: bool = False):
                 "unspent_geocoded_pots": len(unspent_pots),
                 "unspent_unmapped_records": len(unspent_records) - len(unspent_pots),
                 "hotspots": len(hotspots),
+                "boroughs": len(boroughs_meta),
             },
+            "boroughs": boroughs_meta,
             "pots": pots,
             "records": records,
             "hotspots": hotspots,
