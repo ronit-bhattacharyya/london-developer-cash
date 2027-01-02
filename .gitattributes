@@ -3,3 +3,9 @@
 *.pdf  binary
 *.docx binary
 *.xlsx binary
+
+# The seed corpus is byte-pinned (SHA-256) and regenerated in CI, so it has to be
+# identical on every platform. Pin LF; a Windows checkout with core.autocrlf=true would
+# otherwise materialise CRLF and make the generator's LF output look like drift.
+sample_data/parsed/*.json  text eol=lf
+sample_data/raw/manifest.json  text eol=lf
