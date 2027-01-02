@@ -9,8 +9,8 @@ _TFL = r"(?:tfl|transport\s+for\s+london)"
 _MCIL_RE = re.compile(
     rf"(?<!non-)(?<!non\s)\b(?:mayoral\s+(?:cil|community\s+infrastructure\s+levy)|"
     rf"mayor['’]s\s+(?:cil|community\s+infrastructure\s+levy)|mcil\s*\d?|"
-    rf"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|monies|pass\s*-?\s*through)|"
-    rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|monies|pass\s*-?\s*through)|"
+    rf"crossrail\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?\s+to\s+{_TFL}|monies|pass\s*-?\s*through)|"
+    rf"elizabeth\s+line\s+(?:cil|levy|supplement|receipts?|contributions?|funds?|funding|payments?\s+to\s+{_TFL}|monies|pass\s*-?\s*through)|"
     rf"{_TFL}(?:\s+(?:cil|levy))?\s+pass\s*-?\s*through|"
     rf"pass\s*-?\s*through(?:\s+(?:payment|remittance|transfer|receipts?|funds?|monies|amounts?))?\s+(?:to|for|from)\s+{_TFL}|"
     rf"cil\s+(?:remitted|remittance|paid|passed)\s+to\s+{_TFL})\b",
@@ -23,7 +23,7 @@ _EXCL_BEFORE_RE = re.compile(
 )
 _EXCL_AFTER_RE = re.compile(r"^\s*(?:is\s+)?(?:excluded|excl\.?|not\s+(?:included|part\s+of))\b", re.IGNORECASE)
 _QUAL_EXCL_RE = re.compile(
-    r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|"
+    r"\b(?:partially|partly|not(?:\s+fully)?)\s+(?:exclud\w*|exclusive\s+of)\b|\bdoes\s+not\s+exclude\b|\bnot\s+only\b|\bexcept\b|"
     r"\b(?:but\s+(?:is\s+)?included|included\s+in\s+this)\b",
     re.IGNORECASE,
 )
@@ -36,7 +36,7 @@ _IN_YEAR_HDR_RE = re.compile(
     re.IGNORECASE,
 )
 _CUMULATIVE_HDR_RE = re.compile(
-    r"\b(?:cumulative|any\s+year|all\s+years|prior\s+years?|whenever\s+collected|brought\s+forward|closing\s+balance|retained\s+at\s+end|total\s+receipts\s+to\s+date|receipts\s+since\s+inception)\b",
+    r"\b(?:cumulative|any\s+year|all\s+years|prior\s+years?|whenever\s+collected|brought\s+forward|closing\s+balance|retained\s+at\s+end|total\s+receipts\s+to\s+date|receipts\s+since\s+(?:inception|(?:19|20)\d{2}))\b",
     re.IGNORECASE,
 )
 _RECEIPTS_RE = re.compile(r"\b(?:receipts?|received|collected|income)\b", re.IGNORECASE)
@@ -72,6 +72,8 @@ def _detect_basis(text: str) -> str | None:
 def _detect_src_type(text: str, basis: str, *, is_row: bool = False) -> str | None:
     if _RETAINED_RE.search(text):
         return "remaining_balance"
+    if _SPEND_RE.search(text) and _RECEIPTS_RE.search(text):
+        return None
     if basis in ("in_year", "cumulative") and _SPEND_RE.search(text):
         return "in_year_spend" if basis == "in_year" else "cumulative_spend"
     if basis == "in_year" and _RECEIPTS_RE.search(text):

@@ -14,8 +14,7 @@ from scripts.extraction.semantic_linter import (
 
 def test_classify_row_semantics_prefers_column_headers() -> None:
     s1 = classify_row_semantics("Borough CIL", col_header="In-year receipts 2025/26", table_ref="Cumulative table")
-    assert s1["reporting_basis"] == "in_year"
-    assert s1["source_table_type"] == "in_year_receipts"
+    assert s1["reporting_basis"] == "in_year" and s1["source_table_type"] == "in_year_receipts"
     assert not s1["is_mcil_or_tfl_passthrough"]
     assert classify_row_semantics("CIL", col_header="receipts 2025/26")["reporting_basis"] == "in_year"
     assert classify_row_semantics("CIL", col_header="expenditure for 2024-25")["reporting_basis"] == "in_year"
@@ -24,15 +23,15 @@ def test_classify_row_semantics_prefers_column_headers() -> None:
     assert s_cum_flow["source_table_type"] == "cumulative_spend"
     s_cum_rec = classify_row_semantics("CIL", col_header="Total receipts to date")
     assert s_cum_rec["reporting_basis"] == "cumulative" and s_cum_rec["source_table_type"] == "cumulative_receipts"
-    assert classify_row_semantics("Borough CIL", col_header="Receipts since inception", table_ref="Cumulative expenditure")["source_table_type"] == "cumulative_receipts"
+    assert classify_row_semantics("Borough CIL", col_header="Total CIL receipts since 2015", table_ref="Cumulative expenditure")["source_table_type"] == "cumulative_receipts"
     assert not classify_row_semantics("CIL", col_header="Borough CIL", table_ref="Borough CIL and Mayoral CIL")["is_mcil_or_tfl_passthrough"]
-    assert classify_row_semantics("Receipts", col_header="Receipts")["source_table_type"] is None and classify_row_semantics("Spent", col_header="Expenditure")["source_table_type"] is None
+    assert classify_row_semantics("Receipts", col_header="Receipts")["source_table_type"] is None and classify_row_semantics("CIL receipts", col_header="In-year receipts and expenditure 2025/26", table_ref="CIL receipts and expenditure 2025/26")["source_table_type"] == "in_year_receipts"
     assert classify_row_semantics("S106", col_header="Allocated, but not Spent in 2025/26")["source_table_type"] == "remaining_balance"
     s2 = classify_row_semantics("CIL funds", col_header="Closing Balance (all years retained)", table_ref="Table 2")
     assert s2["reporting_basis"] == "cumulative" and s2["source_table_type"] == "remaining_balance"
     assert classify_row_semantics("Admin expenses", col_header="Reg 61 5%", table_ref="Table 3")["is_reg61_admin"] is True
     assert classify_row_semantics("Remittance", col_header="Mayoral CIL (MCIL2)", table_ref="Table 4")["is_mcil_or_tfl_passthrough"] is True
-    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding"))
+    assert all(classify_row_semantics(text)["is_mcil_or_tfl_passthrough"] for text in ("Mayor's CIL", "Mayor’s Community Infrastructure Levy", "MCIL 2", "Crossrail funding", "Elizabeth Line funding", "Crossrail payment to TfL", "Elizabeth Line payments to TfL"))
     assert not classify_row_semantics("Total CIL receipts excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"]
     assert not classify_row_semantics("Total CIL excluding Mayoral CIL and MCIL2")["is_mcil_or_tfl_passthrough"]
     assert not classify_row_semantics("Total receipts including non-Mayoral CIL")["is_mcil_or_tfl_passthrough"]
@@ -113,7 +112,7 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
                 "amount_gbp": 250.0, "reporting_basis": "in_year", "citation": {"table_ref": "Cumulative table", "verbatim_row_label": "Allocated"},
             },
             "para_1e_expenditure_in_year": {
-                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"table_ref": "In-year receipts 2025/26", "col_header": "Total", "verbatim_row_label": "Cumulative receipts"},
+                "amount_gbp": 120.0, "reporting_basis": "in_year", "excludes_mayoral_cil": False, "citation": {"table_ref": "In-year receipts 2025/26", "col_header": "Total", "verbatim_row_label": "CIL"},
             },
         },
         "s106_schedule_2_para_3": {"para_3b_received_in_year": {"amount_gbp": 100.0, "reporting_basis": "in_year", "citation": {"verbatim_row_label": "Unspent receipts in-year"}}, "para_3f_spent_in_year": {"amount_gbp": None, "reporting_basis": "not_reported", "citation": {"col_header": "Cumulative expenditure"}}},
@@ -139,7 +138,6 @@ def test_lint_record_anomalies_mcil_and_basis_precedence() -> None:
     assert any("pot[1]" in i and "MCIL" in i for i in issues), issues
     assert any("pot[3]" in i and "cumulative_spend" in i for i in issues), issues
     assert any("pot[4]" in i and "cumulative_receipts" in i for i in issues) and not any("s106.para_3f_spent_in_year" in i for i in issues), issues
-    assert any("pot[5]" in i and "Reg 61" in i for i in issues), issues
-    assert any("pot[6]" in i and "Reg 61" in i for i in issues), issues
+    assert any("pot[5]" in i and "Reg 61" in i for i in issues) and any("pot[6]" in i and "Reg 61" in i for i in issues), issues
     assert lint_record_anomalies({"transport_and_active_travel_pots": 1}) == []
-    assert classify_row_semantics("CIL receipts partially excluding Mayoral CIL")["is_mcil_or_tfl_passthrough"] is True
+    assert classify_row_semantics("Mayoral CIL is excluded except £100,000")["is_mcil_or_tfl_passthrough"] is True
