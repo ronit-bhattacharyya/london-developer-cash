@@ -41,17 +41,20 @@ def client(tmp_path_factory: pytest.TempPathFactory) -> TestClient:
 
 
 @pytest.fixture
-def map_client(tmp_path: Path) -> TestClient:
+def map_client(tmp_path: Path, verified_source_builder) -> TestClient:
     """Use a stable, cited geocoded sample pot to exercise the public map output."""
     parsed_dir = tmp_path / "parsed"
     parsed_dir.mkdir()
-    shutil.copy2(REPO_ROOT / "sample_data" / "parsed" / "E09000001.json", parsed_dir / "E09000001.json")
+    record = json.loads((REPO_ROOT / "sample_data" / "parsed" / "E09000001.json").read_text(encoding="utf-8"))
+    verified_source_builder["attach"](record)
+    (parsed_dir / "E09000001.json").write_text(json.dumps(record), encoding="utf-8")
     tmp_db = tmp_path / "map.db"
     build_index(
         parsed_dir,
         REPO_ROOT / "config" / "london_lpas.csv",
         REPO_ROOT / "config" / "lcc_danger_hotspots_2026.json",
         tmp_db,
+        raw_dir=verified_source_builder["raw_dir"],
     )
     orig_db_path = api_main.DB_PATH
     api_main.DB_PATH = tmp_db
