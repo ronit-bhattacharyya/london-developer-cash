@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import html
 import json
@@ -11,7 +12,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import csv
 from contextlib import closing
 from pathlib import Path
 
